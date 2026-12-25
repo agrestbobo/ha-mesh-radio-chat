@@ -19,7 +19,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from . import logic
-from .const import DOMAIN
+from .const import DOMAIN, VERSION
 from .meshcore import MeshCore, NetworkError
 from .powiadomienia import Notifier
 from .radio import Radio
@@ -436,6 +436,7 @@ class Chat:
         convs = list(dict.fromkeys([*channels, *self._messages]))
         state: dict[str, Any] = {
             "type": "state",
+            "version": VERSION,
             "user": {"id": user.id, "name": user.name, "admin": user.is_admin},
             "signature": logic.signature(self.settings, user.id, user.name or "", user.is_admin),
             "nodes": [

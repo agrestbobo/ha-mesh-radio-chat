@@ -17,7 +17,8 @@ Czat i bot dla radiowych sieci mesh opartych na LoRa® w Home Assistancie. Pierw
 - **Regiony** osobno dla każdego kanału.
 - **Mój czat:** każdy ustawia sobie wielkość tekstu, kolory, kolejność i wyciszanie kanałów.
 - **Powiadomienia na telefon** z odpowiedzią: wiadomości prywatne, wybrane kanały, oznaczenie, kanał alarmowy, brak węzła. Włączają się po przypisaniu telefonu do konta.
-- **Węzeł** (tylko administrator): nazwa, moc, pozycja, zegar, porządki w kontaktach, siła odbioru. Przekaźnik dodany w integracji MeshCore: stan, sąsiedzi, ustawienia, regiony i polecenia. Hasło przekaźnika zostaje w MeshCore.
+- **Węzeł** (tylko administrator): nazwa, moc, pozycja (także z mapy), zegar, porządki w kontaktach, siła odbioru.
+- **Przekaźniki** dodane w integracji MeshCore (tylko administrator): stan, sąsiedzi, ustawienia, regiony i polecenia. Hasło przekaźnika zostaje w MeshCore.
 - **Trzy karty na dashboard:** nowe wiadomości, rozmowa, węzeł i radio.
 
 W przygotowaniu: bot z regułami i sterowanie domem przez radio. Zakres i kolejność prac: [docs/zakres.md](docs/zakres.md).

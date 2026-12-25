@@ -22,7 +22,7 @@ export const hass = ({ admin = true, empty = false, language = "pl" } = {}) => {
   const listeners = new Set(), calls = [];
   const state = () => JSON.parse(JSON.stringify({
     type: "state", phone: admin, user: { id: me, name: admin ? "Robert" : "Ala", admin }, signature: sign,
-    nodes: [{ tag: "aaaaaa", name: "WEZEL", online: true, entities: { battery_percentage: "sensor.b", noise_floor: "sensor.n", last_snr: "sensor.s", nb_recv: "sensor.r" } }, ...(two ? [{ tag: "bbbbbb", name: "DZIALKA", online: false, entities: {} }] : [])],
+    nodes: [{ tag: "aaaaaa", name: "WEZEL", online: true, entities: { battery_percentage: "sensor.b", noise_floor: "sensor.n", last_snr: "sensor.s", nb_recv: "sensor.r" } }, ...(two ? [{ tag: "bbbbbb", name: "DZIALKA", online: false, entities: { battery_percentage: "sensor.b" } }] : [])],
     alarm: { channel: settings.alarm, hours: settings.alarm_hours }, prefs, ...(admin ? { settings } : {}),
     convs: empty ? [] : Object.keys(data).filter(allowed).map((conv) => {
       const common = { nodes: two && conv === "mc:c:Rodzina" ? ["aaaaaa", "bbbbbb"] : ["aaaaaa"], via: prefs.via[conv] || "aaaaaa", id: conv, unread: unread(conv), since: read[conv], last: data[conv].at(-1) || null };
@@ -50,7 +50,7 @@ export const hass = ({ admin = true, empty = false, language = "pl" } = {}) => {
     node_set: ({ name, value }) => { if (name === "position") Object.assign(node, value); else if (name === "clock") node.drift = 0; else node[name] = value; return node; },
     contacts: () => contacts,
     contacts_remove: ({ keys }) => { for (const key of keys) contacts.splice(contacts.findIndex((x) => x.key === key), 1); return keys.length; },
-    relays: () => (location.search.includes("bezprzekaznika") ? [] : [relay]),
+    relays: ({ node: tag }) => (location.search.includes("bezprzekaznika") ? [] : tag === "bbbbbb" ? [{ key: "dddddddddddd", name: "Maszt", hops: 2, status: fresh({ bat: 3980 }) }, { key: "eeeeeeeeeeee", name: "Szopa", hops: null }] : [relay]),
     relay: async ({ action, ...rest }) => { await new Promise((done) => setTimeout(done, 60)); relayActions[action]?.(rest); return [relay]; },
     messages: ({ conv, before }) => { const end = before ? data[conv].findIndex((x) => x.i === before) : data[conv].length, start = Math.max(0, end - 50); return { messages: data[conv].slice(start, end), more: start > 0 }; },
     search: ({ text, author }) => Object.entries(data).filter(([conv]) => allowed(conv)).flatMap(([conv, list]) => list.filter((x) => (author ? !x.o && x.s === text : x.m.toLowerCase().includes(text.toLowerCase()))).map((msg) => ({ conv, msg }))),

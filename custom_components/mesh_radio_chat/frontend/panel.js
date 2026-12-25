@@ -5,6 +5,7 @@ await import(`./rozmowa.js${V}`);
 await import(`./ustawienia.js${V}`);
 await import(`./wezel.js${V}`);
 const { t, el } = W;
+const LOADED = new URLSearchParams(V).get("v");
 
 const CSS = `${W.CSS}
 :host{display:flex;flex-direction:column;height:100vh;height:100dvh;background:var(--primary-background-color)}
@@ -28,7 +29,7 @@ section.talk{flex:1;min-width:0;display:flex;flex-direction:column;min-height:0}
 .stack{display:flex;flex-direction:column;gap:4px;padding:6px 0}.pair{display:flex;gap:6px}select.field{width:auto}
 input[type=color]{width:52px;height:36px;padding:3px;border:1px solid var(--divider-color);border-radius:8px;background:none;cursor:pointer}
 .menu{display:none}.narrow .menu{display:block}.narrow aside{width:100%;border:0}.narrow .talk{display:none}.narrow.open aside{display:none}.narrow.open .talk{display:flex}.back{display:none}.narrow .back{display:block}
-.narrow nav{order:9;flex:0 0 100%}.narrow nav button{flex:1}.narrow h1{flex:1}.narrow.open header{display:none}
+.narrow nav{order:9;flex:0 0 100%}.narrow nav{overflow-x:auto}.narrow nav button{flex:1 0 auto;padding:0 10px}.narrow h1{flex:1}.narrow.open header{display:none}
 .root{display:contents}`;
 
 const icon = (path) => {
@@ -82,6 +83,12 @@ class Panel extends HTMLElement {
     if (event.type === "failed") { if (!this._client.state) this._message(t("noNode")); return; }
     const { state } = this._client;
     if (!state) return;
+    // Strona otwarta przed aktualizacją ma stary skrypt, a serwer mówi już po nowemu
+    if (state.version && LOADED && state.version !== LOADED) {
+      this._message(t("stale"));
+      this.shadowRoot.lastChild.append(el("button", { class: "b", type: "button", style: "margin-top:16px", onclick: () => location.reload() }, t("reload")));
+      return;
+    }
     W.applyColors(this, state.prefs);
     if (!this._built || this._admin !== state.user.admin) this._build();
     if (event.type === "state" || event.type === "prefs") this._header();
@@ -131,7 +138,7 @@ class Panel extends HTMLElement {
     const tab = (id, name = id) => el("button", { type: "button", role: "tab", "aria-selected": String(this._tab === id), onclick: () => this._switch(id) }, t(name));
     this._header1.replaceChildren(
       el("button", { class: "menu", type: "button", "aria-label": t("menu"), onclick: () => this.dispatchEvent(new Event("hass-toggle-menu", { bubbles: true, composed: true })) }, icon("M4 6h16M4 12h16M4 18h16")),
-      el("h1", {}, t("title")), ...(state.user.admin ? [el("nav", { role: "tablist" }, tab("chat"), tab("node", "nodeTab"), tab("settings"))] : [el("span", { style: "flex:1" })]),
+      el("h1", {}, t("title")), ...(state.user.admin ? [el("nav", { role: "tablist" }, tab("chat"), tab("node", "nodeTab"), tab("relays"), tab("settings"))] : [el("span", { style: "flex:1" })]),
       this._nodes(),
     );
   }

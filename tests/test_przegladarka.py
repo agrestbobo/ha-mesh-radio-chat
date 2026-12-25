@@ -315,6 +315,7 @@ class BrowserTest(unittest.TestCase):
         page.wait_for_timeout(100)
         self.assertFalse(page.get_by_label("Nadaje").is_visible())
         page.get_by_role("tab", name="Węzeł").click()
+        self.shot("wezly")
         page.get_by_role("button", name="DZIALKA").click()
         page.locator(".people").wait_for()
         self.assertEqual({call["node"] for call in self.calls("node_info")}, {"aaaaaa", "bbbbbb"})
@@ -392,8 +393,12 @@ class BrowserTest(unittest.TestCase):
         page.get_by_role("button", name="Osoby 1").click()
         self.assertEqual(page.locator(".people label").count(), 1)
 
+    def tab_relays(self, *flags):
+        self.open(*flags)
+        self.page.get_by_role("tab", name="Przekaźniki").click()
+
     def test_relay(self):
-        self.tab_node()
+        self.tab_relays()
         page = self.page
         for number in range(3):
             page.get_by_role("button", name="Odczytaj", exact=False).nth(number).click()
@@ -406,11 +411,42 @@ class BrowserTest(unittest.TestCase):
         self.assertEqual(self.calls("relay")[-1]["value"], "on")
         page.get_by_role("button", name="Zaloguj ponownie").click()
         page.locator("text=Logowanie się nie udało").wait_for()
-        if SHOTS:
-            page.locator("mesh-radio-chat-node .card").nth(2).screenshot(path=SHOTS / "przekaznik.png")
+        self.shot("przekaznik")
+
+    def test_many_relays(self):
+        self.tab_relays("dwa")
+        page = self.page
+        tiles = page.locator(".tile")
+        self.assertEqual(tiles.locator("b").all_text_contents(), ["Maszt", "Przekaźnik 1", "Szopa"])
+        tiles.nth(2).click()
+        page.get_by_role("button", name="Ustaw zegar").click()
+        page.wait_for_timeout(200)
+        call = self.calls("relay")[-1]
+        self.assertEqual((call["key"], call["node"], call["action"]), ("eeeeeeeeeeee", "bbbbbb", "clock"))
+
+    def test_map(self):
+        self.tab_node()
+        page = self.page
+        page.evaluate("""customElements.define('ha-selector', class extends HTMLElement {
+            connectedCallback() { this.style.cssText = 'display:block;height:200px;background:#456'; window.mapa = this; } })""")
+        page.get_by_role("button", name="Wybierz z mapy").click()
+        page.wait_for_function("window.mapa")
+        self.assertEqual(page.evaluate("mapa.value"), {"latitude": 50.06, "longitude": 19.94})
+        page.evaluate(
+            "mapa.dispatchEvent(new CustomEvent('value-changed',"
+            " { detail: { value: { latitude: 52.123456, longitude: 17.5 } } }))"
+        )
+        page.get_by_role("button", name="Zapisz pozycję").click()
+        page.wait_for_timeout(100)
+        self.assertEqual(self.calls("node_set")[-1]["value"], {"lat": 52.12346, "lon": 17.5})
+
+    def test_old_page_after_update(self):
+        self.open()
+        self.page.evaluate("window.meshRadioChat.receive({ ...window.meshRadioChat.state, version: '9.9.9' })")
+        self.page.get_by_role("button", name="Odśwież").wait_for()
 
     def test_no_relay(self):
-        self.tab_node("bezprzekaznika")
+        self.tab_relays("bezprzekaznika")
         self.page.locator("text=Nie masz jeszcze przekaźnika").wait_for()
 
     def test_advert_in_chat(self):
