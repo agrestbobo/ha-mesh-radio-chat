@@ -25,6 +25,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "limit": 200,
     "limit_small": 100,
     "limit_direct": 1000,
+    "offline": 10,
 }
 RANGES = {
     "alarm_hours": (1, 72),
@@ -32,6 +33,7 @@ RANGES = {
     "limit": (50, 1000),
     "limit_small": (20, 500),
     "limit_direct": (100, 2000),
+    "offline": (1, 60),
 }
 
 DEFAULT_PREFS: dict[str, Any] = {
@@ -43,6 +45,7 @@ DEFAULT_PREFS: dict[str, Any] = {
     "order": [],
     "colors": {},
     "icons": "",
+    "notify": {"direct": True, "mention": True, "alarm": True, "offline": True, "convs": {}},
 }
 COLORS = ("mine", "other", "new", "alarm")
 MODES = ("normal", "muted", "hidden")
@@ -164,6 +167,21 @@ def unread(messages: list[dict[str, Any]], user_id: str, since: float) -> int:
     return sum(1 for msg in messages if msg["t"] > since and (not msg.get("o") or msg.get("u") not in (None, user_id)))
 
 
+def notify_reason(prefs: dict[str, Any], conv: str, msg: dict[str, Any], node: str, alarm: str) -> str | None:
+    """Dlaczego powiadomić o wiadomości. None = nie powiadamiać."""
+    choice, name = prefs["notify"], channel_name(conv)
+    if name is None:
+        return "direct" if choice["direct"] and not msg.get("o") else None
+    if msg.get("o") and not msg.get("u"):
+        return None  # nadane z automatyzacji
+    if name == alarm and choice["alarm"]:
+        return "alarm"
+    if choice["mention"] and node and not msg.get("o") and f"@[{node}]".lower() in msg["m"].lower():
+        return "mention"
+    # Kanał prywatny powiadamia od razu, publiczny dopiero po włączeniu
+    return "channel" if choice["convs"].get(conv, not is_public(name)) else None
+
+
 def trim(conv: str, messages: list[dict[str, Any]], settings: dict[str, Any], now: float) -> list[dict[str, Any]]:
     """Usuń stare i nadmiarowe wiadomości."""
     name = channel_name(conv)
@@ -214,6 +232,8 @@ def clean_account(account: dict[str, Any]) -> dict[str, Any]:
         while size(sign) > SIGNATURE_MAX:
             sign = sign[:-1]
         result["signature"] = sign
+    if re.fullmatch(r"mobile_app_[a-z0-9_]{1,80}", str(account.get("phone") or "")):
+        result["phone"] = account["phone"]
     return result
 
 
@@ -248,6 +268,16 @@ def clean_prefs(old: dict[str, Any], change: dict[str, Any]) -> dict[str, Any]:
             for key, value in change["colors"].items()
             if key in COLORS and isinstance(value, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", value)
         }
+    if isinstance(change.get("notify"), dict):
+        given = change["notify"]
+        notify = dict(DEFAULT_PREFS["notify"])
+        notify |= {
+            key: given[key] for key in ("direct", "mention", "alarm", "offline") if isinstance(given.get(key), bool)
+        }
+        if isinstance(given.get("convs"), dict):
+            chosen = list(given["convs"].items())[:300]
+            notify["convs"] = {str(conv)[:90]: on for conv, on in chosen if isinstance(on, bool)}
+        new["notify"] = notify
     if isinstance(change.get("icons"), str):
         new["icons"] = " ".join(change["icons"].split())[:300]
     return new

@@ -1,6 +1,7 @@
 """Uruchomienie, uprawnienia i wysyłka przez prawdziwe połączenie przeglądarki."""
 
 from homeassistant import config_entries
+from homeassistant.core import Context
 
 
 async def ask(client, name, **data):
@@ -87,3 +88,54 @@ async def test_import(hass, chat):
             "mesh_radio_chat", "importuj_historie", {"encje": ["sensor.dawny"]}, blocking=True, return_response=True
         )
         assert answer == {"dodane": expected}
+
+
+async def test_phone(hass, chat, radio, hass_read_only_user, hass_admin_user):
+    """Powiadomienie tylko dla uprawnionych, odpowiedź zawsze w imieniu właściciela telefonu."""
+    phone = []
+
+    async def notify(call):
+        phone.append((call.service, dict(call.data)))
+
+    for name in ("mobile_app_ala", "mobile_app_admin"):
+        hass.services.async_register("notify", name, notify)
+    service = hass.data["mesh_radio_chat"]
+    accounts = {
+        hass_read_only_user.id: {"channels": ["Rodzina"], "signature": "Ala:", "phone": "mobile_app_ala"},
+        hass_admin_user.id: {"channels": [], "phone": "mobile_app_admin"},
+    }
+    await service.async_set_settings({"accounts": accounts})
+    base = {"entry_id": radio[0].entry_id, "message_type": "channel", "sender_name": "Kolega"}
+
+    async def receive(channel, text, **more):
+        phone.clear()
+        hass.bus.async_fire("meshcore_message", {**base, "channel": channel, "message": text, **more})
+        await hass.async_block_till_done()
+        return {name for name, _ in phone}
+
+    assert await receive("#okolica", "@[WEZEL] hej") == {"mobile_app_admin"}
+    assert await receive("#okolica", "zwykła") == set()
+    assert await receive("", "tajne", message_type="direct", pubkey_prefix="abcdefabcdef") == {"mobile_app_admin"}
+    secret = phone[0][1]["data"]["actions"][0]["action"]
+    assert await receive("Rodzina", "obiad") == {"mobile_app_admin", "mobile_app_ala"}
+    action = next(data for name, data in phone if name == "mobile_app_ala")["data"]["actions"][0]["action"]
+
+    async def reply(action, user, text):
+        hass.bus.async_fire(
+            "mobile_app_notification_action",
+            {"action": action, "reply_text": text},
+            context=Context(user_id=user and user.id),
+        )
+        await hass.async_block_till_done()
+
+    await reply(action, None, "bez konta")
+    await reply(secret, hass_read_only_user, "podszywam się")
+    assert radio[1] == []
+    await reply(action, hass_read_only_user, "już idę")
+    assert [item["message"] for item in radio[1]] == ["Ala: @[Kolega] już idę"]
+    assert {"mobile_app_admin"} <= {name for name, data in phone if "już idę" in data["message"]}
+    phone.clear()
+    await reply(action, hass_read_only_user, "a" * 200)
+    assert len(radio[1]) == 1
+    assert phone[-1][0] == "mobile_app_ala"
+    assert "a" * 200 in phone[-1][1]["message"]

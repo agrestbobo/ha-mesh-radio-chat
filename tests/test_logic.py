@@ -21,8 +21,8 @@ class LogicTest(unittest.TestCase):
         self.assertEqual(logic.size("📻"), 4)
 
     def test_limits(self):
-        self.assertEqual(logic.limit_for(logic.channel_id("Rodzina"), "SQ3I-POZ"), 150)
-        self.assertEqual(logic.limit_for(logic.direct_id("ab" * 32), "SQ3I-POZ"), 160)
+        self.assertEqual(logic.limit_for(logic.channel_id("Rodzina"), "WEZEL-PL"), 150)
+        self.assertEqual(logic.limit_for(logic.direct_id("ab" * 32), "WEZEL-PL"), 160)
 
     def test_access(self):
         settings = {**logic.DEFAULT_SETTINGS, "accounts": {"a": {"channels": ["Rodzina"]}}}
@@ -72,6 +72,22 @@ class LogicTest(unittest.TestCase):
             {"t": 8, "o": True},
         ]
         self.assertEqual(logic.unread(messages, "ja", 1), 2)
+
+    def test_notifications(self):
+        def why(conv, msg, **choice):
+            prefs = {"notify": {**logic.DEFAULT_PREFS["notify"], **choice}}
+            return logic.notify_reason(prefs, conv, {"m": "hej", "s": "x", **msg}, "WEZEL", "#emergency")
+
+        self.assertEqual(why("mc:d:abc", {}), "direct")
+        self.assertIsNone(why("mc:d:abc", {}, direct=False))
+        self.assertEqual(why("mc:c:Rodzina", {}), "channel")
+        self.assertIsNone(why("mc:c:Rodzina", {}, convs={"mc:c:Rodzina": False}))
+        self.assertIsNone(why("mc:c:Rodzina", {"o": True}))
+        self.assertEqual(why("mc:c:Rodzina", {"o": True, "u": "ala"}), "channel")
+        self.assertIsNone(why("mc:c:#wlkp", {}))
+        self.assertEqual(why("mc:c:#wlkp", {"m": "@[wezel] hej"}), "mention")
+        self.assertEqual(why("mc:c:#emergency", {}), "alarm")
+        self.assertNotIn("phone", logic.clean_account({"phone": "persistent_notification"}))
 
     def test_trim(self):
         settings = {**logic.DEFAULT_SETTINGS, "limit": 3, "limit_small": 2, "months": 1}

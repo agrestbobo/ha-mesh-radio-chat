@@ -20,6 +20,7 @@ from homeassistant.util import dt as dt_util
 from . import logic
 from .const import DOMAIN
 from .meshcore import MeshCore, NetworkError
+from .powiadomienia import Notifier
 from .radio import Radio
 
 _LOGGER = logging.getLogger(__name__)
@@ -33,7 +34,7 @@ class Chat:
 
     def __init__(self, hass: HomeAssistant, node: MeshCore) -> None:
         """Przygotuj pamięć."""
-        self._hass = hass
+        self.hass = hass
         self.node = node
         self.radio = Radio()
         self.settings: dict[str, Any] = dict(logic.DEFAULT_SETTINGS)
@@ -46,6 +47,7 @@ class Chat:
         self._lock = asyncio.Lock()
         self._pending: dict[str, Any] | None = None
         self._unsubs: list[CALLBACK_TYPE] = []
+        self._notifier: Notifier | None = None
 
     async def async_start(self) -> None:
         """Wczytaj dane i zacznij słuchać."""
@@ -71,14 +73,17 @@ class Chat:
                 "disconnected": self._on_link,
             }
         )
-        self._unsubs.append(async_track_time_interval(self._hass, self._async_tick, timedelta(minutes=10)))
+        self._unsubs.append(async_track_time_interval(self.hass, self._async_tick, timedelta(minutes=10)))
         await self.node.async_refresh(True)
         self._trim()
+        self._notifier = Notifier(self.hass, self)
 
     async def async_stop(self) -> None:
         """Zapisz i odłącz."""
         self.node.async_close()
         self._send_all({"type": "stopped"})
+        if self._notifier:
+            self._notifier.async_close()
         self._listeners.clear()
         while self._unsubs:
             self._unsubs.pop()()
@@ -171,12 +176,14 @@ class Chat:
 
     @callback
     def _on_link(self, _data: dict[str, Any]) -> None:
-        self._hass.async_create_task(self._async_link())
+        self.hass.async_create_task(self._async_link())
 
     async def _async_link(self) -> None:
         # Czujnik stanu węzła zmienia się chwilę po zdarzeniu
         await asyncio.sleep(3)
         await self.node.async_refresh(True)
+        if self._notifier:
+            self._notifier.async_link(self.node.online)
         self.async_reset()
 
     async def _async_tick(self, _now: Any) -> None:
@@ -205,6 +212,12 @@ class Chat:
             self.async_reset()
         else:
             self._send(conv, {"type": "message", "conv": conv, "msg": msg})
+        if self._notifier:
+            self.hass.async_create_task(self._notifier.async_message(conv, self._name(conv), msg))
+
+    def _name(self, conv: str) -> str:
+        name = logic.channel_name(conv)
+        return name or str((self.node.contact(conv[5:]) or {}).get("adv_name") or conv[5:])
 
     def _author_by_signature(self, text: str) -> dict[str, Any]:
         for user_id, account in self.settings["accounts"].items():
@@ -248,7 +261,8 @@ class Chat:
             self._config.async_delay_save(self._config_data, _SAVE_DELAY)
         return self._users[user.id]
 
-    def _prefs(self, user: User) -> dict[str, Any]:
+    def prefs(self, user: User) -> dict[str, Any]:
+        """Ustawienia „Mój czat” jednego konta."""
         return {**logic.DEFAULT_PREFS, **self._user(user)["prefs"]}
 
     def _since(self, user: User, conv: str) -> float:
@@ -292,7 +306,8 @@ class Chat:
                 "entities": self.node.async_entities(),
             },
             "alarm": {"channel": self.settings["alarm"], "hours": self.settings["alarm_hours"]},
-            "prefs": self._prefs(user),
+            "prefs": self.prefs(user),
+            "phone": bool((self.settings["accounts"].get(user.id) or {}).get("phone")),
             "convs": [self._conv(user, conv, exists) for conv, exists in convs.items() if self.allowed(user, conv)],
         }
         if user.is_admin:
@@ -356,9 +371,12 @@ class Chat:
         else:
             data["read"][conv] = now
         await self._save_config()
-        self.async_reset(user.id) if conv is None else self._send_user(
-            user.id, {"type": "read", "conv": conv, "since": now}
-        )
+        if conv is None:
+            self.async_reset(user.id)
+        else:
+            self._send_user(user.id, {"type": "read", "conv": conv, "since": now})
+        if self._notifier:
+            await self._notifier.async_clear(user.id, conv)
 
     @callback
     def _send_user(self, user_id: str, event: dict[str, Any]) -> None:
@@ -371,7 +389,7 @@ class Chat:
         data = self._user(user)
         data["prefs"] = logic.clean_prefs(data["prefs"], change)
         await self._save_config()
-        self._send_user(user.id, {"type": "prefs", "prefs": self._prefs(user)})
+        self._send_user(user.id, {"type": "prefs", "prefs": self.prefs(user)})
 
     async def async_set_settings(self, change: dict[str, Any]) -> None:
         """Zapisz ustawienia wspólne."""
@@ -389,8 +407,9 @@ class Chat:
                 "admin": user.is_admin,
                 "channels": (self.settings["accounts"].get(user.id) or {}).get("channels", []),
                 "signature": logic.signature(self.settings, user.id, user.name or "", user.is_admin),
+                "phone": (self.settings["accounts"].get(user.id) or {}).get("phone", ""),
             }
-            for user in await self._hass.auth.async_get_users()
+            for user in await self.hass.auth.async_get_users()
             if user.is_active and not user.system_generated
         ]
 
@@ -441,7 +460,7 @@ class Chat:
 
         # Po kolei, żeby stan jednej wiadomości nie trafił do drugiej
         async with self._lock:
-            done = self._hass.loop.create_future()
+            done = self.hass.loop.create_future()
             self._pending = {"conv": conv, "text": content, "author": author, "done": done}
             self._pending["target"] = ("direct", None) if name is None else ("channel", self.node.channels[name])
             context = Context(user_id=user.id)
@@ -469,7 +488,7 @@ class Chat:
         """Przenieś wiadomości z czujników dawnego czatu. Można powtórzyć bez duplikatów."""
         count = 0
         for entity_id in entity_ids:
-            state = self._hass.states.get(entity_id)
+            state = self.hass.states.get(entity_id)
             for item in (state.attributes.get("wiadomosci") if state else None) or []:
                 sent = dt_util.parse_datetime(str(item.get("t")))
                 if sent is None or not (parsed := logic.old_message(item, sent.timestamp())):

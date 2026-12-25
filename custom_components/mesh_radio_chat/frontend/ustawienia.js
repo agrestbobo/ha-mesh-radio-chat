@@ -65,6 +65,7 @@ class Settings extends HTMLElement {
   async _load() {
     try {
       this._accounts = await this._client.call("accounts");
+      this._phones = await this._client.call("phones");
       this._relays = await this._client.call("radio", { hours: this._hours });
     } catch (err) {
       this.shadowRoot.replaceChildren(el("style", {}, CSS), el("main", {}, el("p", { class: "error" }, W.problem(err))));
@@ -113,6 +114,8 @@ class Settings extends HTMLElement {
       })),
       !account.admin && el("p", { class: "muted" }, t("accessHelp")),
       el("label", { class: "stack" }, el("span", {}, t("sign")), el("input", { class: "field", value: account.signature, maxLength: 30, placeholder: t("noSign"), oninput: (ev) => show(ev.target.value.trim()), onchange: (ev) => change({ signature: ev.target.value.trim() }) })),
+      el("label", { class: "stack" }, el("span", {}, t("phone")), el("select", { class: "field", onchange: (ev) => change({ phone: ev.target.value }) },
+        [...new Set(["", ...this._phones, account.phone || ""])].map((name) => el("option", { value: name, selected: name === (account.phone || "") }, name.replace("mobile_app_", "").replaceAll("_", " ") || t("noPhone")))), el("span", { class: "muted" }, t("phoneHelp"))),
       el("p", { class: "muted" }, `${t("signHelp")} ${t("receiver")}: `, preview));
   }
 
@@ -149,7 +152,7 @@ class Settings extends HTMLElement {
     return el("section", { class: "card" }, el("h2", {}, t("radio")), el("p", { class: "muted" }, t("snr")),
       el("div", { class: "pills" }, [[24, "h24"], [72, "days3"], [168, "days7"]].map(([hours, key]) => el("button", { class: "chip", type: "button", "aria-pressed": String(hours === this._hours), onclick: () => { this._hours = hours; this._load(); } }, t(key)))),
       list, el("div", { class: "pills" }, this._action(t("advert"), () => ({ action: "advert" })), this._action(t("reboot"), () => ({ action: "reboot" }), t("rebootSure"))),
-      el("p", { class: "muted" }, t("advertHelp")));
+      el("p", { class: "muted" }, t("advertHelp")), this._slider("offline", t("offlineAfter"), "min", 1, 60, 1, 10));
   }
 
   _action(label, data, question) {

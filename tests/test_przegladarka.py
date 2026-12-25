@@ -193,6 +193,9 @@ class BrowserTest(unittest.TestCase):
         )
         self.assertEqual(style, ["rgb(255, 255, 170)", "rgb(17, 17, 17)"])
         self.page.get_by_role("button", name="Przywróć kolory z motywu").click()
+        self.page.locator(".prefs label", has_text="Powiadom: Rodzina").locator("input").uncheck()
+        self.page.wait_for_timeout(100)
+        self.assertEqual(self.calls("prefs")[-1]["prefs"]["notify"]["convs"], {"mc:c:Rodzina": False})
         self.page.locator(".prefs select").nth(1).select_option("hidden")
         self.page.wait_for_timeout(100)
         self.assertEqual(self.item("Rodzina").count(), 0)
@@ -210,6 +213,11 @@ class BrowserTest(unittest.TestCase):
         saved = self.calls("settings")[-1]["settings"]["accounts"]
         self.assertEqual(saved["ala"]["channels"], ["Rodzina", "#okolica"])
         self.assertEqual(saved["tablet"], {"channels": ["Rodzina"], "signature": "Kuchnia:"})
+        self.page.locator("label", has_text="Telefon do powiadomień").locator("select").select_option(
+            "mobile_app_telefon_ali"
+        )
+        self.page.wait_for_timeout(100)
+        self.assertEqual(self.calls("settings")[-1]["settings"]["accounts"]["ala"]["phone"], "mobile_app_telefon_ali")
         self.page.get_by_role("button", name="Restart węzła").click()
         self.assertEqual(self.calls("node"), [])
         self.page.locator("input[placeholder*='#krakow']").fill("Nowy")

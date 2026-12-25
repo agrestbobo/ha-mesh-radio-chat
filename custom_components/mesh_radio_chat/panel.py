@@ -17,6 +17,7 @@ from homeassistant.core import HomeAssistant, callback
 from .chat import Chat
 from .const import DOMAIN, PANEL_URL, VERSION
 from .meshcore import NetworkError
+from .powiadomienia import phones
 
 _FILES = f"/{DOMAIN}_files"
 _CONV = vol.All(str, vol.Match(r"^mc:[cd]:."), vol.Length(max=90))
@@ -38,6 +39,7 @@ async def async_setup_panel(hass: HomeAssistant) -> None:
         _radio,
         _accounts,
         _people,
+        _phones,
         _settings,
         _delete,
         _node,
@@ -155,6 +157,11 @@ async def _accounts(chat: Chat, connection: websocket_api.ActiveConnection, msg:
 async def _people(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
     await chat.node.async_refresh(True)
     return chat.node.people()
+
+
+@_command("phones", admin=True)
+async def _phones(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
+    return phones(chat.hass)
 
 
 @_command("settings", {vol.Required("settings"): dict}, admin=True)

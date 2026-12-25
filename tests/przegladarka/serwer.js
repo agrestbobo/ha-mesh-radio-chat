@@ -11,16 +11,16 @@ export const hass = ({ admin = true, empty = false, language = "pl" } = {}) => {
     "mc:c:Public": [],
     "mc:d:abcdefabcdef": [m(90, "WEZEL", "Jaki masz zasięg?", { o: true, u: "robert", n: "Robert", to: "Kolega", x: { ack: false, end: true } }), m(12, "Kolega", "Spokojnie łapię miasto.", { h: 3, d: 5.5, k: "abcdefabcdef", r: ["Las", "Komin", "Wieża Północ"] })],
   };
-  const settings = { accounts: { ala: { channels: ["Rodzina"] }, tablet: { channels: ["Rodzina"], signature: "Kuchnia:" } }, regions: { "#okolica": "okolica" }, default_region: "", small: ["#test"], alarm: "#emergency", alarm_hours: 24, months: 6, limit: 200, limit_small: 100, limit_direct: 1000 };
+  const settings = { accounts: { ala: { channels: ["Rodzina"] }, tablet: { channels: ["Rodzina"], signature: "Kuchnia:" } }, regions: { "#okolica": "okolica" }, default_region: "", small: ["#test"], alarm: "#emergency", alarm_hours: 24, months: 6, limit: 200, limit_small: 100, limit_direct: 1000, offline: 10 };
   const users = [{ id: "robert", name: "Robert", admin: true }, { id: "ala", name: "Ala" }, { id: "tablet", name: "Tablet" }];
-  const prefs = { size: 16, details: true, collapse: true, filter: "all", modes: {}, order: [], colors: {}, icons: "📻 🏡" };
+  const prefs = { size: 16, details: true, collapse: true, filter: "all", modes: {}, order: [], colors: {}, icons: "📻 🏡", notify: { direct: true, mention: true, alarm: true, offline: true, convs: {} } };
   const read = Object.fromEntries(Object.keys(data).map((conv) => [conv, now - 30 * 60]));
   const allowed = (conv) => admin || (settings.accounts[me].channels || []).some((name) => conv === `mc:c:${name}`);
   const sign = admin ? "" : "Ala:";
   const unread = (conv) => data[conv].filter((x) => x.t > read[conv] && (!x.o || (x.u && x.u !== me))).length;
   const listeners = new Set(), calls = [];
   const state = () => JSON.parse(JSON.stringify({
-    type: "state", user: { id: me, name: admin ? "Robert" : "Ala", admin }, signature: sign,
+    type: "state", phone: admin, user: { id: me, name: admin ? "Robert" : "Ala", admin }, signature: sign,
     node: { name: "WEZEL", online: true, entities: { battery_percentage: "sensor.b", noise_floor: "sensor.n", last_snr: "sensor.s", nb_recv: "sensor.r" } },
     alarm: { channel: settings.alarm, hours: settings.alarm_hours }, prefs, ...(admin ? { settings } : {}),
     convs: empty ? [] : Object.keys(data).filter(allowed).map((conv) => {
@@ -40,6 +40,7 @@ export const hass = ({ admin = true, empty = false, language = "pl" } = {}) => {
     settings: ({ settings: change }) => { Object.assign(settings, change); send(state()); },
     accounts: () => users.map((user) => ({ admin: false, ...user, channels: settings.accounts[user.id]?.channels || [], signature: settings.accounts[user.id]?.signature ?? (user.admin ? "" : `${user.name}:`) })),
     radio: ({ hours }) => [["Wieża Północ", 7], ["Komin", 2.5], ["Las", -4]].map(([name, snr], n) => ({ name, packets: 90 - n, snr, points: Array.from({ length: 12 }, (_, i) => [now - (12 - i) * hours * 300, snr + Math.sin(i + n) * 3]) })),
+    phones: () => ["mobile_app_telefon_ali"],
     people: () => [{ key: "abcdefabcdef", name: "Kolega", added: true }, { key: "111111111111", name: "Nowy znajomy", added: false }],
     delete: ({ ids }) => { for (const key of Object.keys(data)) data[key] = data[key].filter((x) => !ids.includes(x.i)); send({ type: "delete", ids }); },
     node: ({ action }) => { if (action === "add_channel") throw { code: "no_slot" }; },

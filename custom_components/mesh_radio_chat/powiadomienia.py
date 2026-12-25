@@ -1,0 +1,198 @@
+"""Powiadomienia na telefon z odpowiedzią. Telefon do konta przypisuje administrator."""
+
+from __future__ import annotations
+
+from collections import OrderedDict
+import logging
+from typing import TYPE_CHECKING, Any
+import uuid
+
+from homeassistant.core import CALLBACK_TYPE, Event, HomeAssistant, callback
+from homeassistant.helpers.event import async_call_later
+
+from . import logic
+from .const import PANEL_URL
+from .meshcore import NetworkError
+
+if TYPE_CHECKING:
+    from .chat import Chat
+
+_LOGGER = logging.getLogger(__name__)
+_ACTION = "MESH_RADIO_CHAT_"
+_KEEP = 200
+_TEXTS = {
+    "pl": {
+        "title": "Czat radiowy",
+        "alarm": "Kanał alarmowy",
+        "mention": "oznaczył(a) Cię",
+        "reply": "Odpowiedz",
+        "read": "Przeczytane",
+        "failed": "Nie wysłano odpowiedzi",
+        "old": "Ta odpowiedź przyszła za późno. Otwórz czat i wyślij ją jeszcze raz.",
+        "too_long": "Wiadomość jest za długa.",
+        "offline": "Węzeł radiowy nie odpowiada od {} min.",
+        "online": "Węzeł radiowy znów działa.",
+    },
+    "en": {
+        "title": "Radio chat",
+        "alarm": "Emergency channel",
+        "mention": "mentioned you",
+        "reply": "Reply",
+        "read": "Mark as read",
+        "failed": "Reply not sent",
+        "old": "This reply came too late. Open the chat and send it again.",
+        "too_long": "The message is too long.",
+        "offline": "The radio node has not responded for {} min.",
+        "online": "The radio node is back.",
+    },
+}
+
+
+def phones(hass: HomeAssistant) -> list[str]:
+    """Telefony z aplikacją Home Assistanta."""
+    return sorted(name for name in hass.services.async_services_for_domain("notify") if name.startswith("mobile_app_"))
+
+
+class Notifier:
+    """Kto, o czym i jak ma się dowiedzieć."""
+
+    def __init__(self, hass: HomeAssistant, chat: Chat) -> None:
+        """Przygotuj pamięć odpowiedzi."""
+        self._hass = hass
+        self._chat = chat
+        self._replies: OrderedDict[str, tuple[str, str]] = OrderedDict()
+        self._shown: set[tuple[str, str]] = set()
+        self._timer: CALLBACK_TYPE | None = None
+        self._offline = False
+        self._unsub = hass.bus.async_listen("mobile_app_notification_action", self._on_action)
+
+    @callback
+    def async_close(self) -> None:
+        """Przestań słuchać."""
+        self._unsub()
+        if self._timer:
+            self._timer()
+
+    def _text(self, key: str) -> str:
+        return _TEXTS["pl" if self._hass.config.language == "pl" else "en"][key]
+
+    def _phone(self, user_id: str) -> str | None:
+        phone = (self._chat.settings["accounts"].get(user_id) or {}).get("phone")
+        return phone if phone and self._hass.services.has_service("notify", phone) else None
+
+    async def _notify(self, phone: str, message: str, title: str, data: dict[str, Any]) -> None:
+        try:
+            await self._hass.services.async_call(
+                "notify", phone, {"message": message, "title": title, "data": data}, blocking=True
+            )
+        except Exception as err:  # noqa: BLE001 - brak telefonu nie może zatrzymać czatu
+            _LOGGER.warning("Nie wysłano powiadomienia na %s: %s", phone, err)
+
+    async def async_message(self, conv: str, name: str, msg: dict[str, Any]) -> None:
+        """Nowa cudza wiadomość albo wiadomość innego domownika."""
+        for user_id in list(self._chat.settings["accounts"]):
+            if not (phone := self._phone(user_id)) or msg.get("u") == user_id:
+                continue
+            user = await self._hass.auth.async_get_user(user_id)
+            if user is None or not user.is_active or not self._chat.allowed(user, conv):
+                continue
+            reason = logic.notify_reason(
+                self._chat.prefs(user), conv, msg, self._chat.node.node_name, self._chat.settings["alarm"]
+            )
+            if reason:
+                await self._send(user_id, phone, conv, name, msg, reason)
+
+    async def _send(self, user_id: str, phone: str, conv: str, name: str, msg: dict[str, Any], reason: str) -> None:
+        token = uuid.uuid4().hex[:10]
+        author = msg.get("n") or msg["s"]
+        # Na kanale odpowiedź zaczyna się od @[nadawca], tak jak w aplikacji
+        tag = "" if msg.get("o") or logic.channel_name(conv) is None else f"@[{msg['s']}] "
+        self._replies[token] = (conv, tag)
+        while len(self._replies) > _KEEP:
+            self._replies.popitem(last=False)
+        self._shown.add((user_id, conv))
+        text = msg["m"]
+        if msg.get("g") and text.startswith(f"{msg['g']} "):
+            text = text[len(msg["g"]) + 1 :]
+        head = {"alarm": f"{self._text('alarm')}: ", "mention": ""}.get(reason, "")
+        who = f"{author} {self._text('mention')}" if reason == "mention" else author
+        address = f"/{PANEL_URL}#{conv.replace('#', '%23').replace(' ', '%20')}"
+        data: dict[str, Any] = {
+            "tag": f"mesh_radio_chat_{conv}",
+            "group": "mesh_radio_chat",
+            "clickAction": address,
+            "url": address,
+            "ttl": 0,
+            "priority": "high",
+            "channel": self._text("alarm" if reason == "alarm" else "title"),
+            "actions": [
+                {"action": f"{_ACTION}REPLY_{token}", "title": self._text("reply"), "behavior": "textInput"},
+                {"action": f"{_ACTION}READ_{token}", "title": self._text("read")},
+            ],
+        }
+        if reason == "alarm":
+            data["importance"] = "high"
+        await self._notify(phone, f"{who}: {text}", f"{head}{name}", data)
+
+    async def async_clear(self, user_id: str, conv: str | None) -> None:
+        """Przeczytane na ekranie, więc powiadomienie znika z telefonu."""
+        for shown in [item for item in self._shown if item[0] == user_id and conv in (None, item[1])]:
+            self._shown.discard(shown)
+            if phone := self._phone(user_id):
+                await self._notify(phone, "clear_notification", "", {"tag": f"mesh_radio_chat_{shown[1]}"})
+
+    async def _on_action(self, event: Event) -> None:
+        kind, _, token = str(event.data.get("action") or "").removeprefix(_ACTION).partition("_")
+        if not str(event.data.get("action") or "").startswith(_ACTION) or not event.context.user_id:
+            return
+        # Uprawnienia zawsze według właściciela telefonu, a nie treści powiadomienia
+        user = await self._hass.auth.async_get_user(event.context.user_id)
+        if user is None:
+            return
+        conv, tag = self._replies.get(token, (None, ""))
+        problem = "old" if conv is None and kind == "REPLY" else None
+        if conv and self._chat.allowed(user, conv):
+            text = str(event.data.get("reply_text") or "").strip()
+            if kind == "REPLY" and text:
+                try:
+                    await self._chat.async_send(user, conv, tag + text)
+                except NetworkError as err:
+                    problem = "too_long" if err.code == "too_long" else "failed"
+            if not problem:
+                await self._chat.async_read(user, conv)
+        if problem and (phone := self._phone(user.id)):
+            detail = "" if problem == "failed" else self._text(problem)
+            text = str(event.data.get("reply_text") or "")
+            await self._notify(phone, f"{detail} „{text}”".strip(), self._text("failed"), {"group": "mesh_radio_chat"})
+
+    # ---- węzeł ----
+
+    @callback
+    def async_link(self, online: bool) -> None:
+        """Węzeł połączył się albo zniknął. Krótkie przerwy pomijamy."""
+        if self._timer:
+            self._timer()
+            self._timer = None
+        if online:
+            if self._offline:
+                self._offline = False
+                self._hass.async_create_task(self._async_admins(self._text("online")))
+            return
+        minutes = self._chat.settings["offline"]
+
+        async def check(_now: Any) -> None:
+            self._timer = None
+            if not self._chat.node.online:
+                self._offline = True
+                await self._async_admins(self._text("offline").format(minutes))
+
+        if not self._offline:
+            self._timer = async_call_later(self._hass, minutes * 60, check)
+
+    async def _async_admins(self, message: str) -> None:
+        for user_id in list(self._chat.settings["accounts"]):
+            user = await self._hass.auth.async_get_user(user_id)
+            if not user or not user.is_admin or not self._chat.prefs(user)["notify"]["offline"]:
+                continue
+            if phone := self._phone(user_id):
+                await self._notify(phone, message, self._text("title"), {"tag": "mesh_radio_chat_node"})
