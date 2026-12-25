@@ -57,7 +57,7 @@ export const hass = ({ admin = true, empty = false, language = "pl" } = {}) => {
     read: ({ conv }) => { for (const key of conv ? [conv] : Object.keys(data)) read[key] = Date.now() / 1000; send(conv ? { type: "read", conv, since: read[conv] } : state()); },
     prefs: ({ prefs: change }) => { Object.assign(prefs, change); send({ type: "prefs", prefs }); },
     settings: ({ settings: change }) => { Object.assign(settings, change); send(state()); },
-    accounts: () => users.map((user) => ({ admin: false, ...user, channels: settings.accounts[user.id]?.channels || [], signature: settings.accounts[user.id]?.signature ?? (user.admin ? "" : `${user.name}:`) })),
+    accounts: () => users.map((user) => ({ admin: false, ...user, node: settings.accounts[user.id]?.node || "", channels: settings.accounts[user.id]?.channels || [], signature: settings.accounts[user.id]?.signature ?? (user.admin ? "" : `${user.name}:`) })),
     radio: ({ hours }) => [["Wieża Północ", 7], ["Komin", 2.5], ["Las", -4]].map(([name, snr], n) => ({ name, packets: 90 - n, snr, points: Array.from({ length: 12 }, (_, i) => [now - (12 - i) * hours * 300, snr + Math.sin(i + n) * 3]) })),
     phones: () => ["mobile_app_telefon_ali"],
     people: () => [{ key: "abcdefabcdef", name: "Kolega", added: true }, { key: "111111111111", name: "Nowy znajomy", added: false }, { key: "222222222222", name: "Kominiarz", added: false }, { key: "333333333333", name: "Rowerzysta", added: true }, { key: "444444444444", name: "Rowerzysta", added: false }],

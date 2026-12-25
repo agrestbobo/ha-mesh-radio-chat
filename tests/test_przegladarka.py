@@ -305,6 +305,7 @@ class BrowserTest(unittest.TestCase):
         page.get_by_label("Nadaje przez węzeł").select_option("bbbbbb")
         page.wait_for_timeout(100)
         self.assertEqual(self.calls("settings")[-1]["settings"]["accounts"]["ala"]["node"], "bbbbbb")
+        self.assertEqual(page.get_by_label("Nadaje przez węzeł").input_value(), "bbbbbb")
         self.shot("konto_wezel")
         page.get_by_role("tab", name="Czat", exact=True).click()
         self.item("#okolica").click()
