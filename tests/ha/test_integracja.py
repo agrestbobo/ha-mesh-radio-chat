@@ -1,7 +1,12 @@
 """Uruchomienie, uprawnienia i wysyłka przez prawdziwe połączenie przeglądarki."""
 
+from datetime import timedelta
+
+from pytest_homeassistant_custom_component.common import async_fire_time_changed
+
 from homeassistant import config_entries
 from homeassistant.core import Context
+from homeassistant.util import dt as dt_util
 
 
 async def ask(client, name, **data):
@@ -69,6 +74,22 @@ async def test_chat(hass, chat, radio, hass_ws_client, hass_read_only_access_tok
     people = (await ask(admin, "people"))["result"]
     assert people == [{"key": "abcdefabcdef", "name": "Kolega", "added": True}]
     assert (await ask(admin, "radio", hours=24))["result"] == []
+
+
+async def test_channels_arriving_late(hass, chat, radio, hass_ws_client):
+    """Tuż po starcie MeshCore zna tylko część kanałów."""
+    names = hass.data["test_channels"]
+    data = hass.data["mesh_radio_chat"]
+    names.append("#pozny")
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=6))
+    await hass.async_block_till_done()
+    assert data.node.channels["#pozny"] == 3
+    # Kanał, którego jeszcze nie było: wysyłka sprawdza go od razu
+    names.append("#nowszy")
+    admin = await hass_ws_client(hass)
+    assert (await ask(admin, "send", conv="mc:c:#nowszy", text="hej"))["success"]
+    assert radio[1][-1]["channel_idx"] == 4
+    assert (await ask(admin, "send", conv="mc:c:#brak", text="hej"))["error"]["code"] == "no_channel"
 
 
 async def test_files_and_unloading(hass, chat, hass_client):

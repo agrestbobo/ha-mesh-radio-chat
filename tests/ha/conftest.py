@@ -25,8 +25,9 @@ async def radio(hass):
     entry.add_to_hass(hass)
     sent = []
 
+    names = hass.data["test_channels"] = ["Public", "Rodzina", "#okolica"]
+
     async def channels(call):
-        names = ["Public", "Rodzina", "#okolica"]
         return {"channels": [{"channel_idx": i, "channel_name": name} for i, name in enumerate(names)]}
 
     async def contacts(call):

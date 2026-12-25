@@ -13,7 +13,7 @@ import uuid
 from homeassistant.auth.models import User
 from homeassistant.core import CALLBACK_TYPE, Context, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
-from homeassistant.helpers.event import async_track_time_interval
+from homeassistant.helpers.event import async_call_later, async_track_time_interval
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
@@ -27,6 +27,9 @@ _LOGGER = logging.getLogger(__name__)
 _SAVE_DELAY = 30
 _PAGE = 50
 _SEARCH = 60
+
+
+SETTLE = (5, 10, 15, 30, 60, 120)  # sekundy między sprawdzeniami kanałów po starcie
 
 
 class Chat:
@@ -48,6 +51,8 @@ class Chat:
         self._pending: dict[str, Any] | None = None
         self._unsubs: list[CALLBACK_TYPE] = []
         self._notifier: Notifier | None = None
+        self._settling: CALLBACK_TYPE | None = None
+        self._stopped = False
 
     async def async_start(self) -> None:
         """Wczytaj dane i zacznij słuchać."""
@@ -75,12 +80,17 @@ class Chat:
         )
         self._unsubs.append(async_track_time_interval(self.hass, self._async_tick, timedelta(minutes=10)))
         await self.node.async_refresh(True)
+        self._settle()
         self._trim()
         self._notifier = Notifier(self.hass, self)
 
     async def async_stop(self) -> None:
         """Zapisz i odłącz."""
+        self._stopped = True
         self.node.async_close()
+        if self._settling:
+            self._settling()
+            self._settling = None
         self._send_all({"type": "stopped"})
         if self._notifier:
             self._notifier.async_close()
@@ -178,10 +188,29 @@ class Chat:
     def _on_link(self, _data: dict[str, Any]) -> None:
         self.hass.async_create_task(self._async_link())
 
+    @callback
+    def _settle(self, step: int = 0) -> None:
+        """Po starcie MeshCore zna tylko 4 kanały, a resztę wczytuje z węzła, więc sprawdź kilka razy."""
+        if self._settling:
+            self._settling()
+            self._settling = None
+        if self._stopped or step >= len(SETTLE):
+            return
+
+        async def check(_now: Any) -> None:
+            self._settling = None
+            if await self.node.async_refresh(True):
+                self.async_reset()
+            if not self._settling:
+                self._settle(step + 1)
+
+        self._settling = async_call_later(self.hass, SETTLE[step], check)
+
     async def _async_link(self) -> None:
         # Czujnik stanu węzła zmienia się chwilę po zdarzeniu
         await asyncio.sleep(3)
         await self.node.async_refresh(True)
+        self._settle()
         if self._notifier:
             self._notifier.async_link(self.node.online)
         self.async_reset()
@@ -453,6 +482,8 @@ class Chat:
         if logic.size(content) > logic.limit_for(conv, self.node.node_name):
             raise NetworkError("too_long")
         name = logic.channel_name(conv)
+        if name is not None and name not in self.node.channels and await self.node.async_refresh(True):
+            self.async_reset()
         if name is not None and name not in self.node.channels:
             raise NetworkError("no_channel")
         if name is None and self.node.contact(conv[5:]) is None:
