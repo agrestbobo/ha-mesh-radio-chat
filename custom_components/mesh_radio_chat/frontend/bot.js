@@ -23,9 +23,12 @@ const INSERTS = { sender: "nadawca", time: "godzina", channel: "kanal", hops: "h
 const SWITCH = ["turn_on", "turn_off"], PRESS = ["press"];
 const ACTIONS = { light: SWITCH, switch: SWITCH, input_boolean: SWITCH, fan: SWITCH, humidifier: SWITCH, siren: SWITCH, climate: SWITCH, water_heater: SWITCH, media_player: [...SWITCH, "media_play", "media_pause", "media_stop"], vacuum: ["start", "stop", "return_to_base"], lawn_mower: ["start_mowing", "pause", "dock"], scene: ["turn_on"], script: ["turn_on"], automation: ["trigger"], button: PRESS, input_button: PRESS, valve: ["open_valve", "close_valve"], cover: ["open_cover", "close_cover", "stop_cover"], lock: ["lock", "unlock", "open"], alarm_control_panel: ["alarm_arm_home", "alarm_arm_away", "alarm_arm_night", "alarm_disarm"] };
 const LOCKED = ["lock", "alarm_control_panel"], MODES = ["reply", "careful", "full"];
+// Rodzaje do zawężenia listy. Każdy typ z ACTIONS jest w dokładnie jednym
+const KINDS = { light: ["light"], switch: ["switch", "input_boolean"], scene: ["scene", "script"], automation: ["automation"], button: ["button", "input_button"], climate: ["climate", "water_heater", "fan", "humidifier"], media: ["media_player"], vacuum: ["vacuum", "lawn_mower"], cover: ["cover", "valve"], lock: ["lock", "alarm_control_panel", "siren"] };
+const domainOf = (entity) => (entity || "").split(".")[0];
 const HELP = "https://github.com/agrestbobo/ha-mesh-radio-chat/blob/main/docs/";
 const CODE = "•";
-const services = (entity) => ACTIONS[(entity || "").split(".")[0]] || [];
+const services = (entity) => ACTIONS[domainOf(entity)] || [];
 const serviceName = (entity, service) => t(/^(scene|script)\./.test(entity) ? "s_start" : `s_${service}`);
 const isPublic = (id) => { const name = id.slice(5); return name.startsWith("#") || name.toLowerCase() === "public"; };
 const token = (name) => `{${W.locale() === "pl" ? INSERTS[name] : name}}`;
@@ -217,24 +220,33 @@ class Bot extends Page {
     const choose = () => {
       const names = services(rule.action.entity);
       if (!names.includes(rule.action.service)) rule.action.service = names[0] || "";
-      service.replaceChildren(...(names.length ? [el("label", { class: "stack" }, t("serviceDo"), el("select", { class: "field", onchange: (ev) => { rule.action.service = ev.target.value; this._changed(); } }, names.map((name) => el("option", { value: name, selected: name === rule.action.service }, serviceName(rule.action.entity, name)))))] : []));
+      service.replaceChildren(...(names.length ? [el("label", { class: "stack" }, t("serviceDo"), el("select", { class: "field", onchange: (ev) => { rule.action.service = ev.target.value; this._changed(); } }, names.map((name) => el("option", { value: name, selected: name === rule.action.service }, serviceName(rule.action.entity, name))))), domainOf(rule.action.entity) === "automation" && el("p", { class: "muted" }, t("autoHelp2"))].filter(Boolean) : []));
     };
     const pick = (entity) => { rule.action.entity = entity; choose(); this._changed(); };
     choose();
-    W.mapPicker().then((ready) => {
+    // W trybie ostrożnym zamków i alarmu nie ma, więc z ostatniego rodzaju zostają syreny
+    const allowed = (names) => names.filter((name) => this._bot.mode === "full" || !LOCKED.includes(name));
+    const present = new Set([...Object.keys(this._client.hass.states || {}), rule.action.entity].map(domainOf));
+    const kinds = Object.entries(KINDS).map(([id, names]) => [id, allowed(names)]).filter(([, names]) => names.some((name) => present.has(name)));
+    let kind = kinds.find(([, names]) => names.includes(domainOf(rule.action.entity)))?.[0] || "all";
+    const list = () => W.mapPicker().then((ready) => {
+      const domain = kinds.find(([id]) => id === kind)?.[1] || allowed(Object.keys(ACTIONS));
       const field = ready
-        ? Object.assign(document.createElement("ha-selector"), { hass: this._client.hass, selector: { entity: { filter: [{ domain: Object.keys(ACTIONS).filter((name) => this._bot.mode === "full" || !LOCKED.includes(name)) }] } }, value: rule.action.entity })
-        : el("input", { class: "field", type: "text", value: rule.action.entity, placeholder: "light.salon", "aria-label": t("entity"), oninput: (ev) => pick(ev.target.value.trim()) });
+        ? Object.assign(document.createElement("ha-selector"), { hass: this._client.hass, selector: { entity: { filter: [{ domain }] } }, value: rule.action.entity })
+        : el("input", { class: "field", type: "text", value: rule.action.entity, placeholder: `${domain[0]}.salon`, "aria-label": t("entity"), oninput: (ev) => pick(ev.target.value.trim()) });
       field.addEventListener("value-changed", (ev) => { ev.stopPropagation(); field.value = ev.detail.value || ""; pick(field.value); });
-      box.replaceChildren(t("entity"), field);
+      box.replaceChildren(t("entity"), field, el("span", { class: "muted" }, t("entityHelp")));
     });
+    const filter = el("label", { class: "stack" }, t("kind"), el("select", { class: "field", onchange: (ev) => { kind = ev.target.value; pick(""); list(); } },
+      ["all", ...kinds.map(([id]) => id)].map((id) => el("option", { value: id, selected: id === kind }, t(`k_${id === "lock" && this._bot.mode !== "full" ? "siren" : id}`)))));
+    list();
     const code = el("input", { class: "field", type: "text", inputMode: "numeric", maxLength: 8, autocomplete: "off", value: rule.code === CODE ? "" : rule.code, placeholder: rule.code === CODE ? t("codeKept") : "", oninput: (ev) => { rule.code = ev.target.value.trim(); this._changed(); } });
     const run = async () => {
       outcome.className = "";
       outcome.textContent = t("trying");
       try { outcome.textContent = `${t("tryResult")}: ${await this._client.call("bot_try", { rule })}`; } catch (err) { outcome.className = "error"; outcome.textContent = W.problem(err); }
     };
-    return el("div", { class: "stack", style: "gap:12px" }, el("p", { class: "muted" }, t("controlWhere")), box, service, risk,
+    return el("div", { class: "stack", style: "gap:12px" }, el("p", { class: "muted" }, t("controlWhere")), filter, box, service, risk,
       el("label", { class: "stack" }, t("codeLabel"), code, el("span", { class: "muted" }, t("codeHelp"))),
       rule.code === CODE && el("button", { class: "link", type: "button", style: "align-self:flex-start", onclick: () => { rule.code = ""; this._drawRule(); this._changed(); } }, t("codeRemove")),
       W.part(null, el("div", { class: "row" }, el("span", {}, el("span", { class: "muted" }, t("tryHelp"))), el("button", { class: "b", type: "button", onclick: run }, t("tryNow"))), outcome));

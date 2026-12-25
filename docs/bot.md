@@ -65,12 +65,14 @@ Liczy się typ encji w Home Assistancie. Integracja zagląda też do skryptów, 
 - encji wyliczanej szablonem,
 - skryptu uruchamianego przez inny skrypt jego nazwą.
 
+Automatyzacja uruchomiona przez bota wykonuje same akcje, bez sprawdzania swoich warunków. Pewniejszy jest skrypt.
+
 Decyzja i odpowiedzialność należą do Ciebie. Alarm, który wymaga PIN-u, uruchamiaj własnym skryptem.
 
 ## Przykład: światło w salonie
 
 1. Wybierz tryb **Steruje ostrożnie**.
-2. Kliknij **Dodaj przykład: włącz światło**, zaznacz kanał z tajnym kluczem i wybierz lampę.
+2. Kliknij **Dodaj przykład: włącz światło**, zaznacz kanał z tajnym kluczem i wybierz lampę. **Rodzaj** zawęża listę.
 3. **Wypróbuj teraz** zapali lampę bez nadawania.
 4. Zapisz. Od tej chwili „włącz światło” napisane na tym kanale z innego urządzenia zapali lampę, a bot odpisze, czy naprawdę się zapaliła.
 5. **Powiel regułę** i zmień czynność na „wyłącz”.

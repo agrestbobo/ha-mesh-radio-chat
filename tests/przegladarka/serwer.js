@@ -79,7 +79,7 @@ export const hass = ({ admin = true, empty = false, language = "pl" } = {}) => {
     },
   };
   return {
-    language, locale: { language }, calls, add, message: m, states: { "sensor.b": { entity_id: "sensor.b", state: "92 %" }, "sensor.n": { entity_id: "sensor.n", state: "-118 dBm" }, "sensor.s": { entity_id: "sensor.s", state: "5,5 dB" }, "sensor.r": { entity_id: "sensor.r", state: "412" } },
+    language, locale: { language }, calls, add, message: m, states: { ...Object.fromEntries(["light.salon", "switch.furtka", "script.wychodze", "automation.noc", "lock.dom", "siren.dach"].map((id) => [id, { entity_id: id, state: "off", attributes: {} }])), "sensor.b": { entity_id: "sensor.b", state: "92 %" }, "sensor.n": { entity_id: "sensor.n", state: "-118 dBm" }, "sensor.s": { entity_id: "sensor.s", state: "5,5 dB" }, "sensor.r": { entity_id: "sensor.r", state: "412" } },
     connection: { addEventListener() {}, subscribeMessage: async (callback) => { listeners.add(callback); callback(state()); return () => listeners.delete(callback); } },
     config: { latitude: 50.1, longitude: 20 },
     callWS: async ({ type, ...rest }) => { const name = type.split("/")[1]; calls.push([name, rest]); return JSON.parse(JSON.stringify((await commands[name](rest)) ?? null)); },

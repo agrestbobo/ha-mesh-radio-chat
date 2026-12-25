@@ -1,8 +1,11 @@
 """Zgodność plików: numer wersji, teksty i tłumaczenia."""
 
+import importlib
 import json
 from pathlib import Path
 import re
+import sys
+import types
 import unittest
 
 ROOT = Path(__file__).parents[1] / "custom_components/mesh_radio_chat"
@@ -41,6 +44,19 @@ class FilesTest(unittest.TestCase):
         for file in FRONT.glob("*.js"):
             used |= set(re.findall(r"\bt\(\"(\w+)\"\)", file.read_text()))
         self.assertEqual(used - polish, set())
+
+    def test_bot_lists_match(self):
+        """Panel i serwer muszą znać te same czynności, a każdy typ ma jeden rodzaj."""
+        sys.modules.setdefault("mrc", types.ModuleType("mrc")).__path__ = [str(ROOT)]
+        actions = importlib.import_module("mrc.reguly").ACTIONS
+        source = (FRONT / "bot.js").read_text()
+        kinds = re.findall(r'"(\w+)"', re.search(r"const KINDS = (.*);", source)[1])
+        self.assertEqual(sorted(kinds), sorted(actions))
+        shown = re.search(r"const ACTIONS = \{(.*)\};", source)[1]
+        self.assertEqual(set(re.findall(r"(\w+): ", shown)), set(actions))
+        texts = (FRONT / "wspolne.js").read_text()
+        for service in {name for names in actions.values() for name in names}:
+            self.assertEqual(texts.count(f" s_{service}: "), 2, service)
 
     def test_no_map_in_tag_names(self):
         # Kiosk Satellite uznaje znacznik z „-map” za mapę i blokuje przesuwanie ekranów

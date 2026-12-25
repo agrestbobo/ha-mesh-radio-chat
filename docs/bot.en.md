@@ -65,12 +65,14 @@ The entity type in Home Assistant counts. The integration also looks inside scri
 - an entity computed by a template,
 - a script run by another script by its name.
 
+An automation run by the bot carries out only its actions, without checking its conditions. A script is safer.
+
 The decision and the responsibility are yours. If your alarm needs a PIN, run it with your own script.
 
 ## Example: living room light
 
 1. Choose the **Controls carefully** mode.
-2. Click **Add an example: turn on a light**, choose a channel with a secret key and pick the lamp.
+2. Click **Add an example: turn on a light**, choose a channel with a secret key and pick the lamp. **Kind** narrows the list.
 3. **Try it now** turns the lamp on without transmitting.
 4. Save. From now on “light on”, written on that channel from another device, turns the lamp on, and the bot replies whether it really did.
 5. Use **Duplicate rule** and change the action to “turn off”.
