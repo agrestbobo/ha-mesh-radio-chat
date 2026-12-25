@@ -129,7 +129,7 @@ class Bot:
         conv = rule["chats"][0] if rule["chats"] else ""
         facts = {"sender": "Wędrowiec", "hops": 3, "snr": 5.5, "route": [names[0], "Las", names[-1]]}
         if rule["action"]:
-            facts["result"] = self._word((sterowanie.expected(rule["action"]) or ("done",))[0])
+            facts["result"] = sterowanie.example(self._hass, rule["action"], rule["check"], self._polish)
         text = self._answer(rule, conv, facts, self._limit(rule, conv))
         return {
             "text": text or "",
@@ -145,8 +145,9 @@ class Bot:
 
     # ---- sterowanie ----
 
-    def _word(self, state: str) -> str:
-        return sterowanie.word(state, self._hass.config.language == "pl")
+    @property
+    def _polish(self) -> bool:
+        return self._hass.config.language == "pl"
 
     async def async_try(self, rule: dict[str, Any]) -> str:
         """Wykonaj czynność z reguły od razu, bez radia. Tylko dla administratora."""
@@ -155,7 +156,9 @@ class Bot:
         # Kanał, osoby i kod nie mają tu znaczenia, bo klika administrator
         if found in ("action", "control_mode", "control_locked", "control_ack"):
             raise NetworkError(f"bot_{found}")
-        return self._word(await sterowanie.act(self._hass, rule["action"]))
+        if rule["check"] and reguly.problem(rule, self._class) == "check":
+            raise NetworkError("bot_check")
+        return (await sterowanie.act(self._hass, rule["action"], rule["check"], self._polish))[1]
 
     # ---- odpowiadanie ----
 
@@ -231,9 +234,7 @@ class Bot:
         self, station: Station, rule: dict[str, Any], conv: str, facts: dict[str, Any], row: dict[str, Any]
     ) -> None:
         if rule["action"]:
-            result = await sterowanie.act(self._hass, rule["action"])
-            row["a"] = result
-            facts["result"] = self._word(result)
+            row["a"], facts["result"] = await sterowanie.act(self._hass, rule["action"], rule["check"], self._polish)
             self._chat.async_bot_changed()
         # Kilka botów w okolicy: losowa chwila, żeby nie nadawały jednocześnie
         await asyncio.sleep(random.uniform(min(5, rule["limits"]["delay"]), rule["limits"]["delay"]))
@@ -278,4 +279,4 @@ class Bot:
             value = str(state.state)
         if polish and unit:
             value = value.replace(".", ",")
-        return f"{self._word(value)} {unit}".strip()
+        return sterowanie.state_word(state, polish) if value == state.state and not unit else f"{value} {unit}".strip()

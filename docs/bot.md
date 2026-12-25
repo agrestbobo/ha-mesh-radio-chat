@@ -40,6 +40,18 @@ Wymyślasz go przy regule: 4–8 cyfr. Dopisuje się go na końcu polecenia, np.
 - **Prywatnie:** tylko osoby zaznaczone w regule. Liczy się klucz urządzenia, a nie nazwa, którą może wpisać każdy. Zgubione urządzenie trzeba odznaczyć.
 - **Na kanale z tajnym kluczem:** każdy, kto ma klucz tego kanału.
 
+## Skąd bot wie, że się udało
+
+Bot odpowiada dopiero po sprawdzeniu skutku. Wstawka `{wynik}` to:
+
+| Czym steruje | Co sprawdza | Przykład |
+| --- | --- | --- |
+| lampa, przełącznik, brama, zamek | przez 10 sekund stan tego urządzenia | „włączone”, „nie udało się” |
+| skrypt, scena, automatyzacja, przycisk | nie ma czego, wie tylko, że ruszyło | „uruchomione” |
+| dowolne z włączonym **Sprawdź skutek** | stan wybranej encji, od 5 do 120 sekund | „potwierdzone: otwarte”, „brak potwierdzenia: zamknięte” |
+
+Bot wie tyle, ile Home Assistant. Gdy oczekiwany stan był już przed poleceniem, niczego nie potwierdza i bot pisze „bez zmian”. Przy bramie sterowanej impulsem może się okazać, że impuls ją zamknął.
+
 ## Nagrania
 
 Radio słyszy każdy w okolicy. Zaszyfrowaną wiadomość można nagrać i nadać drugi raz, nawet nie wiedząc, co w niej jest. Kod nie pomaga, bo jest w środku nagrania.

@@ -40,6 +40,18 @@ You make it up for each rule: 4–8 digits. It is written at the end of the comm
 - **Privately:** only the people chosen in the rule. The device key counts, not the name, which anyone can type. Untick a lost device.
 - **On a channel with a secret key:** anyone who has the key of that channel.
 
+## How the bot knows it worked
+
+The bot replies only after checking the effect. The `{result}` insert is:
+
+| What it controls | What it checks | Example |
+| --- | --- | --- |
+| a light, switch, gate, lock | the state of that device for 10 seconds | “on”, “failed” |
+| a script, scene, automation, button | nothing to check, it only knows that it started | “started” |
+| anything with **Check the effect** on | the state of the chosen entity, 5 to 120 seconds | “confirmed: open”, “not confirmed: closed” |
+
+The bot knows as much as Home Assistant does. If the expected state was there before the command, it confirms nothing and the bot writes “no change”. With a gate driven by an impulse, the impulse may even have closed it.
+
 ## Recordings
 
 Anyone nearby can hear the radio. An encrypted message can be recorded and sent again, even without knowing what is in it. The code does not help, because it is inside the recording.

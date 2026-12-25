@@ -120,6 +120,22 @@ def clean_action(action: Any) -> dict[str, str] | None:
     return {"entity": str(action.get("entity") or "")[:255], "service": str(action.get("service") or "")[:20]}
 
 
+CHECK_WAIT = (5, 120, 30)  # sekundy: od, do, domyślnie
+
+
+def clean_check(check: Any) -> dict[str, Any] | None:
+    """Encja, której stan potwierdza skutek polecenia."""
+    if not isinstance(check, dict):
+        return None
+    low, high, normal = CHECK_WAIT
+    wait = check.get("wait")
+    return {
+        "entity": str(check.get("entity") or "")[:255],
+        "state": str(check.get("state") or "").strip()[:100],
+        "wait": max(low, min(high, int(wait))) if isinstance(wait, int | float) else normal,
+    }
+
+
 def level(domains: set[str], clear: bool = True) -> str:
     """Jak ryzykowna jest czynność: „risk”, „notice” albo „”."""
     if domains & (LOCKED | GATES):
@@ -167,6 +183,7 @@ def clean_rule(rule: dict[str, Any]) -> dict[str, Any]:
         "node": str(rule.get("node") or "")[:12],
         "action": (action := clean_action(rule.get("action"))),
         "code": code if action and re.fullmatch(rf"\d{{4,8}}|{SAME_CODE}", code := str(rule.get("code") or "")) else "",
+        "check": clean_check(rule.get("check")) if action else None,
         "ack": str(rule.get("ack") or "")[:300] if action else "",
         # Polecenie musi być całą wiadomością, żeby nie zadziałało przypadkiem w rozmowie
         "match": rule["match"] if rule.get("match") in MATCHES and not action else "whole",
@@ -191,6 +208,8 @@ def problem(rule: dict[str, Any], device_class: Callable[[str], str | None]) -> 
         name not in INSERTS.values() or (name == "state") != bool(entity) for name, entity in tokens(rule["answer"])
     ):
         return "bad_insert"
+    if rule["check"] and not ("." in rule["check"]["entity"] and rule["check"]["state"]):
+        return "check"
     if rule["code"] == SAME_CODE:
         return "code_again"
     if is_everyones(rule) and any(is_secret(item, device_class(item)) for item in entities(rule["answer"])):

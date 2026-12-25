@@ -95,6 +95,17 @@ class RulesTest(unittest.TestCase):
         self.assertEqual(rule(**act("light.x"), match="contains")["match"], "whole")
         self.assertEqual((rule(code="1234")["code"], rule(**act("light.x"), code="12")["code"]), ("", ""))
 
+    def test_check(self):
+        def one(check):
+            return rule(chats=["mc:c:Rodzina"], action={"entity": "button.x", "service": "press"}, check=check)
+
+        good = {"entity": "binary_sensor.x", "state": " on ", "wait": 500}
+        self.assertEqual(one(good)["check"], {"entity": "binary_sensor.x", "state": "on", "wait": 120})
+        self.assertIsNone(R.problem(one(good), None))
+        self.assertEqual(R.problem(one({"entity": "binary_sensor.x"}), None), "check")
+        self.assertEqual(R.problem(one({}), None), "check")
+        self.assertIsNone(rule(check=good)["check"])
+
     def test_levels(self):
         self.assertEqual([R.level({name}) for name in ("light", "switch", "lock")], ["", "notice", "risk"])
         self.assertEqual(R.level({"script", "light", "cover"}), "risk")

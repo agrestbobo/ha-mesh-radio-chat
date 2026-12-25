@@ -350,11 +350,64 @@ class ChatTest(unittest.IsolatedAsyncioTestCase):
         before, module._WAIT = module._WAIT, 0.001
         try:
             await self.command()
-            await asyncio.sleep(0.05)
+            await asyncio.sleep(0.4)
         finally:
             module._WAIT = before
         self.assertEqual(self.out(), ["Ktoś: nie udało się"])
         self.assertEqual(self.chat.bot.log[-1]["a"], "failed")
+
+    async def test_check_the_effect(self):
+        """Przycisk bramy nic nie mówi, więc o skutku decyduje czujnik."""
+        gate = {"button.brama": "unknown", "binary_sensor.brama": "off"}
+        works = True
+
+        async def call(_domain, _service, _data, blocking):
+            assert blocking
+            if works:
+                gate["binary_sensor.brama"] = "off" if gate["binary_sensor.brama"] == "on" else "on"
+
+        await self.chat.async_set_bot({"mode": "careful"})
+        self.hass.services.async_call = call
+        check = {"entity": "binary_sensor.brama", "state": "on", "wait": 5}
+        await self.bot(
+            chats=["mc:c:Rodzina"],
+            words=["włącz światło"],
+            answer="{nadawca}: {wynik}",
+            action={"entity": "button.brama", "service": "press"},
+            check=check,
+        )
+        self.hass.states.get = lambda entity: (
+            types.SimpleNamespace(state=gate[entity], attributes={"device_class": "gate"}) if entity in gate else None
+        )
+        preview = self.chat.bot.preview(self.chat.bot.settings["rules"][0])
+        self.assertEqual(preview["text"], "Wędrowiec: potwierdzone: otwarte")
+        await self.command()
+        self.assertEqual(self.out(), ["Ktoś: potwierdzone: otwarte"])
+        # Brama była już otwarta, a impuls ją zamknął
+        await self.command(sent=time.time() + 1)
+        self.assertEqual(self.out()[1], "Ktoś: brak potwierdzenia: zamknięte")
+        self.assertEqual(self.chat.bot.log[-1]["a"], "unconfirmed")
+        works = False
+        module = sys.modules["mrc.sterowanie"]
+        self.chat.bot.settings["rules"][0]["check"]["wait"] = 0.1
+        await self.command(sent=time.time() + 2)
+        await asyncio.sleep(0.4)
+        self.assertEqual(self.out()[2], "Ktoś: brak potwierdzenia: zamknięte")
+        self.assertEqual(module.word("done", True), "uruchomione")
+
+    async def test_long_automation_is_not_stopped(self):
+        """Automatyzacja z opóźnieniem trwa dłużej niż cierpliwość bota."""
+        seen = []
+
+        async def call(domain, service, _data, blocking):
+            seen.append((domain, service, blocking))
+
+        await self.control()
+        self.hass.services.async_call = call
+        self.hass.states.get = lambda _entity: types.SimpleNamespace(state="on", attributes={})
+        rule = {**self.chat.bot.settings["rules"][0], "action": {"entity": "automation.noc", "service": "trigger"}}
+        self.assertEqual(await self.chat.bot.async_try(rule), "uruchomione")
+        self.assertEqual(seen, [("automation", "trigger", False)])
 
     async def test_control_code(self):
         lamp = await self.control(code="4321")
