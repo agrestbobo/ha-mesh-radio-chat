@@ -22,6 +22,7 @@ from .const import DOMAIN
 from .meshcore import MeshCore, NetworkError
 from .powiadomienia import Notifier
 from .radio import Radio
+from .wezel import Nodes
 
 _LOGGER = logging.getLogger(__name__)
 _SAVE_DELAY = 30
@@ -53,6 +54,7 @@ class Chat:
         self._notifier: Notifier | None = None
         self._settling: CALLBACK_TYPE | None = None
         self._stopped = False
+        self.nodes = Nodes(hass, node)
 
     async def async_start(self) -> None:
         """Wczytaj dane i zacznij słuchać."""
@@ -67,6 +69,7 @@ class Chat:
                 # Po restarcie nikt już nie dośle stanu tej wiadomości
                 if "x" in msg and not msg["x"].get("end"):
                     msg["x"] |= {"end": True, "old": True}
+        await self.nodes.async_start()
         self.node.async_listen(
             {
                 "message": self._on_message,
@@ -109,6 +112,8 @@ class Chat:
         direct = data.get("message_type") == "direct"
         key = str(data.get("pubkey_prefix") or "")
         if direct and not key or not direct and not data.get("channel"):
+            return
+        if direct and self.nodes.on_direct(key, str(data.get("message") or "")):
             return
         conv = logic.direct_id(key) if direct else logic.channel_id(str(data["channel"]))
         hops = data.get("hop_count")
@@ -312,6 +317,11 @@ class Chat:
         for send, user in list(self._listeners.items()):
             if self.allowed(user, conv):
                 send(event)
+
+    @callback
+    def async_relay_changed(self, user: User) -> None:
+        """Postęp odczytu przekaźnika, tylko dla tego, kto go zaczął."""
+        self._send_user(user.id, {"type": "relay", "relays": self.nodes.relays()})
 
     @callback
     def async_reset(self, user_id: str | None = None) -> None:

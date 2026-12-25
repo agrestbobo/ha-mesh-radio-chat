@@ -37,6 +37,7 @@ class BrowserTest(unittest.TestCase):
 
     def open(self, query="", width=1280, height=860):
         self.page = self.browser.new_page(viewport={"width": width, "height": height})
+        self.page.set_default_timeout(5000)
         self.errors = []
         self.page.on("pageerror", lambda err: self.errors.append(str(err)))
         self.page.on(
@@ -220,8 +221,6 @@ class BrowserTest(unittest.TestCase):
         )
         self.page.wait_for_timeout(100)
         self.assertEqual(self.calls("settings")[-1]["settings"]["accounts"]["ala"]["phone"], "mobile_app_telefon_ali")
-        self.page.get_by_role("button", name="Restart węzła").click()
-        self.assertEqual(self.calls("node"), [])
         self.page.locator("input[placeholder*='#krakow']").fill("Nowy")
         self.page.get_by_role("button", name="Dodaj", exact=True).click()
         self.page.locator("text=W węźle nie ma miejsca").wait_for()
@@ -271,7 +270,7 @@ class BrowserTest(unittest.TestCase):
 
     def test_relay_chart(self):
         self.open()
-        self.page.get_by_role("tab", name="Ustawienia").click()
+        self.page.get_by_role("tab", name="Węzeł").click()
         chart = self.page.locator("svg[role=img]")
         chart.wait_for()
         for days in ("24 h", "3 dni", "7 dni"):
@@ -285,6 +284,71 @@ class BrowserTest(unittest.TestCase):
         names = self.page.locator(".relays b").all_text_contents()
         self.assertEqual(names, ["Wieża Północ", "Komin", "Las"])
         self.page.locator("text=wiadomości giną").wait_for()
+
+    def tab_node(self, *flags):
+        self.open(*flags)
+        self.page.get_by_role("tab", name="Węzeł").click()
+        self.page.get_by_role("heading", name="Mój węzeł").wait_for()
+        self.page.locator(".people").wait_for()
+
+    def test_my_node(self):
+        self.tab_node()
+        page = self.page
+        self.shot("wezel")
+        name = page.get_by_role("textbox", name="Nazwa", exact=True)
+        name.fill("NOWY")
+        page.get_by_role("button", name="Zapisz", exact=True).click()
+        page.locator("text=Zapisano ✓").wait_for()
+        page.get_by_role("button", name="Wstaw z Home Assistanta").click()
+        page.get_by_role("button", name="Zapisz pozycję").click()
+        page.get_by_label("Dodawaj usłyszane kontakty same").select_option("people")
+        page.wait_for_timeout(150)
+        self.assertEqual(
+            self.calls("node_set"),
+            [
+                {"name": "name", "value": "NOWY"},
+                {"name": "position", "value": {"lat": 50.1, "lon": 20}},
+                {"name": "auto", "value": "people"},
+            ],
+        )
+        reboot = page.get_by_role("button", name="Restart węzła")
+        reboot.click()
+        self.assertEqual(self.calls("node"), [])
+
+    def test_contacts(self):
+        self.tab_node()
+        page = self.page
+        page.get_by_role("button", name="Zaznacz").click()
+        # Bez osób i bez własnego przekaźnika
+        page.get_by_role("button", name="Usuń zaznaczone (15)").click()
+        page.get_by_role("button", name="Na pewno usunąć z węzła? (15)").click()
+        page.locator("text=Usunięto: 15 / 15").wait_for()
+        keys = self.calls("contacts_remove")[0]["keys"]
+        self.assertNotIn("abcdefabcdef", keys)
+        self.assertNotIn("000000000000", keys)
+        page.get_by_role("button", name="Osoby 1").click()
+        self.assertEqual(page.locator(".people label").count(), 1)
+
+    def test_relay(self):
+        self.tab_node()
+        page = self.page
+        for number in range(3):
+            page.get_by_role("button", name="Odczytaj", exact=False).nth(number).click()
+            page.locator("text=Gotowe ✓").wait_for()
+        page.get_by_label("Wykrywanie pętli").select_option("minimal")
+        page.locator("text=Gotowe ✓").wait_for()
+        self.assertEqual(self.calls("relay")[-1]["name"], "loop.detect")
+        page.get_by_label("okolica").check()
+        page.locator("text=Gotowe ✓").wait_for()
+        self.assertEqual(self.calls("relay")[-1]["value"], "on")
+        page.get_by_role("button", name="Zaloguj ponownie").click()
+        page.locator("text=Logowanie się nie udało").wait_for()
+        if SHOTS:
+            page.locator("mesh-radio-chat-node .card").nth(2).screenshot(path=SHOTS / "przekaznik.png")
+
+    def test_no_relay(self):
+        self.tab_node("bezprzekaznika")
+        self.page.locator("text=Nie masz jeszcze przekaźnika").wait_for()
 
     def test_advert_in_chat(self):
         self.open()

@@ -3,17 +3,10 @@ const V = new URL(import.meta.url).search;
 const W = await import(`./wspolne.js${V}`);
 const { t, el } = W;
 
-const CSS = `${W.CSS}
-:host{display:block}
-main{max-width:1240px;margin:0 auto;padding:16px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:16px;align-items:start}
-.col{display:flex;flex-direction:column;gap:16px;min-width:0}
-.card{background:var(--ha-card-background,var(--card-background-color));border:1px solid var(--ha-card-border-color,var(--divider-color));border-radius:var(--ha-card-border-radius,12px);padding:16px;display:flex;flex-direction:column;gap:12px}
-h2{margin:0;font-size:17px;font-weight:500}p{margin:0}.pills{display:flex;flex-wrap:wrap;gap:8px}
-.lines{display:flex;flex-direction:column}.lines>*{border-top:1px solid var(--divider-color);padding:4px 0}
+const CSS = `${W.CSS}${W.PAGE}
 .channel{display:grid;grid-template-columns:minmax(0,1fr) 120px auto;align-items:center;gap:12px;min-height:52px}.channel span{overflow-wrap:anywhere}
 .channel label{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--secondary-text-color)}
-.stack{display:flex;flex-direction:column;gap:4px}
-.scale{display:grid;grid-template-columns:1fr auto 1fr;gap:8px}.scale span:last-child{text-align:right}.add{display:flex;gap:8px}@media(max-width:480px){.channel{grid-template-columns:minmax(0,1fr) 110px}.channel label{grid-column:1/-1}}`;
+.add{display:flex;gap:8px}@media(max-width:480px){.channel{grid-template-columns:minmax(0,1fr) 110px}.channel label{grid-column:1/-1}}`;
 
 // Jeden wspólny wykres: linie przekaźników na tle progów, pod spodem legenda od najsilniejszego
 const COLORS = ["#2196f3", "#ba68c8", "#ff7043", "#00bcd4", "#90a4ae"];
@@ -73,7 +66,6 @@ class Settings extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({ mode: "open" });
-    this._hours = 24;
   }
 
   setup(client) {
@@ -96,7 +88,6 @@ class Settings extends HTMLElement {
     try {
       this._accounts = await this._client.call("accounts");
       this._phones = await this._client.call("phones");
-      this._relays = await this._client.call("radio", { hours: this._hours });
     } catch (err) {
       this.shadowRoot.replaceChildren(el("style", {}, CSS), el("main", {}, el("p", { class: "error" }, W.problem(err))));
       return;
@@ -121,7 +112,7 @@ class Settings extends HTMLElement {
     this._note = el("p", { class: "error", role: "alert" });
     this.shadowRoot.replaceChildren(el("style", {}, CSS), el("main", {},
       el("div", { class: "col" }, this._access(), this._alarm(), this._history()),
-      el("div", { class: "col" }, this._channels(), this._radio(), this._note)));
+      el("div", { class: "col" }, this._channels(), this._note)));
   }
 
   _access() {
@@ -186,14 +177,6 @@ class Settings extends HTMLElement {
     return el("section", { class: "card" }, el("h2", {}, t("alarm")),
       el("select", { class: "field", "aria-label": t("alarm"), onchange: (ev) => this._save({ alarm: ev.target.value }) }, ["", ...names].map((name) => el("option", { value: name, selected: name === settings.alarm }, name || t("none")))),
       this._slider("alarm_hours", t("alarmHours"), t("hours"), 1, 72, 1, 24));
-  }
-
-  _radio() {
-    const list = el("div", {}, relayRows(this._relays, this._hours));
-    return el("section", { class: "card" }, el("h2", {}, t("radio")), el("p", { class: "muted" }, t("snr")),
-      el("div", { class: "pills" }, [[24, "h24"], [72, "days3"], [168, "days7"]].map(([hours, key]) => el("button", { class: "chip", type: "button", "aria-pressed": String(hours === this._hours), onclick: () => { this._hours = hours; this._load(); } }, t(key)))),
-      list, el("div", { class: "pills" }, this._action(t("advert"), () => ({ action: "advert" })), this._action(t("reboot"), () => ({ action: "reboot" }), t("rebootSure"))),
-      el("p", { class: "muted" }, t("advertHelp")), this._slider("offline", t("offlineAfter"), "min", 1, 60, 1, 10));
   }
 
   _action(label, data, question) {

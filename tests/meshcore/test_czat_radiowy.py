@@ -7,7 +7,9 @@ radia. Kopiuje go tam .github/workflows/zgodnosc.yml.
 import asyncio
 from datetime import timedelta
 import logging
+from pathlib import Path
 
+from custom_components.meshcore import button as meshcore_button
 from custom_components.meshcore.const import DOMAIN
 from custom_components.meshcore.coordinator import MeshCoreDataUpdateCoordinator
 from custom_components.meshcore.logbook import handle_channel_message, handle_contact_message, handle_outgoing_message
@@ -20,6 +22,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 from tests.support.fake_radio import FakeRadio
 
 from homeassistant.config_entries import ConfigEntryState
+from homeassistant.helpers import device_registry as dr
 from homeassistant.setup import async_setup_component
 
 FRIEND, TOWER = "ab" * 32, "aa11" + "0" * 60
@@ -189,3 +192,64 @@ async def test_node_commands(world):
     assert ("get_channel", 2) in radio.calls
     assert any(call[:3] == ("set_channel", 2, "#nowy") for call in radio.calls)
     assert str(EventType.RX_LOG_DATA).endswith("RX_LOG_DATA")
+
+
+async def test_own_node(world):
+    chat, _, radio = world
+    info = {"name": "INNY", "tx_power": 16, "max_tx_power": 22, "public_key": "cc" * 32, "manual_add_contacts": False}
+    radio.script |= {
+        "send_appstart": Event(EventType.SELF_INFO, info),
+        "send_device_query": Event(EventType.DEVICE_INFO, {"model": "Heltec", "ver": "1.19", "max_contacts": 350}),
+        "get_time": Event(EventType.CURRENT_TIME, {"time": 1700000000}),
+        "get_autoadd_config": Event(EventType.AUTOADD_CONFIG, {"config": 1}),
+    }
+    for name in ("set_name", "set_tx_power", "set_coords", "set_time", "set_advert_loc_policy"):
+        radio.script[name] = Event(EventType.OK, {})
+    for name in ("set_autoadd_config", "set_manual_add_contacts", "remove_contact"):
+        radio.script[name] = Event(EventType.OK, {})
+    data = await chat.nodes.async_info()
+    assert (data["name"], data["tx"], data["max_contacts"], data["auto"]) == ("INNY", 16, 350, "all")
+    for name, value in (("name", "Żuk 1"), ("tx", 20), ("share", True), ("clock", None), ("auto", "people")):
+        await chat.nodes.async_set(name, value)
+    await chat.nodes.async_set("position", {"lat": 50.06, "lon": 19.94})
+    calls = radio.calls
+    assert ("set_name", "Żuk 1") in calls
+    assert ("set_tx_power", 20) in calls
+    assert ("set_coords", 50.06, 19.94) in calls
+    assert ("set_advert_loc_policy", 1) in calls
+    assert ("set_autoadd_config", 3) in calls
+    assert ("set_manual_add_contacts", True) in calls
+    assert await chat.nodes.async_remove([FRIEND[:12]]) == 1
+    assert calls[-1][0] == "remove_contact"
+
+
+async def test_relay(hass, world, hass_admin_user):
+    chat, coordinator, radio = world
+    entry, key = coordinator.config_entry, TOWER[:12]
+    dr.async_get(hass).async_get_or_create(
+        config_entry_id=entry.entry_id, identifiers={(DOMAIN, f"{entry.entry_id}_repeater_{key}")}, name="Wieża"
+    )
+
+    def answer(_contact, command, *_):
+        message = {"text": f"> {command}", "pubkey_prefix": key, "path_len": 255, "txt_type": 1}
+        hass.loop.call_later(0.05, handle_contact_message, Event(EventType.CONTACT_MSG_RECV, message), coordinator)
+        return Event(EventType.MSG_SENT, {"expected_ack": b"\x01\x02\x03\x04", "suggested_timeout": 1000})
+
+    radio.script["send_cmd"] = answer
+    radio.script["req_status_sync"] = {"bat": 4100, "uptime": 60, "last_snr": 5.5}
+    near = [{"pubkey": FRIEND[:8], "snr": 3.5, "secs_ago": 10}]
+    radio.script["fetch_all_neighbours"] = {"neighbours_count": 1, "neighbours": near}
+    await chat.nodes.async_relay_set(key, "tx", 20)
+    await chat.nodes.async_relay_status(key)
+    await chat.nodes.async_relay_neighbours(key)
+    row = chat.nodes.relays()[0]
+    assert row["settings"]["v"] == {"tx": "20"}
+    assert row["status"]["v"]["bat"] == 4100
+    assert row["neighbours"]["v"] == [{"name": "Kolega", "snr": 3.5, "ago": 10}]
+    assert chat.async_messages(hass_admin_user, f"mc:d:{key}", None)["messages"] == []
+
+
+async def test_login_button_is_still_there():
+    """Ponowne logowanie używa przycisku MeshCore, bo hasło zna tylko ta integracja."""
+    source = Path(meshcore_button.__file__).read_text()
+    assert '_repeater_{self.pubkey_prefix}_refresh_firmware"' in source

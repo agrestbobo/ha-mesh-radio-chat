@@ -3,6 +3,7 @@ const V = new URL(import.meta.url).search;
 const W = await import(`./wspolne.js${V}`);
 await import(`./rozmowa.js${V}`);
 await import(`./ustawienia.js${V}`);
+await import(`./wezel.js${V}`);
 const { t, el } = W;
 
 const CSS = `${W.CSS}
@@ -115,7 +116,7 @@ class Panel extends HTMLElement {
     this.shadowRoot.replaceChildren(el("style", {}, CSS), this._root);
     this._talk.setup(this._client, { onWrite: (person) => this._writeTo(person), onMessages: (name) => this._showMessagesOf(name) });
     this._layout();
-    this._switch(this._tab === "settings" && !this._admin ? "chat" : this._tab);
+    this._switch(this._tab !== "chat" && !this._admin ? "chat" : this._tab);
     this._fromAddress();
   }
 
@@ -126,18 +127,18 @@ class Panel extends HTMLElement {
 
   _header() {
     const { state } = this._client;
-    const tab = (id) => el("button", { type: "button", role: "tab", "aria-selected": String(this._tab === id), onclick: () => this._switch(id) }, t(id));
+    const tab = (id, name = id) => el("button", { type: "button", role: "tab", "aria-selected": String(this._tab === id), onclick: () => this._switch(id) }, t(name));
     this._header1.replaceChildren(
       el("button", { class: "menu", type: "button", "aria-label": t("menu"), onclick: () => this.dispatchEvent(new Event("hass-toggle-menu", { bubbles: true, composed: true })) }, icon("M4 6h16M4 12h16M4 18h16")),
-      el("h1", {}, t("title")), ...(state.user.admin ? [el("nav", { role: "tablist" }, tab("chat"), tab("settings"))] : [el("span", { style: "flex:1" })]),
+      el("h1", {}, t("title")), ...(state.user.admin ? [el("nav", { role: "tablist" }, tab("chat"), tab("node", "nodeTab"), tab("settings"))] : [el("span", { style: "flex:1" })]),
       el("span", { class: "node" }, el("span", { class: `dot${state.node.online ? " on" : ""}` }), t(state.node.online ? "online" : "offline")),
     );
   }
 
   _switch(tab) {
     this._tab = tab;
-    if (tab === "settings") {
-      const settings = document.createElement("mesh-radio-chat-settings");
+    if (tab !== "chat") {
+      const settings = document.createElement(`mesh-radio-chat-${tab}`);
       settings.setup(this._client);
       this._body.replaceChildren(el("div", { class: "scroll" }, settings));
     } else if (this._body.firstChild !== this._chat[0]) this._body.replaceChildren(...this._chat);

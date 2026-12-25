@@ -1,0 +1,376 @@
+"""Zakładka „Węzeł”: ustawienia własnego węzła, kontakty i przekaźniki.
+
+Przekaźnik musi być dodany w integracji MeshCore. Tam jest jego hasło, tutaj go nie znamy.
+Celowo nie ma: częstotliwości, haseł, kluczy, kasowania i wyłączania przekaźnika.
+"""
+
+from __future__ import annotations
+
+import asyncio
+from collections.abc import Callable
+import json
+import logging
+import re
+import time
+from typing import Any
+
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.storage import Store
+
+from .const import DOMAIN, NETWORK_MESHCORE
+from .meshcore import MeshCore, NetworkError
+
+_LOGGER = logging.getLogger(__name__)
+REPEATER = 2
+REPLY_TIMEOUT = 25  # sekundy, przez kilka przekaźników odpowiedź idzie długo
+NAME_MAX = 31  # bajtów, tyle mieści się w advercie bez pozycji
+
+# Nazwa ustawienia: (rodzaj, od, do, dodatkowa dozwolona wartość) albo ("wybór", lista)
+RELAY_SETTINGS: dict[str, tuple[Any, ...]] = {
+    "name": ("text",),
+    "tx": ("int", 1, 22, None),
+    "repeat": ("choice", ("on", "off")),
+    "advert.interval": ("int", 60, 240, 0),
+    "flood.advert.interval": ("int", 3, 168, 0),
+    "flood.max": ("int", 0, 64, None),
+    "flood.max.unscoped": ("int", 0, 64, None),
+    "path.hash.mode": ("int", 0, 2, None),
+    "loop.detect": ("choice", ("off", "minimal", "moderate", "strict")),
+    "lat": ("float", -90, 90, None),
+    "lon": ("float", -180, 180, None),
+}
+RELAY_ACTIONS = {"advert": "advert", "zerohop": "advert.zerohop", "clock": "clock sync", "reboot": "reboot"}
+AUTO_ADD = {"all": None, "people": 0x02, "none": 0x00}  # bity typów w firmware MeshCore
+_AUTO_TYPES = 0x1E
+STATUS = ("bat", "uptime", "noise_floor", "last_rssi", "last_snr", "nb_recv", "nb_sent", "airtime", "tx_queue_len")
+REGION = re.compile(r"^(\*|[a-z0-9][a-z0-9-]{0,29})$")
+
+
+def clean_name(value: Any) -> str:
+    """Nazwa węzła: jedna linia i najwyżej 31 bajtów."""
+    name = " ".join(str(value or "").split())
+    # Tych znaków firmware nie przyjmuje w nazwie
+    if not name or len(name.encode()) > NAME_MAX or re.search(r"[\[\]\\:,?*\x00-\x1f\x7f]", name):
+        raise NetworkError("bad_value")
+    return name
+
+
+def clean_setting(name: str, value: Any) -> str:
+    """Sprawdź wartość, zanim pójdzie w radio."""
+    rule = RELAY_SETTINGS.get(name)
+    if rule is None:
+        raise NetworkError("bad_value")
+    if rule[0] == "text":
+        return clean_name(value)
+    if rule[0] == "choice":
+        if value not in rule[1]:
+            raise NetworkError("bad_value")
+        return str(value)
+    try:
+        number = float(value)
+    except (TypeError, ValueError) as err:
+        raise NetworkError("bad_value") from err
+    kind, low, high, extra = rule
+    if not low <= number <= high and number != extra:
+        raise NetworkError("bad_value")
+    return str(int(number)) if kind == "int" else f"{number:.6f}"
+
+
+def read_answer(text: str) -> str | None:
+    """Wartość z odpowiedzi „> 20”. None, gdy firmware nie zna ustawienia."""
+    text = text.strip()
+    return text[1:].strip() if text.startswith(">") else None
+
+
+def is_error(text: str) -> bool:
+    """Czy przekaźnik odmówił."""
+    return bool(re.match(r"^\(?(err|error|unknown|invalid|\?\?)", text.strip(), re.IGNORECASE))
+
+
+def read_regions(text: str) -> list[dict[str, Any]]:
+    """Drzewo regionów z odpowiedzi na „region”. Odpowiedź ma najwyżej 160 znaków, więc bywa ucięta."""
+    regions = []
+    for line in text.replace("\r", "").split("\n"):
+        if found := re.match(r"^( *)([^\s^]+)(\^?)( F)?\s*$", line):
+            regions.append(
+                {"name": found[2].lstrip("#"), "level": len(found[1]), "home": bool(found[3]), "on": bool(found[4])}
+            )
+    return regions
+
+
+class Nodes:
+    """Własny węzeł, kontakty i przekaźniki."""
+
+    def __init__(self, hass: HomeAssistant, node: MeshCore) -> None:
+        """Przygotuj pamięć."""
+        self._hass = hass
+        self._node = node
+        self._store: Store[dict[str, Any]] = Store(hass, 1, f"{DOMAIN}.nodes", private=True)
+        self._saved: dict[str, dict[str, Any]] = {}
+        self._lock = asyncio.Lock()
+        self._pending: tuple[str, asyncio.Future[str]] | None = None
+
+    async def async_start(self) -> None:
+        """Wczytaj ostatnie odczyty przekaźników."""
+        self._saved = (await self._store.async_load() or {}).get("relays", {})
+
+    # ---- własny węzeł ----
+
+    async def async_info(self) -> dict[str, Any]:
+        """Dane węzła. Tylko wybrane pola: w odpowiedziach jest też PIN Bluetooth."""
+        me = await self._node.async_command("send_appstart")
+        device = await self._node.async_command("send_device_query")
+        clock = await self._node.async_command("get_time")
+        if me.get("name"):
+            self._node.set_name(str(me["name"]))
+        auto = "all"
+        if me.get("manual_add_contacts"):
+            try:
+                flags = int((await self._node.async_command("get_autoadd_config")).get("config") or 0) & _AUTO_TYPES
+            except (NetworkError, TypeError, ValueError):
+                flags = 0
+            auto = "none" if not flags else "people" if flags == AUTO_ADD["people"] else "other"
+        moment = clock.get("time")
+        return {
+            "name": me.get("name", ""),
+            "key": str(me.get("public_key", ""))[:12],
+            "tx": me.get("tx_power"),
+            "tx_max": me.get("max_tx_power"),
+            "lat": me.get("adv_lat"),
+            "lon": me.get("adv_lon"),
+            "share": bool(me.get("adv_loc_policy")),
+            "radio": [me.get(key) for key in ("radio_freq", "radio_bw", "radio_sf", "radio_cr")],
+            "model": device.get("model", ""),
+            "version": device.get("ver", ""),
+            "max_contacts": device.get("max_contacts"),
+            "drift": round(moment - time.time()) if isinstance(moment, int | float) else None,
+            "auto": auto,
+        }
+
+    async def async_set(self, name: str, value: Any) -> None:
+        """Zmień jedno ustawienie węzła."""
+        command = self._node.async_command
+        if name == "name":
+            new = clean_name(value)
+            await command(f"set_name({json.dumps(new, ensure_ascii=False)})")
+            self._node.set_name(new)
+        elif name == "tx":
+            top = (await command("send_appstart")).get("max_tx_power") or 22
+            if not isinstance(value, int) or not 1 <= value <= top:
+                raise NetworkError("bad_value")
+            await command(f"set_tx_power {value}")
+        elif name == "position":
+            if not isinstance(value, dict):
+                raise NetworkError("bad_value")
+            lat, lon = clean_setting("lat", value.get("lat")), clean_setting("lon", value.get("lon"))
+            await command(f"set_coords({lat}, {lon})")
+        elif name == "share":
+            await command(f"set_advert_loc_policy {1 if value else 0}")
+        elif name == "clock":
+            await command(f"set_time {int(time.time())}")
+        elif name == "auto" and value in AUTO_ADD:
+            flags = AUTO_ADD[value]
+            if flags is not None:
+                # Pozostałe bity, np. „nadpisuj najstarsze”, zostają bez zmian
+                old = int((await command("get_autoadd_config")).get("config") or 0)
+                await command(f"set_autoadd_config {(old & ~_AUTO_TYPES) | flags}")
+            await command(f"set_manual_add_contacts {'false' if flags is None else 'true'}")
+        else:
+            raise NetworkError("bad_value")
+
+    # ---- kontakty ----
+
+    def contacts(self) -> list[dict[str, Any]]:
+        """Kontakty zapisane w węźle."""
+        own = set(self._tracked())
+        return sorted(
+            (
+                {
+                    "key": key[:12],
+                    "name": str(item.get("adv_name") or key[:12]),
+                    "type": item.get("type"),
+                    "heard": item.get("lastmod") or item.get("last_advert") or None,
+                    "hops": hops if isinstance(hops := item.get("out_path_len"), int) and hops >= 0 else None,
+                    "own": any(key.startswith(prefix) for prefix in own),
+                }
+                for key, item in self._node.contacts.items()
+                if item.get("added_to_node")
+            ),
+            key=lambda item: item["name"].lower(),
+        )
+
+    async def async_remove(self, keys: list[str]) -> int:
+        """Usuń kontakty z węzła. Zwraca, ile się udało."""
+        own = self._tracked()
+        done = 0
+        for key in keys:
+            if any(prefix.startswith(key) or key.startswith(prefix) for prefix in own):
+                continue  # przekaźnik dodany w MeshCore przestałby być odpytywany
+            try:
+                await self._node.async_command(f"remove_contact {key}")
+                done += 1
+            except NetworkError as err:
+                if not self._node.online:
+                    break
+                _LOGGER.debug("Kontakt %s: %s", key, err)
+        await self._node.async_refresh(True)
+        return done
+
+    # ---- przekaźniki ----
+
+    def _tracked(self) -> dict[str, str]:
+        """Przekaźniki dodane w integracji MeshCore: początek klucza i nazwa."""
+        start = f"{self._node.entry_id}_repeater_"
+        found = {}
+        for device in dr.async_entries_for_config_entry(dr.async_get(self._hass), self._node.entry_id):
+            for item in device.identifiers:
+                if item[0] == NETWORK_MESHCORE and str(item[1]).startswith(start):
+                    prefix = str(item[1])[len(start) :].lower()
+                    if re.fullmatch(r"[0-9a-f]{6,64}", prefix):
+                        found[prefix[:12]] = str(device.name_by_user or device.name or prefix)
+        return found
+
+    def relays(self) -> list[dict[str, Any]]:
+        """Przekaźniki, którymi można zarządzać, z ostatnim odczytem."""
+        rows = []
+        for key, name in self._tracked().items():
+            contact = self._node.contact(key) or {}
+            hops = contact.get("out_path_len")
+            rows.append(
+                {
+                    "key": key,
+                    "name": str(contact.get("adv_name") or name),
+                    "hops": hops if isinstance(hops, int) and hops >= 0 else None,
+                    **self._saved.get(key, {}),
+                }
+            )
+        return sorted(rows, key=lambda row: row["name"].lower())
+
+    def _keep(self, key: str, part: str, value: Any) -> None:
+        self._saved.setdefault(key, {})[part] = {"t": time.time(), "v": value}
+        self._store.async_delay_save(lambda: {"relays": self._saved}, 5)
+
+    @callback
+    def on_direct(self, key: str, text: str) -> bool:
+        """Odpowiedź przekaźnika na polecenie. True = to nie jest wiadomość do czatu."""
+        if self._pending and key and (self._pending[0].startswith(key) or key.startswith(self._pending[0])):
+            if not self._pending[1].done():
+                self._pending[1].set_result(text)
+            return True
+        # Przekaźnik nie rozmawia, więc spóźniona odpowiedź nie trafia do rozmów prywatnych
+        return (self._node.contact(key) or {}).get("type") == REPEATER
+
+    async def _ask(self, key: str, command: str, answer: bool = True) -> str:
+        """Wyślij polecenie i poczekaj na odpowiedź."""
+        async with self._lock:
+            done: asyncio.Future[str] = asyncio.get_running_loop().create_future()
+            self._pending = (key, done)
+            try:
+                text = json.dumps(command, ensure_ascii=False)
+                await self._node.async_command(f'send_cmd("{key}", {text})')
+                if not answer:
+                    return ""
+                async with asyncio.timeout(REPLY_TIMEOUT):
+                    return await done
+            except TimeoutError as err:
+                raise NetworkError("no_reply") from err
+            finally:
+                self._pending = None
+
+    def _check(self, key: str) -> None:
+        if key not in self._tracked():
+            raise NetworkError("no_relay")
+
+    async def async_relay_status(self, key: str) -> None:
+        """Bateria, czas pracy i liczniki."""
+        self._check(key)
+        async with self._lock:
+            answer = await self._node.async_command(f"req_status_sync {key}")
+        self._keep(key, "status", {name: answer[name] for name in STATUS if isinstance(answer.get(name), int | float)})
+
+    async def async_relay_neighbours(self, key: str) -> None:
+        """Kogo przekaźnik słyszy bezpośrednio."""
+        self._check(key)
+        async with self._lock:
+            answer = await self._node.async_command(f"fetch_all_neighbours {key}")
+        rows = []
+        for item in answer.get("neighbours") or []:
+            prefix = str(item.get("pubkey") or "").lower()
+            contact = self._node.contact(prefix) if len(prefix) >= 8 else None
+            rows.append(
+                {
+                    "name": str((contact or {}).get("adv_name") or prefix),
+                    "snr": item.get("snr"),
+                    "ago": item.get("secs_ago"),
+                }
+            )
+        self._keep(key, "neighbours", sorted(rows, key=lambda row: -(row["snr"] or -99)))
+
+    async def async_relay_read(self, key: str, progress: Callable[[], None]) -> None:
+        """Odczytaj ustawienia po kolei. Każde to osobne pytanie przez radio."""
+        self._check(key)
+        values: dict[str, str] = {}
+        for name in RELAY_SETTINGS:
+            if (value := read_answer(await self._ask(key, f"get {name}"))) is not None:
+                values[name] = value
+            self._keep(key, "settings", dict(values))
+            progress()
+        self._keep(key, "version", (await self._ask(key, "ver")).strip()[:80])
+        await self._read_regions(key)
+
+    async def _read_regions(self, key: str) -> None:
+        answer = await self._ask(key, "region")
+        self._keep(key, "regions", [] if is_error(answer) else read_regions(answer))
+
+    async def _order(self, key: str, command: str) -> str:
+        answer = await self._ask(key, command)
+        if is_error(answer):
+            raise NetworkError("refused", answer.strip()[:120])
+        return answer
+
+    async def async_relay_set(self, key: str, name: str, value: Any) -> None:
+        """Zmień ustawienie i zapamiętaj je dopiero po potwierdzeniu."""
+        self._check(key)
+        new = clean_setting(name, value)
+        await self._order(key, f"set {name} {new}")
+        old = self._saved.get(key, {}).get("settings", {}).get("v", {})
+        self._keep(key, "settings", {**old, name: new})
+
+    async def async_relay_region(self, key: str, region: str, change: str) -> None:
+        """Dodaj, usuń, włącz albo wyłącz region i zapisz w przekaźniku."""
+        self._check(key)
+        words = {"add": "put", "remove": "remove", "on": "allowf", "off": "denyf"}
+        if not REGION.match(region) or change not in words or (region == "*" and change in ("add", "remove")):
+            raise NetworkError("bad_value")
+        await self._order(key, f"region {words[change]} {region}")
+        await self._order(key, "region save")
+        await self._read_regions(key)
+
+    async def async_relay_do(self, key: str, action: str) -> str:
+        """Advert, zegar, restart. Po restarcie przekaźnik nie odpowiada."""
+        self._check(key)
+        if action == "reboot":
+            return await self._ask(key, RELAY_ACTIONS[action], answer=False)
+        return (await self._order(key, RELAY_ACTIONS[action])).strip()[:120]
+
+    async def async_relay_login(self, key: str) -> None:
+        """Zaloguj ponownie hasłem zapisanym w integracji MeshCore, jej własnym przyciskiem."""
+        self._check(key)
+        registry = er.async_get(self._hass)
+        start = f"{self._node.entry_id}_repeater_{key}"
+        for entity in er.async_entries_for_config_entry(registry, self._node.entry_id):
+            if (
+                entity.domain == "button"
+                and entity.unique_id.startswith(start)
+                and entity.unique_id.endswith("_refresh_firmware")
+            ):
+                try:
+                    await self._hass.services.async_call(
+                        "button", "press", {"entity_id": entity.entity_id}, blocking=True
+                    )
+                except Exception as err:
+                    raise NetworkError("no_login", str(err)[:120]) from err
+                return
+        raise NetworkError("no_relay")

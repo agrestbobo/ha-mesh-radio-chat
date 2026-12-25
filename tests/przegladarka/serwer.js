@@ -32,7 +32,25 @@ export const hass = ({ admin = true, empty = false, language = "pl" } = {}) => {
   }));
   const send = (event) => { for (const listener of listeners) listener(JSON.parse(JSON.stringify(event))); };
   const add = (conv, msg) => { data[conv].push(msg); send({ type: "message", conv, msg }); };
+  const node = { name: "WEZEL", key: "cccccccccccc", tx: 16, tx_max: 22, lat: 50.06, lon: 19.94, share: false, radio: [869.618, 62.5, 8, 8], model: "Heltec V4", version: "v1.19.0", max_contacts: 350, drift: 2, auto: "all" };
+  const contacts = [...Array.from({ length: 24 }, (_, i) => ({ key: String(i).padStart(12, "0"), name: `Przekaźnik ${i + 1}`, type: 2, heard: now - i * 3 * 86400, hops: i % 4, own: i === 0 })), { key: "abcdefabcdef", name: "Kolega", type: 1, heard: now - 90 * 86400, hops: null, own: false }, { key: "eeeeeeeeeeee", name: "Pokój", type: 3, heard: null, hops: null, own: false }];
+  const relay = { key: "000000000000", name: "Przekaźnik 1", hops: 0 };
+  const fresh = (v) => ({ t: now, v });
+  const relayActions = {
+    status: () => { relay.status = fresh({ bat: 4120, uptime: 200000, noise_floor: -112, last_snr: 7.25, nb_recv: 5120, nb_sent: 3080, airtime: 2600 }); },
+    neighbours: () => { relay.neighbours = fresh([{ name: "Komin", snr: 8.5, ago: 300 }, { name: "Las", snr: -6.25, ago: 90000 }]); },
+    read: () => { relay.version = fresh("v1.19.0 (Build: 1 Dec 2026)"); relay.settings = fresh({ name: "Przekaźnik 1", tx: "20", repeat: "on", "advert.interval": "0", "flood.advert.interval": "47", "flood.max": "64", "flood.max.unscoped": "5", "path.hash.mode": "1", "loop.detect": "off", lat: "50.06", lon: "19.94" }); relay.regions = fresh([{ name: "*", level: 0, home: false, on: true }, { name: "pl", level: 1, home: false, on: true }, { name: "okolica", level: 2, home: true, on: false }]); },
+    set: ({ name, value }) => { if (name === "tx" && value > 21) throw { code: "refused", message: "Error, max 21" }; relay.settings.v[name] = String(value); },
+    region: ({ name, value }) => { relay.regions.v = value === "remove" ? relay.regions.v.filter((x) => x.name !== name) : value === "add" ? [...relay.regions.v, { name, level: 1, on: true }] : relay.regions.v.map((x) => (x.name === name ? { ...x, on: value === "on" } : x)); },
+    login: () => { throw { code: "no_login" }; },
+  };
   const commands = {
+    node_info: () => node,
+    node_set: ({ name, value }) => { if (name === "position") Object.assign(node, value); else if (name === "clock") node.drift = 0; else node[name] = value; return node; },
+    contacts: () => contacts,
+    contacts_remove: ({ keys }) => { for (const key of keys) contacts.splice(contacts.findIndex((x) => x.key === key), 1); return keys.length; },
+    relays: () => (location.search.includes("bezprzekaznika") ? [] : [relay]),
+    relay: async ({ action, ...rest }) => { await new Promise((done) => setTimeout(done, 60)); relayActions[action]?.(rest); return [relay]; },
     messages: ({ conv, before }) => { const end = before ? data[conv].findIndex((x) => x.i === before) : data[conv].length, start = Math.max(0, end - 50); return { messages: data[conv].slice(start, end), more: start > 0 }; },
     search: ({ text, author }) => Object.entries(data).filter(([conv]) => allowed(conv)).flatMap(([conv, list]) => list.filter((x) => (author ? !x.o && x.s === text : x.m.toLowerCase().includes(text.toLowerCase()))).map((msg) => ({ conv, msg }))),
     read: ({ conv }) => { for (const key of conv ? [conv] : Object.keys(data)) read[key] = Date.now() / 1000; send(conv ? { type: "read", conv, since: read[conv] } : state()); },
@@ -57,6 +75,7 @@ export const hass = ({ admin = true, empty = false, language = "pl" } = {}) => {
   return {
     language, locale: { language }, calls, add, message: m, states: { "sensor.b": { entity_id: "sensor.b", state: "92 %" }, "sensor.n": { entity_id: "sensor.n", state: "-118 dBm" }, "sensor.s": { entity_id: "sensor.s", state: "5,5 dB" }, "sensor.r": { entity_id: "sensor.r", state: "412" } },
     connection: { addEventListener() {}, subscribeMessage: async (callback) => { listeners.add(callback); callback(state()); return () => listeners.delete(callback); } },
+    config: { latitude: 50.1, longitude: 20 },
     callWS: async ({ type, ...rest }) => { const name = type.split("/")[1]; calls.push([name, rest]); return JSON.parse(JSON.stringify((await commands[name](rest)) ?? null)); },
   };
 };

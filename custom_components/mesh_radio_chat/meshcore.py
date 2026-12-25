@@ -53,6 +53,7 @@ class MeshCore:
         self.contacts: dict[str, dict[str, Any]] = {}
         self.relays: dict[str, str] = {}
         self._read_at = 0.0
+        self._name = ""
         self._unsubs: list[CALLBACK_TYPE] = []
 
     @callback
@@ -76,8 +77,15 @@ class MeshCore:
     @property
     def node_name(self) -> str:
         """Nazwa węzła w sieci."""
+        if self._name:
+            return self._name
         entry = self._hass.config_entries.async_get_entry(self.entry_id)
         return str(entry.data.get("name") or "") if entry else ""
+
+    @callback
+    def set_name(self, name: str) -> None:
+        """Nazwa odczytana z węzła. Ta w integracji MeshCore nie zmienia się po zmianie w węźle."""
+        self._name = name
 
     @callback
     def async_entities(self) -> dict[str, str]:
@@ -183,7 +191,7 @@ class MeshCore:
             context=context,
         )
 
-    async def _command(self, command: str) -> dict[str, Any]:
+    async def async_command(self, command: str) -> dict[str, Any]:
         if not self._hass.services.has_service(NETWORK_MESHCORE, "execute_command"):
             raise NetworkError("no_node")
         try:
@@ -195,7 +203,10 @@ class MeshCore:
                 return_response=True,
             )
         except Exception as err:
-            raise NetworkError("failed", str(err)) from err
+            code = "traffic_policy" if getattr(err, "translation_key", "") == "traffic_deferred" else "failed"
+            raise NetworkError(code, str(err)) from err
+        if isinstance(result, dict) and result.get("error") == "no_response":
+            raise NetworkError("no_reply")
         if result is None or (isinstance(result, dict) and result.get("error")):
             detail = result.get("detail") or result.get("error") if result else ""
             raise NetworkError("failed", str(detail or ""))
@@ -203,12 +214,12 @@ class MeshCore:
 
     async def async_advert(self) -> None:
         """Ogłoś węzeł w całej sieci."""
-        await self._command("send_advert true")
+        await self.async_command("send_advert true")
 
     async def async_reboot(self) -> None:
         """Uruchom węzeł ponownie. Węzeł może nie zdążyć odpowiedzieć."""
         try:
-            await self._command("reboot")
+            await self.async_command("reboot")
         except NetworkError as err:
             if err.code == "no_node":
                 raise
@@ -223,17 +234,17 @@ class MeshCore:
             if index in used:
                 continue
             # Lista bywa niepełna, więc sprawdzamy w węźle, żeby niczego nie nadpisać
-            answer = await self._command(f"get_channel {index}")
+            answer = await self.async_command(f"get_channel {index}")
             if "channel_name" not in answer:
                 raise NetworkError("failed")
             if str(answer["channel_name"] or "").strip("\x00 "):
                 continue
-            await self._command(f"set_channel({index}, {json.dumps(name, ensure_ascii=False)})")
+            await self.async_command(f"set_channel({index}, {json.dumps(name, ensure_ascii=False)})")
             await self.async_refresh(True)
             return
         raise NetworkError("no_slot")
 
     async def async_add_contact(self, key: str) -> None:
         """Dodaj usłyszany kontakt do węzła."""
-        await self._command(f"add_contact {key}")
+        await self.async_command(f"add_contact {key}")
         await self.async_refresh(True)

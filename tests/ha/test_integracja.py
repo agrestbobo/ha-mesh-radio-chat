@@ -160,3 +160,68 @@ async def test_phone(hass, chat, radio, hass_read_only_user, hass_admin_user):
     assert len(radio[1]) == 1
     assert phone[-1][0] == "mobile_app_ala"
     assert "a" * 200 in phone[-1][1]["message"]
+
+
+async def test_node(hass, chat, hass_ws_client):
+    admin = await hass_ws_client(hass)
+    answer = await ask(admin, "node_info")
+    info = answer["result"]
+    assert (info["name"], info["tx"], info["tx_max"], info["auto"]) == ("NOWY WEZEL", 16, 22, "all")
+    # PIN Bluetooth nie może trafić do przeglądarki
+    assert "123456" not in str(answer)
+    assert hass.data["mesh_radio_chat"].node.node_name == "NOWY WEZEL"
+    commands = hass.data["test_commands"]
+    commands.clear()
+    assert (await ask(admin, "node_set", name="tx", value=20))["success"]
+    assert "set_tx_power 20" in commands
+    assert (await ask(admin, "node_set", name="tx", value=23))["error"]["code"] == "bad_value"
+    assert (await ask(admin, "node_set", name="name", value='a") or ("'))["success"]
+    assert 'set_name("a\\") or (\\"")' in commands
+    assert (await ask(admin, "node_set", name="auto", value="people"))["success"]
+    # Bit „nadpisuj najstarsze” zostaje
+    assert "set_autoadd_config 3" in commands
+    assert "set_manual_add_contacts true" in commands
+    assert (await ask(admin, "node_set", name="set_radio", value=1))["error"]["code"] == "bad_value"
+
+
+async def test_contacts(hass, chat, hass_ws_client):
+    admin = await hass_ws_client(hass)
+    rows = {row["name"]: row for row in (await ask(admin, "contacts"))["result"]}
+    assert (rows["Kolega"]["own"], rows["Wieża"]["own"]) == (False, True)
+    # Przekaźnik dodany w MeshCore jest pomijany
+    assert (await ask(admin, "contacts_remove", keys=["abcdefabcdef", "aa1100000000"]))["result"] == 1
+    removed = [command for command in hass.data["test_commands"] if command.startswith("remove_contact")]
+    assert removed == ["remove_contact abcdefabcdef"]
+
+
+async def test_relay(hass, chat, hass_ws_client, hass_read_only_access_token, monkeypatch):
+    monkeypatch.setattr("custom_components.mesh_radio_chat.wezel.REPLY_TIMEOUT", 0.05)
+    admin, user = await hass_ws_client(hass), await hass_ws_client(hass, hass_read_only_access_token)
+    answers, key = hass.data["test_answers"], "aa1100000000"
+    for name, data in (
+        ("relays", {}),
+        ("relay", {"key": key, "action": "advert"}),
+        ("contacts", {}),
+        ("node_info", {}),
+    ):
+        assert (await ask(user, name, **data))["error"]["code"] == "unauthorized", name
+    assert [row["name"] for row in (await ask(admin, "relays"))["result"]] == ["Wieża"]
+    assert (await ask(admin, "relay", key=key, action="clock"))["error"]["code"] == "no_reply"
+
+    answers |= {"set tx 20": "OK", "set tx 21": "Error, bad value", "region put wlkp": "OK", "region save": "OK"}
+    answers["region"] = "* F\n pl F\n  wlkp^ F\n  inny"
+    assert (await ask(admin, "relay", key=key, action="set", name="tx", value=20))["result"][0]["settings"]["v"] == {
+        "tx": "20"
+    }
+    assert (await ask(admin, "relay", key=key, action="set", name="tx", value=21))["error"]["code"] == "refused"
+    for name in ("radio", "password", "freq", "prv.key"):
+        assert (await ask(admin, "relay", key=key, action="set", name=name, value="1"))["error"]["code"] == "bad_value"
+    regions = (await ask(admin, "relay", key=key, action="region", name="wlkp", value="add"))["result"][0]["regions"][
+        "v"
+    ]
+    assert [(row["name"], row["on"]) for row in regions] == [("*", True), ("pl", True), ("wlkp", True), ("inny", False)]
+    bad = await ask(admin, "relay", key=key, action="region", name="a; reboot", value="add")
+    assert bad["error"]["code"] == "bad_value"
+    assert (await ask(admin, "relay", key="bb1100000000", action="advert"))["error"]["code"] == "no_relay"
+    # Odpowiedzi przekaźnika nie zaśmiecają rozmów prywatnych
+    assert (await ask(admin, "messages", conv=f"mc:d:{key}"))["result"]["messages"] == []
