@@ -12,13 +12,14 @@ const CSS = `${W.CSS}${W.PAGE}
 .people input{width:18px;height:18px;margin:3px 0 0;accent-color:var(--primary-color)}.people span{overflow-wrap:anywhere}
 h3{margin:8px 0 0;font-size:15px;font-weight:500;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;border-top:1px solid var(--divider-color);padding-top:12px}h3 .muted{font-weight:400}
 table{width:100%;border-collapse:collapse;font-size:14px}td{padding:6px 0;border-top:1px solid var(--divider-color)}td:not(:first-child){text-align:right;white-space:nowrap;padding-left:12px}
-.danger{color:var(--error-color,#c62828)}.busy{opacity:.55;pointer-events:none}.note{position:sticky;top:0;z-index:1;margin:0 -16px;padding:8px 16px;background:var(--ha-card-background,var(--card-background-color))}.note:empty{display:none}.facts .muted::first-letter{text-transform:uppercase}`;
+.danger{color:var(--error-color,#c62828)}.busy{opacity:.55;pointer-events:none}.parts{display:flex;flex-direction:column;gap:14px}.note{position:sticky;top:0;z-index:1;margin:0 -16px;padding:8px 16px;background:var(--ha-card-background,var(--card-background-color))}.note:empty{display:none}.facts .muted::first-letter{text-transform:uppercase}`;
 
 const num = (value, unit = "") => (value === null || value === undefined ? "–" : `${W.decimal(value)}${unit && ` ${unit}`}`);
 const span = (sec) => {
   const units = [[86400, "u_d"], [3600, "u_h"], [60, "u_min"]];
   const [size, unit] = units.find(([size]) => sec >= size) || [60, "u_min"];
-  return `${Math.max(1, Math.round(sec / size))} ${t(unit)}`;
+  const count = Math.max(1, Math.round(sec / size));
+  return `${count} ${t(unit === "u_d" && count === 1 ? "u_d1" : unit)}`;
 };
 const ago = (sec) => `${span(Math.max(0, sec))} ${t("ago")}`.trim();
 const stamp = (sec) => `${t("readAt")} ${W.when(sec)}${W.when(sec) === W.clock(sec) ? "" : ` ${W.clock(sec)}`}`;
@@ -48,7 +49,7 @@ class Node extends HTMLElement {
     this._stop = this._client.listen((event) => { if (event.type === "relay") { this._relays = event.relays; this._drawRelays(); } });
     const card = () => el("section", { class: "card" }, el("p", { class: "muted" }, t("loading")));
     [this._mine, this._signal, this._relayCard, this._contactCard] = [card(), card(), card(), card()];
-    this.shadowRoot.replaceChildren(el("style", {}, CSS), el("main", {}, el("div", { class: "col" }, this._mine, this._signal), el("div", { class: "col" }, this._relayCard, this._contactCard)));
+    this.shadowRoot.replaceChildren(el("style", {}, CSS), el("main", {}, el("div", { class: "col" }, this._mine, this._contactCard), el("div", { class: "col" }, this._relayCard, this._signal)));
     // Osobno, żeby brak odpowiedzi na jedno pytanie nie zabrał reszty strony
     this._part(this._mine, t("myNode"), async () => { this._info = await this._client.call("node_info"); this._drawMine(); });
     this._part(this._signal, t("signal"), async () => { this._rows = await this._client.call("radio", { hours: this._hours }); this._drawSignal(); });
@@ -209,7 +210,7 @@ class Node extends HTMLElement {
     const { status, neighbours, settings, regions, version } = relay;
     const values = settings?.v || {};
     const title = (key, part, action, label = part ? "refresh" : "readAll2") => el("h3", {}, el("span", {}, t(key), part && el("span", { class: "muted" }, ` · ${stamp(part.t)}`)), el("button", { class: "b", type: "button", onclick: () => run(action) }, t(label)));
-    const body = el("div", { class: `stack${busy ? " busy" : ""}` });
+    const body = el("div", { class: `parts${busy ? " busy" : ""}` });
     const add = (...parts) => body.append(...parts.filter(Boolean));
 
     add(title("state", status, "status"));
