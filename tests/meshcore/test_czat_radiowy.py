@@ -249,7 +249,7 @@ async def test_relay(hass, world, hass_admin_user):
     assert chat.async_messages(hass_admin_user, f"mc:d:{key}", None)["messages"] == []
 
 
-async def test_login_button_is_still_there():
+def test_login_button_is_still_there():
     """Ponowne logowanie używa przycisku MeshCore, bo hasło zna tylko ta integracja."""
     source = Path(meshcore_button.__file__).read_text()
     assert '_repeater_{self.pubkey_prefix}_refresh_firmware"' in source
