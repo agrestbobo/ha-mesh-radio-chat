@@ -9,7 +9,7 @@ Czat i bot dla radiowych sieci mesh opartych na LoRa® w Home Assistancie. Pierw
 ## Co potrafi
 
 - **Czat w menu bocznym:** kanały i rozmowy prywatne prosto z węzła, wyszukiwanie, licznik nowych, grupy Prywatne, Publiczne i Testowe z wybraną kolejnością.
-- **Menu osoby:** kliknij nazwę nad wiadomością, żeby dodać kontakt, napisać prywatnie albo zobaczyć jej wiadomości.
+- **Menu osoby:** kliknij nazwę nad wiadomością, żeby dodać kontakt, wysłać swój advert, napisać prywatnie albo zobaczyć jej wiadomości.
 - **Kilka węzłów** w jednym czacie, bez powtórzonych wiadomości. Administrator może przypisać kontu konkretny węzeł.
 - **Osobny czat dla każdego konta Home Assistanta:** administrator wybiera, które kanały widzi dana osoba, i ustawia jej podpis. Nowy kanał widzi najpierw tylko administrator.
 - **Pisanie:** ikonki, licznik znaków z podpisem i blokada za długiej wiadomości.

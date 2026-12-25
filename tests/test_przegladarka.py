@@ -307,6 +307,9 @@ class BrowserTest(unittest.TestCase):
         self.shot("osoba")
         menu.get_by_role("button", name="Dodaj kontakt").click()
         menu.get_by_role("button", name="Napisz prywatnie").wait_for()
+        # Advert także przy dodanej osobie, bo ona też musi dodać Ciebie
+        menu.get_by_role("button", name="Wyślij advert").wait_for()
+        self.shot("osoba")
         self.assertEqual(
             self.calls("node")[-1], {**self.calls("node")[-1], "action": "add_contact", "key": "222222222222"}
         )
