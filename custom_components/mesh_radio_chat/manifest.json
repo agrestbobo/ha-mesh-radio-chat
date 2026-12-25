@@ -1,0 +1,15 @@
+{
+  "domain": "mesh_radio_chat",
+  "name": "Mesh Radio Chat + Bot",
+  "after_dependencies": ["meshcore"],
+  "codeowners": ["@agrestbobo"],
+  "config_flow": true,
+  "dependencies": ["frontend", "http", "panel_custom", "websocket_api"],
+  "documentation": "https://github.com/agrestbobo/ha-mesh-radio-chat",
+  "integration_type": "service",
+  "iot_class": "local_push",
+  "issue_tracker": "https://github.com/agrestbobo/ha-mesh-radio-chat/issues",
+  "requirements": [],
+  "single_config_entry": true,
+  "version": "0.1.0"
+}

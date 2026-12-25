@@ -1,0 +1,8 @@
+importuj_historie:
+  fields:
+    encje:
+      required: true
+      selector:
+        entity:
+          domain: sensor
+          multiple: true

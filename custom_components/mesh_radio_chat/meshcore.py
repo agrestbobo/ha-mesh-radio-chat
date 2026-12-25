@@ -1,0 +1,239 @@
+"""Połączenie z integracją MeshCore, wyłącznie przez jej zdarzenia i akcje.
+
+Opis: meshcore-ha, „Companion Integration API”.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+import json
+import logging
+import time
+from typing import Any
+
+from homeassistant.config_entries import ConfigEntryState
+from homeassistant.core import CALLBACK_TYPE, Context, Event, HomeAssistant, callback
+from homeassistant.helpers import entity_registry as er
+
+from .const import NETWORK_MESHCORE
+
+_LOGGER = logging.getLogger(__name__)
+_RELAY_TYPES = (2, 3)  # przekaźnik i serwer pokojów
+_PERSON = 1
+_REFRESH = 600
+_NODE_KEYS = (
+    "node_status",
+    "battery_percentage",
+    "noise_floor",
+    "last_rssi",
+    "last_snr",
+    "nb_recv",
+    "nb_sent",
+)
+
+
+class NetworkError(Exception):
+    """Nie udało się. code trafia do przeglądarki i tam dostaje tłumaczenie."""
+
+    def __init__(self, code: str, detail: str = "") -> None:
+        """Zapamiętaj kod i szczegóły."""
+        super().__init__(detail or code)
+        self.code = code
+        self.detail = detail
+
+
+class MeshCore:
+    """Jeden węzeł MeshCore."""
+
+    def __init__(self, hass: HomeAssistant, entry_id: str) -> None:
+        """Przygotuj pamięć podręczną."""
+        self._hass = hass
+        self.entry_id = entry_id
+        self.channels: dict[str, int] = {}
+        self.contacts: dict[str, dict[str, Any]] = {}
+        self.relays: dict[str, str] = {}
+        self._read_at = 0.0
+        self._unsubs: list[CALLBACK_TYPE] = []
+
+    @callback
+    def async_listen(self, handlers: dict[str, Callable[[dict[str, Any]], None]]) -> None:
+        """Podłącz obsługę zdarzeń tego węzła."""
+        for name, handler in handlers.items():
+
+            @callback
+            def forward(event: Event, handler: Callable = handler) -> None:
+                if event.data.get("entry_id") in (None, self.entry_id):
+                    handler(dict(event.data))
+
+            self._unsubs.append(self._hass.bus.async_listen(f"{NETWORK_MESHCORE}_{name}", forward))
+
+    @callback
+    def async_close(self) -> None:
+        """Odłącz zdarzenia."""
+        while self._unsubs:
+            self._unsubs.pop()()
+
+    @property
+    def node_name(self) -> str:
+        """Nazwa węzła w sieci."""
+        entry = self._hass.config_entries.async_get_entry(self.entry_id)
+        return str(entry.data.get("name") or "") if entry else ""
+
+    @callback
+    def async_entities(self) -> dict[str, str]:
+        """Encje węzła potrzebne na karcie."""
+        found: dict[str, str] = {}
+        for entity in er.async_entries_for_config_entry(er.async_get(self._hass), self.entry_id):
+            for key in _NODE_KEYS:
+                if entity.unique_id.startswith(f"{self.entry_id}_{key}"):
+                    found.setdefault(key, entity.entity_id)
+        return found
+
+    @property
+    def online(self) -> bool:
+        """Czy węzeł odpowiada."""
+        entry = self._hass.config_entries.async_get_entry(self.entry_id)
+        if entry is None or entry.state is not ConfigEntryState.LOADED:
+            return False
+        state = self._hass.states.get(self.async_entities().get("node_status", ""))
+        return state is None or state.state == "online"
+
+    async def _query(self, service: str) -> dict[str, Any]:
+        if not self._hass.services.has_service(NETWORK_MESHCORE, service):
+            return {}
+        try:
+            result = await self._hass.services.async_call(
+                NETWORK_MESHCORE,
+                service,
+                {"entry_id": self.entry_id},
+                blocking=True,
+                return_response=True,
+            )
+        except Exception as err:  # noqa: BLE001 - brak danych nie może zatrzymać czatu
+            _LOGGER.debug("%s: %s", service, err)
+            return {}
+        return result if isinstance(result, dict) and not result.get("error") else {}
+
+    async def async_refresh(self, force: bool = False) -> bool:
+        """Wczytaj kanały i kontakty. Zwraca True, gdy zmieniły się kanały."""
+        if not force and time.monotonic() - self._read_at < _REFRESH and self.channels:
+            return False
+        self._read_at = time.monotonic()
+        before = self.channels
+        channels = {
+            str(item["channel_name"]).strip(): int(item["channel_idx"])
+            for item in (await self._query("get_channels")).get("channels", [])
+            if item.get("channel_name") and item.get("channel_idx") is not None
+        }
+        # Pusta lista to zwykle węzeł w trakcie łączenia, więc zostaje poprzednia
+        self.channels = channels or self.channels
+        contacts = {
+            str(item["public_key"]).lower(): item
+            for item in (await self._query("get_contacts")).get("contacts", [])
+            if item.get("public_key")
+        }
+        if contacts:
+            self.contacts = contacts
+            self.relays = {
+                key: str(item.get("adv_name") or key[:6])
+                for key, item in contacts.items()
+                if item.get("type") in _RELAY_TYPES
+            }
+        return self.channels != before
+
+    def contact(self, key: str) -> dict[str, Any] | None:
+        """Kontakt po początku klucza."""
+        key = key.lower()
+        return next((item for full, item in self.contacts.items() if key and full.startswith(key)), None)
+
+    def people(self) -> list[dict[str, Any]]:
+        """Osoby, do których można napisać, i te do dodania."""
+        return sorted(
+            (
+                {
+                    "key": key[:12],
+                    "name": str(item.get("adv_name") or key[:12]),
+                    "added": bool(item.get("added_to_node")),
+                }
+                for key, item in self.contacts.items()
+                if item.get("type") == _PERSON
+            ),
+            key=lambda item: (not item["added"], item["name"].lower()),
+        )
+
+    async def async_send_channel(self, name: str, text: str, region: str | None, context: Context) -> None:
+        """Nadaj na kanał."""
+        data: dict[str, Any] = {"channel_idx": self.channels[name], "message": text}
+        if region:
+            data["scope"] = region
+        await self._send("send_channel_message", data, context)
+
+    async def async_send_direct(self, key: str, text: str, context: Context) -> None:
+        """Wyślij wiadomość prywatną."""
+        await self._send("send_message", {"pubkey_prefix": key, "message": text}, context)
+
+    async def _send(self, service: str, data: dict[str, Any], context: Context) -> None:
+        if not self._hass.services.has_service(NETWORK_MESHCORE, service):
+            raise NetworkError("no_node")
+        await self._hass.services.async_call(
+            NETWORK_MESHCORE,
+            service,
+            {"entry_id": self.entry_id, **data},
+            blocking=True,
+            context=context,
+        )
+
+    async def _command(self, command: str) -> dict[str, Any]:
+        if not self._hass.services.has_service(NETWORK_MESHCORE, "execute_command"):
+            raise NetworkError("no_node")
+        try:
+            result = await self._hass.services.async_call(
+                NETWORK_MESHCORE,
+                "execute_command",
+                {"entry_id": self.entry_id, "command": command},
+                blocking=True,
+                return_response=True,
+            )
+        except Exception as err:
+            raise NetworkError("failed", str(err)) from err
+        if result is None or (isinstance(result, dict) and result.get("error")):
+            detail = result.get("detail") or result.get("error") if result else ""
+            raise NetworkError("failed", str(detail or ""))
+        return result if isinstance(result, dict) else {}
+
+    async def async_advert(self) -> None:
+        """Ogłoś węzeł w całej sieci."""
+        await self._command("send_advert true")
+
+    async def async_reboot(self) -> None:
+        """Uruchom węzeł ponownie. Węzeł może nie zdążyć odpowiedzieć."""
+        try:
+            await self._command("reboot")
+        except NetworkError as err:
+            if err.code == "no_node":
+                raise
+            _LOGGER.debug("Restart węzła: %s", err)
+
+    async def async_add_channel(self, name: str) -> None:
+        """Dodaj kanał publiczny. Kanał z tajnym kluczem dodaje się w aplikacji."""
+        used = set(self.channels.values())
+        if not used:
+            raise NetworkError("no_node")
+        for index in range(1, 40):
+            if index in used:
+                continue
+            # Lista bywa niepełna, więc sprawdzamy w węźle, żeby niczego nie nadpisać
+            answer = await self._command(f"get_channel {index}")
+            if "channel_name" not in answer:
+                raise NetworkError("failed")
+            if str(answer["channel_name"] or "").strip("\x00 "):
+                continue
+            await self._command(f"set_channel({index}, {json.dumps(name, ensure_ascii=False)})")
+            await self.async_refresh(True)
+            return
+        raise NetworkError("no_slot")
+
+    async def async_add_contact(self, key: str) -> None:
+        """Dodaj usłyszany kontakt do węzła."""
+        await self._command(f"add_contact {key}")
+        await self.async_refresh(True)

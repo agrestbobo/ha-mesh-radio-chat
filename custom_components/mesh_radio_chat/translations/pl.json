@@ -1,0 +1,29 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Węzeł radiowy",
+        "description": "Czat korzysta z węzła dodanego w integracji MeshCore. Projekt nieoficjalny.",
+        "data": {
+          "node": "Węzeł"
+        }
+      }
+    },
+    "abort": {
+      "no_meshcore": "Najpierw dodaj integrację MeshCore i połącz węzeł.",
+      "single_instance_allowed": "Czat jest już dodany."
+    }
+  },
+  "services": {
+    "importuj_historie": {
+      "name": "Importuj historię",
+      "description": "Przenosi wiadomości z czujników szablonowych wcześniejszego czatu. Można powtórzyć bez duplikatów.",
+      "fields": {
+        "encje": {
+          "name": "Czujniki",
+          "description": "Czujniki z atrybutem „wiadomosci”."
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,324 @@
+"""Uprawnienia, wysyłka i historia, bez instalowania HA i bez nadawania."""
+
+import asyncio
+from datetime import datetime
+import importlib
+from pathlib import Path
+import sys
+import types
+import unittest
+from unittest.mock import MagicMock
+
+ROOT = Path(__file__).parents[1] / "custom_components/mesh_radio_chat"
+saved = {}
+
+
+class Fake(types.ModuleType):
+    def __getattr__(self, name):
+        if name.startswith("__"):
+            raise AttributeError(name)
+        return MagicMock()
+
+
+class FakeStore:
+    def __class_getitem__(cls, _item):
+        return cls
+
+    def __init__(self, _hass, _version, key, private=False):
+        assert private, "historia rozmów nie może być czytelna dla innych"
+        self.key = key
+
+    async def async_load(self):
+        return saved.get(self.key)
+
+    async def async_save(self, data):
+        saved[self.key] = data
+
+    def async_delay_save(self, data, _delay):
+        saved[self.key] = data()
+
+
+for name in (
+    "homeassistant",
+    "homeassistant.auth",
+    "homeassistant.auth.models",
+    "homeassistant.config_entries",
+    "homeassistant.core",
+    "homeassistant.exceptions",
+    "homeassistant.helpers",
+    "homeassistant.helpers.event",
+    "homeassistant.helpers.storage",
+    "homeassistant.util",
+):
+    sys.modules[name] = Fake(name)
+sys.modules["homeassistant.core"].callback = lambda function: function
+sys.modules["homeassistant.core"].Context = lambda user_id: user_id
+sys.modules["homeassistant.helpers.storage"].Store = FakeStore
+sys.modules["homeassistant.exceptions"].HomeAssistantError = type("HomeAssistantError", (Exception,), {})
+sys.modules["homeassistant.util"].dt = types.SimpleNamespace(parse_datetime=datetime.fromisoformat)
+sys.modules["mrc"] = types.ModuleType("mrc")
+sys.modules["mrc"].__path__ = [str(ROOT)]
+chat_module = importlib.import_module("mrc.chat")
+meshcore = importlib.import_module("mrc.meshcore")
+HomeAssistantError = sys.modules["homeassistant.exceptions"].HomeAssistantError
+KEY = "abcdefabcdef"
+
+
+class Node:
+    """Węzeł na niby: zapamiętuje, co poszłoby w radio."""
+
+    node_name = "WEZEL"
+    online = True
+
+    def __init__(self):
+        self.channels = {"Public": 0, "Rodzina": 1, "#wlkp": 2}
+        self.relays = {"aa11" + "0" * 60: "Wieża"}
+        self.sent = []
+        self.answer = "ok"
+
+    def async_listen(self, handlers):
+        self.on = handlers
+
+    def async_close(self):
+        pass
+
+    def async_entities(self):
+        return {}
+
+    async def async_refresh(self, force=False):
+        return False
+
+    def contact(self, key):
+        return {"adv_name": "Kolega"} if key == KEY else None
+
+    async def async_send_channel(self, name, text, region, context):
+        await self._out({"message_type": "channel", "channel_idx": self.channels[name], "scope": region}, text)
+
+    async def async_send_direct(self, key, text, context):
+        await self._out(
+            {
+                "message_type": "direct",
+                "contact_public_key": key + "0" * 52,
+                "receiver": "Kolega",
+                "ack_received": False,
+                "progressive": True,
+            },
+            text,
+        )
+
+    async def _out(self, data, text):
+        await asyncio.sleep(0)
+        if self.answer == "ok":
+            self.sent.append((data, text))
+            self.on["message_sent"]({**data, "message": text, "send_id": f"s{len(self.sent)}"})
+        elif self.answer == "event":
+            self.on["message_send_failed"]({**data, "reason": "not_connected"})
+        elif self.answer == "raise":
+            raise HomeAssistantError("polityka")
+
+
+def user(ident, admin=False):
+    return types.SimpleNamespace(id=ident, name=ident.title(), is_admin=admin)
+
+
+ADMIN, ALA, OBCY = user("robert", True), user("ala"), user("obcy")
+
+
+class ChatTest(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        saved.clear()
+        self.node = Node()
+        self.hass = MagicMock()
+        self.hass.loop = asyncio.get_running_loop()
+        self.chat = chat_module.Chat(self.hass, self.node)
+        await self.chat.async_start()
+        await self.chat.async_set_settings(
+            {"accounts": {"ala": {"channels": ["Rodzina"]}}, "regions": {"#wlkp": "wlkp"}}
+        )
+        self.got = {}
+        for who in (ADMIN, ALA, OBCY):
+            self.got[who.id] = []
+            self.chat.async_subscribe(who, self.got[who.id].append)
+            self.got[who.id].clear()
+
+    def receive(self, channel="Rodzina", text="hej", **more):
+        self.node.on["message"](
+            {
+                "message_type": "channel",
+                "channel": channel,
+                "message": text,
+                "sender_name": "Ktoś",
+                "hop_count": 0,
+                **more,
+            }
+        )
+
+    def direct(self, text="tajne"):
+        self.node.on["message"]({"message_type": "direct", "pubkey_prefix": KEY, "message": text, "hop_count": 0})
+
+    def convs(self, who):
+        return {conv["name"] for conv in self.chat.async_state(who)["convs"]}
+
+    async def refused(self, code, *args):
+        with self.assertRaises(meshcore.NetworkError) as caught:
+            await self.chat.async_send(*args)
+        self.assertEqual(caught.exception.code, code)
+
+    async def test_everyone_sees_only_own_conversations(self):
+        self.receive("#wlkp", "publicznie")
+        self.direct()
+        self.receive()
+        self.assertEqual(self.convs(ADMIN), {"Public", "Rodzina", "#wlkp", "Kolega"})
+        self.assertEqual(self.convs(ALA), {"Rodzina"})
+        self.assertEqual(self.convs(OBCY), set())
+        for who in (ALA, OBCY):
+            text = repr(self.got[who.id]) + repr(self.chat.async_state(who))
+            self.assertNotIn("tajne", text)
+            self.assertNotIn("publicznie", text)
+            self.assertNotIn("settings", self.chat.async_state(who))
+            self.assertEqual(self.chat.async_messages(who, f"mc:d:{KEY}", None)["messages"], [])
+            self.assertEqual(self.chat.async_search(who, "tajne"), [])
+        self.assertEqual(len(self.chat.async_search(ADMIN, "TAJNE")), 1)
+
+    async def test_new_channel_is_hidden_from_users(self):
+        self.node.channels["#nowy"] = 3
+        self.assertIn("#nowy", self.convs(ADMIN))
+        self.assertNotIn("#nowy", self.convs(ALA))
+
+    async def test_taking_away_access_works_at_once(self):
+        await self.chat.async_set_settings({"accounts": {}})
+        self.assertEqual(self.got["ala"][-1]["convs"], [])
+        self.got["ala"].clear()
+        self.receive()
+        self.assertEqual([e for e in self.got["ala"] if e["type"] != "state" or e["convs"]], [])
+
+    async def test_send_permissions(self):
+        await self.refused("not_allowed", ALA, "mc:c:#wlkp", "hej")
+        await self.refused("not_allowed", ALA, f"mc:d:{KEY}", "hej")
+        await self.refused("not_allowed", OBCY, "mc:c:Rodzina", "hej")
+        await self.refused("no_channel", ADMIN, "mc:c:#brak", "hej")
+        await self.refused("no_contact", ADMIN, "mc:d:000000000000", "hej")
+        await self.refused("empty", ADMIN, "mc:c:Rodzina", " \n ")
+        self.assertEqual(self.node.sent, [])
+
+    async def test_signature_region_and_owner(self):
+        await self.chat.async_send(ALA, "mc:c:Rodzina", "hej")
+        await self.chat.async_send(ADMIN, "mc:c:#wlkp", "cześć")
+        self.assertEqual([text for _, text in self.node.sent], ["Ala: hej", "cześć"])
+        self.assertEqual([data["scope"] for data, _ in self.node.sent], [None, "#wlkp"])
+        msg = self.chat.async_messages(ALA, "mc:c:Rodzina", None)["messages"][0]
+        self.assertEqual((msg["u"], msg["n"], msg["g"]), ("ala", "Ala", "Ala:"))
+
+    async def test_too_long_is_never_sent(self):
+        limit = 160 - len("WEZEL: ")
+        await self.chat.async_send(ADMIN, "mc:c:Rodzina", "a" * limit)
+        await self.refused("too_long", ADMIN, "mc:c:Rodzina", "a" * (limit + 1))
+        await self.refused("too_long", ALA, "mc:c:Rodzina", "a" * limit)
+        await self.refused("too_long", ADMIN, "mc:c:Rodzina", "ą" * 80)
+        self.assertEqual(len(self.node.sent), 1)
+
+    async def test_failures_keep_history_clean(self):
+        for answer, code in (("event", "not_connected"), ("raise", "failed"), ("nic", "failed")):
+            self.node.answer = answer
+            await self.refused(code, ADMIN, "mc:c:Rodzina", "hej")
+        self.assertEqual(self.chat.async_messages(ADMIN, "mc:c:Rodzina", None)["messages"], [])
+        self.node.answer = "ok"
+        await self.chat.async_send(ADMIN, "mc:c:Rodzina", "hej")
+
+    async def test_two_people_at_once(self):
+        await asyncio.gather(
+            self.chat.async_send(ALA, "mc:c:Rodzina", "raz"), self.chat.async_send(ADMIN, "mc:c:Rodzina", "dwa")
+        )
+        messages = self.chat.async_messages(ADMIN, "mc:c:Rodzina", None)["messages"]
+        self.assertEqual([(m["u"], m["m"]) for m in messages], [("ala", "Ala: raz"), ("robert", "dwa")])
+
+    async def test_delivery_and_sending_again(self):
+        await self.chat.async_send(ALA, "mc:c:Rodzina", "hej")
+        update = {"message_type": "channel", "send_id": "s1", "progressive": False}
+        self.node.on["delivery_update"]({**update, "rx_log_data": []})
+        old = self.chat.async_messages(ALA, "mc:c:Rodzina", None)["messages"][0]
+        self.assertEqual(old["x"], {"by": [], "end": True})
+        await self.refused("not_allowed", OBCY, "mc:c:Rodzina", "", old["i"])
+        await self.chat.async_send(ADMIN, "mc:c:Rodzina", "", old["i"])
+        messages = self.chat.async_messages(ALA, "mc:c:Rodzina", None)["messages"]
+        self.assertEqual([(m["m"], m["u"]) for m in messages], [("Ala: hej", "ala")])
+        log = {"path": "aa11", "path_len": 1, "path_hash_size": 2, "snr": 4.5}
+        self.node.on["delivery_update"]({**update, "send_id": "s2", "rx_log_data": [log]})
+        self.assertEqual(self.got["ala"][-1]["x"], {"by": [["Wieża", 4.5]], "end": True})
+
+    async def test_only_own_message_can_be_sent_again(self):
+        await self.chat.async_send(ADMIN, "mc:c:Rodzina", "hej")
+        mine = self.chat.async_messages(ALA, "mc:c:Rodzina", None)["messages"][0]
+        await self.refused("not_allowed", ALA, "mc:c:Rodzina", "", mine["i"])
+
+    async def test_direct_message(self):
+        await self.chat.async_send(ADMIN, f"mc:d:{KEY}", "hej")
+        find = lambda: self.chat.async_messages(ADMIN, f"mc:d:{KEY}", None)["messages"]  # noqa: E731
+        self.assertEqual(find()[0]["x"], {})
+        self.node.on["message_sent"]({"message_type": "direct", "send_id": "s1", "ack_received": True})
+        self.assertEqual((len(find()), find()[0]["x"]), (1, {"ack": True, "end": True}))
+
+    async def test_message_from_another_place(self):
+        self.node.on["message_sent"](
+            {"message_type": "channel", "channel_idx": 1, "message": "z automatyzacji", "send_id": "x"}
+        )
+        self.node.on["message"](
+            {
+                "outgoing": True,
+                "message_type": "channel",
+                "send_id": "x",
+                "rx_log_data": [],
+                "progressive": False,
+                "collecting": True,
+            }
+        )
+        messages = self.chat.async_messages(ADMIN, "mc:c:Rodzina", None)["messages"]
+        self.assertEqual(len(messages), 1)
+        self.assertNotIn("u", messages[0])
+
+    async def test_unread_and_reading(self):
+        await asyncio.sleep(0.01)
+        self.receive()
+        self.receive(text="drugi")
+        unread = lambda who: self.chat.async_state(who)["convs"][0 if who is ALA else 1]["unread"]  # noqa: E731
+        self.assertEqual((unread(ALA), unread(ADMIN)), (2, 2))
+        await asyncio.sleep(0.12)
+        await self.chat.async_read(ALA, "mc:c:Rodzina")
+        self.assertEqual((unread(ALA), unread(ADMIN)), (0, 2))
+        await self.chat.async_read(ADMIN, None)
+        self.assertEqual(unread(ADMIN), 0)
+
+    async def test_pages(self):
+        for number in range(70):
+            self.receive(text=str(number))
+        page = self.chat.async_messages(ALA, "mc:c:Rodzina", None)
+        self.assertEqual((page["messages"][0]["m"], page["more"]), ("20", True))
+        page = self.chat.async_messages(ALA, "mc:c:Rodzina", page["messages"][0]["i"])
+        self.assertEqual((len(page["messages"]), page["more"]), (20, False))
+
+    async def test_restart_and_delete(self):
+        await self.chat.async_send(ADMIN, "mc:c:Rodzina", "hej")
+        again = chat_module.Chat(self.hass, Node())
+        await again.async_start()
+        msg = again.async_messages(ALA, "mc:c:Rodzina", None)["messages"][0]
+        self.assertEqual(msg["x"], {"end": True, "old": True})
+        await again.async_delete([msg["i"]])
+        self.assertEqual(again.async_messages(ADMIN, "mc:c:Rodzina", None)["messages"], [])
+
+    async def test_import_twice(self):
+        now = datetime.now().astimezone().isoformat(timespec="seconds")
+        items = [
+            {"t": now, "k": "channel", "n": "Rodzina", "s": "Ktoś", "m": "stara", "h": 1},
+            {"t": now, "k": "direct", "p": KEY, "s": "Kolega", "m": "prywatna"},
+            {"t": now, "k": "channel", "n": "Rodzina", "o": True, "m": "Ala: moja"},
+        ]
+        await self.chat.async_set_settings({"accounts": {"ala": {"channels": ["Rodzina"], "signature": "Ala:"}}})
+        self.hass.states.get.return_value = types.SimpleNamespace(attributes={"wiadomosci": items})
+        self.assertEqual(await self.chat.async_import(["sensor.x"]), 3)
+        self.assertEqual(await self.chat.async_import(["sensor.x"]), 0)
+        messages = self.chat.async_messages(ALA, "mc:c:Rodzina", None)["messages"]
+        self.assertEqual([m.get("u") for m in messages], [None, "ala"])
+
+
+if __name__ == "__main__":
+    unittest.main()

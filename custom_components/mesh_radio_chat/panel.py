@@ -1,0 +1,193 @@
+"""Widok „Czat radiowy” i polecenia, z których korzysta przeglądarka."""
+
+from __future__ import annotations
+
+from collections.abc import Awaitable, Callable
+import functools
+from pathlib import Path
+import time
+from typing import Any
+
+import voluptuous as vol
+
+from homeassistant.components import frontend, panel_custom, websocket_api
+from homeassistant.components.http import StaticPathConfig
+from homeassistant.core import HomeAssistant, callback
+
+from .chat import Chat
+from .const import DOMAIN, PANEL_URL, VERSION
+from .meshcore import NetworkError
+
+_FILES = f"/{DOMAIN}_files"
+_CONV = vol.All(str, vol.Match(r"^mc:[cd]:."), vol.Length(max=90))
+_ID = vol.All(str, vol.Length(max=20))
+
+
+async def async_setup_panel(hass: HomeAssistant) -> None:
+    """Pliki, karty i polecenia. Raz na uruchomienie Home Assistanta."""
+    path = Path(__file__).parent / "frontend"
+    await hass.http.async_register_static_paths([StaticPathConfig(_FILES, str(path), False)])
+    frontend.add_extra_js_url(hass, f"{_FILES}/karty.js?v={VERSION}")
+    for command in (
+        _subscribe,
+        _messages,
+        _search,
+        _send,
+        _read,
+        _prefs,
+        _radio,
+        _accounts,
+        _people,
+        _settings,
+        _delete,
+        _node,
+    ):
+        websocket_api.async_register_command(hass, command)
+
+
+async def async_show_panel(hass: HomeAssistant) -> None:
+    """Dodaj widok do menu bocznego."""
+    await panel_custom.async_register_panel(
+        hass,
+        frontend_url_path=PANEL_URL,
+        webcomponent_name="mesh-radio-chat-panel",
+        sidebar_title="Czat radiowy" if hass.config.language == "pl" else "Radio chat",
+        sidebar_icon="mdi:radio-tower",
+        module_url=f"{_FILES}/panel.js?v={VERSION}",
+        embed_iframe=False,
+        require_admin=False,
+    )
+
+
+@callback
+def async_hide_panel(hass: HomeAssistant) -> None:
+    """Usuń widok."""
+    frontend.async_remove_panel(hass, PANEL_URL)
+
+
+type _Handler = Callable[[Chat, websocket_api.ActiveConnection, dict[str, Any]], Awaitable[Any]]
+
+
+def _command(name: str, schema: dict[Any, Any] | None = None, admin: bool = False) -> Callable[[_Handler], Any]:
+    """Polecenie z obsługą błędów. Uprawnienia do rozmów sprawdza Chat."""
+
+    def decorate(handler: _Handler) -> Any:
+        @functools.wraps(handler)
+        async def run(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+            chat: Chat | None = hass.data.get(DOMAIN)
+            if chat is None:
+                connection.send_error(msg["id"], "no_node", "")
+                return
+            try:
+                result = await handler(chat, connection, msg)
+            except NetworkError as err:
+                connection.send_error(msg["id"], err.code, err.detail)
+                return
+            connection.send_result(msg["id"], result)
+
+        wrapped = websocket_api.async_response(run)
+        if admin:
+            wrapped = websocket_api.require_admin(wrapped)
+        return websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/{name}", **(schema or {})})(wrapped)
+
+    return decorate
+
+
+@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/subscribe"})
+@callback
+def _subscribe(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """Stan i zmiany na żywo."""
+    chat: Chat | None = hass.data.get(DOMAIN)
+    if chat is None:
+        connection.send_error(msg["id"], "no_node", "")
+        return
+    connection.send_result(msg["id"])
+    connection.subscriptions[msg["id"]] = chat.async_subscribe(
+        connection.user, lambda event: connection.send_event(msg["id"], event)
+    )
+
+
+@_command("messages", {vol.Required("conv"): _CONV, vol.Optional("before"): _ID})
+async def _messages(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
+    return chat.async_messages(connection.user, msg["conv"], msg.get("before"))
+
+
+@_command("search", {vol.Required("text"): vol.All(str, vol.Length(max=80))})
+async def _search(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
+    return chat.async_search(connection.user, msg["text"])
+
+
+@_command(
+    "send",
+    {
+        vol.Required("conv"): _CONV,
+        vol.Optional("text", default=""): vol.All(str, vol.Length(max=1000)),
+        vol.Optional("again"): _ID,
+    },
+)
+async def _send(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    await chat.async_send(connection.user, msg["conv"], msg["text"], msg.get("again"))
+
+
+@_command("read", {vol.Optional("conv"): _CONV})
+async def _read(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    if "conv" in msg and not chat.allowed(connection.user, msg["conv"]):
+        raise NetworkError("not_allowed")
+    await chat.async_read(connection.user, msg.get("conv"))
+
+
+@_command("prefs", {vol.Required("prefs"): dict})
+async def _prefs(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    await chat.async_set_prefs(connection.user, msg["prefs"])
+
+
+@_command("radio", {vol.Optional("hours", default=24): vol.In((24, 72, 168))})
+async def _radio(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
+    return chat.radio.top(chat.node.relays, time.time(), msg["hours"])
+
+
+@_command("accounts", admin=True)
+async def _accounts(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
+    return await chat.async_accounts()
+
+
+@_command("people", admin=True)
+async def _people(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
+    await chat.node.async_refresh(True)
+    return chat.node.people()
+
+
+@_command("settings", {vol.Required("settings"): dict}, admin=True)
+async def _settings(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    await chat.async_set_settings(msg["settings"])
+
+
+@_command("delete", {vol.Required("ids"): vol.All([_ID], vol.Length(min=1, max=200))}, admin=True)
+async def _delete(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    await chat.async_delete(msg["ids"])
+
+
+@_command(
+    "node",
+    {
+        vol.Required("action"): vol.In(("advert", "reboot", "add_channel", "add_contact")),
+        vol.Optional("name"): vol.All(str, vol.Match(r"^#[a-z0-9-]{1,30}$")),
+        vol.Optional("key"): vol.All(str, vol.Match(r"^[0-9a-f]{12}$")),
+    },
+    admin=True,
+)
+async def _node(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    action = msg["action"]
+    if action == "advert":
+        await chat.node.async_advert()
+    elif action == "reboot":
+        await chat.node.async_reboot()
+    elif action == "add_channel" and "name" in msg:
+        if msg["name"] in chat.node.channels:
+            raise NetworkError("channel_exists")
+        await chat.node.async_add_channel(msg["name"])
+    elif action == "add_contact" and "key" in msg:
+        await chat.node.async_add_contact(msg["key"])
+    else:
+        raise NetworkError("failed")
+    chat.async_reset()

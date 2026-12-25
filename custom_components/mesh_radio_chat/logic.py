@@ -1,0 +1,281 @@
+"""Reguły czatu bez zależności od Home Assistanta (łatwe do testowania).
+
+Rozmowa ma identyfikator „mc:c:<nazwa kanału>” albo „mc:d:<początek klucza>”.
+Pierwszy człon to sieć, więc kolejne sieci nie pomieszają się z MeshCore.
+"""
+
+from __future__ import annotations
+
+import re
+from typing import Any
+
+TEXT_MAX = 160  # bajtów razem z nazwą węzła, którą MeshCore dokleja na kanałach
+SMALL_CHANNELS = ("#test", "#bot")
+SIGNATURE_MAX = 30
+MONTH = 30 * 86400
+
+DEFAULT_SETTINGS: dict[str, Any] = {
+    "accounts": {},
+    "regions": {},
+    "default_region": "",
+    "small": list(SMALL_CHANNELS),
+    "alarm": "#emergency",
+    "alarm_hours": 24,
+    "months": 6,
+    "limit": 200,
+    "limit_small": 100,
+    "limit_direct": 1000,
+}
+RANGES = {
+    "alarm_hours": (1, 72),
+    "months": (1, 24),
+    "limit": (50, 1000),
+    "limit_small": (20, 500),
+    "limit_direct": (100, 2000),
+}
+
+DEFAULT_PREFS: dict[str, Any] = {
+    "size": 16,
+    "details": True,
+    "collapse": True,
+    "filter": "all",
+    "modes": {},
+    "order": [],
+    "colors": {},
+    "icons": "",
+}
+COLORS = ("mine", "other", "new", "alarm")
+MODES = ("normal", "muted", "hidden")
+FILTERS = ("all", "new", "private")
+
+
+def size(text: str) -> int:
+    """Liczba bajtów, bo tak liczy radio: „ą” to 2, a ikonka zwykle 4."""
+    return len(text.encode())
+
+
+def channel_id(name: str) -> str:
+    """Rozmowa na kanale. Po nazwie, bo numer kanału może się zmienić."""
+    return f"mc:c:{name.strip()}"
+
+
+def direct_id(key: str) -> str:
+    """Rozmowa prywatna z kontaktem."""
+    return f"mc:d:{key[:12].lower()}"
+
+
+def channel_name(conv: str) -> str | None:
+    """Nazwa kanału albo None, gdy to rozmowa prywatna."""
+    return conv[5:] if conv.startswith("mc:c:") else None
+
+
+def is_public(name: str) -> bool:
+    """Klucz kanału z „#” wynika z nazwy, więc czyta go każdy."""
+    return name.startswith("#") or name.strip().lower() == "public"
+
+
+def allowed(settings: dict[str, Any], user_id: str, admin: bool, conv: str) -> bool:
+    """Administrator widzi wszystko, zwykłe konto tylko zaznaczone kanały."""
+    if admin:
+        return True
+    name = channel_name(conv)
+    account = settings["accounts"].get(user_id) or {}
+    return name is not None and name in account.get("channels", [])
+
+
+def signature(settings: dict[str, Any], user_id: str, name: str, admin: bool) -> str:
+    """Podpis przed wiadomością. Wszyscy nadają przez jeden węzeł."""
+    account = settings["accounts"].get(user_id) or {}
+    if account.get("signature") is not None:
+        return account["signature"]
+    return "" if admin else f"{name}:"
+
+
+def compose(sign: str, text: str) -> str:
+    """Treść, która wyjdzie w radio."""
+    return f"{sign} {text}" if sign else text
+
+
+def clean(text: str) -> str:
+    """Bez znaków sterujących i zbędnych odstępów na końcach."""
+    return re.sub(r"[\x00-\x09\x0b-\x1f\x7f]", "", text.replace("\r\n", "\n")).strip()
+
+
+def limit_for(conv: str, node_name: str) -> int:
+    """Ile bajtów zmieści się w wiadomości."""
+    if channel_name(conv) is None:
+        return TEXT_MAX
+    return TEXT_MAX - size(f"{node_name}: ")
+
+
+def names_for(prefix: str, relays: dict[str, str]) -> str:
+    """Nazwa przekaźnika po skrócie klucza. Przy kilku pasujących wszystkie."""
+    prefix = prefix.lower()
+    found = sorted({name for key, name in relays.items() if key.startswith(prefix)})
+    # Skrót jednobajtowy pasuje do wielu, wtedy nazwy tylko mylą
+    return " / ".join(found) if 0 < len(found) <= 2 else prefix
+
+
+def _hops(entry: dict[str, Any]) -> list[str]:
+    path = str(entry.get("path") or "")
+    step = 2 * int(entry.get("path_hash_size") or 1)
+    return [path[i : i + step] for i in range(0, len(path), step)]
+
+
+def route(logs: Any, hops: Any, relays: dict[str, str]) -> list[str]:
+    """Przekaźniki od nadawcy do nas."""
+    for entry in logs if isinstance(logs, list) else []:
+        if isinstance(entry, dict) and entry.get("path_len") == hops and hops:
+            return [names_for(hop, relays) for hop in _hops(entry)]
+    return []
+
+
+def repeated_by(logs: Any, relays: dict[str, str]) -> list[list[Any]]:
+    """Kto powtórzył naszą wiadomość: [nazwa, SNR], każdy raz, z najlepszym SNR."""
+    best: dict[str, Any] = {}
+    for entry in logs if isinstance(logs, list) else []:
+        if not isinstance(entry, dict) or not (path := _hops(entry)):
+            continue
+        last, snr = path[-1].lower(), entry.get("snr")
+        snr = snr if isinstance(snr, int | float) else None
+        if last not in best or (snr is not None and (best[last] or -99) < snr):
+            best[last] = snr
+    return [[names_for(key, relays), snr] for key, snr in best.items()]
+
+
+def delivery(old: dict[str, Any], data: dict[str, Any], relays: dict[str, str]) -> dict[str, Any]:
+    """Nowy stan doręczenia. end = nic więcej już nie przyjdzie."""
+    new = dict(old)
+    if data.get("message_type") == "direct":
+        # Pierwsze „nie” przychodzi od razu po wysłaniu i jeszcze nic nie znaczy
+        if data.get("ack_received") or not data.get("progressive"):
+            new |= {"ack": bool(data.get("ack_received")), "end": True}
+    elif "rx_log_data" in data:
+        new["by"] = repeated_by(data["rx_log_data"], relays)
+    if data.get("repeats_observable") is False:
+        new["blind"] = True
+    if data.get("progressive") is False or data.get("collecting") is False:
+        new["end"] = True
+    return new
+
+
+def unread(messages: list[dict[str, Any]], user_id: str, since: float) -> int:
+    """Nieprzeczytane: cudze oraz pisane przez innych domowników."""
+    return sum(1 for msg in messages if msg["t"] > since and (not msg.get("o") or msg.get("u") not in (None, user_id)))
+
+
+def trim(conv: str, messages: list[dict[str, Any]], settings: dict[str, Any], now: float) -> list[dict[str, Any]]:
+    """Usuń stare i nadmiarowe wiadomości."""
+    name = channel_name(conv)
+    if name is None:
+        limit = settings["limit_direct"]
+    else:
+        limit = settings["limit_small" if name in settings["small"] else "limit"]
+    oldest = now - settings["months"] * MONTH
+    return [msg for msg in messages if msg["t"] >= oldest][-limit:]
+
+
+def _names(value: Any, count: int = 100) -> list[str]:
+    if not isinstance(value, list):
+        return []
+    return list(dict.fromkeys(str(item)[:80] for item in value))[:count]
+
+
+def clean_settings(old: dict[str, Any], change: dict[str, Any]) -> dict[str, Any]:
+    """Przyjmij tylko znane ustawienia we właściwych granicach."""
+    new = dict(old)
+    for key, (low, high) in RANGES.items():
+        if isinstance(change.get(key), int | float):
+            new[key] = max(low, min(high, int(change[key])))
+    if "small" in change:
+        new["small"] = _names(change["small"])
+    if isinstance(change.get("alarm"), str):
+        new["alarm"] = change["alarm"][:80]
+    if isinstance(change.get("default_region"), str):
+        new["default_region"] = clean_region(change["default_region"])
+    if isinstance(change.get("regions"), dict):
+        new["regions"] = {
+            str(name)[:80]: clean_region(str(region)) for name, region in list(change["regions"].items())[:100]
+        }
+    if isinstance(change.get("accounts"), dict):
+        new["accounts"] = {
+            str(user): clean_account(account)
+            for user, account in list(change["accounts"].items())[:200]
+            if isinstance(account, dict)
+        }
+    return new
+
+
+def clean_account(account: dict[str, Any]) -> dict[str, Any]:
+    """Uprawnienia i podpis jednego konta. Bez podpisu obowiązuje domyślny."""
+    result: dict[str, Any] = {"channels": _names(account.get("channels"))}
+    if isinstance(account.get("signature"), str):
+        sign = clean(account["signature"]).replace("\n", " ")
+        while size(sign) > SIGNATURE_MAX:
+            sign = sign[:-1]
+        result["signature"] = sign
+    return result
+
+
+def clean_region(region: str) -> str:
+    """Nazwa regionu bez „#”: małe litery, cyfry i myślniki."""
+    return re.sub(r"[^a-z0-9-]", "", region.lower())[:30]
+
+
+def region_for(settings: dict[str, Any], name: str) -> str | None:
+    """Region kanału w postaci, której oczekuje MeshCore."""
+    region = settings["regions"].get(name, settings["default_region"])
+    return f"#{region}" if region else None
+
+
+def clean_prefs(old: dict[str, Any], change: dict[str, Any]) -> dict[str, Any]:
+    """Ustawienia „Mój czat”."""
+    new = dict(old)
+    if isinstance(change.get("size"), int | float):
+        new["size"] = max(12, min(28, int(change["size"])))
+    for key in ("details", "collapse"):
+        if isinstance(change.get(key), bool):
+            new[key] = change[key]
+    if change.get("filter") in FILTERS:
+        new["filter"] = change["filter"]
+    if isinstance(change.get("modes"), dict):
+        new["modes"] = {str(conv)[:90]: mode for conv, mode in list(change["modes"].items())[:300] if mode in MODES}
+    if "order" in change:
+        new["order"] = _names(change["order"], 300)
+    if isinstance(change.get("colors"), dict):
+        new["colors"] = {
+            key: value.lower()
+            for key, value in change["colors"].items()
+            if key in COLORS and isinstance(value, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", value)
+        }
+    if isinstance(change.get("icons"), str):
+        new["icons"] = " ".join(change["icons"].split())[:300]
+    return new
+
+
+def old_message(item: dict[str, Any], sent: float) -> tuple[str, dict[str, Any]] | None:
+    """Wiadomość z wcześniejszego czatu opartego na czujniku szablonowym."""
+    text = str(item.get("m") or "")
+    if item.get("k") == "direct":
+        if not item.get("p"):
+            return None
+        conv = direct_id(str(item["p"]))
+    elif item.get("n"):
+        conv = channel_id(str(item["n"]))
+    else:
+        return None
+    msg: dict[str, Any] = {"t": sent, "m": text, "s": str(item.get("s") or "")}
+    if item.get("o"):
+        msg |= {"o": True, "x": {"end": True, "old": True}}
+        if item.get("r"):
+            msg["to"] = str(item["r"])
+    else:
+        if item.get("p"):
+            msg["k"] = str(item["p"])
+        if isinstance(item.get("h"), int):
+            msg["h"] = item["h"]
+        if isinstance(item.get("d"), int | float):
+            msg["d"] = item["d"]
+        if item.get("c"):
+            msg["r"] = str(item["c"]).split(" → ")
+    return conv, msg

@@ -1,0 +1,140 @@
+"""Reguły czatu i siła odbioru."""
+
+import importlib
+from pathlib import Path
+import sys
+import types
+import unittest
+
+ROOT = Path(__file__).parents[1] / "custom_components/mesh_radio_chat"
+sys.modules["mrc"] = types.ModuleType("mrc")
+sys.modules["mrc"].__path__ = [str(ROOT)]
+logic = importlib.import_module("mrc.logic")
+radio = importlib.import_module("mrc.radio")
+
+RELAYS = {"aa11" + "0" * 60: "Wieża", "aa22" + "0" * 60: "Komin", "bb33" + "0" * 60: "Las"}
+
+
+class LogicTest(unittest.TestCase):
+    def test_size_counts_bytes(self):
+        self.assertEqual(logic.size("ą"), 2)
+        self.assertEqual(logic.size("📻"), 4)
+
+    def test_limits(self):
+        self.assertEqual(logic.limit_for(logic.channel_id("Rodzina"), "SQ3I-POZ"), 150)
+        self.assertEqual(logic.limit_for(logic.direct_id("ab" * 32), "SQ3I-POZ"), 160)
+
+    def test_access(self):
+        settings = {**logic.DEFAULT_SETTINGS, "accounts": {"a": {"channels": ["Rodzina"]}}}
+        self.assertTrue(logic.allowed(settings, "a", False, "mc:c:Rodzina"))
+        for conv in ("mc:c:#wlkp", "mc:c:rodzina", "mc:d:abcdefabcdef", "Rodzina", ""):
+            self.assertFalse(logic.allowed(settings, "a", False, conv), conv)
+        self.assertFalse(logic.allowed(settings, "obcy", False, "mc:c:Rodzina"))
+        self.assertTrue(logic.allowed(settings, "admin", True, "mc:d:abcdefabcdef"))
+
+    def test_signature(self):
+        settings = {**logic.DEFAULT_SETTINGS, "accounts": {"t": {"channels": [], "signature": "Kuchnia:"}}}
+        self.assertEqual(logic.signature(settings, "t", "Tablet", False), "Kuchnia:")
+        self.assertEqual(logic.signature(settings, "x", "Ala", False), "Ala:")
+        self.assertEqual(logic.signature(settings, "x", "Ala", True), "")
+        self.assertEqual(logic.compose("Ala:", "hej"), "Ala: hej")
+
+    def test_route_and_repeats(self):
+        logs = [
+            {"path": "aa11", "path_len": 1, "path_hash_size": 2, "snr": 3},
+            {"path": "aa11bb33", "path_len": 2, "path_hash_size": 2, "snr": 5},
+            {"path": "bb33", "path_len": 1, "path_hash_size": 2, "snr": 7},
+            "śmieć",
+        ]
+        self.assertEqual(logic.route(logs, 2, RELAYS), ["Wieża", "Las"])
+        self.assertEqual(logic.route(logs, 0, RELAYS), [])
+        self.assertEqual(logic.route(None, 2, RELAYS), [])
+        self.assertEqual(logic.repeated_by(logs, RELAYS), [["Wieża", 3], ["Las", 7]])
+        self.assertEqual(logic.names_for("aa", RELAYS), "Komin / Wieża")
+        self.assertEqual(logic.names_for("cc", RELAYS), "cc")
+
+    def test_delivery(self):
+        direct = {"message_type": "direct", "ack_received": False}
+        self.assertEqual(logic.delivery({}, {**direct, "progressive": True}, {}), {})
+        self.assertEqual(logic.delivery({}, direct, {}), {"ack": False, "end": True})
+        self.assertEqual(logic.delivery({}, {**direct, "ack_received": True}, {}), {"ack": True, "end": True})
+        channel = {"message_type": "channel", "rx_log_data": [], "progressive": True, "collecting": True}
+        self.assertEqual(logic.delivery({}, channel, {}), {"by": []})
+        self.assertEqual(logic.delivery({"by": []}, {**channel, "progressive": False}, {}), {"by": [], "end": True})
+        self.assertTrue(logic.delivery({}, {**channel, "repeats_observable": False}, {})["blind"])
+
+    def test_unread(self):
+        messages = [
+            {"t": 1},
+            {"t": 5},
+            {"t": 6, "o": True, "u": "ja"},
+            {"t": 7, "o": True, "u": "ona"},
+            {"t": 8, "o": True},
+        ]
+        self.assertEqual(logic.unread(messages, "ja", 1), 2)
+
+    def test_trim(self):
+        settings = {**logic.DEFAULT_SETTINGS, "limit": 3, "limit_small": 2, "months": 1}
+        now = 100 * 86400
+        messages = [{"t": now - day * 86400} for day in (40, 4, 3, 2, 1)]
+        self.assertEqual(len(logic.trim("mc:c:#wlkp", messages, settings, now)), 3)
+        self.assertEqual(len(logic.trim("mc:c:#test", messages, settings, now)), 2)
+        self.assertEqual(len(logic.trim("mc:d:abc", messages, settings, now)), 4)
+
+    def test_settings_are_checked(self):
+        new = logic.clean_settings(
+            logic.DEFAULT_SETTINGS,
+            {
+                "months": 999,
+                "limit": "dużo",
+                "obce": 1,
+                "regions": {"#wlkp": "#WLKP; reboot"},
+                "accounts": {"a": {"channels": ["x", "x"], "signature": "ą" * 40, "admin": True}},
+            },
+        )
+        self.assertEqual(new["months"], 24)
+        self.assertEqual(new["limit"], 200)
+        self.assertNotIn("obce", new)
+        self.assertEqual(logic.region_for(new, "#wlkp"), "#wlkpreboot")
+        self.assertIsNone(logic.region_for(new, "#inny"))
+        self.assertEqual(new["accounts"]["a"], {"channels": ["x"], "signature": "ą" * 15})
+
+    def test_prefs_are_checked(self):
+        new = logic.clean_prefs(
+            {},
+            {
+                "size": 99,
+                "colors": {"mine": "red", "new": "#FF0000", "x": "#000000"},
+                "modes": {"c": "zły", "d": "muted"},
+            },
+        )
+        self.assertEqual(new, {"size": 28, "colors": {"new": "#ff0000"}, "modes": {"d": "muted"}})
+
+    def test_clean(self):
+        self.assertEqual(logic.clean(" a\x00b\r\nc \n"), "ab\nc")
+
+    def test_old_message(self):
+        conv, msg = logic.old_message({"k": "channel", "n": "#wlkp", "s": "Ktoś", "m": "hej", "h": 2, "c": "A → B"}, 5)
+        self.assertEqual((conv, msg["r"], msg["h"]), ("mc:c:#wlkp", ["A", "B"], 2))
+        self.assertIsNone(logic.old_message({"k": "direct", "m": "bez klucza"}, 5))
+
+
+class RadioTest(unittest.TestCase):
+    def packet(self, path, snr, **more):
+        payload = {"path": path, "path_len": 1, "path_hash_size": 2, "snr": snr, "route_typename": "FLOOD"}
+        return {"event_type": "EventType.RX_LOG_DATA", "payload": payload | more}
+
+    def test_average(self):
+        data, now = radio.Radio(), 200 * 3600.0
+        self.assertTrue(data.add(self.packet("aa11", 4), now))
+        self.assertTrue(data.add(self.packet("bb33aa11", 8), now))
+        self.assertFalse(data.add(self.packet("aa", 8, path_hash_size=1), now))
+        self.assertFalse(data.add({"event_type": "EventType.ACK", "payload": None}, now))
+        top = data.top(RELAYS, now, 24)
+        self.assertEqual((top[0]["name"], top[0]["snr"], top[0]["packets"]), ("Wieża", 6.0, 2))
+        data.trim(now + 8 * 86400)
+        self.assertEqual(data.data, {})
+
+
+if __name__ == "__main__":
+    unittest.main()

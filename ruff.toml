@@ -1,0 +1,10 @@
+line-length = 120
+target-version = "py313"
+[lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "RET", "ASYNC"]
+ignore = ["B023"]
+[lint.isort]
+force-sort-within-sections = true
+known-first-party = ["homeassistant"]
+[lint.per-file-ignores]
+"tests/*" = ["E501", "E402"]
