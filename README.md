@@ -22,7 +22,9 @@ Czat i bot dla radiowych sieci mesh opartych na LoRa® w Home Assistancie. Pierw
 - **Bot** (tylko administrator, po instalacji wyłączony): własne reguły „słowo → odpowiedź” na wybranych kanałach i w wiadomościach prywatnych. W odpowiedzi mogą być nadawca, hopy, trasa, SNR i stan z Home Assistanta. Każda reguła ma limity i podgląd, a dziennik pokazuje, co bot zrobił i czego nie wysłał.
 - **Trzy karty na dashboard:** nowe wiadomości, rozmowa, węzeł i radio.
 
-W przygotowaniu: sterowanie domem przez radio. Zakres i kolejność prac: [docs/zakres.md](docs/zakres.md).
+- **Sterowanie domem przez radio** (osobny wyłącznik, po instalacji wyłączone): bot włącza światło, scenę albo skrypt i odpisuje, czy urządzenie naprawdę zmieniło stan.
+
+Zakres i kolejność prac: [docs/zakres.md](docs/zakres.md).
 
 ## Wymagania
 
@@ -39,6 +41,14 @@ W przygotowaniu: sterowanie domem przez radio. Zakres i kolejność prac: [docs/
 Integracja niczego nie nadaje sama, dopóki nie włączysz bota. Wiadomość, advert i polecenie do przekaźnika wychodzą dopiero po kliknięciu.
 
 Bot nigdy nie pisze na Public. Na kanałach publicznych i w wiadomościach prywatnych nie poda osób, lokalizacji, zamków, drzwi, okien, ruchu ani alarmu.
+
+## Sterowanie przez radio
+
+- Działa tylko na kanale z tajnym kluczem i prywatnie od wybranych osób, nigdy na Public i kanałach z `#`.
+- Zamków i alarmu nie da się wybrać. Brama i rolety wymagają kodu i działają tylko na kanale.
+- Polecenie z kanału musi mieć aktualny czas nadania i zadziała tylko raz, więc nagranie puszczone ponownie nic nie zrobi.
+- MeshCore nie podaje czasu nadania wiadomości prywatnych, więc tam nagranie mogłoby zadziałać drugi raz. Nie używaj ich do ważnych rzeczy.
+- Kod czyta każdy, kto ma klucz kanału. Zostaje też w historii rozmowy.
 
 ## Prywatność
 

@@ -55,6 +55,7 @@ async def async_setup_panel(hass: HomeAssistant) -> None:
         _bot,
         _bot_set,
         _bot_preview,
+        _bot_try,
     ):
         websocket_api.async_register_command(hass, command)
 
@@ -287,15 +288,20 @@ async def _relay(chat: Chat, connection: websocket_api.ActiveConnection, msg: di
 
 @_command("bot", admin=True)
 async def _bot(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
-    return {"settings": chat.bot.settings, "log": chat.bot.log[-100:]}
+    return chat.bot.public()
 
 
 @_command("bot_set", {vol.Required("settings"): dict}, admin=True)
 async def _bot_set(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
     await chat.async_set_bot(msg["settings"])
-    return {"settings": chat.bot.settings, "log": chat.bot.log[-100:]}
+    return chat.bot.public()
 
 
 @_command("bot_preview", {vol.Required("rule"): dict}, admin=True)
 async def _bot_preview(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
     return chat.bot.preview(msg["rule"])
+
+
+@_command("bot_try", {vol.Required("rule"): dict}, admin=True)
+async def _bot_try(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
+    return await chat.bot.async_try(msg["rule"])

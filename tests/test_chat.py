@@ -279,6 +279,97 @@ class ChatTest(unittest.IsolatedAsyncioTestCase):
         await self.heard("#wlkp", "test")
         self.assertEqual(self.chat.bot.log[-1]["x"], "node_down")
 
+    async def control(self, works=True, **change):
+        """Reguła, która zapala lampę. works=False: lampa nie reaguje."""
+        lamp = {"light.salon": "off"}
+
+        async def call(domain, service, data, blocking):
+            if works:
+                lamp[data["entity_id"]] = service.removeprefix("turn_")
+
+        self.hass.services.async_call = call
+        rule = {"chats": ["mc:c:Rodzina"], "words": ["włącz światło"], "answer": "{nadawca}: {wynik}"}
+        await self.bot(**rule, action={"entity": "light.salon", "service": "turn_on"}, **change)
+        self.hass.states.get = lambda entity: types.SimpleNamespace(state=lamp[entity], attributes={})
+        await self.chat.async_set_bot({"control": True})
+        return lamp
+
+    async def command(self, text="włącz światło", sent=None, **more):
+        log = [{"path_len": 0, "timestamp": time.time() if sent is None else sent}]
+        await self.heard("Rodzina", text, rx_log_data=log, **more)
+
+    def why(self):
+        return self.chat.bot.log[-1].get("x")
+
+    async def test_control(self):
+        lamp = await self.control()
+        await self.chat.async_set_bot({"control": False})
+        await self.command()
+        self.assertEqual((lamp["light.salon"], self.why()), ("off", "control_off"))
+        await self.chat.async_set_bot({"control": True})
+        now = time.time()
+        await self.command(sent=now)
+        self.assertEqual((lamp["light.salon"], self.out()), ("on", ["Ktoś: włączone"]))
+        # To samo nagranie puszczone jeszcze raz i polecenie sprzed kwadransa
+        lamp["light.salon"] = "off"
+        await self.command(sent=now)
+        self.assertEqual((lamp["light.salon"], self.why()), ("off", "again"))
+        await self.command(sent=now - 900)
+        self.assertEqual((lamp["light.salon"], self.why()), ("off", "clock"))
+        await self.command("czy ktoś włącz światło")
+        self.assertEqual((lamp["light.salon"], len(self.out())), ("off", 1))
+        self.assertIn(["mc:c:Rodzina", now, "włącz światło"], self.chat.bot.data()["used"])
+
+    async def test_control_failure_is_told(self):
+        await self.control(works=False)
+        module = sys.modules["mrc.bot"]
+        before, module._WAIT = module._WAIT, 0.001
+        try:
+            await self.command()
+            await asyncio.sleep(0.05)
+        finally:
+            module._WAIT = before
+        self.assertEqual(self.out(), ["Ktoś: nie udało się"])
+        self.assertEqual(self.chat.bot.log[-1]["a"], "failed")
+
+    async def test_control_code(self):
+        lamp = await self.control(code="4321")
+        shown = self.chat.bot.public()
+        self.assertNotIn("4321", repr(shown))
+        # Zapis z panelu bez zmiany kodu go nie kasuje
+        await self.chat.async_set_bot({"rules": shown["settings"]["rules"]})
+        self.assertEqual(self.chat.bot.settings["rules"][0]["code"], "4321")
+        await self.command()
+        self.assertEqual((lamp["light.salon"], self.why()), ("off", "code"))
+        await self.command("włącz światło 4321")
+        self.assertEqual(lamp["light.salon"], "on")
+        lamp["light.salon"] = "off"
+        for number in range(4):
+            await self.command(f"włącz światło 000{number}")
+        await self.command("włącz światło 4321")
+        self.assertEqual((lamp["light.salon"], self.why()), ("off", "locked"))
+        self.assertNotIn("4321", repr(self.chat.bot.log))
+
+    async def test_control_in_private(self):
+        lamp = await self.control(direct=True, people=["111111111111"])
+        self.chat.station().linked = 0
+        self.direct("włącz światło")
+        await asyncio.sleep(0)
+        self.assertEqual((lamp["light.salon"], self.why()), ("off", "who"))
+        await self.chat.async_set_bot({"rules": [{**self.chat.bot.settings["rules"][0], "people": [KEY]}]})
+        self.direct("włącz światło")
+        for _ in range(8):
+            await asyncio.sleep(0)
+        self.assertEqual((lamp["light.salon"], self.out()), ("on", ["Kolega: włączone"]))
+
+    async def test_try_without_radio(self):
+        lamp = await self.control()
+        rule = self.chat.bot.public()["settings"]["rules"][0]
+        self.assertEqual(await self.chat.bot.async_try(rule), "włączone")
+        self.assertEqual((lamp["light.salon"], self.out()), ("on", []))
+        with self.assertRaises(meshcore.NetworkError):
+            await self.chat.bot.async_try({**rule, "action": {"entity": "lock.dom", "service": "unlock"}})
+
     async def refused(self, code, *args):
         with self.assertRaises(meshcore.NetworkError) as caught:
             await self.chat.async_send(*args)

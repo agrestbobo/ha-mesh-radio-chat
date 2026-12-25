@@ -35,7 +35,10 @@
 ## Zabezpieczenia sterowania (nie da się ich wyłączyć)
 
 - Sterowanie nigdy nie działa na kanale Public ani na kanałach z `#`.
-- Stare i powtórzone wiadomości są odrzucane.
+- Stare i powtórzone polecenia z kanału są odrzucane: czas nadania może różnić się najwyżej o 5 minut, a to samo polecenie działa raz.
+- Prywatnie sterują tylko wybrane osoby, rozpoznane po kluczu. MeshCore nie podaje tam czasu nadania, więc brama i rolety działają tylko na kanale z tajnym kluczem i z kodem.
+- Zamków i alarmu nie da się wybrać.
+- Po 5 złych kodach w godzinie reguła milknie.
 - Na kanały publiczne i w wiadomościach prywatnych bot nie poda osób, lokalizacji, zamków, drzwi, okien, ruchu ani alarmu. Prywatnie też może napisać każdy.
 - Reguła z choć jednym kanałem publicznym nie może sterować.
 - Reguła wykonuje tylko wybraną akcję, osobno „włącz” i „wyłącz”.

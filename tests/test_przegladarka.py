@@ -559,6 +559,41 @@ class BrowserTest(unittest.TestCase):
         self.page.get_by_role("button", name="Na pewno usunąć regułę?").click()
         self.page.locator("text=Nie ma jeszcze żadnej reguły").wait_for()
 
+    def test_bot_control(self):
+        self.open("", 1280, 1700)
+        self.page.get_by_role("tab", name="Bot").click()
+        self.page.get_by_label("Bot odpowiada").check()
+        self.page.get_by_label("Sterowanie domem").check()
+        self.page.get_by_role("button", name="Dodaj przykład: włącz światło").click()
+        # Kanałów publicznych nie da się nawet zaznaczyć
+        self.assertEqual(self.page.locator(".chip", has_text="#okolica").count(), 0)
+        self.page.locator(".chip", has_text="Rodzina").click()
+        self.assertFalse(self.page.get_by_text("Od kogo prywatnie").is_visible())
+        self.page.locator(".chip", has_text="Wiadomości prywatne").click()
+        self.page.locator(".chip", has_text="Kolega").click()
+        self.page.get_by_label("Urządzenie").fill("lock.dom")
+        self.assertEqual(self.page.get_by_label("Czynność").count(), 0)
+        self.page.get_by_label("Urządzenie").fill("light.salon")
+        self.assertEqual(self.page.get_by_label("Czynność").locator("option").all_text_contents(), ["włącz", "wyłącz"])
+        self.page.locator(".out", has_text="Światło: włączone").wait_for()
+        self.page.get_by_label("Kod (4–8 cyfr").fill("1234")
+        self.page.get_by_role("button", name="Wypróbuj teraz").click()
+        self.page.locator("text=Wynik: włączone").wait_for()
+        self.shot("bot-sterowanie")
+        self.page.get_by_role("button", name="Zapisz regułę").click()
+        self.page.locator("text=Zapisano ✓").wait_for()
+        rule = self.calls("bot_set")[-1]["settings"]["rules"][0]
+        self.assertEqual(rule["action"], {"entity": "light.salon", "service": "turn_on"})
+        self.assertEqual((rule["people"], rule["code"], rule["match"]), (["abcdefabcdef"], "1234", "whole"))
+        self.assertEqual(self.page.get_by_label("Kod (4–8 cyfr").input_value(), "")
+        self.page.get_by_role("button", name="Powiel regułę").click()
+        self.page.get_by_label("Czynność").select_option("turn_off")
+        self.page.get_by_role("button", name="Zapisz regułę").click()
+        self.page.wait_for_timeout(200)
+        rules = self.calls("bot_set")[-1]["settings"]["rules"]
+        self.assertEqual([item["action"]["service"] for item in rules], ["turn_on", "turn_off"])
+        self.assertEqual(rules[1]["code"], "")
+
     def test_bot_on_phone(self):
         self.open("dwa", 390, 800)
         self.page.get_by_role("tab", name="Bot").click()

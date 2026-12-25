@@ -15,11 +15,19 @@ textarea.field{padding:10px 12px;min-height:88px;resize:vertical;line-height:1.4
 
 const LIMITS = { hops: [0, 20, 10, "hop"], delay: [5, 60, 15, "s"], gap: [0, 600, 60, "s"], person: [0, 120, 2, "min"], day: [1, 300, 60, ""], length: [60, 160, 130, "B"] };
 // Nazwy wstawek w języku użytkownika, serwer rozumie oba
-const INSERTS = { sender: "nadawca", time: "godzina", channel: "kanal", hops: "hopy", snr: "snr", route: "trasa", relays: "przekazniki" };
+const INSERTS = { sender: "nadawca", time: "godzina", channel: "kanal", hops: "hopy", snr: "snr", route: "trasa", relays: "przekazniki", result: "wynik" };
+// To samo co ACTIONS w reguly.py
+const ACTIONS = { light: ["turn_on", "turn_off"], switch: ["turn_on", "turn_off"], input_boolean: ["turn_on", "turn_off"], fan: ["turn_on", "turn_off"], scene: ["turn_on"], script: ["turn_on"], automation: ["trigger"], button: ["press"], cover: ["open_cover", "close_cover"] };
+const CODE = "•";
+const services = (entity) => ACTIONS[(entity || "").split(".")[0]] || [];
+const serviceName = (entity, service) => t(/^(scene|script)\./.test(entity) ? "s_start" : `s_${service}`);
+const isPublic = (id) => { const name = id.slice(5); return name.startsWith("#") || name.toLowerCase() === "public"; };
 const token = (name) => `{${W.locale() === "pl" ? INSERTS[name] : name}}`;
 const list = (text) => text.split(",").map((word) => word.trim()).filter(Boolean);
-const blank = () => ({ id: "", name: "", on: true, chats: [], direct: false, node: "", match: "whole", words: [], answer: "", limits: Object.fromEntries(Object.entries(LIMITS).map(([key, [, , normal]]) => [key, normal])) });
+const blank = () => ({ id: "", name: "", on: true, chats: [], direct: false, people: [], node: "", action: null, code: "", match: "whole", words: [], answer: "", limits: Object.fromEntries(Object.entries(LIMITS).map(([key, [, , normal]]) => [key, normal])) });
 const ready = () => ({ ...blank(), name: t("testRule"), words: ["test", "ping"], answer: `🤖 @[${token("sender")}] ACK ${token("time")}, ${token("hops")} ${token("route")}, ${token("snr")}` });
+
+const light = () => ({ ...blank(), name: t("lightRule"), words: [t("lightWords")], action: { entity: "", service: "" }, answer: `🤖 @[${token("sender")}] ${t("lightAnswer")}: ${token("result")}`, limits: { ...blank().limits, hops: 20, delay: 5, gap: 0, person: 0 } });
 
 class Bot extends Page {
   _start() {
@@ -47,6 +55,8 @@ class Bot extends Page {
     try { this._take(await this._client.call("bot_set", { settings: change })); return true; } catch (err) { this._drawMain(); this._error.textContent = W.problem(err); return false; }
   }
 
+  _named(entity) { return this._client.hass.states?.[entity]?.attributes?.friendly_name || entity; }
+
   _where(rule) {
     return [...rule.chats.map((id) => id.slice(5)), rule.direct && t("directRule")].filter(Boolean).join(", ");
   }
@@ -55,16 +65,17 @@ class Bot extends Page {
     const bot = this._bot;
     this._error = el("p", { class: "error", role: "alert" });
     const rules = bot.rules.map((rule) => el("div", { class: "rule" },
-      el("button", { type: "button", "aria-pressed": String(rule.id === this._rule?.id), onclick: () => this._open(rule) }, el("b", {}, rule.name || rule.words.join(", ")), el("span", { class: "muted" }, `${rule.words.join(", ")} → ${this._where(rule)}`)),
+      el("button", { type: "button", "aria-pressed": String(rule.id === this._rule?.id), onclick: () => this._open(rule) }, el("b", {}, rule.name || rule.words.join(", ")), el("span", { class: "muted" }, `${rule.words.join(", ")} → ${this._where(rule)}`), rule.action && el("span", { class: "muted" }, `${serviceName(rule.action.entity, rule.action.service)}: ${this._named(rule.action.entity)}`)),
       el("input", { class: "sw", type: "checkbox", checked: rule.on, "aria-label": rule.name || rule.words.join(", "), onchange: async (ev) => {
         const on = ev.target.checked;
         if (await this._save({ rules: this._bot.rules.map((item) => (item.id === rule.id ? { ...item, on } : item)) }) && this._rule?.id === rule.id) this._rule.on = on;
       } })));
     this._main.replaceChildren(el("h2", {}, t("bot")),
       el("label", { class: "row" }, el("span", {}, t("botOn")), el("input", { class: "sw", type: "checkbox", checked: bot.on, onchange: (ev) => this._save({ on: ev.target.checked }) })),
-      el("p", { class: "muted" }, t("botHelp")), el("p", { class: "muted" }, t("botOther")), this._error,
+      el("p", { class: "muted" }, t("botHelp")),
+      el("label", { class: "row" }, el("span", {}, t("control")), el("input", { class: "sw", type: "checkbox", checked: bot.control, disabled: !bot.on, onchange: (ev) => this._save({ control: ev.target.checked }) })), el("p", { class: "muted" }, t("controlHelp")), el("p", { class: "muted" }, t("botOther")), this._error,
       W.part(t("rules"), rules.length ? el("div", { class: "lines" }, rules) : el("p", { class: "muted" }, t("noRules")),
-      el("div", { class: "pills" }, el("button", { class: rules.length ? "b" : "go", type: "button", onclick: () => this._open(ready()) }, t("addReady")), el("button", { class: "b", type: "button", onclick: () => this._open(blank()) }, t("addRule")))),
+      el("div", { class: "pills" }, el("button", { class: rules.length ? "b" : "go", type: "button", onclick: () => this._open(ready()) }, t("addReady")), el("button", { class: "b", type: "button", onclick: () => this._open(light()) }, t("addLight")), el("button", { class: "b", type: "button", onclick: () => this._open(blank()) }, t("addRule")))),
       W.part(t("skipBots"), el("input", { class: "field", "aria-label": t("skipBots"), type: "text", value: bot.skip.join(", "), onchange: (ev) => this._save({ skip: list(ev.target.value) }) }), el("p", { class: "muted" }, t("skipHelp"))));
   }
 
@@ -74,7 +85,7 @@ class Bot extends Page {
     const reason = (code) => (t(`x_${code}`) === `x_${code}` ? t("x_other") : t(`x_${code}`));
     const rows = log.slice(-30).reverse().map((row) => el("div", {}, el("b", {}, `${W.when(row.t)} ${row.s}`),
       el("span", { class: "muted" }, [this._client.conv(row.c)?.name || (row.c.startsWith("mc:c:") ? row.c.slice(5) : t("directRule")), Number.isInteger(row.h) && W.hopCount(row.h), name(row.r)].filter(Boolean).join(" · ")),
-      el("span", { class: row.x ? "no" : "" }, row.x ? reason(row.x) : row.m || t("botWaiting"))));
+      row.a && el("span", { class: row.a === "failed" ? "no" : "" }, `${t("control")}: ${row.a === "failed" ? t("a_failed") : t("a_done")}`), el("span", { class: row.x ? "no" : "" }, row.x ? reason(row.x) : row.m || t("botWaiting"))));
     this._logCard.replaceChildren(el("h2", {}, t("botLog")), rows.length ? el("div", { class: "lines log" }, rows) : el("p", { class: "muted" }, t("noBotLog")));
   }
 
@@ -124,11 +135,17 @@ class Bot extends Page {
     const rule = this._rule, { state } = this._client;
     const set = (key, value) => { rule[key] = value; this._changed(); };
     const everyone = el("p", { class: "muted" }, t("publicNote"));
-    const isPublic = (id) => { const name = id.slice(5); return name.startsWith("#") || name.toLowerCase() === "public"; };
-    const mark = () => { everyone.hidden = !rule.direct && !rule.chats.some(isPublic); };
-    const channels = [...new Set([...state.convs.map((conv) => conv.id), ...rule.chats])].filter((id) => id.startsWith("mc:c:") && id.toLowerCase() !== "mc:c:public");
+    const mark = () => { everyone.hidden = !(rule.direct && !rule.people.length) && !rule.chats.some(isPublic); people.hidden = !rule.direct; };
+    const channels = [...new Set([...state.convs.map((conv) => conv.id), ...rule.chats])].filter((id) => id.startsWith("mc:c:") && id.toLowerCase() !== "mc:c:public" && !(rule.action && isPublic(id)));
+    const people = el("div", { class: "stack" });
     const chip = (name, on, change) => el("button", { class: "chip", type: "button", "aria-pressed": String(on), onclick: (ev) => { const now = ev.currentTarget.getAttribute("aria-pressed") !== "true"; ev.currentTarget.setAttribute("aria-pressed", String(now)); change(now); mark(); this._changed(); } }, name);
     mark();
+    this._people(people, rule, chip);
+    const kind = el("select", { class: "field", onchange: (ev) => {
+      Object.assign(rule, ev.target.value ? { action: { entity: "", service: "" }, match: "whole", chats: rule.chats.filter((id) => !isPublic(id)) } : { action: null, code: "" });
+      this._drawRule();
+      this._changed();
+    } }, [["", "onlyReply"], ["1", "doesControl"]].map(([value, name]) => el("option", { value, selected: !!value === !!rule.action }, t(name))));
     this._answer = el("textarea", { class: "field", value: rule.answer, maxLength: 400, "aria-label": t("answerText"), oninput: (ev) => set("answer", ev.target.value) });
     this._out = el("div", { class: "out" });
     this._size = el("span", { class: "muted" });
@@ -139,16 +156,53 @@ class Bot extends Page {
     this._right.replaceChildren(
       el("section", { class: "card" }, el("h2", {}, rule.name || t("newRule")),
         el("label", { class: "stack" }, t("ruleName"), el("input", { class: "field", type: "text", value: rule.name, maxLength: 40, oninput: (ev) => set("name", ev.target.value) })),
-        el("div", { class: "stack" }, t("whereHears"), el("div", { class: "pills" }, channels.map((id) => chip(id.slice(5), rule.chats.includes(id), (on) => { rule.chats = on ? [...rule.chats, id] : rule.chats.filter((item) => item !== id); })), chip(t("directRule"), rule.direct, (on) => { rule.direct = on; }))), everyone,
+        el("div", { class: "stack" }, t("whereHears"), el("div", { class: "pills" }, channels.map((id) => chip(id.slice(5), rule.chats.includes(id), (on) => { rule.chats = on ? [...rule.chats, id] : rule.chats.filter((item) => item !== id); })), chip(t("directRule"), rule.direct, (on) => { rule.direct = on; }))), people, everyone,
         state.nodes.length > 1 && el("label", { class: "stack" }, t("fromNode"), el("select", { class: "field", onchange: (ev) => set("node", ev.target.value) }, [["", t("nodeHeard")], ...state.nodes.map((node) => [node.tag, node.name])].map(([value, name]) => el("option", { value, selected: value === rule.node }, name)))),
-        el("label", { class: "stack" }, t("whenReacts"), el("select", { class: "field", onchange: (ev) => set("match", ev.target.value) }, [["whole", "mWhole"], ["start", "mStart"], ["contains", "mContains"]].map(([value, name]) => el("option", { value, selected: value === rule.match }, t(name))))),
+        !rule.action && el("label", { class: "stack" }, t("whenReacts"), el("select", { class: "field", onchange: (ev) => set("match", ev.target.value) }, [["whole", "mWhole"], ["start", "mStart"], ["contains", "mContains"]].map(([value, name]) => el("option", { value, selected: value === rule.match }, t(name))))),
         el("label", { class: "stack" }, t("wordsComma"), el("input", { class: "field", type: "text", value: rule.words.join(", "), oninput: (ev) => set("words", list(ev.target.value)) }))),
+      el("section", { class: "card" }, el("h2", {}, t("whatDoes")), kind, rule.action && this._control(rule)),
       el("section", { class: "card" }, el("h2", {}, t("answerText")), this._answer,
-        el("div", { class: "pills" }, Object.keys(INSERTS).map((name) => el("button", { class: "chip", type: "button", onclick: () => this._insert(token(name)) }, `+ ${t(`ins_${name}`)}`)), el("button", { class: "chip", type: "button", onclick: () => this._entity(picker) }, `+ ${t("insState")}`)), picker,
+        el("div", { class: "pills" }, Object.keys(INSERTS).filter((name) => name !== "result" || rule.action).map((name) => el("button", { class: "chip", type: "button", onclick: () => this._insert(token(name)) }, `+ ${t(`ins_${name}`)}`)), el("button", { class: "chip", type: "button", onclick: () => this._entity(picker) }, `+ ${t("insState")}`)), picker,
         W.part(null, el("div", { class: "row" }, el("span", {}, t("preview")), this._size), this._out, this._why, el("p", { class: "muted" }, t("tooLongCut")))),
       el("section", { class: "card" }, el("h2", {}, t("ruleLimits")), el("div", { class: "split" }, limits)),
-      el("section", { class: "card foot" }, this._note, el("div", { class: "pills" }, el("button", { class: "go", type: "button", onclick: () => this._store() }, t("saveRule")), rule.id && this._ask(t("deleteRule"), () => this._drop(), t("deleteRuleSure")))));
+      el("section", { class: "card foot" }, this._note, el("div", { class: "pills" }, el("button", { class: "go", type: "button", onclick: () => this._store() }, t("saveRule")), rule.id && el("button", { class: "b", type: "button", onclick: () => this._open({ ...rule, id: "", code: "", name: `${rule.name} (${t("copyOf")})`.slice(0, 40) }) }, t("copyRule")), rule.id && this._ask(t("deleteRule"), () => this._drop(), t("deleteRuleSure")))));
     this._preview();
+  }
+
+  // Kto może pisać prywatnie. Lista to kontakty dodane w węźle
+  async _people(box, rule, chip) {
+    let known = [];
+    try { known = (await this._client.call("people")).filter((person) => person.added); } catch (err) { /* zostają już wybrane */ }
+    const all = [...known, ...rule.people.filter((key) => !known.some((person) => person.key === key)).map((key) => ({ key, name: key }))];
+    box.replaceChildren(t("whoMay"), el("div", { class: "pills" }, all.map(({ key, name }) => chip(name, rule.people.includes(key), (on) => { rule.people = on ? [...rule.people, key] : rule.people.filter((item) => item !== key); }))), el("span", { class: "muted" }, t("whoHelp")));
+  }
+
+  _control(rule) {
+    const box = el("div", { class: "stack" }), service = el("div", { class: "stack" }), outcome = el("p", { role: "status" });
+    const choose = () => {
+      const names = services(rule.action.entity);
+      if (!names.includes(rule.action.service)) rule.action.service = names[0] || "";
+      service.replaceChildren(...(names.length ? [el("label", { class: "stack" }, t("serviceDo"), el("select", { class: "field", onchange: (ev) => { rule.action.service = ev.target.value; this._changed(); } }, names.map((name) => el("option", { value: name, selected: name === rule.action.service }, serviceName(rule.action.entity, name)))))] : []));
+    };
+    const pick = (entity) => { rule.action.entity = entity; choose(); this._changed(); };
+    choose();
+    W.mapPicker().then((ready) => {
+      const field = ready
+        ? Object.assign(document.createElement("ha-selector"), { hass: this._client.hass, selector: { entity: { filter: [{ domain: Object.keys(ACTIONS) }] } }, value: rule.action.entity })
+        : el("input", { class: "field", type: "text", value: rule.action.entity, placeholder: "light.salon", "aria-label": t("entity"), oninput: (ev) => pick(ev.target.value.trim()) });
+      field.addEventListener("value-changed", (ev) => { ev.stopPropagation(); field.value = ev.detail.value || ""; pick(field.value); });
+      box.replaceChildren(t("entity"), field);
+    });
+    const code = el("input", { class: "field", type: "text", inputMode: "numeric", maxLength: 8, autocomplete: "off", value: rule.code === CODE ? "" : rule.code, placeholder: rule.code === CODE ? t("codeKept") : "", oninput: (ev) => { rule.code = ev.target.value.trim(); this._changed(); } });
+    const run = async () => {
+      outcome.className = "";
+      outcome.textContent = t("trying");
+      try { outcome.textContent = `${t("tryResult")}: ${await this._client.call("bot_try", { rule })}`; } catch (err) { outcome.className = "error"; outcome.textContent = W.problem(err); }
+    };
+    return el("div", { class: "stack", style: "gap:12px" }, el("p", { class: "muted" }, t("controlWhere")), box, service,
+      el("label", { class: "stack" }, t("codeLabel"), code, el("span", { class: "muted" }, t("codeHelp"))),
+      rule.code === CODE && el("button", { class: "link", type: "button", style: "align-self:flex-start", onclick: () => { rule.code = ""; this._drawRule(); this._changed(); } }, t("codeRemove")),
+      W.part(null, el("div", { class: "row" }, el("span", {}, el("span", { class: "muted" }, t("tryHelp"))), el("button", { class: "b", type: "button", onclick: run }, t("tryNow"))), outcome));
   }
 
   _limit(key, min, max, unit, rule) {

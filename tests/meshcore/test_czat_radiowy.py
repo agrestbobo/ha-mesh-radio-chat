@@ -8,6 +8,7 @@ import asyncio
 from datetime import timedelta
 import logging
 from pathlib import Path
+import time
 
 from custom_components.meshcore import button as meshcore_button
 from custom_components.meshcore.const import DOMAIN
@@ -274,6 +275,36 @@ async def test_bot(hass, world, hass_admin_user, monkeypatch):
     sent = [call for call in radio.calls if call[0] == "send_chan_msg"]
     assert [call[1:3] for call in sent] == [(1, "Ktoś: 1 hop przez Wieża, SNR 4,5 dB, 3,5 °C")]
     assert last(chat, hass_admin_user, "mc:c:Rodzina")["n"] == "Bot"
+
+
+async def test_control(hass, world, monkeypatch):
+    """Polecenie z kanału zapala światło tylko raz, nagranie już nie."""
+    chat, coordinator, radio = world
+    monkeypatch.setattr("custom_components.mesh_radio_chat.bot.random.uniform", lambda _low, _high: 0)
+    hass.config.language = "pl"
+    assert await async_setup_component(hass, "input_boolean", {"input_boolean": {"lampa": None}})
+    rule = {"on": True, "chats": ["mc:c:Rodzina"], "words": ["włącz światło"], "limits": {"gap": 0, "person": 0}}
+    rule |= {"answer": "Światło: {wynik}", "action": {"entity": "input_boolean.lampa", "service": "turn_on"}}
+    await chat.async_set_bot({"on": True, "control": True, "rules": [rule]})
+    now = int(time.time())
+
+    async def send():
+        key = create_message_correlation_key(1, now)
+        coordinator._pending_rx_logs[key] = [{"path": "", "path_len": 0, "timestamp": now}]
+        message = {"text": "Ktoś: włącz światło", "channel_idx": 1, "path_len": 0, "sender_timestamp": now}
+        await handle_channel_message(Event(EventType.CHANNEL_MSG_RECV, message), coordinator)
+        for _ in range(50):
+            if chat.bot.log[-1].get("m") or chat.bot.log[-1].get("x"):
+                break
+            await asyncio.sleep(0.1)
+
+    await send()
+    assert hass.states.get("input_boolean.lampa").state == "on"
+    assert [call[2] for call in radio.calls if call[0] == "send_chan_msg"] == ["Światło: włączone"]
+    await hass.services.async_call("input_boolean", "turn_off", {"entity_id": "input_boolean.lampa"}, blocking=True)
+    await send()
+    assert hass.states.get("input_boolean.lampa").state == "off"
+    assert chat.bot.log[-1]["x"] == "again"
 
 
 def test_login_button_is_still_there():

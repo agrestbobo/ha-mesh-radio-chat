@@ -58,6 +58,58 @@ class RulesTest(unittest.TestCase):
             self.assertEqual(R.problem(rule(answer=answer, chats=["mc:c:Rodzina", "mc:c:#test"]), classes), "secret")
             self.assertIsNone(R.problem(rule(answer=answer, chats=["mc:c:Rodzina"]), classes))
 
+    def test_control_rules(self):
+        def why(**change):
+            base = {"chats": ["mc:c:Rodzina"], "action": {"entity": "light.salon", "service": "turn_on"}}
+            return R.problem(rule(**{**base, **change}), lambda _entity: None)
+
+        def act(entity, service="turn_on"):
+            return {"action": {"entity": entity, "service": service}}
+
+        self.assertIsNone(why())
+        self.assertEqual(why(chats=["mc:c:Rodzina", "mc:c:#test"]), "control_public")
+        self.assertEqual(why(direct=True), "control_who")
+        self.assertIsNone(why(direct=True, people=["abcdefabcdef"]))
+        for entity, service in (
+            ("lock.dom", "unlock"),
+            ("alarm_control_panel.dom", "alarm_disarm"),
+            ("light.salon", "toggle"),
+            ("recorder.x", "purge"),
+            ("", ""),
+        ):
+            self.assertEqual(why(**act(entity, service)), "action", entity)
+        gate = act("cover.brama", "open_cover")
+        self.assertEqual(why(**gate), "control_code")
+        self.assertIsNone(why(**gate, code="1234"))
+        self.assertEqual(why(**gate, code="1234", direct=True, people=["abcdefabcdef"]), "control_code")
+        self.assertEqual(why(code="•"), "code_again")
+        # Polecenie zawsze jest całą wiadomością, a kod bez sterowania nie ma sensu
+        self.assertEqual(rule(**act("light.x"), match="contains")["match"], "whole")
+        self.assertEqual((rule(code="1234")["code"], rule(**act("light.x"), code="12")["code"]), ("", ""))
+
+    def test_code(self):
+        one = rule(chats=["mc:c:Rodzina"], action={"entity": "light.x", "service": "turn_on"}, code="1234")
+        for text, result in (
+            ("Test 1234", "ok"),
+            ("test 1234.", "ok"),
+            ("test", "code"),
+            ("test 9999", "code"),
+            ("hej 1234", None),
+            ("1234", None),
+        ):
+            self.assertEqual(R.matches_code(one, text), result, text)
+
+    def test_repeated_and_old_commands(self):
+        one = rule(chats=["mc:c:Rodzina"], action={"entity": "light.x", "service": "turn_on"})
+        mark = ["mc:c:Rodzina", 1000, "test"]
+        self.assertIsNone(R.command_problem(one, [], [], mark, 1010))
+        self.assertEqual(R.command_problem(one, [], [mark], mark, 1010), "again")
+        self.assertEqual(R.command_problem(one, [], [], mark, 2000), "clock")
+        self.assertEqual(R.command_problem(one, [], [], ["k", None, "test"], 1010), "old")
+        wrong = [{"t": 900 + i, "r": "a", "x": "code"} for i in range(5)]
+        self.assertEqual(R.command_problem(one, wrong, [], mark, 1010), "locked")
+        self.assertIsNone(R.command_problem(one, wrong, [], None, 9000))
+
     def test_answer(self):
         text = R.compose(ANSWER, FACTS, True, 130)
         self.assertEqual(text, "🤖 @[Ola] ACK 12:01, 3 hopy przez Wieża … Komin, SNR 5,5 dB")

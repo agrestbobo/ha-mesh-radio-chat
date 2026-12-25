@@ -1,4 +1,4 @@
-"""Bot: odpowiada według reguł administratora. Po instalacji jest wyłączony."""
+"""Bot: odpowiada i steruje domem według reguł administratora. Po instalacji jest wyłączony."""
 
 from __future__ import annotations
 
@@ -19,6 +19,23 @@ if TYPE_CHECKING:
     from .chat import Chat, Station
 
 _LOGGER = logging.getLogger(__name__)
+_EXPECTED = {
+    "turn_on": ("on",),
+    "turn_off": ("off",),
+    "open_cover": ("open", "opening"),
+    "close_cover": ("closed", "closing"),
+}
+_WAIT = 10  # tyle sekund urządzenie ma na zmianę stanu
+_STATES = {
+    "on": ("włączone", "on"),
+    "off": ("wyłączone", "off"),
+    "open": ("otwarte", "open"),
+    "opening": ("otwiera się", "opening"),
+    "closed": ("zamknięte", "closed"),
+    "closing": ("zamyka się", "closing"),
+    "done": ("wykonane", "done"),
+    "failed": ("nie udało się", "failed"),
+}
 _SETTLED = 60  # sekundy po połączeniu, w których węzeł oddaje zaległe wiadomości
 
 
@@ -31,19 +48,26 @@ class Bot:
         self._chat = chat
         self.settings: dict[str, Any] = dict(reguly.DEFAULT_BOT)
         self.log: list[dict[str, Any]] = []
+        self._used: list[list[Any]] = []  # wykonane polecenia, żeby nagranie nie zadziałało drugi raz
         self._tasks: set[asyncio.Task[None]] = set()
 
     def load(self, data: dict[str, Any]) -> None:
         """Wczytaj zapisane reguły i dziennik."""
         self.settings = reguly.clean_bot(data.get("settings") or {}, data.get("settings") or {})
         self.log = data.get("log") or []
+        self._used = data.get("used") or []
         for row in self.log:
             if not row.get("m") and not row.get("x"):
                 row["x"] = "restart"  # czekało na wysłanie, gdy Home Assistant się zatrzymał
 
     def data(self) -> dict[str, Any]:
         """Do zapisania."""
-        return {"settings": self.settings, "log": self.log}
+        return {"settings": self.settings, "log": self.log, "used": self._used}
+
+    def public(self) -> dict[str, Any]:
+        """Dla panelu, bez kodów."""
+        rules = [{**rule, "code": reguly.SAME_CODE if rule["code"] else ""} for rule in self.settings["rules"]]
+        return {"settings": {**self.settings, "rules": rules}, "log": self.log[-100:]}
 
     @callback
     def async_close(self) -> None:
@@ -61,7 +85,10 @@ class Bot:
         """Zapisz ustawienia. Zła reguła nie zostaje przyjęta."""
         new = reguly.clean_bot(self.settings, change)
         used: set[str] = set()
+        codes = {rule["id"]: rule["code"] for rule in self.settings["rules"]}
         for rule in new["rules"]:
+            if rule["code"] == reguly.SAME_CODE and rule["id"] not in used:
+                rule["code"] = codes.get(rule["id"]) or reguly.SAME_CODE
             if not rule["id"] or rule["id"] in used:
                 rule["id"] = secrets.token_hex(4)
             used.add(rule["id"])
@@ -72,49 +99,100 @@ class Bot:
     def preview(self, rule: dict[str, Any]) -> dict[str, Any]:
         """Jak wyglądałaby odpowiedź na przykładową wiadomość."""
         rule = reguly.clean_rule(rule)
+        problem = reguly.problem({**rule, "code": rule["code"].replace(reguly.SAME_CODE, "0000")}, self._class)
         names = list(self._chat.relays().values())[:2] or ["Wieża Północ", "Komin"]
         conv = rule["chats"][0] if rule["chats"] else ""
         facts = {"sender": "Wędrowiec", "hops": 3, "snr": 5.5, "route": [names[0], "Las", names[-1]]}
+        if rule["action"]:
+            facts["result"] = self._word({"turn_off": "off", "turn_on": "on"}.get(rule["action"]["service"], "done"))
         text = self._answer(rule, conv, facts, self._limit(rule, conv))
         return {
             "text": text or "",
             "size": logic.size(text or ""),
             "limit": self._limit(rule, conv),
-            "problem": reguly.problem(rule, self._class) or (None if text else "too_long"),
+            "problem": problem or (None if text else "too_long"),
         }
 
     def _limit(self, rule: dict[str, Any], conv: str) -> int:
         node = max(self._chat.names, key=logic.size, default="")
         return min(rule["limits"]["length"], logic.limit_for(conv or "mc:d:", node))
 
+    # ---- sterowanie ----
+
+    def _word(self, state: str) -> str:
+        words = _STATES.get(state)
+        return words[0 if self._hass.config.language == "pl" else 1] if words else state
+
+    async def async_try(self, rule: dict[str, Any]) -> str:
+        """Wykonaj czynność z reguły od razu, bez radia. Tylko dla administratora."""
+        rule = reguly.clean_rule(rule)
+        domain = (rule["action"] or {}).get("entity", "").partition(".")[0]
+        if not rule["action"] or rule["action"]["service"] not in reguly.ACTIONS.get(domain, ()):
+            raise NetworkError("bot_action")
+        return self._word(await self._act(rule["action"]))
+
+    async def _act(self, action: dict[str, str]) -> str:
+        """Wykonaj i sprawdź, czy urządzenie naprawdę zmieniło stan."""
+        entity, service = action["entity"], action["service"]
+        state = self._hass.states.get(entity)
+        if state is None or state.state == "unavailable":
+            return "failed"
+        try:
+            async with asyncio.timeout(_WAIT):
+                await self._hass.services.async_call(
+                    entity.partition(".")[0], service, {"entity_id": entity}, blocking=True
+                )
+        except Exception as err:  # noqa: BLE001 - nadawca ma dostać odpowiedź także wtedy, gdy się nie uda
+            _LOGGER.warning("Bot: %s %s: %s", service, entity, err)
+            return "failed"
+        # Scena, skrypt i przycisk nie mają stanu, który by to potwierdził
+        if entity.partition(".")[0] in ("scene", "script", "automation", "button"):
+            return "done"
+        for _ in range(round(_WAIT * 4)):
+            state = self._hass.states.get(entity)
+            if state is not None and state.state in _EXPECTED[service]:
+                return str(state.state)
+            await asyncio.sleep(0.25)
+        return "failed"
+
     # ---- odpowiadanie ----
 
     @callback
-    def async_message(self, station: Station, conv: str, msg: dict[str, Any], live: bool) -> None:
-        """Nowa cudza wiadomość. live = usłyszana teraz, a nie oddana z zaległości."""
+    def async_message(
+        self, station: Station, conv: str, msg: dict[str, Any], live: bool, sent: float | None = None
+    ) -> None:
+        """Nowa cudza wiadomość. live = usłyszana teraz, a nie oddana z zaległości, sent = czas nadania."""
         if not self.settings["on"]:
             return
         text, sender = msg["m"], msg["s"]
         direct = logic.channel_name(conv) is None
         if direct:
             live = time.time() - station.linked > _SETTLED
-        rule = next(
-            (
-                rule
-                for rule in self.settings["rules"]
-                if rule["on"]
-                and (rule["direct"] if direct else conv in rule["chats"])
-                and reguly.matches(rule, text, self._chat.names)
-            ),
-            None,
-        )
-        if rule is None or sender in self._chat.names or reguly.skipped(self.settings["skip"], sender, text):
+        found = [
+            (rule, how)
+            for rule in self.settings["rules"]
+            if rule["on"]
+            and (rule["direct"] if direct else conv in rule["chats"])
+            and (how := reguly.matches_code(rule, text, self._chat.names))
+        ]
+        if not found or sender in self._chat.names or reguly.skipped(self.settings["skip"], sender, text):
             return
+        # Prywatnie liczy się klucz nadawcy, bo nazwę może wpisać każdy
+        mine = [item for item in found if not direct or not item[0]["people"] or msg.get("k") in item[0]["people"]]
+        rule, how = next((item for item in mine if item[1] == "ok"), (mine or found)[0])
         now = time.time()
         hops = msg.get("h")
         reason = None if live else "old"
         if not direct and rule["limits"]["hops"] < reguly.HOPS_ANY and (hops is None or hops > rule["limits"]["hops"]):
             reason = "hops"
+        mark = None if direct else [conv, sent, text]
+        if not mine:
+            reason = "who"
+        elif rule["action"] and not reason:
+            reason = "control_off" if not self.settings["control"] else None
+            reason = reason or reguly.command_problem(rule, self.log, self._used, mark, now)
+        if how == "code":
+            reason = reason or "code"
         reason = reason or reguly.allowed_now(
             rule, self.log, conv, sender, now, dt_util.start_of_local_day().timestamp()
         )
@@ -125,6 +203,8 @@ class Bot:
             row["x"] = reason
             self._write(row)
             return
+        if rule["action"] and mark:
+            self._used = [*self._used, mark][-200:]
         # Wpis od razu, żeby druga wiadomość w czasie opóźnienia też widziała limit
         self._write(row)
         facts = {"sender": sender, "hops": hops, "snr": msg.get("d"), "route": msg.get("r")}
@@ -147,6 +227,11 @@ class Bot:
     async def _reply(
         self, station: Station, rule: dict[str, Any], conv: str, facts: dict[str, Any], row: dict[str, Any]
     ) -> None:
+        if rule["action"]:
+            result = await self._act(rule["action"])
+            row["a"] = result
+            facts["result"] = self._word(result)
+            self._chat.async_bot_changed()
         # Kilka botów w okolicy: losowa chwila, żeby nie nadawały jednocześnie
         await asyncio.sleep(random.uniform(min(5, rule["limits"]["delay"]), rule["limits"]["delay"]))
         # W tym czasie bot mógł zostać wyłączony, a kanał zmieniony
@@ -190,5 +275,4 @@ class Bot:
             value = str(state.state)
         if polish and unit:
             value = value.replace(".", ",")
-        words = {"on": "włączone", "off": "wyłączone"} if polish else {}
-        return f"{words.get(value, value)} {unit}".strip()
+        return f"{self._word(value)} {unit}".strip()

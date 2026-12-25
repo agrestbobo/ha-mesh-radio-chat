@@ -219,7 +219,9 @@ class Chat:
         if not direct and self._again(station, conv, msg):
             return
         self._add(conv, msg, station.tag)
-        self.bot.async_message(station, conv, msg, bool(data.get("rx_log_data")))
+        heard = data.get("rx_log_data") or []
+        sent = heard[0].get("timestamp") if heard and isinstance(heard[0], dict) else None
+        self.bot.async_message(station, conv, msg, bool(heard), sent)
 
     def _again(self, station: Station, conv: str, msg: dict[str, Any]) -> bool:
         """Czy tę wiadomość podał już inny nasz węzeł."""

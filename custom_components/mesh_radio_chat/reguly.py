@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+import hmac
 import re
 from typing import Any
 
@@ -20,7 +21,7 @@ LIMITS = {
     "day": (1, 300, 60),
     "length": (60, 160, 130),
 }
-DEFAULT_BOT: dict[str, Any] = {"on": False, "skip": ["bot", "bocik"], "rules": []}
+DEFAULT_BOT: dict[str, Any] = {"on": False, "control": False, "skip": ["bot", "bocik"], "rules": []}
 # Polskie i angielskie nazwy wstawek znaczą to samo
 INSERTS = {
     "nadawca": "sender",
@@ -33,9 +34,27 @@ INSERTS = {
     "pierwszy": "first",
     "ostatni": "last",
     "encja": "state",
+    "wynik": "result",
 }
 _TOKEN = re.compile(r"\{([a-z]+)(?::([a-z_]+\.[a-z0-9_]+)(?::([0-3]))?)?\}")
 _EMPTY = "\x00"
+
+# Czym można sterować. Zamków i alarmu celowo tu nie ma
+ACTIONS = {
+    "light": ("turn_on", "turn_off"),
+    "switch": ("turn_on", "turn_off"),
+    "input_boolean": ("turn_on", "turn_off"),
+    "fan": ("turn_on", "turn_off"),
+    "scene": ("turn_on",),
+    "script": ("turn_on",),
+    "automation": ("trigger",),
+    "button": ("press",),
+    "cover": ("open_cover", "close_cover"),
+}
+CAREFUL = {"cover"}  # brama i rolety: zawsze kod i tylko kanał z tajnym kluczem
+SAME_CODE = "•"  # panel nie dostaje kodu, tylko ten znak
+CLOCK = 300  # o tyle sekund może różnić się zegar nadawcy
+TRIES = 5  # po tylu złych kodach w godzinie reguła milknie
 
 # To, czego nikt obcy nie powinien wiedzieć o domu. Tego nie da się wyłączyć
 SECRET_DOMAINS = {"person", "device_tracker", "zone", "lock", "alarm_control_panel", "camera", "calendar"}
@@ -73,7 +92,30 @@ def _words(value: Any, count: int = 20) -> list[str]:
 
 def is_everyones(rule: dict[str, Any]) -> bool:
     """Czy odpowiedź może dostać obcy. Prywatnie też może napisać każdy."""
-    return rule["direct"] or any((name := channel_name(conv)) is not None and is_public(name) for conv in rule["chats"])
+    return (rule["direct"] and not rule["people"]) or any(
+        (name := channel_name(conv)) is not None and is_public(name) for conv in rule["chats"]
+    )
+
+
+def clean_action(action: Any) -> dict[str, str] | None:
+    """Jedna czynność na jednej encji."""
+    if not isinstance(action, dict):
+        return None
+    return {"entity": str(action.get("entity") or "")[:255], "service": str(action.get("service") or "")[:20]}
+
+
+def action_problem(rule: dict[str, Any]) -> str | None:
+    """Dlaczego ta reguła nie może sterować domem."""
+    domain = rule["action"]["entity"].partition(".")[0]
+    if rule["action"]["service"] not in ACTIONS.get(domain, ()):
+        return "action"
+    if any(is_public(channel_name(conv) or "") for conv in rule["chats"]):
+        return "control_public"
+    if rule["direct"] and not rule["people"]:
+        return "control_who"
+    if domain in CAREFUL and (not rule["code"] or rule["direct"]):
+        return "control_code"
+    return None
 
 
 def clean_rule(rule: dict[str, Any]) -> dict[str, Any]:
@@ -87,8 +129,12 @@ def clean_rule(rule: dict[str, Any]) -> dict[str, Any]:
         # Public czytają wszyscy, także ludzie, którzy o bota nie prosili
         "chats": [conv for conv in dict.fromkeys(chats) if (channel_name(conv) or "").lower() != "public"][:40],
         "direct": rule.get("direct") is True,
+        "people": [key for key in _words(rule.get("people")) if re.fullmatch(r"[0-9a-f]{12}", key)],
         "node": str(rule.get("node") or "")[:12],
-        "match": rule["match"] if rule.get("match") in MATCHES else "whole",
+        "action": (action := clean_action(rule.get("action"))),
+        "code": code if action and re.fullmatch(rf"\d{{4,8}}|{SAME_CODE}", code := str(rule.get("code") or "")) else "",
+        # Polecenie musi być całą wiadomością, żeby nie zadziałało przypadkiem w rozmowie
+        "match": rule["match"] if rule.get("match") in MATCHES and not action else "whole",
         "words": _words(rule.get("words")),
         "answer": str(rule.get("answer") or "").replace("\r", "").strip()[:400],
         "limits": {
@@ -110,6 +156,10 @@ def problem(rule: dict[str, Any], device_class: Callable[[str], str | None]) -> 
         name not in INSERTS.values() or (name == "state") != bool(entity) for name, entity in tokens(rule["answer"])
     ):
         return "bad_insert"
+    if rule["code"] == SAME_CODE:
+        return "code_again"
+    if rule["action"] and (found := action_problem(rule)):
+        return found
     if is_everyones(rule) and any(is_secret(item, device_class(item)) for item in entities(rule["answer"])):
         return "secret"
     return None
@@ -120,6 +170,8 @@ def clean_bot(old: dict[str, Any], change: dict[str, Any]) -> dict[str, Any]:
     new = {**DEFAULT_BOT, **old}
     if isinstance(change.get("on"), bool):
         new["on"] = change["on"]
+    if isinstance(change.get("control"), bool):
+        new["control"] = change["control"]
     if "skip" in change:
         new["skip"] = _words(change["skip"])
     if isinstance(change.get("rules"), list):
@@ -143,6 +195,32 @@ def matches(rule: dict[str, Any], text: str, names: tuple[str, ...] = ()) -> boo
         if found:
             return True
     return False
+
+
+def matches_code(rule: dict[str, Any], text: str, names: tuple[str, ...] = ()) -> str | None:
+    """„ok”, „code” przy złym lub brakującym kodzie, None gdy to nie ta reguła."""
+    if not rule["code"]:
+        return "ok" if matches(rule, text, names) else None
+    rest, _, last = re.sub(r"[\s.!?]+$", "", text).rpartition(" ")
+    if last.isdigit() and matches(rule, rest, names):
+        return "ok" if hmac.compare_digest(last.encode(), rule["code"].encode()) else "code"
+    return "code" if matches(rule, text, names) else None
+
+
+def command_problem(
+    rule: dict[str, Any], log: list[dict[str, Any]], used: list[list[Any]], mark: list[Any] | None, now: float
+) -> str | None:
+    """Dodatkowe warunki polecenia. mark = kanał, czas nadania i treść, a przy prywatnych None."""
+    if sum(row["r"] == rule["id"] and row.get("x") == "code" and now - row["t"] < 3600 for row in log) >= TRIES:
+        return "locked"
+    if mark is not None:
+        if not isinstance(mark[1], int | float):
+            return "old"
+        if mark in used:
+            return "again"
+        if abs(now - mark[1]) > CLOCK:
+            return "clock"
+    return None
 
 
 def skipped(skip: list[str], sender: str, text: str) -> bool:
@@ -199,6 +277,7 @@ def compose(answer: str, facts: dict[str, Any], polish: bool, limit: int) -> str
         "sender": facts.get("sender", ""),
         "time": facts.get("time", ""),
         "channel": facts.get("channel", ""),
+        "result": facts.get("result", ""),
         "hops": hop_text(facts["hops"], polish) if isinstance(facts.get("hops"), int) else "",
         "snr": f"SNR {number} dB" if number else "",
         "first": route[0] if route else "",
