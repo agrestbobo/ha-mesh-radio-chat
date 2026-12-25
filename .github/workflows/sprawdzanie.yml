@@ -30,7 +30,11 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: "3.14"
-      - run: pip install pytest-homeassistant-custom-component home-assistant-frontend
+      - run: pip install pytest-homeassistant-custom-component
+      # Te same wersje, z którymi wydano Home Assistanta
+      - run: >-
+          pip install habluetooth home-assistant-frontend
+          -c "$(python -c 'import homeassistant, pathlib; print(pathlib.Path(homeassistant.__file__).parent / "package_constraints.txt")')"
       - run: pytest -q
 
   hassfest:
