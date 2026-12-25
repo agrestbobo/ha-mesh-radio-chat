@@ -3,6 +3,8 @@
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry, MockModule, mock_integration
 
+# Wczytane przed startem, inaczej Home Assistant weźmie pusty pakiet z biblioteki testowej
+import custom_components.mesh_radio_chat  # noqa: F401
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import SupportsResponse
 from homeassistant.setup import async_setup_component
