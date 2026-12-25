@@ -45,6 +45,7 @@ export const hass = ({ admin = true, empty = false, language = "pl" } = {}) => {
     region: ({ name, value }) => { relay.regions.v = value === "remove" ? relay.regions.v.filter((x) => x.name !== name) : value === "add" ? [...relay.regions.v, { name, level: 1, on: true }] : relay.regions.v.map((x) => (x.name === name ? { ...x, on: value === "on" } : x)); },
     login: () => { throw { code: "no_login" }; },
   };
+  let copies = [{ version: "0.5.0", at: now - 86400 }, { version: "", at: now - 3 * 86400 }];
   const gone = new Set();
   const book = { heard: 412, map: 0, at: null, error: "", busy: false };
   const bot = { on: false, mode: location.search.includes("tryb") ? "full" : "", skip: ["bot", "bocik"], keep: 200, rules: [] }, log = [{ t: now - 900, r: "r1", c: "mc:c:#test", s: "Wędrowiec", h: 6, m: "🤖 @[Wędrowiec] ACK 12:01, 6 hopów" }, { t: now - 800, r: "r1", c: "mc:c:#test", s: "Wędrowiec", h: 6, x: "person" }, ...Array.from({ length: 30 }, (_, i) => ({ t: now - 90000 - i * 600, r: "r1", c: "mc:c:#test", s: `Wieża ${i}`, h: 14, x: "hops" }))].map((x) => ({ ...x, o: x.x ? "skipped" : "done" }));
@@ -55,6 +56,8 @@ export const hass = ({ admin = true, empty = false, language = "pl" } = {}) => {
     relay_forget: ({ what }) => { if (what === "all" || what === "heard") book.heard = 0; else gone.add(what); return book; },
     bot: () => ({ settings: bot }),
     bot_log: ({ rule, result, count }) => { const all = log.filter((x) => (!rule || x.r === rule) && (!result || x.o === result)).sort((a, b) => b.t - a.t); return { rows: all.slice(0, count), count: all.length }; },
+    copies: () => copies,
+    restore: ({ at }) => { copies = [{ version: "0.6.0", at: now }, ...copies.filter((x) => x.at !== at)]; return copies; },
     bot_clear: () => { log.length = 0; return { settings: bot }; },
     bot_set: ({ settings: change }) => { if (change.rules?.some((x) => !x.words.length)) throw { code: "bot_no_words" }; if (change.rules?.some((x) => x.action && /^(lock|script)/.test(x.action.entity) && !x.ack)) throw { code: "bot_control_ack" }; Object.assign(bot, change); bot.rules = bot.rules.map((x, i) => ({ ...x, id: x.id || `r${i + 1}`, code: x.code && "•" })); send({ type: "bot" }); return { settings: bot }; },
     bot_try: async ({ rule }) => { await new Promise((done) => setTimeout(done, 30)); if (!rule.action.entity) throw { code: "bot_action" }; return "włączone"; },

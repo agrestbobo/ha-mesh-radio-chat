@@ -52,6 +52,12 @@ class Bot:
             if not row.get("m") and not row.get("x"):
                 row["x"] = "restart"  # czekało na wysłanie, gdy Home Assistant się zatrzymał
 
+    def restore(self, data: dict[str, Any]) -> None:
+        """Ustawienia i reguły z kopii. Dziennik i zużyte polecenia zostają."""
+        log, used = self.log, self._used
+        self.load({**data, "log": []})
+        self.log, self._used = log, used
+
     def data(self) -> dict[str, Any]:
         """Do zapisania."""
         return {"settings": self.settings, "log": self.log, "used": self._used}

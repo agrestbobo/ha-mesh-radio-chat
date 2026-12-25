@@ -21,6 +21,7 @@ Czat i bot dla radiowych sieci mesh opartych na LoRa® w Home Assistancie. Pierw
 - **Przekaźniki** dodane w integracji MeshCore (tylko administrator): stan, sąsiedzi, ustawienia, regiony i polecenia. Hasło przekaźnika zostaje w MeshCore.
 - **Nazwy przekaźników:** czat zapamiętuje każdy usłyszany przekaźnik i uzupełnia nazwy także w starych wiadomościach. Kliknięcie nazwy lub kodu w trasie mówi, kto to. Bazę można przeszukać, wyłączyć i usunąć. Na życzenie pobiera też nazwy z [oficjalnej mapy MeshCore](https://map.meshcore.io) dla okolicy, kraju albo kraju i sąsiadów.
 - **Bot** (tylko administrator, po instalacji wyłączony): własne reguły „słowo → odpowiedź” na wybranych kanałach i w wiadomościach prywatnych. W odpowiedzi mogą być nadawca, hopy, trasa, SNR i stan z Home Assistanta. Każda reguła ma limity i podgląd, a dziennik pokazuje, co bot zrobił i czego nie wysłał.
+- **Kopia ustawień:** przed każdą nową wersją czat sam zachowuje ustawienia, konta i reguły bota. Dwie ostatnie kopie przywrócisz w Ustawieniach.
 - **Trzy karty na dashboard:** nowe wiadomości, rozmowa, węzeł i radio.
 
 - **Sterowanie domem przez radio:** przy pierwszym otwarciu bota wybierasz tryb: tylko odpowiada, steruje ostrożnie albo bez ograniczeń. Bot odpisuje, czy urządzenie naprawdę zmieniło stan.

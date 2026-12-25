@@ -21,6 +21,7 @@ from homeassistant.util import dt as dt_util
 from . import logic
 from .bot import Bot
 from .const import DOMAIN, VERSION
+from .kopie import Copies
 from .meshcore import MeshCore, NetworkError
 from .powiadomienia import Notifier
 from .przekazniki import Book
@@ -34,6 +35,14 @@ _SEARCH = 60
 
 
 SETTLE = (5, 10, 15, 30, 60, 120)  # sekundy między sprawdzeniami kanałów po starcie
+
+
+def _without_history(config: dict[str, Any]) -> dict[str, Any] | None:
+    """To, co warto zachować przed aktualizacją."""
+    if not config:
+        return None
+    bot = (config.get("bot") or {}).get("settings") or {}
+    return {"settings": config.get("settings", {}), "users": config.get("users", {}), "bot": {"settings": bot}}
 
 
 class Station:
@@ -59,6 +68,7 @@ class Chat:
         self._heard: dict[str, set[str]] = {}
         self.bot = Bot(hass, self)
         self.book = Book(hass)
+        self.copies = Copies(hass)
         self.settings: dict[str, Any] = dict(logic.DEFAULT_SETTINGS)
         self._users: dict[str, dict[str, Any]] = {}
         self._messages: dict[str, list[dict[str, Any]]] = {}
@@ -149,6 +159,7 @@ class Chat:
         for tag, station in self.stations.items():
             station.radio.data = radios.get(tag, {})
         config = await self._config.async_load() or {}
+        await self.copies.async_start(_without_history(config))
         self.settings = {**logic.DEFAULT_SETTINGS, **config.get("settings", {})}
         await self.book.async_load(self.settings)
         self._users = config.get("users", {})
@@ -432,6 +443,26 @@ class Chat:
 
     def _config_data(self) -> dict[str, Any]:
         return {"settings": self.settings, "users": self._users, "bot": self.bot.data()}
+
+    async def async_restore(self, at: float) -> None:
+        """Przywróć ustawienia z kopii. Historia rozmów i dziennik bota zostają."""
+        now = _without_history(self._config_data())
+        if (data := await self.copies.async_take(at, now or {})) is None:
+            raise NetworkError("failed")
+        self.settings = {**logic.DEFAULT_SETTINGS, **data.get("settings", {})}
+        # Co kto przeczytał, zostaje obecne
+        for user_id, saved in data.get("users", {}).items():
+            kept = self._users.get(user_id, saved)
+            self._users[user_id] = {**kept, "prefs": saved.get("prefs", {})}
+        self.bot.restore(data.get("bot") or {})
+        await self._save_config()
+        self._learn()
+        self.book.use(self.settings)
+        if not self.settings["relay_map"]:
+            self.book.forget_map(self.settings)
+        self._trim()
+        self.async_reset()
+        self._send_admins({"type": "bot"})
 
     # ---- konta ----
 

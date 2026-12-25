@@ -651,6 +651,17 @@ class BrowserTest(unittest.TestCase):
         self.page.get_by_role("button", name="Na pewno usunąć regułę?").click()
         self.page.locator("text=Nie ma jeszcze żadnej reguły").wait_for()
 
+    def test_copies(self):
+        self.open("", 1280, 1100)
+        self.page.get_by_role("tab", name="Ustawienia").click()
+        self.page.locator("text=wersja 0.5.0").wait_for()
+        self.page.locator("text=poprzednia wersja").wait_for()
+        self.shot("kopia")
+        self.page.get_by_role("button", name="Przywróć", exact=True).first.click()
+        self.assertEqual(self.calls("restore"), [])
+        self.page.get_by_role("button", name="Na pewno przywrócić?").click()
+        self.page.locator("text=wersja 0.6.0").wait_for()
+
     def test_bot_log(self):
         self.open()
         self.page.get_by_role("tab", name="Bot").click()

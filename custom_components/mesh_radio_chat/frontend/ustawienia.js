@@ -114,7 +114,7 @@ class Settings extends HTMLElement {
     this._note = el("p", { class: "error", role: "alert" });
     this.shadowRoot.replaceChildren(el("style", {}, CSS), this._who(), this._account ? el("main", { class: "one" }, el("div", { class: "col" }, this._access(), this._note)) : el("main", {},
       el("div", { class: "col" }, this._alarm(), this._history()),
-      el("div", { class: "col" }, this._channels(), this._note)));
+      el("div", { class: "col" }, this._channels(), this._copiesCard(), this._note)));
   }
 
   // Ustawienia wspólne osobno od ustawień kont, żeby nie wyglądały na czyjeś
@@ -187,6 +187,20 @@ class Settings extends HTMLElement {
     return el("section", { class: "card" }, el("h2", {}, t("alarm")),
       el("select", { class: "field", "aria-label": t("alarm"), onchange: (ev) => this._save({ alarm: ev.target.value }) }, ["", ...names].map((name) => el("option", { value: name, selected: name === settings.alarm }, name || t("none")))),
       this._slider("alarm_hours", t("alarmHours"), t("hours"), 1, 72, 1, 24));
+  }
+
+  _copiesCard() {
+    const box = el("div", { class: "stack", style: "gap:8px" });
+    const draw = (copies) => box.replaceChildren(...(copies.length ? copies.map(({ version, at }) => {
+      const name = `${version ? `${t("copyVersion")} ${version}` : t("copyEarlier")}, ${W.when(at)}${W.sameDay(at, Date.now() / 1000) ? "" : ` ${W.clock(at)}`}`;
+      let sure = false;
+      return el("div", { class: "row" }, el("span", {}, name), el("button", { class: "b", type: "button", onclick: async (ev) => {
+        if (!sure) { sure = true; ev.currentTarget.textContent = t("copySure"); return; }
+        try { draw(await this._client.call("restore", { at })); this._message(""); await this._load(); } catch (err) { this._message(W.problem(err)); }
+      } }, t("copyRestore")));
+    }) : [el("p", { class: "muted" }, t("copyNone"))]));
+    this._client.call("copies").then(draw, (err) => { box.textContent = W.problem(err); });
+    return el("section", { class: "card" }, el("h2", {}, t("copies")), el("p", { class: "muted" }, t("copiesHelp")), box);
   }
 
   _action(label, data, question) {

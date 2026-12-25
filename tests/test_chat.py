@@ -387,6 +387,26 @@ class ChatTest(unittest.IsolatedAsyncioTestCase):
         await self.command(sent=second)
         self.assertEqual((lamp["light.salon"], self.why()), ("off", "again"))
 
+    async def test_copy_before_update(self):
+        await self.bot(code="")
+        await self.chat.async_set_settings({"months": 3})
+        await self.heard("#wlkp", "test")
+        module = sys.modules["mrc.kopie"]
+        module.VERSION = "9.9"
+        copies = self.chat.copies = module.Copies(self.hass)
+        await copies.async_start(chat_module._without_history(self.chat._config_data()))
+        self.assertEqual(len(copies.listed()), 1)
+        self.assertNotIn("log", repr(copies._items))
+        await self.chat.async_set_settings({"months": 9})
+        await self.chat.async_set_bot({"rules": []})
+        await self.chat.async_restore(copies.listed()[0]["at"])
+        self.assertEqual((self.chat.settings["months"], len(self.chat.bot.settings["rules"])), (3, 1))
+        self.assertEqual(self.chat.bot.log[-1]["m"], "🤖 Ktoś: bezpośrednio")
+        await self.chat.async_restore(copies.listed()[0]["at"])
+        self.assertEqual((self.chat.settings["months"], self.chat.bot.settings["rules"]), (9, []))
+        with self.assertRaises(meshcore.NetworkError):
+            await self.chat.async_restore(1)
+
     async def test_who_is_home_stays_secret(self):
         """Grupa osób i adres z telefonu to też dane o domu."""
         await self.bot()

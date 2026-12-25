@@ -60,6 +60,8 @@ async def async_setup_panel(hass: HomeAssistant) -> None:
         _bot_set,
         _bot_log,
         _bot_clear,
+        _copies,
+        _restore,
         _bot_preview,
         _bot_try,
     ):
@@ -364,3 +366,14 @@ async def _bot_log(chat: Chat, connection: websocket_api.ActiveConnection, msg: 
 async def _bot_clear(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
     await chat.async_clear_bot_log()
     return chat.bot.public()
+
+
+@_command("copies", admin=True)
+async def _copies(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
+    return chat.copies.listed()
+
+
+@_command("restore", {vol.Required("at"): vol.Coerce(float)}, admin=True)
+async def _restore(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
+    await chat.async_restore(msg["at"])
+    return chat.copies.listed()
