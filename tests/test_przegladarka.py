@@ -317,7 +317,7 @@ class BrowserTest(unittest.TestCase):
         page.get_by_role("button", name="Rowerzysta", exact=True).last.click()
         menu.locator("text=Tak nazywa się kilka osób").wait_for()
         self.assertEqual(menu.count(), 1)
-        self.assertEqual(menu.get_by_role("button").count(), 3)
+        self.assertEqual(menu.get_by_role("button").count(), 4)
         page.keyboard.press("Escape")
         menu.get_by_role("button", name="Pokaż wiadomości tej osoby").click()
         page.locator(".item", has_text="Rowerzysta: Wiadomość 60").wait_for()
