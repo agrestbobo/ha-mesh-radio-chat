@@ -23,6 +23,10 @@ Po zmianie trybu reguły, które przestały pasować, wyłączają się, ale nie
 - Nie poda na kanale publicznym ani prywatnie niezaznaczonym osobom: osób, lokalizacji, zamków, drzwi, okien, ruchu, alarmu, kamer i kalendarza. Własnego pomocnika, np. „ktoś jest w domu”, nie rozpozna, więc nie wstawiaj go do takich odpowiedzi.
 - Nie odpowie innemu botowi: pomija nadawców z podanym tekstem w nazwie i wiadomości zaczynające się od 🤖.
 
+## Na co bot reaguje
+
+W regule podajesz jedną lub kilka fraz po przecinku, np. „włącz światło, zapal światło”. Wystarczy jedna z nich. Liczy się dokładna fraza, także polskie litery: „wlacz swiatlo” to co innego niż „włącz światło”. Wielkość liter i znak na końcu nie mają znaczenia. Polecenie sterujące musi być całą wiadomością.
+
 ## Kod
 
 Wymyślasz go przy regule: 4–8 cyfr. Dopisuje się go na końcu polecenia, np. „otwórz bramę 4821”.

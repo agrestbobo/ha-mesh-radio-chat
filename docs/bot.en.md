@@ -23,6 +23,10 @@ After a mode change, rules that no longer fit are turned off, not deleted. Each 
 - On public channels, and privately to people who are not chosen, it does not tell about people, locations, locks, doors, windows, motion, the alarm, cameras or the calendar. It cannot recognise your own helper such as “someone is home”, so do not put one in such replies.
 - It does not reply to another bot: it skips senders with the given text in the name and messages starting with 🤖.
 
+## What the bot reacts to
+
+A rule has one or more phrases separated by commas, e.g. “light on, turn on the light”. Any one of them is enough. The exact phrase counts, including accented letters. Letter case and the final punctuation mark do not matter. A control command must be the whole message.
+
 ## Code
 
 You make it up for each rule: 4–8 digits. It is written at the end of the command, e.g. “open gate 4821”.
