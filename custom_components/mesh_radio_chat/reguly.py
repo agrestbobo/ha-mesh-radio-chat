@@ -282,6 +282,11 @@ def command_problem(
     return None
 
 
+def repeated(rule: dict[str, Any], log: list[dict[str, Any]], conv: str, now: float) -> bool:
+    """Czy to samo polecenie z tej rozmowy wykonało się w ostatnich dwóch minutach."""
+    return any(row["r"] == rule["id"] and row["c"] == conv and not row.get("x") and now - row["t"] < 120 for row in log)
+
+
 def skipped(skip: list[str], sender: str, text: str) -> bool:
     """Innym botom nie odpowiadamy, bo dwa boty rozmawiałyby bez końca."""
     return any(word in sender.lower() for word in skip) or text.lstrip().startswith("🤖")

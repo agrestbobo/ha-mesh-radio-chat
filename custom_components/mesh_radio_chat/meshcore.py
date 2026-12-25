@@ -189,9 +189,15 @@ class MeshCore:
             data["scope"] = region
         await self._send("send_channel_message", data, context)
 
-    async def async_send_direct(self, key: str, text: str, context: Context) -> None:
-        """Wyślij wiadomość prywatną."""
-        await self._send("send_message", {"pubkey_prefix": key, "message": text}, context)
+    async def async_send_direct(self, key: str, text: str, stamp: int, attempt: int = 0) -> dict[str, Any]:
+        """Jedna próba wysłania wiadomości prywatnej. Zwraca kod, którym odbiorca ją potwierdzi."""
+        # Numer próby zmienia pakiet, inaczej przekaźniki pominęłyby go jako już słyszany
+        more = f", attempt={attempt}" if attempt else ""
+        return await self.async_command(f'send_msg("{key}", {json.dumps(text, ensure_ascii=False)}, {stamp}{more})')
+
+    async def async_forget_route(self, key: str) -> None:
+        """Skasuj zapisaną trasę. Węzeł wyśle wtedy wszystkimi drogami i zapamięta nową."""
+        await self.async_command(f"reset_path {key}")
 
     async def _send(self, service: str, data: dict[str, Any], context: Context) -> None:
         if not self._hass.services.has_service(NETWORK_MESHCORE, service):

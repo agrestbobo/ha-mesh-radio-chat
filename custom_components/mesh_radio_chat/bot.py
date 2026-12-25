@@ -238,6 +238,8 @@ class Bot:
             if mark and how == "ok" and not blocked:
                 # Także gdy zatrzyma je limit, inaczej nagranie zadziałałoby za chwilę
                 self._used = [*self._used, mark][-200:]
+            if direct and how == "ok" and reguly.repeated(rule, self.log, conv, now):
+                blocked = blocked or "again"  # nadawca ponowił, bo nie dostał potwierdzenia
             reason = reason or blocked
         if how == "code":
             reason = reason or "code"

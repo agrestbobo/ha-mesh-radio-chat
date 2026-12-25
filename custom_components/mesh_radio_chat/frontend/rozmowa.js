@@ -178,7 +178,7 @@ class Conversation extends HTMLElement {
   _row(node, msg, me) {
     const { state } = this._client;
     const details = state.prefs.details, open = this._open.has(msg.i), mine = W.isMine(msg, me);
-    const stamp = JSON.stringify([msg.x, details, open, W.locale(), W.day(msg.t), state.prefs.size, msg.t > this._since]);
+    const stamp = JSON.stringify([msg.x, msg.c, details, open, W.locale(), W.day(msg.t), state.prefs.size, msg.t > this._since]);
     if (node.stamp === stamp) return;
     node.stamp = stamp;
     const alarm = this.conv.name === state.alarm.channel && !msg.o && Date.now() / 1000 - msg.t < state.alarm.hours * 3600;
@@ -196,6 +196,11 @@ class Conversation extends HTMLElement {
       more = extra || [];
     } else {
       if (details && msg.h !== undefined) meta.append(toggle(msg.h ? W.hopCount(msg.h) : t(this.conv.private ? "known" : "direct")));
+      const hops = (item) => (item.h === undefined ? "" : `, ${item.h ? W.hopCount(item.h) : t("known")}`);
+      if (msg.c) {
+        meta.append(toggle(`${t("came")} ${msg.c.length + 1}×`));
+        more.push([t("cameWhen"), ...[msg, ...msg.c].map((item) => el("div", {}, `${W.sameDay(item.t, msg.t) ? "" : `${W.day(item.t)} `}${W.clock(item.t)}${hops(item)}`))]);
+      }
       if (this._canWrite()) meta.append(el("button", { class: "link", type: "button", onclick: () => this._reply(msg) }, t("reply")));
       if (msg.r?.length) more.push([`${t("route")}: `, ...msg.r.flatMap((name, index) => [this._relay(name, msg.p?.[index]), " → "]), t("you")]);
       if (msg.d !== undefined) more.push(`SNR ${W.decimal(msg.d)} dB`);
@@ -267,9 +272,11 @@ class Conversation extends HTMLElement {
   // [tekst, czy można wysłać ponownie, szczegóły]
   _status(msg) {
     const state = msg.x || {};
-    if (state.ack !== undefined) return state.ack ? [t("delivered")] : [t("noAck"), true];
+    const tries = state.of > 1 && `${state.n} ${t("tryOf")} ${state.of}`;
+    if (state.ack !== undefined) return [t(state.ack ? "delivered" : "noAck"), !state.ack, tries && [`${t(state.ack ? "confirmedTry" : "triesMade")}: ${tries}`]];
     if (state.by?.length) return [W.repeatCount(state.by.length), false, state.by.map(([name, snr, code]) => [this._relay(name, code), snr === null ? "" : `, SNR ${W.decimal(snr)} dB`])];
     if (state.old) return [""];
+    if (!state.end && state.n > 1) return [`${t("attempt")} ${tries}, ${state.all ? `${t("allWays")}, ` : ""}${t("waitingAck")}`];
     if (!state.end) return [t(this.conv.private ? "waitingAck" : "waiting")];
     if (state.blind) return [t("blind")];
     return state.by ? [t("nobody"), true] : [""];

@@ -34,6 +34,8 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "relay_every": "week",
     "relay_keep": True,
     "relay_days": 180,
+    "tries": 3,
+    "merge": True,
 }
 RANGES = {
     "alarm_hours": (1, 72),
@@ -43,6 +45,7 @@ RANGES = {
     "limit_direct": (50, 1000),
     "offline": (1, 60),
     "relay_km": (50, 500),
+    "tries": (1, 3),
 }
 
 GROUPS = ("private", "public", "test")  # grupy na liście rozmów
@@ -194,6 +197,21 @@ def same_message(old: dict[str, Any], msg: dict[str, Any], heard: set[str], tag:
     return tag not in heard and old["m"] == msg["m"] and old["s"] == msg["s"] and abs(msg["t"] - old["t"]) < 120
 
 
+REPEAT = 1800  # sekund od poprzedniej kopii
+_SHORT = 20
+
+
+def repeated(messages: list[dict[str, Any]], msg: dict[str, Any], now: float) -> dict[str, Any] | None:
+    """Wiadomość prywatna, którą nadawca wysłał ponownie, bo nie doszło do niego potwierdzenie."""
+    for back, old in enumerate(reversed(messages[-30:])):
+        if old.get("o") or old["m"] != msg["m"] or old.get("k") != msg.get("k"):
+            continue
+        last = old["c"][-1]["t"] if old.get("c") else old["t"]
+        # Krótkie „ok” po innych wiadomościach to raczej nowa odpowiedź niż powtórka
+        return old if now - last < REPEAT and (not back or len(msg["m"]) >= _SHORT) else None
+    return None
+
+
 def unread(messages: list[dict[str, Any]], user_id: str, since: float) -> int:
     """Nieprzeczytane: cudze oraz pisane przez innych domowników."""
     return sum(1 for msg in messages if msg["t"] > since and (not msg.get("o") or msg.get("u") not in (None, user_id)))
@@ -250,8 +268,9 @@ def clean_settings(old: dict[str, Any], change: dict[str, Any]) -> dict[str, Any
         new["small"] = _names(change["small"])
     if change.get("relay_every") in ("day", "week", "month", "manual"):
         new["relay_every"] = change["relay_every"]
-    if isinstance(change.get("relay_keep"), bool):
-        new["relay_keep"] = change["relay_keep"]
+    for key in ("relay_keep", "merge"):
+        if isinstance(change.get(key), bool):
+            new[key] = change[key]
     if change.get("relay_days") in (30, 90, 180, 365, 0) and not isinstance(change["relay_days"], bool):
         new["relay_days"] = change["relay_days"]
     if change.get("relay_map") in ("", "near", "country", "neighbours"):

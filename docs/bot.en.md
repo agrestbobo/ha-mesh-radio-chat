@@ -57,7 +57,7 @@ The bot knows as much as Home Assistant does. If the expected state is already t
 Anyone nearby can hear the radio. An encrypted message can be recorded and sent again, even without knowing what is in it. The code does not help, because it is inside the recording.
 
 - **On a channel** the bot detects this. A command works once and at most 5 minutes after sending, so the sender's device needs a correct clock.
-- **Privately** MeshCore gives no sending time, so a recording could work.
+- **Privately** MeshCore gives no sending time, so a recording could work. However, the same command from the same conversation runs at most once every 2 minutes. This also covers a repeat sent because the confirmation did not arrive.
 
 For important things use a channel with a secret key and a code.
 

@@ -63,6 +63,33 @@ class BrowserTest(unittest.TestCase):
     def item(self, name):
         return self.page.locator("aside .item", has=self.page.locator(f".top b:text-is('{name}')"))
 
+    def test_private_repeats(self):
+        """Liczba kopii, etap wysyłki i ustawienia ponawiania."""
+        self.open()
+        self.item("Kolega").click()
+        self.page.locator("text=brak potwierdzenia").click()
+        self.page.locator("text=Wykonane próby: 3 z 3").wait_for()
+        send = """x => { const list = window.czat?.cache || document.querySelector('mesh-radio-chat-panel')._client.cache;
+            const client = document.querySelector('mesh-radio-chat-panel')._client, all = list.get('mc:d:abcdefabcdef').list;
+            const msg = x.c ? all.at(-1) : all.at(0);
+            client.receive({ type: 'update', conv: 'mc:d:abcdefabcdef', id: msg.i, ...x }); }"""
+        self.page.evaluate(send, {"x": {"n": 2, "of": 3}})
+        self.page.locator("text=próba 2 z 3, czeka na potwierdzenie…").wait_for()
+        self.page.evaluate(send, {"x": {"n": 3, "of": 3, "all": True}})
+        self.page.locator("text=próba 3 z 3, wszystkimi drogami, czeka na potwierdzenie…").wait_for()
+        now = self.page.evaluate("Date.now() / 1000")
+        self.page.evaluate(send, {"c": [{"t": now, "h": 4}, {"t": now, "h": 0}]})
+        self.page.get_by_role("button", name="przyszła 3×").click()
+        self.page.locator(".more", has_text="3 hopy").locator("text=4 hopy").wait_for()
+        self.shot("powtorki")
+        self.page.get_by_role("button", name="Ustawienia", exact=True).click()
+        card = self.page.locator("section.card", has=self.page.locator("h2:text-is('Rozmowy prywatne')"))
+        card.locator("input[type=range]").fill("1")
+        card.locator("input.sw").click()
+        self.page.wait_for_timeout(200)
+        self.assertEqual([call["settings"] for call in self.calls("settings")], [{"tries": 1}, {"merge": False}])
+        self.shot("ponawianie")
+
     def test_list_and_order(self):
         self.open()
         names = self.page.locator("aside .item .top b").all_text_contents()

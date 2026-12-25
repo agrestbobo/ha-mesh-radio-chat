@@ -57,7 +57,7 @@ Bot wie tyle, ile Home Assistant. Gdy oczekiwany stan jest już przed poleceniem
 Radio słyszy każdy w okolicy. Zaszyfrowaną wiadomość można nagrać i nadać drugi raz, nawet nie wiedząc, co w niej jest. Kod nie pomaga, bo jest w środku nagrania.
 
 - **Na kanale** bot to wykryje. Polecenie działa raz i najwyżej 5 minut po nadaniu, więc urządzenie nadawcy musi mieć dobrze ustawiony zegar.
-- **Prywatnie** MeshCore nie podaje czasu nadania, więc nagranie mogłoby zadziałać.
+- **Prywatnie** MeshCore nie podaje czasu nadania, więc nagranie mogłoby zadziałać. To samo polecenie z tej samej rozmowy wykona się jednak najwyżej raz na 2 minuty. Chroni to też przed powtórką, gdy do nadawcy nie doszło potwierdzenie.
 
 Do ważnych rzeczy używaj kanału z tajnym kluczem i kodu.
 

@@ -21,6 +21,7 @@ from homeassistant.util import dt as dt_util
 from . import logic
 from .bot import Bot
 from .const import DOMAIN, VERSION
+from .doreczanie import Deliveries
 from .kopie import Copies
 from .meshcore import MeshCore, NetworkError
 from .powiadomienia import Notifier
@@ -67,6 +68,7 @@ class Chat:
         self._first = next(iter(self.stations.values()))
         self._heard: dict[str, set[str]] = {}
         self.bot = Bot(hass, self)
+        self.deliveries = Deliveries(hass, self)
         self.book = Book(hass)
         self.copies = Copies(hass)
         self.settings: dict[str, Any] = dict(logic.DEFAULT_SETTINGS)
@@ -192,6 +194,7 @@ class Chat:
         """Zapisz i odłącz."""
         self._stopped = True
         self.bot.async_close()
+        self.deliveries.async_close()
         for station in self.stations.values():
             station.node.async_close()
         if self._settling:
@@ -240,10 +243,22 @@ class Chat:
             msg |= {"p": path, "r": [self.book.name_of(code) for code in path]}
         if not direct and self._again(station, conv, msg):
             return
-        self._add(conv, msg, station.tag)
+        if not (direct and self._repeated(conv, msg)):
+            self._add(conv, msg, station.tag)
         heard = data.get("rx_log_data") or []
         sent = heard[0].get("timestamp") if heard and isinstance(heard[0], dict) else None
         self.bot.async_message(station, conv, msg, bool(heard), sent)
+
+    def _repeated(self, conv: str, msg: dict[str, Any]) -> bool:
+        """Dopisz ponowną wysyłkę do pierwszej wiadomości, bez nowego powiadomienia."""
+        now = time.time()
+        old = logic.repeated(self._messages.get(conv, []), msg, now) if self.settings["merge"] else None
+        if old is None:
+            return False
+        copy = {"t": round(now, 3), **{key: msg[key] for key in ("h", "d") if key in msg}}
+        old["c"] = [*old.get("c", []), copy][-50:]
+        self.async_changed(conv, old)
+        return True
 
     def _again(self, station: Station, conv: str, msg: dict[str, Any]) -> bool:
         """Czy tę wiadomość podał już inny nasz węzeł."""
@@ -312,13 +327,31 @@ class Chat:
         state = logic.delivery(msg.get("x", {}), data, self.book.name_of)
         if state != msg.get("x"):
             msg["x"] = state
-            self._save()
-            self._send(conv, {"type": "update", "conv": conv, "id": msg["i"], "x": state})
+            self.async_changed(conv, msg)
+
+    @callback
+    def async_changed(self, conv: str, msg: dict[str, Any]) -> None:
+        """Zapisz i pokaż nowy stan wiadomości."""
+        self._save()
+        self._send(
+            conv, {"type": "update", "conv": conv, "id": msg["i"], **{k: msg[k] for k in ("x", "c") if k in msg}}
+        )
+
+    @callback
+    def async_exists(self, conv: str, ident: str) -> dict[str, Any] | None:
+        """Wiadomość, o ile nikt jej nie usunął."""
+        return next((msg for msg in reversed(self._messages.get(conv, [])) if msg["i"] == ident), None)
+
+    @callback
+    def async_sent(self, station: Station, conv: str, msg: dict[str, Any]) -> dict[str, Any]:
+        """Dopisz wysłaną wiadomość prywatną."""
+        return self._add(conv, {"o": True, "s": station.node.node_name, **msg}, station.tag)
 
     @callback
     def _on_raw(self, station: Station, data: dict[str, Any]) -> None:
         # Bez zapisu: częste pakiety odkładałyby go w nieskończoność. Zapisuje _async_tick
         station.radio.add(data, time.time())
+        self.deliveries.async_raw(data)
 
     @callback
     def _on_link(self, station: Station, _data: dict[str, Any]) -> None:
@@ -393,7 +426,7 @@ class Chat:
         return None
 
     @callback
-    def _add(self, conv: str, msg: dict[str, Any], tag: str) -> None:
+    def _add(self, conv: str, msg: dict[str, Any], tag: str) -> dict[str, Any]:
         msg = {"i": uuid.uuid4().hex[:12], "t": round(time.time(), 3), "w": tag, **msg}
         new = conv not in self._messages
         messages = self._messages.setdefault(conv, [])
@@ -406,6 +439,7 @@ class Chat:
             self._send(conv, {"type": "message", "conv": conv, "msg": logic.named(msg, self.book.name_of)})
         if self._notifier:
             self.hass.async_create_task(self._notifier.async_message(conv, self._name(conv), msg))
+        return msg
 
     def _name(self, conv: str) -> str:
         name = logic.channel_name(conv)
@@ -721,20 +755,25 @@ class Chat:
             raise NetworkError("too_long")
         if not node.online:
             raise NetworkError("node_down", node.node_name)
+        if name is None:
+            try:
+                await self.deliveries.async_send(station, conv, content, author)
+            except NetworkError as err:
+                code = err.detail if err.detail in ("rejected", "contact_not_found") else err.code
+                if self._notifier and not self._notifier.replying:
+                    self.hass.async_create_task(self._notifier.async_failed(code, ""))
+                raise NetworkError(code, err.detail) from err
+            return
 
         # Po kolei, żeby stan jednej wiadomości nie trafił do drugiej
         async with self._lock:
             done = self.hass.loop.create_future()
             self._pending = {"conv": conv, "text": content, "author": author, "done": done, "tag": station.tag}
-            kind = ("direct", None) if name is None else ("channel", node.channels[name])
-            self._pending["target"] = (station.tag, *kind)
+            self._pending["target"] = (station.tag, "channel", node.channels[name])
             context = Context(user_id=user_id)
             try:
-                if name is None:
-                    await node.async_send_direct(conv[5:], content, context)
-                else:
-                    region = logic.region_for(self.settings, name)
-                    await node.async_send_channel(name, content, region, context)
+                region = logic.region_for(self.settings, name)
+                await node.async_send_channel(name, content, region, context)
             except HomeAssistantError as err:
                 # Powód bywa już w zdarzeniu, wtedy jest dokładniejszy
                 if not (done.done() and done.exception()):

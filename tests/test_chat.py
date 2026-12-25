@@ -90,6 +90,7 @@ class Node:
         self.seen = {}
         self.sent = []
         self.answer = "ok"
+        self.flood = False
 
     def async_listen(self, handlers):
         self.on = handlers
@@ -109,17 +110,17 @@ class Node:
     async def async_send_channel(self, name, text, region, context):
         await self._out({"message_type": "channel", "channel_idx": self.channels[name], "scope": region}, text)
 
-    async def async_send_direct(self, key, text, context):
-        await self._out(
-            {
-                "message_type": "direct",
-                "contact_public_key": key + "0" * 52,
-                "receiver": "Kolega",
-                "ack_received": False,
-                "progressive": True,
-            },
-            text,
-        )
+    async def async_send_direct(self, key, text, stamp, attempt=0):
+        await asyncio.sleep(0)
+        if self.answer != "ok":
+            raise meshcore.NetworkError("failed", "rejected")
+        self.sent.append(({"message_type": "direct", "stamp": stamp, "attempt": attempt}, text))
+        self.codes = [*getattr(self, "codes", []), f"kod{len(self.sent)}"]
+        return {"type": int(self.flood), "expected_ack": self.codes[-1], "suggested_timeout": 10}
+
+    async def async_forget_route(self, key):
+        self.sent.append(("reset", key))
+        self.flood = True
 
     async def _out(self, data, text):
         await asyncio.sleep(0)
@@ -544,6 +545,12 @@ class ChatTest(unittest.IsolatedAsyncioTestCase):
         for _ in range(8):
             await asyncio.sleep(0)
         self.assertEqual((lamp["light.salon"], self.out()), ("on", ["Kolega: włączone"]))
+        # Ponowione, bo do nadawcy nie doszło potwierdzenie
+        lamp["light.salon"] = "off"
+        self.direct("włącz światło")
+        for _ in range(8):
+            await asyncio.sleep(0)
+        self.assertEqual((lamp["light.salon"], self.why()), ("off", "again"))
 
     async def test_try_without_radio(self):
         lamp = await self.control()
@@ -647,12 +654,101 @@ class ChatTest(unittest.IsolatedAsyncioTestCase):
         mine = self.chat.async_messages(ALA, "mc:c:Rodzina", None)["messages"][0]
         await self.refused("not_allowed", ALA, "mc:c:Rodzina", "", mine["i"])
 
+    def private(self):
+        return self.chat.async_messages(ADMIN, f"mc:d:{KEY}", None)["messages"]
+
+    def ack(self, code):
+        self.node.on["raw_event"]({"event_type": "EventType.ACK", "payload": {"code": code}})
+
+    async def patience(self, seconds):
+        """Krótkie czekanie i prawdziwe zadania w tle."""
+        module = importlib.import_module("mrc.doreczanie")
+        before = module._patience, module._SPREAD
+        module._patience, module._SPREAD = lambda _answer: seconds, 0
+        self.addCleanup(lambda: [setattr(module, *item) for item in zip(("_patience", "_SPREAD"), before, strict=True)])
+        self.hass.async_create_background_task = lambda coro, _name: asyncio.ensure_future(coro)
+
     async def test_direct_message(self):
+        await self.patience(0.03)
         await self.chat.async_send(ADMIN, f"mc:d:{KEY}", "hej")
-        find = lambda: self.chat.async_messages(ADMIN, f"mc:d:{KEY}", None)["messages"]  # noqa: E731
-        self.assertEqual(find()[0]["x"], {})
-        self.node.on["message_sent"]({"message_type": "direct", "send_id": "s1", "ack_received": True})
-        self.assertEqual((len(find()), find()[0]["x"]), (1, {"ack": True, "end": True}))
+        self.assertEqual(self.private()[-1]["x"], {"n": 1, "of": 3})
+        self.assertEqual(self.private()[-1]["to"], "Kolega")
+        self.ack("kod1")
+        self.assertEqual(self.private()[-1]["x"], {"n": 1, "of": 3, "ack": True, "end": True})
+        await asyncio.sleep(0.1)
+        self.assertEqual(len(self.node.sent), 1)
+
+    async def test_direct_message_is_repeated(self):
+        """Dwa razy zapisaną trasą, potem jej skasowanie i wszystkimi drogami."""
+        await self.patience(0.03)
+        await self.chat.async_send(ADMIN, f"mc:d:{KEY}", "hej")
+        await asyncio.sleep(0.045)
+        self.assertEqual(self.private()[-1]["x"], {"n": 2, "of": 3})
+        await asyncio.sleep(0.2)
+        self.assertEqual(
+            [item[0] if item[0] == "reset" else item[0]["attempt"] for item in self.node.sent], [0, 1, "reset", 2]
+        )
+        self.assertEqual(len({item[0]["stamp"] for item in self.node.sent if item[0] != "reset"}), 1)
+        self.assertEqual(self.private()[-1]["x"], {"n": 3, "of": 3, "all": True, "ack": False, "end": True})
+        # Spóźnione potwierdzenie pierwszej próby też się liczy
+        self.ack("kod1")
+        self.assertEqual(self.private()[-1]["x"], {"n": 1, "of": 3, "all": True, "ack": True, "end": True})
+        self.assertEqual(len(self.private()), 1)
+
+    async def test_repeating_stops(self):
+        await self.patience(0.03)
+        self.node.flood = True
+        await self.chat.async_send(ADMIN, f"mc:d:{KEY}", "bez trasy")
+        await asyncio.sleep(0.15)
+        self.assertEqual([item[0]["attempt"] for item in self.node.sent], [0, 1])
+        self.node.sent.clear()
+        await self.chat.async_set_settings({"tries": 1})
+        await self.chat.async_send(ADMIN, f"mc:d:{KEY}", "raz")
+        await asyncio.sleep(0.1)
+        self.assertEqual((len(self.node.sent), self.private()[-1]["x"]["ack"]), (1, False))
+        # Usunięta w czacie nie nadaje się dalej
+        self.node.sent.clear()
+        await self.chat.async_set_settings({"tries": 3})
+        await self.chat.async_send(ADMIN, f"mc:d:{KEY}", "pomyłka")
+        await self.chat.async_delete([self.private()[-1]["i"]])
+        await asyncio.sleep(0.1)
+        self.assertEqual(len(self.node.sent), 1)
+        # Błąd w trakcie ponawiania kończy próby
+        self.node.sent.clear()
+        await self.chat.async_send(ADMIN, f"mc:d:{KEY}", "awaria")
+        self.node.answer = "event"
+        await asyncio.sleep(0.1)
+        self.assertEqual((len(self.node.sent), self.private()[-1]["x"]["ack"]), (1, False))
+        await self.refused("rejected", ADMIN, f"mc:d:{KEY}", "hej")
+
+    async def test_repeated_private_message(self):
+        """Nadawca ponawia, gdy nie dostał potwierdzenia: jedna wiadomość z liczbą kopii."""
+        told = []
+        self.chat._notifier.async_message = lambda *args: told.append(args)
+        long = "Ale to za jakiś czas poprawię"
+        self.direct(long)
+        self.direct("ok")
+        self.direct(long)
+        self.direct(long)
+        self.assertEqual([msg["m"] for msg in self.private()], [long, "ok"])
+        self.assertEqual((len(self.private()[0]["c"]), len(told)), (2, 2))
+        self.assertEqual(self.got["robert"][-1]["c"], self.private()[0]["c"])
+        # Krótka po innej wiadomości to nowa odpowiedź, a zaraz po sobie powtórka
+        self.direct("tak")
+        self.direct("ok")
+        self.direct("ok")
+        self.assertEqual([msg["m"] for msg in self.private()], [long, "ok", "tak", "ok"])
+        self.chat._messages[f"mc:d:{KEY}"][0]["c"][-1]["t"] -= 1801
+        self.direct(long)
+        self.assertEqual(len(self.private()), 5)
+        await self.chat.async_set_settings({"merge": False})
+        self.direct(long)
+        self.assertEqual(len(self.private()), 6)
+        # Na kanale powtórka może być celowa
+        await self.chat.async_set_settings({"merge": True})
+        self.receive()
+        self.receive()
+        self.assertEqual(len(self.chat.async_messages(ALA, "mc:c:Rodzina", None)["messages"]), 2)
 
     async def test_message_from_another_place(self):
         self.node.on["message_sent"](

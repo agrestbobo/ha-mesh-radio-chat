@@ -113,7 +113,7 @@ class Settings extends HTMLElement {
     if (!this._client.state?.settings) return;
     this._note = el("p", { class: "error", role: "alert" });
     this.shadowRoot.replaceChildren(el("style", {}, CSS), this._who(), this._account ? el("main", { class: "one" }, el("div", { class: "col" }, this._access(), this._note)) : el("main", {},
-      el("div", { class: "col" }, this._alarm(), this._history()),
+      el("div", { class: "col" }, this._alarm(), this._direct(), this._history()),
       el("div", { class: "col" }, this._channels(), this._copiesCard(), this._note)));
   }
 
@@ -217,6 +217,13 @@ class Settings extends HTMLElement {
       button.disabled = false;
     } }, label);
     return button;
+  }
+
+  _direct() {
+    return el("section", { class: "card" }, el("h2", {}, t("directTitle")),
+      this._slider("tries", t("tries"), "", 1, 3, 1, 3), el("p", { class: "muted" }, t("triesHelp")),
+      el("label", { class: "row" }, el("span", {}, t("merge")), el("input", { type: "checkbox", class: "sw", checked: this.settings.merge, onchange: (ev) => this._save({ merge: ev.target.checked }) })),
+      el("p", { class: "muted" }, t("mergeHelp")));
   }
 
   _history() {

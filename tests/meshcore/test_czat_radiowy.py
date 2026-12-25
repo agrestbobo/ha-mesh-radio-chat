@@ -13,6 +13,7 @@ import time
 from custom_components.meshcore import button as meshcore_button
 from custom_components.meshcore.const import DOMAIN
 from custom_components.meshcore.coordinator import MeshCoreDataUpdateCoordinator
+from custom_components.meshcore.events import fire_raw_event
 from custom_components.meshcore.logbook import handle_channel_message, handle_contact_message, handle_outgoing_message
 from custom_components.meshcore.radio import RadioSession
 from custom_components.meshcore.services import async_setup_services
@@ -148,21 +149,47 @@ async def test_sending(hass, world, hass_admin_user):
     assert last(chat, hass_admin_user, "mc:c:Rodzina")["x"] == {"by": [["Wieża", 4.5, "aa11"]], "end": True}
 
 
-async def test_direct_message(world, hass_admin_user):
+async def test_direct_message(hass, world, hass_admin_user, monkeypatch):
+    """Potwierdzenie przychodzi z węzła, a bez niego czat ponawia: na końcu bez zapisanej trasy."""
     chat, _, radio = world
+    monkeypatch.setattr("custom_components.mesh_radio_chat.doreczanie._WAIT", (0.3, 0.3))
+    monkeypatch.setattr("custom_components.mesh_radio_chat.doreczanie._SPREAD", 0)
     conv = f"mc:d:{FRIEND[:12]}"
-    radio.script["send_msg"] = Event(
-        EventType.MSG_SENT, {"expected_ack": b"\x01\x02\x03\x04", "suggested_timeout": 1000}
-    )
-    await chat.async_send(hass_admin_user, conv, "hej")
-    assert radio.calls[-1][0] == "send_msg"
-    assert not last(chat, hass_admin_user, conv)["x"].get("end")
-    await radio.emit(EventType.ACK, {"code": "01020304"}, {"code": "01020304"})
-    for _ in range(50):
-        if last(chat, hass_admin_user, conv)["x"].get("end"):
-            break
-        await asyncio.sleep(0.1)
-    assert last(chat, hass_admin_user, conv)["x"] == {"ack": True, "end": True}
+    codes = iter(range(1, 9))
+
+    def answer(*_):
+        ack = bytes([next(codes), 2, 3, 4])
+        return Event(EventType.MSG_SENT, {"type": 0, "expected_ack": ack, "suggested_timeout": 1000})
+
+    radio.script["send_msg"] = answer
+    radio.script["reset_path"] = Event(EventType.OK, {})
+
+    def heard(code):
+        # Tak MeshCore przekazuje każde zdarzenie z węzła
+        fire_raw_event(hass, chat_entry, event_type=str(EventType.ACK), payload={"code": code, "trip_time": 900})
+
+    chat_entry = world[1].config_entry
+    await chat.async_send(hass_admin_user, conv, 'hej "ty" ż \\ 📻')
+    call = radio.calls[-1]
+    assert (call[0], call[2]) == ("send_msg", 'hej "ty" ż \\ 📻')
+    assert last(chat, hass_admin_user, conv)["x"] == {"n": 1, "of": 3}
+    heard("01020304")
+    await asyncio.sleep(0.1)
+    assert last(chat, hass_admin_user, conv)["x"] == {"n": 1, "of": 3, "ack": True, "end": True}
+
+    radio.calls.clear()
+    await chat.async_send(hass_admin_user, conv, "drugi raz")
+    await asyncio.sleep(1.5)
+    assert [call[0] for call in radio.calls] == ["send_msg", "send_msg", "reset_path", "send_msg"]
+    assert [call[4:] for call in radio.calls if call[0] == "send_msg"] == [
+        (),
+        ((("attempt", 1),),),
+        ((("attempt", 2),),),
+    ]
+    assert last(chat, hass_admin_user, conv)["x"] == {"n": 3, "of": 3, "all": True, "ack": False, "end": True}
+    heard("03020304")
+    await asyncio.sleep(0.1)
+    assert last(chat, hass_admin_user, conv)["x"]["ack"]
 
 
 async def test_limit_is_the_same(world, hass_admin_user):
