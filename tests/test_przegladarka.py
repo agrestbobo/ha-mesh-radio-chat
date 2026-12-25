@@ -227,6 +227,37 @@ class BrowserTest(unittest.TestCase):
         self.page.locator("text=W węźle nie ma miejsca").wait_for()
         self.assertEqual(self.calls("node"), [{"action": "add_channel", "name": "#nowy"}])
 
+    def test_person_menu(self):
+        self.open()
+        page = self.page
+        page.locator(".item", has_text="#okolica").click()
+        menu = page.locator(".person")
+        page.get_by_role("button", name="Kominiarz", exact=True).last.click()
+        menu.get_by_role("button", name="Dodaj kontakt (klucz 22222222)").wait_for()
+        self.shot("osoba")
+        menu.get_by_role("button", name="Dodaj kontakt").click()
+        menu.get_by_role("button", name="Napisz prywatnie").wait_for()
+        self.assertEqual(
+            self.calls("node")[-1], {**self.calls("node")[-1], "action": "add_contact", "key": "222222222222"}
+        )
+        # Dwie osoby o tej samej nazwie: wybór według klucza
+        page.get_by_role("button", name="Rowerzysta", exact=True).last.click()
+        menu.locator("text=Tak nazywa się kilka osób").wait_for()
+        self.assertEqual(menu.count(), 1)
+        self.assertEqual(menu.get_by_role("button").count(), 3)
+        page.keyboard.press("Escape")
+        menu.get_by_role("button", name="Pokaż wiadomości tej osoby").click()
+        page.locator(".item", has_text="Rowerzysta: Wiadomość 60").wait_for()
+        self.assertEqual(page.locator(".item", has_text="Kominiarz:").count(), 0)
+        # Osoba, której węzeł jeszcze nie słyszał
+        page.locator("input[type=search]").first.fill("")
+        page.locator(".item", has_text="#test").click()
+        page.get_by_role("button", name="Wędrowiec", exact=True).last.click()
+        menu.get_by_role("button", name="Wyślij advert").wait_for()
+        self.shot("osoba_nieslyszana")
+        page.get_by_role("button", name="Wędrowiec", exact=True).last.click()
+        self.assertEqual(menu.count(), 0)
+
     def test_relay_chart(self):
         self.open()
         self.page.get_by_role("tab", name="Ustawienia").click()

@@ -14,7 +14,8 @@ const CSS = `${W.CSS}
 .msg{max-width:min(620px,88%);align-self:flex-start}.msg.mine{align-self:flex-end}
 .bubble{border:2px solid transparent;border-radius:14px;padding:8px 13px;line-height:1.4;background:var(--c-other);color:var(--c-other-text);overflow-wrap:anywhere;white-space:pre-wrap}
 .mine .bubble{background:var(--c-mine);color:var(--c-mine-text)}.new .bubble{border-color:var(--c-new)}.alarm .bubble{background:var(--c-alarm);color:var(--c-alarm-text)}
-.bubble b{display:block;font-weight:600}.bubble a{color:inherit}
+.bubble b{display:block;font-weight:600}.bubble .who{display:block;font:inherit;font-weight:600;color:inherit;background:none;border:0;padding:6px 13px 4px;margin:-8px -13px -2px;text-align:left;text-decoration:underline dotted;text-underline-offset:3px;max-width:calc(100% + 26px);overflow-wrap:anywhere}
+.person{display:flex;flex-direction:column;gap:6px;border:1px solid var(--divider-color);border-radius:12px;padding:10px;margin-top:6px}.person .b{width:100%;text-align:left}.person .muted{font-size:13px}.bubble a{color:inherit}
 .meta{display:flex;flex-wrap:wrap;align-items:center;gap:0 12px;font-size:13px;color:var(--secondary-text-color);padding:0 4px;min-height:28px}.mine .meta{justify-content:flex-end}
 .more{font-size:13px;line-height:1.5;color:var(--secondary-text-color);padding:0 4px 4px}
 .older{align-self:center}
@@ -50,6 +51,7 @@ class Conversation extends HTMLElement {
     this._stop?.();
     this._stop = null;
     document.removeEventListener("visibilitychange", this._seen);
+    this._closePerson();
   }
 
   _listen() {
@@ -91,6 +93,7 @@ class Conversation extends HTMLElement {
       this._text.value = this._client.drafts.get(id) || "";
       this._since = this.conv?.since ?? Infinity;
     }
+    this._closePerson();
     this._reset();
     this._compose();
     try {
@@ -189,9 +192,59 @@ class Conversation extends HTMLElement {
     }
     // Usuwanie musi być dostępne także bez hopów i stanu
     if (state.user.admin && !meta.querySelector("[aria-expanded]")) meta.append(toggle(t("details")));
-    const parts = [el("div", { class: "bubble", style: `font-size:${state.prefs.size}px` }, el("b", {}, W.author(msg, me)), ...W.linkify(W.body(msg))), meta];
+    const parts = [el("div", { class: "bubble", style: `font-size:${state.prefs.size}px` }, this._author(node, msg, me), ...W.linkify(W.body(msg))), meta];
     if (open) parts.push(el("div", { class: "more" }, more.map((line) => el("div", {}, line)), state.user.admin && this._remove(msg)));
+    if (this._person?.node === node) parts.push(this._person.box);
     node.replaceChildren(...parts);
+  }
+
+  // Nazwa cudzej osoby otwiera menu, o ile jest w nim co pokazać
+  _author(node, msg, me) {
+    const name = W.author(msg, me);
+    if (msg.o || !(this._client.state.user.admin || this._options.onMessages)) return el("b", {}, name);
+    return el("button", { class: "who", type: "button", "aria-expanded": String(this._person?.node === node), onclick: () => this._openPerson(node, msg) }, name);
+  }
+
+  _closePerson() {
+    this._person?.node.querySelector(".who")?.setAttribute("aria-expanded", "false");
+    this._person?.box.remove();
+    this._person = null;
+  }
+
+  async _openPerson(node, msg) {
+    const again = this._person?.node === node;
+    this._closePerson();
+    if (again) return;
+    const box = el("div", { class: "person", onkeydown: (ev) => { if (ev.key === "Escape") { this._closePerson(); node.querySelector(".who")?.focus(); } } });
+    const person = this._person = { node, box };
+    node.querySelector(".who").setAttribute("aria-expanded", "true");
+    node.append(box);
+    const error = el("span", { class: "error", role: "alert" });
+    const report = (text) => { error.textContent = text; };
+    const messages = this._options.onMessages && el("button", { class: "b", type: "button", onclick: () => { this._closePerson(); this._options.onMessages(msg.s); } }, t("herMessages"));
+    const show = (...parts) => {
+      if (this._person !== person) return;
+      box.replaceChildren(...[...parts, messages, error].filter(Boolean));
+      box.scrollIntoView({ block: "nearest" });
+    };
+    if (!this._client.state.user.admin) { show(); return; }
+    show(el("span", { class: "muted" }, t("loading")));
+    let people;
+    try { people = await this._client.call("people"); } catch (err) { show(); report(W.problem(err)); return; }
+    // Na kanale jest tylko nazwa, w rozmowie prywatnej także klucz
+    const found = people.filter((item) => (msg.k ? msg.k.startsWith(item.key) || item.key.startsWith(msg.k) : item.name.trim() === msg.s.trim()));
+    const draw = () => show(found.length > 1 && el("span", { class: "muted" }, t("samePerson")), ...found.map((item) => {
+      if (item.added) return !this.conv.private && this._options.onWrite && el("button", { class: "b", type: "button", onclick: () => { this._closePerson(); this._options.onWrite(item); } }, t("writeTo"), found.length > 1 && el("span", { class: "muted" }, ` (${t("key")} ${item.key.slice(0, 8)})`));
+      const button = el("button", { class: "b", type: "button", onclick: async () => {
+        button.disabled = true;
+        report("");
+        try { await this._client.call("node", { action: "add_contact", key: item.key }); } catch (err) { report(W.problem(err)); button.disabled = false; return; }
+        item.added = true;
+        draw();
+      } }, t("addContact"), el("span", { class: "muted" }, ` (${t("key")} ${item.key.slice(0, 8)})`));
+      return button;
+    }), ...(found.length ? [] : [el("span", { class: "muted" }, t("notHeard")), W.advertButton(this._client, report)]));
+    draw();
   }
 
   // [tekst, czy można wysłać ponownie, szczegóły]

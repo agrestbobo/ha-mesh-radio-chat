@@ -179,6 +179,8 @@ class ChatTest(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(self.chat.async_messages(who, f"mc:d:{KEY}", None)["messages"], [])
             self.assertEqual(self.chat.async_search(who, "tajne"), [])
         self.assertEqual(len(self.chat.async_search(ADMIN, "TAJNE")), 1)
+        self.assertEqual(self.chat.async_search(ADMIN, "tajne", True), [])
+        self.assertEqual(self.chat.async_search(who, "Kolega", True), [])
 
     async def test_new_channel_is_hidden_from_users(self):
         self.node.channels["#nowy"] = 3

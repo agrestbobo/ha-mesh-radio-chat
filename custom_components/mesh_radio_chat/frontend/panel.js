@@ -113,7 +113,7 @@ class Panel extends HTMLElement {
     ];
     this._root = el("div", { class: "root" }, this._header1, this._body);
     this.shadowRoot.replaceChildren(el("style", {}, CSS), this._root);
-    this._talk.setup(this._client);
+    this._talk.setup(this._client, { onWrite: (person) => this._writeTo(person), onMessages: (name) => this._showMessagesOf(name) });
     this._layout();
     this._switch(this._tab === "settings" && !this._admin ? "chat" : this._tab);
     this._fromAddress();
@@ -225,6 +225,21 @@ class Panel extends HTMLElement {
     return rows.length ? rows : [el("p", { class: "muted" }, t("empty"))];
   }
 
+  _writeTo(person) {
+    const id = `mc:d:${person.key}`;
+    if (!this._client.conv(id)) this._client.extra.set(id, { id, name: person.name, private: true, writable: true, limit: 160, unread: 0, since: Date.now() / 1000, last: null });
+    this._go(id);
+  }
+
+  async _showMessagesOf(name) {
+    clearTimeout(this._timer);
+    this._searchField.value = name;
+    this._found = await this._client.call("search", { text: name, author: true }).catch(() => []);
+    if (this._narrow) this._go(null);
+    this._items();
+    this._searchField.scrollIntoView({ block: "nearest" });
+  }
+
   async _togglePeople() {
     this._people.hidden = !this._people.hidden;
     if (this._people.hidden) return;
@@ -235,27 +250,16 @@ class Panel extends HTMLElement {
     const error = el("p", { class: "error", role: "alert" });
     const field = el("input", { class: "field", type: "search", placeholder: t("findPerson"), "aria-label": t("findPerson"), oninput: () => draw() });
     const draw = () => list.replaceChildren(...people.filter((person) => person.name.toLowerCase().includes(field.value.trim().toLowerCase())).slice(0, 30).map((person) => el("button", { class: "item", type: "button", onclick: async () => {
-      const id = `mc:d:${person.key}`;
       if (!person.added) {
         try { await this._client.call("node", { action: "add_contact", key: person.key }); } catch (err) { error.textContent = W.problem(err); return; }
         person.added = true;
         draw();
         return;
       }
-      if (!this._client.conv(id)) this._client.extra.set(id, { id, name: person.name, private: true, writable: true, limit: 160, unread: 0, since: Date.now() / 1000, last: null });
       this._people.hidden = true;
-      this._go(id);
-    } }, el("span", {}, person.name), !person.added && el("span", { class: "muted" }, `${t("notAdded")}. ${t("addToNode")}`))));
-    // Długa przerwa między advertami, bo każdy idzie przez całą sieć
-    const advert = el("button", { class: "b", type: "button", onclick: async () => {
-      advert.disabled = true;
-      error.textContent = "";
-      try {
-        await this._client.call("node", { action: "advert" });
-        advert.textContent = `${t("advert")} ✓`;
-        setTimeout(() => { advert.disabled = false; advert.textContent = t("advert"); }, 60000);
-      } catch (err) { error.textContent = W.problem(err); advert.disabled = false; }
-    } }, t("advert"));
+      this._writeTo(person);
+    } }, el("span", {}, person.name), !person.added && el("span", { class: "muted" }, `${t("notAdded")}, ${t("key")} ${person.key.slice(0, 8)}. ${t("addToNode")}`))));
+    const advert = W.advertButton(this._client, (text) => { error.textContent = text; });
     this._people.replaceChildren(el("p", { class: "muted" }, t("advertChat")), advert, field, error, list);
     // Nowa osoba pojawia się sama, bez ponownego otwierania listy
     const timer = setInterval(async () => {

@@ -114,9 +114,12 @@ async def _messages(chat: Chat, connection: websocket_api.ActiveConnection, msg:
     return chat.async_messages(connection.user, msg["conv"], msg.get("before"))
 
 
-@_command("search", {vol.Required("text"): vol.All(str, vol.Length(max=80))})
+@_command(
+    "search",
+    {vol.Required("text"): vol.All(str, vol.Length(max=80)), vol.Optional("author", default=False): bool},
+)
 async def _search(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
-    return chat.async_search(connection.user, msg["text"])
+    return chat.async_search(connection.user, msg["text"], msg["author"])
 
 
 @_command(

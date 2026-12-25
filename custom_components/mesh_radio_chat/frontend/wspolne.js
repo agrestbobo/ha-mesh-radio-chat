@@ -19,7 +19,7 @@ const pl = {
   startFilter: "Na start pokazuj", thisChat: "ta rozmowa", modeHelp: "Wyciszona nie liczy się do nowych i jest na końcu listy.", place: "miejsce na liście", up: "wyżej", down: "niżej",
   color: "Kolor", c_mine: "moje wiadomości", c_other: "cudze wiadomości", c_new: "nowe", c_alarm: "alarm", themeColors: "Przywróć kolory z motywu",
   myIcons: "Moje ikonki, rozdzielone spacją", hiddenChats: "Ukryte rozmowy", show: "Pokaż", close: "Zamknij",
-  newChat: "Nowa rozmowa lub osoba", findPerson: "Szukaj osoby", addToNode: "Dodaj do węzła", notAdded: "usłyszana, jeszcze niedodana",
+  newChat: "Nowa rozmowa lub osoba", addContact: "Dodaj kontakt", writeTo: "Napisz prywatnie", herMessages: "Pokaż wiadomości tej osoby", key: "klucz", samePerson: "Tak nazywa się kilka osób. Wybierz według klucza.", notHeard: "Nie można dodać, dopóki ta osoba nie wyśle swojego advertu. Wyślij swój, żeby mogła dodać Ciebie.", findPerson: "Szukaj osoby", addToNode: "Dodaj do węzła", notAdded: "usłyszana, jeszcze niedodana",
   access: "Kto co widzi", accessHelp: "Nowy kanał widzi najpierw tylko administrator.", adminAll: "Administrator widzi wszystkie rozmowy i ustawienia.",
   everyone: "Czyta to każdy w sieci", signHelp: "Wszyscy nadają przez jeden węzeł, więc podpis mówi, kto pisze.", receiver: "Odbiorca zobaczy", example: "Będę o 17:00", noSign: "bez podpisu",
   channels: "Kanały i regiony", channelsHelp: "Kanały i kontakty pojawiają się same, prosto z węzła. Kanał z tajnym kluczem dodaj w aplikacji MeshCore.",
@@ -57,7 +57,7 @@ const en = {
   startFilter: "Show at start", thisChat: "this conversation", modeHelp: "Muted ones are not counted as new and stay at the end.", place: "position", up: "up", down: "down",
   color: "Colour", c_mine: "my messages", c_other: "other messages", c_new: "new", c_alarm: "emergency", themeColors: "Restore theme colours",
   myIcons: "My emoji, separated by spaces", hiddenChats: "Hidden conversations", show: "Show", close: "Close",
-  newChat: "New conversation or person", findPerson: "Find a person", addToNode: "Add to node", notAdded: "heard, not added yet",
+  newChat: "New conversation or person", addContact: "Add contact", writeTo: "Write privately", herMessages: "Show messages from this person", key: "key", samePerson: "Several people use this name. Choose by key.", notHeard: "This person cannot be added until they send an advert. Send yours so they can add you.", findPerson: "Find a person", addToNode: "Add to node", notAdded: "heard, not added yet",
   access: "Who sees what", accessHelp: "A new channel is visible only to administrators at first.", adminAll: "An administrator sees all conversations and settings.",
   everyone: "Everyone on the network can read it", signHelp: "Everyone sends through one node, so the signature says who is writing.", receiver: "The receiver sees", example: "Home at 5 pm", noSign: "no signature",
   channels: "Channels and regions", channelsHelp: "Channels and contacts come straight from the node. Add a channel with a secret key in the MeshCore app.",
@@ -102,6 +102,20 @@ export const day = (sec) => {
 };
 export const when = (sec) => (sameDay(sec, Date.now() / 1000) ? clock(sec)
   : new Date(sec * 1000).toLocaleDateString(language, { day: "2-digit", month: "2-digit" }));
+
+// Długa przerwa między advertami, bo każdy idzie przez całą sieć
+export const advertButton = (client, report) => {
+  const button = el("button", { class: "b", type: "button", onclick: async () => {
+    button.disabled = true;
+    report("");
+    try {
+      await client.call("node", { action: "advert" });
+      button.textContent = `${t("advert")} ✓`;
+      setTimeout(() => { button.disabled = false; button.textContent = t("advert"); }, 60000);
+    } catch (err) { report(problem(err)); button.disabled = false; }
+  } }, t("advert"));
+  return button;
+};
 
 export const el = (tag, props = {}, ...children) => {
   const node = document.createElement(tag);

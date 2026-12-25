@@ -34,14 +34,14 @@ export const hass = ({ admin = true, empty = false, language = "pl" } = {}) => {
   const add = (conv, msg) => { data[conv].push(msg); send({ type: "message", conv, msg }); };
   const commands = {
     messages: ({ conv, before }) => { const end = before ? data[conv].findIndex((x) => x.i === before) : data[conv].length, start = Math.max(0, end - 50); return { messages: data[conv].slice(start, end), more: start > 0 }; },
-    search: ({ text }) => Object.entries(data).filter(([conv]) => allowed(conv)).flatMap(([conv, list]) => list.filter((x) => x.m.toLowerCase().includes(text.toLowerCase())).map((msg) => ({ conv, msg }))),
+    search: ({ text, author }) => Object.entries(data).filter(([conv]) => allowed(conv)).flatMap(([conv, list]) => list.filter((x) => (author ? !x.o && x.s === text : x.m.toLowerCase().includes(text.toLowerCase()))).map((msg) => ({ conv, msg }))),
     read: ({ conv }) => { for (const key of conv ? [conv] : Object.keys(data)) read[key] = Date.now() / 1000; send(conv ? { type: "read", conv, since: read[conv] } : state()); },
     prefs: ({ prefs: change }) => { Object.assign(prefs, change); send({ type: "prefs", prefs }); },
     settings: ({ settings: change }) => { Object.assign(settings, change); send(state()); },
     accounts: () => users.map((user) => ({ admin: false, ...user, channels: settings.accounts[user.id]?.channels || [], signature: settings.accounts[user.id]?.signature ?? (user.admin ? "" : `${user.name}:`) })),
     radio: ({ hours }) => [["Wieża Północ", 7], ["Komin", 2.5], ["Las", -4]].map(([name, snr], n) => ({ name, packets: 90 - n, snr, points: Array.from({ length: 12 }, (_, i) => [now - (12 - i) * hours * 300, snr + Math.sin(i + n) * 3]) })),
     phones: () => ["mobile_app_telefon_ali"],
-    people: () => [{ key: "abcdefabcdef", name: "Kolega", added: true }, { key: "111111111111", name: "Nowy znajomy", added: false }],
+    people: () => [{ key: "abcdefabcdef", name: "Kolega", added: true }, { key: "111111111111", name: "Nowy znajomy", added: false }, { key: "222222222222", name: "Kominiarz", added: false }, { key: "333333333333", name: "Rowerzysta", added: true }, { key: "444444444444", name: "Rowerzysta", added: false }],
     delete: ({ ids }) => { for (const key of Object.keys(data)) data[key] = data[key].filter((x) => !ids.includes(x.i)); send({ type: "delete", ids }); },
     node: ({ action }) => { if (action === "add_channel") throw { code: "no_slot" }; },
     send: async ({ conv, text, again }) => {

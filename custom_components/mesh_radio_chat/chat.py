@@ -380,15 +380,20 @@ class Chat:
         return {"messages": messages[start:end], "more": start > 0}
 
     @callback
-    def async_search(self, user: User, text: str) -> list[dict[str, Any]]:
-        """Szukaj w dostępnych rozmowach, od najnowszych."""
+    def async_search(self, user: User, text: str, author: bool = False) -> list[dict[str, Any]]:
+        """Szukaj w dostępnych rozmowach, od najnowszych. author = tylko wiadomości tej osoby."""
         text = text.strip().lower()
         found = [
             {"conv": conv, "msg": msg}
             for conv, messages in self._messages.items()
             if self.allowed(user, conv)
             for msg in messages
-            if text and (text in msg["m"].lower() or text in msg["s"].lower())
+            if text
+            and (
+                not msg.get("o") and text == msg["s"].strip().lower()
+                if author
+                else text in msg["m"].lower() or text in msg["s"].lower()
+            )
         ]
         return sorted(found, key=lambda item: -item["msg"]["t"])[:_SEARCH]
 
