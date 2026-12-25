@@ -9,8 +9,8 @@ from homeassistant.core import Context
 from homeassistant.util import dt as dt_util
 
 
-async def ask(client, name, **data):
-    await client.send_json_auto_id({"type": f"mesh_radio_chat/{name}", **data})
+async def ask(client, command, **data):
+    await client.send_json_auto_id({"type": f"mesh_radio_chat/{command}", **data})
     while (answer := await client.receive_json())["type"] == "event":
         pass
     return answer
