@@ -15,7 +15,12 @@ const CSS = `${W.CSS}
 .bubble{border:2px solid transparent;border-radius:14px;padding:8px 13px;line-height:1.4;background:var(--c-other);color:var(--c-other-text);overflow-wrap:anywhere;white-space:pre-wrap}
 .mine .bubble{background:var(--c-mine);color:var(--c-mine-text)}.new .bubble{border-color:var(--c-new)}.alarm .bubble{background:var(--c-alarm);color:var(--c-alarm-text)}
 .bubble b{display:block;font-weight:600}.bubble .who{display:block;font:inherit;font-weight:600;color:inherit;background:none;border:0;padding:6px 13px 4px;margin:-8px -13px -2px;text-align:left;text-decoration:underline dotted;text-underline-offset:3px;max-width:calc(100% + 26px);overflow-wrap:anywhere}
-.person{display:flex;flex-direction:column;gap:6px;border:1px solid var(--divider-color);border-radius:12px;padding:10px;margin-top:6px}.person .b{width:100%;text-align:left}.person .muted{font-size:13px}.bubble a{color:inherit}
+/* Neutralna szarość, żeby menu odcinało się od dymków w każdym motywie */
+.person{--grey:color-mix(in srgb,#8a8a8a 42%,var(--card-background-color,#fff));width:min(340px,100%);margin:6px 0 8px;overflow:hidden;background:var(--grey);border:1px solid color-mix(in srgb,#8a8a8a 75%,var(--card-background-color,#fff));border-radius:10px;box-shadow:0 6px 18px rgba(0,0,0,.35)}
+.person>*{display:block;padding:10px 14px}.person>*+*{border-top:1px solid color-mix(in srgb,currentColor 18%,transparent)}.person>.error:empty{display:none}
+.person .b{width:100%;text-align:left;background:none;border-width:0;border-radius:0}.person>.b+.b,.person>.muted+.b{border-top-width:1px}.person .b:hover:enabled{background:color-mix(in srgb,currentColor 12%,transparent);border-color:color-mix(in srgb,currentColor 18%,transparent)}
+.person .muted{font-size:13px;color:var(--primary-text-color);opacity:.85}.person .error{background:var(--card-background-color)}
+.bubble a{color:inherit}
 .meta{display:flex;flex-wrap:wrap;align-items:center;gap:0 12px;font-size:13px;color:var(--secondary-text-color);padding:0 4px;min-height:28px}.mine .meta{justify-content:flex-end}
 .more{font-size:13px;line-height:1.5;color:var(--secondary-text-color);padding:0 4px 4px}
 .older{align-self:center}
