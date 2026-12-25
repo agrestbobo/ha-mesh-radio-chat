@@ -13,7 +13,7 @@ const pl = {
   sign: "Podpis", noChannel: "Tego kanału nie ma już w węźle.", noContact: "Tego kontaktu nie ma już w węźle.",
   reply: "Odpowiedz", again: "Wyślij ponownie", delete: "Usuń z historii", sure: "Na pewno usunąć?", older: "Wcześniejsze wiadomości",
   waiting: "czeka na przekaźniki…", waitingAck: "czeka na potwierdzenie…", nobody: "nikt nie powtórzył", blind: "za długa, by sprawdzić powtórzenia",
-  delivered: "dostarczono", noAck: "brak potwierdzenia", direct: "odebrane wprost", route: "Trasa", you: "Ty", details: "szczegóły", newOnes: "Nowe",
+  delivered: "dostarczono", noAck: "brak potwierdzenia", direct: "odebrane wprost", known: "ustaloną trasą", route: "Trasa", you: "Ty", details: "szczegóły", newOnes: "Nowe",
   today: "Dziś", yesterday: "Wczoraj",
   size: "Wielkość tekstu", showDetails: "Hopy, trasa i SNR przy wiadomości", collapse: "Zwijaj rozmowy bez nowych", collapseHelp: "Zwinięta rozmowa to jeden wiersz, bez treści.",
   startFilter: "Na start pokazuj", thisChat: "ta rozmowa", modeHelp: "Wyciszona nie liczy się do nowych i jest na końcu listy.", place: "miejsce na liście", up: "wyżej", down: "niżej",
@@ -50,7 +50,7 @@ const en = {
   sign: "Signature", noChannel: "This channel is no longer on the node.", noContact: "This contact is no longer on the node.",
   reply: "Reply", again: "Send again", delete: "Delete from history", sure: "Really delete?", older: "Earlier messages",
   waiting: "waiting for repeaters…", waitingAck: "waiting for confirmation…", nobody: "nobody repeated it", blind: "too long to check repeats",
-  delivered: "delivered", noAck: "not confirmed", direct: "received directly", route: "Route", you: "You", details: "details", newOnes: "New",
+  delivered: "delivered", noAck: "not confirmed", direct: "received directly", known: "by a known route", route: "Route", you: "You", details: "details", newOnes: "New",
   today: "Today", yesterday: "Yesterday",
   size: "Text size", showDetails: "Hops, route and SNR next to messages", collapse: "Collapse conversations without new messages", collapseHelp: "A collapsed conversation is one line without text.",
   startFilter: "Show at start", thisChat: "this conversation", modeHelp: "Muted ones are not counted as new and stay at the end.", place: "position", up: "up", down: "down",
@@ -146,7 +146,17 @@ export const textOn = (hex) => {
   const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
   return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.18 ? "#111111" : "#ffffff";
 };
+// Dowolny zapis koloru na #rrggbb
+export const toHex = (color) => {
+  const pen = document.createElement("canvas").getContext("2d");
+  pen.fillStyle = color;
+  pen.fillRect(0, 0, 1, 1);
+  return `#${[...pen.getImageData(0, 0, 1, 1).data].slice(0, 3).map((value) => value.toString(16).padStart(2, "0")).join("")}`;
+};
 export const applyColors = (host, prefs) => {
+  // Motywy często podają biały tekst nawet na żółtym przycisku
+  const primary = getComputedStyle(host).getPropertyValue("--primary-color").trim();
+  if (primary) host.style.setProperty("--mrc-on-primary", textOn(toHex(primary)));
   for (const key of ["mine", "other", "new", "alarm"]) {
     const color = prefs.colors[key];
     host.style[color ? "setProperty" : "removeProperty"](`--mrc-${key}`, color);
@@ -157,18 +167,18 @@ export const applyColors = (host, prefs) => {
 export const CSS = `
 :host{--c-mine:var(--mrc-mine,color-mix(in srgb,var(--primary-color) 28%,var(--card-background-color)));--c-mine-text:var(--mrc-mine-text,var(--primary-text-color));
 --c-other:var(--mrc-other,var(--secondary-background-color));--c-other-text:var(--mrc-other-text,var(--primary-text-color));
---c-new:var(--mrc-new,var(--primary-color));--c-new-text:var(--mrc-new-text,var(--text-primary-color,#fff));--c-alarm:var(--mrc-alarm,var(--error-color,#c62828));--c-alarm-text:var(--mrc-alarm-text,#fff);
+--c-new:var(--mrc-new,var(--primary-color));--c-new-text:var(--mrc-new-text,var(--mrc-on-primary,var(--text-primary-color,#fff)));--c-alarm:var(--mrc-alarm,var(--error-color,#c62828));--c-alarm-text:var(--mrc-alarm-text,#fff);
 color:var(--primary-text-color);font-family:var(--ha-font-family-body,Roboto,sans-serif)}
 *{box-sizing:border-box}[hidden]{display:none!important}
 button,input,select,textarea{font:inherit;color:inherit}button{cursor:pointer}button:disabled{opacity:.5;cursor:default}
 :focus-visible{outline:2px solid var(--primary-color);outline-offset:2px}
 .muted{color:var(--secondary-text-color);font-size:14px;line-height:1.45}
 .b{background:var(--secondary-background-color);border:1px solid var(--divider-color);border-radius:10px;padding:0 14px;min-height:44px}.b:hover:enabled{border-color:var(--primary-color)}
-.go{background:var(--primary-color);color:var(--text-primary-color,#fff);border:0;border-radius:10px;padding:0 18px;min-height:44px;font-weight:500}
+.go{background:var(--primary-color);color:var(--mrc-on-primary,var(--text-primary-color,#fff));border:0;border-radius:10px;padding:0 18px;min-height:44px;font-weight:500}
 .field{background:var(--primary-background-color);border:1px solid var(--divider-color);border-radius:10px;padding:0 12px;min-height:44px;width:100%;min-width:0}
 option{background:var(--card-background-color);color:var(--primary-text-color)}
 .chip{background:var(--secondary-background-color);border:1px solid var(--divider-color);border-radius:18px;padding:0 12px;min-height:36px;font-size:14px}
-.chip[aria-pressed=true]{background:var(--primary-color);color:var(--text-primary-color,#fff);border-color:var(--primary-color)}
+.chip[aria-pressed=true]{background:var(--primary-color);color:var(--mrc-on-primary,var(--text-primary-color,#fff));border-color:var(--primary-color)}
 .link{background:none;border:0;padding:6px 0;font-size:13px;color:var(--primary-color);text-decoration:underline}
 .badge{flex:none;background:var(--c-new);color:var(--c-new-text);border-radius:11px;padding:2px 8px;font-size:13px;font-weight:700}.badge.quiet{background:var(--divider-color);color:var(--primary-text-color)}
 input[type=range]{width:100%;height:28px;margin:0;accent-color:var(--primary-color)}

@@ -71,7 +71,7 @@ class Settings extends HTMLElement {
       this.shadowRoot.replaceChildren(el("style", {}, CSS), el("main", {}, el("p", { class: "error" }, W.problem(err))));
       return;
     }
-    this._account = this._accounts.find((item) => item.id === this._account?.id) || this._accounts.find((item) => !item.admin) || this._accounts[0];
+    this._account = this._accounts.find((item) => item.id === this._account?.id) || this._accounts.find((item) => !item.admin && item.channels.length) || this._accounts.find((item) => !item.admin) || this._accounts[0];
     this._draw();
   }
 

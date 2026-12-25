@@ -1,7 +1,7 @@
 """Stałe integracji."""
 
 DOMAIN = "mesh_radio_chat"
-VERSION = "0.1.0"
+VERSION = "0.1.1"
 PANEL_URL = "mesh-radio-chat"
 CONF_NODE = "node"
 

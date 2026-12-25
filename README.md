@@ -2,7 +2,7 @@
 
 Czat i bot dla radiowych sieci mesh opartych na LoRa® w Home Assistancie. Pierwsza wersja będzie działać z siecią MeshCore.
 
-> **Wersja 0.1.0, próbna.** Działa czat, ustawienia, powiadomienia na telefon i trzy karty. Bot jest w przygotowaniu.
+> **Wersja próbna.** Działa czat, ustawienia, powiadomienia na telefon i trzy karty. Bot jest w przygotowaniu.
 
 *English: unofficial Home Assistant chat and bot for LoRa®-based mesh radio networks. Early version, MeshCore only for now. The interface is in Polish and English.*
 

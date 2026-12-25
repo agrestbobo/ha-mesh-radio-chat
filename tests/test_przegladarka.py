@@ -69,6 +69,8 @@ class BrowserTest(unittest.TestCase):
         self.assertEqual(names[-1], "#test")
         self.assertIn("Kolega", names)
         self.assertEqual(self.page.locator("h2").first.text_content(), "Rodzina")
+        chip = self.page.get_by_role("button", name="Wszystkie", exact=True)
+        self.assertEqual(chip.evaluate("e => getComputedStyle(e).color"), "rgb(17, 17, 17)")
         self.shot("komputer")
         self.page.get_by_role("button", name="Nowe", exact=True).click()
         self.assertNotIn("#test", self.page.locator("aside .item .top b").all_text_contents())

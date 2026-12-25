@@ -51,7 +51,16 @@ class Panel extends HTMLElement {
     if (first && this.isConnected) this._start();
   }
 
-  connectedCallback() { if (this._client) this._start(); }
+  connectedCallback() {
+    // Home Assistant tworzy widok, zanim ten plik się wczyta. Dane czekają wtedy obok setterów
+    for (const key of ["narrow", "hass"]) {
+      if (!Object.hasOwn(this, key)) continue;
+      const value = this[key];
+      delete this[key];
+      this[key] = value;
+    }
+    if (this._client) this._start();
+  }
   disconnectedCallback() { this._stop?.(); this._stop = null; window.removeEventListener("popstate", this._back); }
 
   _start() {
@@ -265,10 +274,7 @@ class Panel extends HTMLElement {
       this._prefs.append(probe);
       const values = getComputedStyle(probe).color;
       probe.remove();
-      const canvas = document.createElement("canvas").getContext("2d");
-      canvas.fillStyle = values;
-      canvas.fillRect(0, 0, 1, 1);
-      return `#${[...canvas.getImageData(0, 0, 1, 1).data].slice(0, 3).map((value) => value.toString(16).padStart(2, "0")).join("")}`;
+      return W.toHex(values);
     };
     const hidden = state.convs.filter((item) => W.modeOf(prefs, item) === "hidden");
     this._prefs.replaceChildren(...[

@@ -182,7 +182,7 @@ class Conversation extends HTMLElement {
       if (retry && (mine || state.user.admin)) meta.append(this._again(msg));
       more = extra || [];
     } else {
-      if (details && msg.h !== undefined) meta.append(toggle(msg.h ? W.hopCount(msg.h) : t("direct")));
+      if (details && msg.h !== undefined) meta.append(toggle(msg.h ? W.hopCount(msg.h) : t(this.conv.private ? "known" : "direct")));
       if (this._canWrite()) meta.append(el("button", { class: "link", type: "button", onclick: () => this._reply(msg) }, t("reply")));
       if (msg.r?.length) more.push(`${t("route")}: ${[...msg.r, t("you")].join(" → ")}`);
       if (msg.d !== undefined) more.push(`SNR ${W.decimal(msg.d)} dB`);
