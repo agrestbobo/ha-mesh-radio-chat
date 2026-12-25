@@ -158,7 +158,8 @@ def delivery(old: dict[str, Any], data: dict[str, Any], relays: dict[str, str]) 
         new["by"] = repeated_by(data["rx_log_data"], relays)
     if data.get("repeats_observable") is False:
         new["blind"] = True
-    if data.get("progressive") is False or data.get("collecting") is False:
+    # Pierwszy wpis o wysłanej wiadomości ma progressive=False, ale collecting=True: powtórzenia dopiero przyjdą
+    if data.get("collecting") is False or (data.get("progressive") is False and not data.get("collecting")):
         new["end"] = True
     return new
 

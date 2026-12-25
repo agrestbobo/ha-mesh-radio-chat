@@ -45,10 +45,11 @@ async def world(hass, enable_custom_integrations):
     entry.add_to_hass(hass)
     radio = FakeRadio()
     await radio.start()
-    radio.contacts = {
+    contacts = {
         FRIEND: {"adv_name": "Kolega", "public_key": FRIEND, "type": 1, "out_path_len": -1},
         TOWER: {"adv_name": "Wieża", "public_key": TOWER, "type": 2, "out_path_len": -1},
     }
+    radio.contacts = contacts
     ok = Event(EventType.OK, {})
     radio.script = Script(
         send_chan_msg=ok,
@@ -65,6 +66,7 @@ async def world(hass, enable_custom_integrations):
     )
     names = ["Public", "Rodzina"]
     coordinator._channel_info = {i: {"channel_idx": i, "channel_name": name} for i, name in enumerate(names)}
+    coordinator._contacts = contacts
     coordinator.tracked_contacts = set()
     hass.data[DOMAIN] = {entry.entry_id: coordinator}
     await async_setup_services(hass)
@@ -132,11 +134,31 @@ async def test_sending(hass, world, hass_admin_user):
     assert calls == ["set_flood_scope", "send_chan_msg", "set_flood_scope"]
     assert radio.calls[0][1] == "#okolica"
     assert radio.calls[1][1:3] == (1, "zażółć 📻")
+    # Powtórzenia zbierają się kilka sekund. Do tego czasu czat ma pisać, że czeka
+    await asyncio.sleep(0.3)
+    assert last(chat, hass_admin_user, "mc:c:Rodzina")["x"] == {"by": []}
     for _ in range(300):
         if last(chat, hass_admin_user, "mc:c:Rodzina")["x"].get("end"):
             break
         await asyncio.sleep(0.1)
     assert last(chat, hass_admin_user, "mc:c:Rodzina")["x"] == {"by": [["Wieża", 4.5]], "end": True}
+
+
+async def test_direct_message(world, hass_admin_user):
+    chat, _, radio = world
+    conv = f"mc:d:{FRIEND[:12]}"
+    radio.script["send_msg"] = Event(
+        EventType.MSG_SENT, {"expected_ack": b"\x01\x02\x03\x04", "suggested_timeout": 1000}
+    )
+    await chat.async_send(hass_admin_user, conv, "hej")
+    assert radio.calls[-1][0] == "send_msg"
+    assert not last(chat, hass_admin_user, conv)["x"].get("end")
+    await radio.emit(EventType.ACK, {"code": "01020304"}, {"code": "01020304"})
+    for _ in range(50):
+        if last(chat, hass_admin_user, conv)["x"].get("end"):
+            break
+        await asyncio.sleep(0.1)
+    assert last(chat, hass_admin_user, conv)["x"] == {"ack": True, "end": True}
 
 
 async def test_limit_is_the_same(world, hass_admin_user):

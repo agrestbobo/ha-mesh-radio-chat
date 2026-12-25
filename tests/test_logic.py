@@ -60,7 +60,9 @@ class LogicTest(unittest.TestCase):
         self.assertEqual(logic.delivery({}, {**direct, "ack_received": True}, {}), {"ack": True, "end": True})
         channel = {"message_type": "channel", "rx_log_data": [], "progressive": True, "collecting": True}
         self.assertEqual(logic.delivery({}, channel, {}), {"by": []})
-        self.assertEqual(logic.delivery({"by": []}, {**channel, "progressive": False}, {}), {"by": [], "end": True})
+        self.assertEqual(logic.delivery({}, {**channel, "progressive": False}, {}), {"by": []})
+        last = {"message_type": "channel", "rx_log_data": [], "progressive": False}
+        self.assertEqual(logic.delivery({"by": []}, last, {}), {"by": [], "end": True})
         self.assertTrue(logic.delivery({}, {**channel, "repeats_observable": False}, {})["blind"])
 
     def test_unread(self):
