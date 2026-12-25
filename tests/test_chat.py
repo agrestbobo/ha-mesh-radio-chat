@@ -393,7 +393,8 @@ class ChatTest(unittest.IsolatedAsyncioTestCase):
         group = types.SimpleNamespace(state="home", attributes={"entity_id": ["person.ola"]})
         self.hass.states.get = lambda entity: group if entity == "group.rodzina" else None
         with self.assertRaises(meshcore.NetworkError) as caught:
-            await self.bot(answer="{encja:group.rodzina}")
+            rule = {**self.chat.bot.settings["rules"][0], "answer": "{encja:group.rodzina}"}
+            await self.chat.async_set_bot({"rules": [rule]})
         self.assertEqual(caught.exception.code, "bot_secret")
 
     async def test_stop_saves_everything(self):
@@ -486,7 +487,12 @@ class ChatTest(unittest.IsolatedAsyncioTestCase):
         self.hass.services.async_call = call
         self.hass.states.get = lambda _entity: types.SimpleNamespace(state="on", attributes={})
         rule = {**self.chat.bot.settings["rules"][0], "action": {"entity": "automation.noc", "service": "trigger"}}
-        self.assertEqual(await self.chat.bot.async_try(rule), "uruchomione")
+        module = sys.modules["mrc.sterowanie"]
+        before, module.contents = module.contents, lambda _hass, entity: ({entity}, True)
+        try:
+            self.assertEqual(await self.chat.bot.async_try(rule), "uruchomione")
+        finally:
+            module.contents = before
         self.assertEqual(seen, [("automation", "trigger", False)])
 
     async def test_control_code(self):

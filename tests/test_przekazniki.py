@@ -143,10 +143,8 @@ class RelayTest(unittest.TestCase):
 class BadMapTest(unittest.TestCase):
     def test_broken_answer(self):
         reader = R.Reader(R.Area("near", 100, None, HOME))
-        huge = '[{"public_key": "%s", "type": 2, "adv_name": "A", "adv_lat": 1%s, "adv_lon": 1}, "' % (
-            key("aa"),
-            "0" * 400,
-        )
+        row = f'{{"public_key": "{key("aa")}", "type": 2, "adv_name": "A", "adv_lat": 1{"0" * 400}, "adv_lon": 1}}'
+        huge = f'[{row}, "'
         reader.feed(huge.encode())
         self.assertEqual((reader.seen, reader.found), (1, {}))
         with self.assertRaises(ValueError):
