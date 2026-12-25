@@ -116,6 +116,11 @@ class Nodes:
         """Wczytaj ostatnie odczyty przekaźników."""
         self._saved = (await self._store.async_load() or {}).get("relays", {})
 
+    async def async_stop(self) -> None:
+        """Zapisz ostatnie odczyty."""
+        if self._saved:
+            await self._store.async_save({"relays": self._saved})
+
     # ---- własny węzeł ----
 
     async def async_info(self) -> dict[str, Any]:
@@ -306,7 +311,7 @@ class Nodes:
                     "ago": item.get("secs_ago"),
                 }
             )
-        self._keep(key, "neighbours", sorted(rows, key=lambda row: -(row["snr"] or -99)))
+        self._keep(key, "neighbours", sorted(rows, key=lambda row: -(-99 if row["snr"] is None else row["snr"])))
 
     async def async_relay_read(self, key: str, progress: Callable[[], None]) -> None:
         """Odczytaj ustawienia po kolei. Każde to osobne pytanie przez radio."""

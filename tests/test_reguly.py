@@ -185,6 +185,16 @@ class RulesTest(unittest.TestCase):
         self.assertEqual(R.allowed_now(one | {"id": "a"}, [r for r in left if "r" in r], "k", "Ola", now, 0), "person")
         self.assertEqual(R.trim_log(left, 0, now + 27 * 3600), [])
 
+    def test_shared_limits(self):
+        """Nowy klucz to nowa rozmowa, ale nie nowy limit. Zły kod liczy się każdej regule o tej frazie."""
+        one = rule(limits={"gap": 60, "person": 0}) | {"id": "a", "people": []}
+        log = [{"r": "a", "c": "mc:d:111", "s": "Ola", "t": 990}]
+        self.assertEqual(R.allowed_now(one, log, "mc:d:222", "Ela", 1000, 0), "gap")
+        self.assertIsNone(R.allowed_now(one, log, "mc:c:Dom", "Ela", 1000, 0))
+        self.assertIsNone(R.allowed_now(one | {"people": ["111", "222"]}, log, "mc:d:222", "Ela", 1000, 0))
+        wrong = [{"r": "b", "rs": ["b", "a"], "x": "code", "t": 990}] * R.TRIES
+        self.assertEqual(R.command_problem(one, wrong, [], None, 1000), "locked")
+
     def test_outcome(self):
         rows = [{"m": "a"}, {"x": "hops"}, {"x": "node_down"}, {"m": "a", "a": "failed"}, {"m": "a", "a": "confirmed"}]
         self.assertEqual([R.outcome(row) for row in rows], ["done", "skipped", "error", "error", "done"])

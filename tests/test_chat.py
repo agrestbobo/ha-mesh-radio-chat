@@ -51,6 +51,8 @@ for name in (
     "homeassistant.exceptions",
     "homeassistant.helpers",
     "homeassistant.helpers.aiohttp_client",
+    "homeassistant.helpers.area_registry",
+    "homeassistant.helpers.device_registry",
     "homeassistant.helpers.entity_registry",
     "homeassistant.helpers.event",
     "homeassistant.helpers.storage",
@@ -372,6 +374,35 @@ class ChatTest(unittest.IsolatedAsyncioTestCase):
         await self.command("czy ktoś włącz światło")
         self.assertEqual((lamp["light.salon"], len(self.out())), ("off", 1))
         self.assertIn(["mc:c:Rodzina", now, "włącz światło"], self.chat.bot.data()["used"])
+
+    async def test_refused_command_is_used_up(self):
+        """Drugie wysłanie zatrzymał limit, więc jego nagranie też nie może zadziałać."""
+        lamp = await self.control(limits={"gap": 60, "person": 0})
+        first, second = time.time() - 30, time.time()
+        await self.command(sent=first)
+        lamp["light.salon"] = "off"
+        await self.command(sent=second)
+        self.assertEqual(self.why(), "gap")
+        self.chat.bot.log[0]["t"] -= 120  # przerwa minęła
+        await self.command(sent=second)
+        self.assertEqual((lamp["light.salon"], self.why()), ("off", "again"))
+
+    async def test_who_is_home_stays_secret(self):
+        """Grupa osób i adres z telefonu to też dane o domu."""
+        await self.bot()
+        group = types.SimpleNamespace(state="home", attributes={"entity_id": ["person.ola"]})
+        self.hass.states.get = lambda entity: group if entity == "group.rodzina" else None
+        with self.assertRaises(meshcore.NetworkError) as caught:
+            await self.bot(answer="{encja:group.rodzina}")
+        self.assertEqual(caught.exception.code, "bot_secret")
+
+    async def test_stop_saves_everything(self):
+        """Po przeładowaniu nie może przyjść spóźniony zapis."""
+        await self.bot()
+        saved.clear()
+        await self.chat.async_stop()
+        self.assertTrue(any("bot" in data for data in saved.values()))
+        self.assertTrue(any("heard" in data for data in saved.values()))
 
     async def test_script_changed_after_saving(self):
         """Do zapisanego skryptu ktoś dopisał zamek."""

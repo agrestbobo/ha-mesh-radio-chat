@@ -24,6 +24,7 @@ KEEP_DAYS = (30, 90, 180, 365, 0)  # 0 = nie usuwaj
 _PAGE = 50
 _RETRY = 6 * 3600  # po nieudanym pobraniu nie próbuj co 10 minut
 _HEARD_MAX = 10000
+_LONGEST = 1_000_000  # znaków, jeden wpis ma kilkaset
 _BIGGEST = 300_000_000  # bajtów, zabezpieczenie przed pomyłką po drugiej stronie
 _TYPES = (2, 3)  # przekaźnik i serwer pokojów
 _MARGIN = 0.3  # stopnia, około 20–30 km za granicą
@@ -148,10 +149,12 @@ class Reader:
             try:
                 lat, lon = float(item["adv_lat"]), float(item["adv_lon"])
                 int(key, 16)
-            except (KeyError, TypeError, ValueError):
+            except (KeyError, TypeError, ValueError, OverflowError):
                 continue
             if len(key) == 64 and name and (lat or lon) and self._area.has(lat, lon):
                 self.found[key] = name[:40]
+        if len(self._text) > _LONGEST:
+            raise ValueError("uszkodzona lista")
 
 
 class Book:
@@ -169,20 +172,27 @@ class Book:
         self._area: list[Any] = []  # dla jakiego zakresu
         self._tried = 0.0
         self.error = ""
-        self.busy = False
+        self.busy = self._stopped = False
         self._index: dict[str, tuple[list[str], list[str]]] = {}
 
-    async def async_load(self) -> None:
+    async def async_load(self, settings: dict[str, Any]) -> None:
         """Wczytaj zapamiętane."""
         data = await self._store.async_load() or {}
         self._memory, self.map = data.get("heard") or {}, data.get("map") or {}
         self.at, self._area = data.get("at"), data.get("area") or []
-        self._rebuild()
+        self._rebuild(settings["relay_keep"])
+
+    def _data(self) -> dict[str, Any]:
+        return {"heard": self._memory, "map": self.map, "at": self.at, "area": self._area}
 
     def _save(self) -> None:
-        self._store.async_delay_save(
-            lambda: {"heard": self._memory, "map": self.map, "at": self.at, "area": self._area}, 30
-        )
+        self._store.async_delay_save(self._data, 30)
+
+    async def async_stop(self) -> None:
+        """Zapisz od razu, żeby spóźniony zapis nie nadpisał nowszych danych po przeładowaniu."""
+        self._stopped = True
+        if self._memory or self.map:
+            await self._store.async_save(self._data())
 
     def _rebuild(self, keep: bool = True) -> None:
         self.heard = {**self._memory, **self._now} if keep else dict(self._now)
@@ -343,6 +353,8 @@ class Book:
             _LOGGER.warning("Nie pobrano listy przekaźników z mapy: %s", err)
             self.error = "download"
         else:
+            if self._stopped:
+                return
             self.map, self.at, self._area = reader.found, time.time(), wanted
             self._rebuild(settings["relay_keep"])
             self._save()

@@ -69,13 +69,14 @@ Do ważnych rzeczy używaj kanału z tajnym kluczem i kodu.
 | Uwaga | przełączniki, przyciski, ogrzewanie, zawory, syreny |
 | Ryzyko | zamki, alarm, bramy i rolety |
 
-Liczy się typ encji w Home Assistancie. Integracja zagląda też do skryptów, scen, automatyzacji i grup, i sprawdza je ponownie przed wykonaniem polecenia.
+Liczy się typ encji w Home Assistancie. Integracja zagląda też do skryptów, scen, automatyzacji, grup, obszarów, pięter i etykiet, i sprawdza je ponownie przed wykonaniem polecenia.
 
 **Nie wykryje wszystkiego**, na przykład:
 
 - elektrozaczepu podłączonego pod zwykły przełącznik,
 - encji wyliczanej szablonem,
-- skryptu uruchamianego przez inny skrypt jego nazwą.
+- urządzeń w skrypcie zrobionym ze schematu (blueprint), gdy ich lista powstaje dopiero w trakcie,
+- kanału Public zapisanego w węźle pod inną nazwą. Bot rozpoznaje go po nazwie, więc jej nie zmieniaj.
 
 Automatyzacja uruchomiona przez bota wykonuje same akcje, bez sprawdzania swoich warunków. Pewniejszy jest skrypt.
 

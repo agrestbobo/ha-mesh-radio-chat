@@ -148,7 +148,7 @@ def repeated_by(logs: Any, name_of: Callable[[str], str]) -> list[list[Any]]:
             continue
         last, snr = path[-1].lower(), entry.get("snr")
         snr = snr if isinstance(snr, int | float) else None
-        if last not in best or (snr is not None and (best[last] or -99) < snr):
+        if last not in best or (snr is not None and (-99 if best[last] is None else best[last]) < snr):
             best[last] = snr
     return [[name_of(code), snr, code] for code, snr in best.items()]
 

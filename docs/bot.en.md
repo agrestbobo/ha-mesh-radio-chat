@@ -69,13 +69,14 @@ For important things use a channel with a secret key and a code.
 | Caution | switches, buttons, heating, valves, sirens |
 | Risk | locks, the alarm, gates and blinds |
 
-The entity type in Home Assistant counts. The integration also looks inside scripts, scenes, automations and groups, and checks them again before carrying out a command.
+The entity type in Home Assistant counts. The integration also looks inside scripts, scenes, automations, groups, areas, floors and labels, and checks them again before carrying out a command.
 
 **It cannot detect everything**, for example:
 
 - a door strike wired to an ordinary switch,
 - an entity computed by a template,
-- a script run by another script by its name.
+- devices in a script made from a blueprint, when their list is computed only while it runs,
+- the Public channel saved in the node under another name. The bot recognises it by its name, so do not change it.
 
 An automation run by the bot carries out only its actions, without checking its conditions. A script is safer.
 

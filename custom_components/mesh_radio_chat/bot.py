@@ -10,6 +10,7 @@ import time
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 
 from . import logic, reguly, sterowanie
@@ -19,6 +20,8 @@ if TYPE_CHECKING:
     from .chat import Chat, Station
 
 _LOGGER = logging.getLogger(__name__)
+# Czujniki telefonu, z których widać, gdzie ktoś jest
+_WHEREABOUTS = ("geocoded_location", "detected_activity", "wifi_connection", "wifi_bssid", "_ssid", "_bssid")
 _SETTLED = 60  # sekundy po połączeniu, w których węzeł oddaje zaległe wiadomości
 
 
@@ -87,9 +90,18 @@ class Bot:
 
     # ---- ustawienia ----
 
-    def _class(self, entity_id: str) -> str | None:
-        state = self._hass.states.get(entity_id)
-        return state.attributes.get("device_class") if state else None
+    def _class(self, entity_id: str, deep: int = 3) -> str | None:
+        """Rodzaj encji. Grupa osób i adres z telefonu też zdradzają, kto jest w domu."""
+        entry = er.async_get(self._hass).async_get(entity_id)
+        if entry and entry.platform == "mobile_app" and str(entry.unique_id).endswith(_WHEREABOUTS):
+            return "location"
+        if not (state := self._hass.states.get(entity_id)):
+            return None
+        listed = state.attributes.get("entity_id")
+        members = [item for item in listed if item != entity_id] if deep and isinstance(listed, list | tuple) else []
+        if any(reguly.is_secret(item, self._class(item, deep - 1)) for item in members):
+            return "presence"
+        return state.attributes.get("device_class")
 
     def _touches(self, entity: str) -> dict[str, Any]:
         """Czego dotknie czynność i jak jest to ryzykowne."""
@@ -97,11 +109,11 @@ class Bot:
             found, clear = sterowanie.contents(self._hass, entity)
         except Exception:  # noqa: BLE001 - zmiana w Home Assistancie nie może zatrzymać bota
             _LOGGER.exception("Nie udało się sprawdzić, czego używa %s", entity)
-            found, clear = {entity}, False
+            # Nie wiadomo, co jest w środku, więc jak zamek
+            found, clear = {entity, "lock."}, False
         domains = {item.partition(".")[0] for item in found}
-        risky = sorted(
-            item for item in found - {entity} if item.partition(".")[0] in reguly.LOCKED | reguly.GATES | reguly.NOTICE
-        )
+        kinds = reguly.LOCKED | reguly.GATES | reguly.NOTICE
+        risky = sorted(item for item in found - {entity, "lock."} if item.partition(".")[0] in kinds)
         names = []
         for item in risky[:10]:
             state = self._hass.states.get(item)
@@ -216,7 +228,11 @@ class Bot:
         elif rule["action"] and not reason:
             if problem := self._control_problem(rule):
                 reason = "control_off" if problem == "control_mode" else "risk"
-            reason = reason or reguly.command_problem(rule, self.log, self._used, mark, now)
+            blocked = reguly.command_problem(rule, self.log, self._used, mark, now)
+            if mark and how == "ok" and not blocked:
+                # Także gdy zatrzyma je limit, inaczej nagranie zadziałałoby za chwilę
+                self._used = [*self._used, mark][-200:]
+            reason = reason or blocked
         if how == "code":
             reason = reason or "code"
         reason = reason or reguly.allowed_now(
@@ -227,10 +243,10 @@ class Bot:
             row["h"] = hops
         if reason:
             row["x"] = reason
+            if reason == "code" and len(mine) > 1:
+                row["rs"] = [item[0]["id"] for item in mine if item[1] == "code"]
             self._write(row)
             return
-        if rule["action"] and mark:
-            self._used = [*self._used, mark][-200:]
         # Wpis od razu, żeby druga wiadomość w czasie opóźnienia też widziała limit
         self._write(row)
         facts = {"sender": sender, "hops": hops, "snr": msg.get("d"), "route": msg.get("r")}

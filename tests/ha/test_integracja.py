@@ -6,6 +6,9 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry, async_
 
 from homeassistant import config_entries
 from homeassistant.core import Context
+from homeassistant.helpers import area_registry as ar
+from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import label_registry as lr
 from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
 
@@ -253,7 +256,25 @@ async def test_looking_inside(hass):
     unlock = {"action": "lock.unlock", "target": {"entity_id": "lock.dom"}}
     run_scene = {"action": "scene.turn_on", "target": {"entity_id": "scene.wieczor"}}
     template = {"action": "light.turn_on", "target": {"entity_id": "{{ 'light.' ~ 'a' }}"}}
-    scripts = {"zamek": {"sequence": [unlock]}, "scena": {"sequence": [run_scene]}, "szablon": {"sequence": [template]}}
+    area = ar.async_get(hass).async_create("Hol")
+    label = lr.async_get(hass).async_create("Wejście")
+    registry = er.async_get(hass)
+    lock = registry.async_get_or_create("lock", "test", "zamek").entity_id
+    lamp = registry.async_get_or_create("light", "test", "lampa").entity_id
+    registry.async_update_entity(lock, area_id=area.id, labels={label.label_id})
+    registry.async_update_entity(lamp, area_id=area.id)
+    placed = {
+        "nazwa": {"sequence": [{"action": "script.zamek"}]},
+        "hol": {"sequence": [{"action": "lock.unlock", "target": {"area_id": area.id}}]},
+        "swiatla": {"sequence": [{"action": "light.turn_on", "target": {"area_id": area.id}}]},
+        "etykieta": {"sequence": [{"action": "lock.unlock", "target": {"label_id": label.label_id}}]},
+    }
+    scripts = {
+        "zamek": {"sequence": [unlock]},
+        "scena": {"sequence": [run_scene]},
+        "szablon": {"sequence": [template]},
+        **placed,
+    }
     assert await async_setup_component(hass, "script", {"script": scripts})
     scene = {"name": "wieczor", "entities": {"light.salon": "on", "cover.brama": "open"}}
     assert await async_setup_component(hass, "scene", {"scene": [scene]})
@@ -269,6 +290,11 @@ async def test_looking_inside(hass):
     assert contents(hass, "automation.furtka")[0] == {"automation.furtka", "lock.dom"}
     assert contents(hass, "light.grupa") == ({"light.grupa", "light.a", "switch.b"}, True)
     assert contents(hass, "light.salon") == ({"light.salon"}, True)
+    assert contents(hass, "script.nazwa")[0] == {"script.nazwa", "script.zamek", "lock.dom"}
+    # Obszar: „odblokuj w holu” znajdzie zamek, a „włącz światła w holu” go nie ruszy
+    assert contents(hass, "script.hol")[0] == {"script.hol", lock}
+    assert contents(hass, "script.swiatla")[0] == {"script.swiatla", lamp}
+    assert contents(hass, "script.etykieta")[0] == {"script.etykieta", lock}
     # Encji wyliczanej szablonem nie widać, więc bot ma o tym uprzedzić
     assert contents(hass, "script.szablon")[1] is False
 

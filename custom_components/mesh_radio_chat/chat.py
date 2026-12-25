@@ -150,7 +150,7 @@ class Chat:
             station.radio.data = radios.get(tag, {})
         config = await self._config.async_load() or {}
         self.settings = {**logic.DEFAULT_SETTINGS, **config.get("settings", {})}
-        await self.book.async_load()
+        await self.book.async_load(self.settings)
         self._users = config.get("users", {})
         self.bot.load(config.get("bot") or {})
         for messages in self._messages.values():
@@ -192,7 +192,12 @@ class Chat:
         self._listeners.clear()
         while self._unsubs:
             self._unsubs.pop()()
+        # Od razu, bo odłożony zapis po przeładowaniu nadpisałby nowsze ustawienia
         await self._history.async_save(self._history_data())
+        await self._save_config()
+        await self.book.async_stop()
+        for station in self.stations.values():
+            await station.manager.async_stop()
 
     # ---- zdarzenia z sieci ----
 
@@ -330,6 +335,8 @@ class Chat:
     async def _async_link(self, station: Station) -> None:
         # Czujnik stanu węzła zmienia się chwilę po zdarzeniu
         await asyncio.sleep(3)
+        if self._stopped:
+            return
         await station.node.async_refresh(True)
         self._settle()
         if self._notifier:

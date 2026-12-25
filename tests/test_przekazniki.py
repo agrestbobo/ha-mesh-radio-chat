@@ -140,5 +140,18 @@ class RelayTest(unittest.TestCase):
         self.assertFalse(self.book.due(settings, 1e9 + 8 * 86400))
 
 
+class BadMapTest(unittest.TestCase):
+    def test_broken_answer(self):
+        reader = R.Reader(R.Area("near", 100, None, HOME))
+        huge = '[{"public_key": "%s", "type": 2, "adv_name": "A", "adv_lat": 1%s, "adv_lon": 1}, "' % (
+            key("aa"),
+            "0" * 400,
+        )
+        reader.feed(huge.encode())
+        self.assertEqual((reader.seen, reader.found), (1, {}))
+        with self.assertRaises(ValueError):
+            reader.feed(b"x" * 1_100_000)
+
+
 if __name__ == "__main__":
     unittest.main()

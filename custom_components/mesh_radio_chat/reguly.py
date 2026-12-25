@@ -78,7 +78,7 @@ TRIES = 5  # po tylu złych kodach w godzinie reguła milknie
 SECRET_DOMAINS = {"person", "device_tracker", "zone", "lock", "alarm_control_panel", "camera", "calendar"}
 SECRET_CLASSES = {
     "occupancy", "presence", "motion", "moving", "door", "garage_door", "garage", "window", "opening", "lock",
-    "safety", "tamper", "gate",
+    "safety", "tamper", "gate", "location",
 }  # fmt: skip
 
 
@@ -268,7 +268,9 @@ def command_problem(
     rule: dict[str, Any], log: list[dict[str, Any]], used: list[list[Any]], mark: list[Any] | None, now: float
 ) -> str | None:
     """Dodatkowe warunki polecenia. mark = kanał, czas nadania i treść, a przy prywatnych None."""
-    if sum(row["r"] == rule["id"] and row.get("x") == "code" and now - row["t"] < 3600 for row in log) >= TRIES:
+    # Jedna próba może dotyczyć kilku reguł o tej samej frazie („rs”)
+    wrong = [row for row in log if row.get("x") == "code" and now - row["t"] < 3600]
+    if sum(rule["id"] in row.get("rs", [row.get("r")]) for row in wrong) >= TRIES:
         return "locked"
     if mark is not None:
         if not isinstance(mark[1], int | float):
@@ -290,7 +292,15 @@ def allowed_now(
 ) -> str | None:
     """Limity reguły. Zwraca nazwę limitu, który zatrzymał odpowiedź."""
     limits = rule["limits"]
-    mine = [row for row in log if row["r"] == rule["id"] and row["c"] == conv and not row.get("x")]
+    # Prywatnie od każdego: limit wspólny, bo nowy klucz to nowa rozmowa
+    anyone = conv.startswith("mc:d:") and not rule["people"]
+    mine = [
+        row
+        for row in log
+        if row["r"] == rule["id"]
+        and not row.get("x")
+        and (row["c"] == conv or (anyone and row["c"].startswith("mc:d:")))
+    ]
     if any(max(0, now - row["t"]) < limits["gap"] for row in mine):
         return "gap"
     if any(max(0, now - row["t"]) < limits["person"] * 60 for row in mine if row["s"] == sender):

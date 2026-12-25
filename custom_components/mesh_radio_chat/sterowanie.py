@@ -5,14 +5,17 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Callable
 import logging
+import re
 from typing import Any
 
 from homeassistant.core import HomeAssistant, State
+from homeassistant.helpers import area_registry as ar
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 
 _LOGGER = logging.getLogger(__name__)
 _WAIT = 10  # tyle sekund urządzenie ma na zmianę stanu
-_DEPTH = 5  # skrypt może uruchamiać scenę, a ona kolejną
+_MOST = 2000  # więcej encji naraz to już nie jest zwykły skrypt
 
 # Stan w odpowiedzi: po polsku i po angielsku
 STATES = {
@@ -89,49 +92,91 @@ def expected(action: dict[str, str]) -> tuple[str, ...]:
     return () if action["entity"].partition(".")[0] in _STARTED else EXPECTED.get(action["service"], ())
 
 
+def _orders(config: Any) -> set[str]:
+    """Nazwy akcji zapisane w skrypcie albo automatyzacji, np. „lock.unlock”."""
+    if isinstance(config, dict):
+        names = {str(config[key]) for key in ("action", "service") if isinstance(config.get(key), str)}
+        return names.union(*(_orders(item) for item in config.values()))
+    return set().union(*(_orders(item) for item in config)) if isinstance(config, list | tuple) else set()
+
+
+def _placed(hass: HomeAssistant, areas: set[str], floors: set[str], labels: set[str]) -> tuple[set[str], set[str]]:
+    """Encje i urządzenia z obszarów, pięter i etykiet."""
+    registry, devices, places = er.async_get(hass), dr.async_get(hass), ar.async_get(hass)
+    for floor in floors:
+        areas |= {area.id for area in ar.async_entries_for_floor(places, floor)}
+    for label in labels:
+        areas |= {area.id for area in ar.async_entries_for_label(places, label)}
+    found = {entry.entity_id for area in areas for entry in er.async_entries_for_area(registry, area)}
+    found |= {entry.entity_id for label in labels for entry in er.async_entries_for_label(registry, label)}
+    inside = {device.id for area in areas for device in dr.async_entries_for_area(devices, area)}
+    inside |= {device.id for label in labels for device in dr.async_entries_for_label(devices, label)}
+    return found, inside
+
+
 def _inside(hass: HomeAssistant, entity: str) -> set[str] | None:
     """Encje używane przez skrypt, scenę, automatyzację albo grupę. None = to nie jest nic złożonego."""
     domain = entity.partition(".")[0]
-    devices: list[str] = []
-    if domain == "script":
-        from homeassistant.components import script
-
-        found = set(script.entities_in_script(hass, entity))
-        devices = script.devices_in_script(hass, entity)
-    elif domain == "automation":
-        from homeassistant.components import automation
-
-        found = set(automation.entities_in_automation(hass, entity))
-        devices = automation.devices_in_automation(hass, entity)
-    elif domain == "scene":
+    if domain == "scene":
         from homeassistant.components.homeassistant.scene import entities_in_scene
 
         state = hass.states.get(entity)
         listed = state.attributes.get("entity_id") if state else None
-        found = set(entities_in_scene(hass, entity)) | set(listed if isinstance(listed, list | tuple) else ())
-    else:
+        return set(entities_in_scene(hass, entity)) | set(listed if isinstance(listed, list | tuple) else ())
+    if domain not in ("script", "automation"):
         state = hass.states.get(entity)
         listed = state.attributes.get("entity_id") if state else None
         return set(listed) if isinstance(listed, list | tuple) else None
+
+    if domain == "script":
+        from homeassistant.components import script as part
+    else:
+        from homeassistant.components import automation as part
+
+    def used(what: str) -> set[str]:
+        return set(getattr(part, f"{what}_in_{domain}")(hass, entity))
+
+    found = used("entities")
     registry = er.async_get(hass)
-    for device in devices:
-        found |= {entry.entity_id for entry in er.async_entries_for_device(registry, device)}
-    return found
+
+    def of_devices(devices: set[str]) -> set[str]:
+        return {
+            entry.entity_id
+            for device in devices
+            for entry in er.async_entries_for_device(registry, device, include_disabled_entities=False)
+        }
+
+    found |= of_devices(used("devices"))
+    component = hass.data.get(domain)
+    item = component.get_entity(entity) if component else None
+    orders = _orders(getattr(item, "raw_config", None))
+    # Skrypt uruchomiony swoją nazwą, np. „action: script.brama”
+    found |= {name for name in orders if name.startswith("script.") and hass.states.get(name)}
+    entities, devices = _placed(hass, used("areas"), used("floors"), used("labels"))
+    placed = entities | of_devices(devices)
+    kinds = {name.partition(".")[0] for name in orders}
+    if (
+        orders
+        and "homeassistant" not in kinds
+        and all(re.fullmatch(r"[a-z0-9_]+\.[a-z0-9_]+", name) for name in orders)
+    ):
+        # „Włącz światła w salonie” nie rusza zamka w tym samym obszarze
+        placed = {name for name in placed if name.partition(".")[0] in kinds}
+    return found | placed
 
 
 def contents(hass: HomeAssistant, entity: str) -> tuple[set[str], bool]:
     """Wszystko, czego dotknie czynność, i czy udało się zajrzeć do środka."""
     seen, queue, clear = {entity}, [entity], True
-    for _ in range(_DEPTH):
-        following: list[str] = []
-        for item in queue:
-            inside = _inside(hass, item)
-            if inside is not None and not inside - {item}:
-                clear = False  # np. encja wyliczana szablonem
-            following += [found for found in inside or () if found not in seen]
-            seen |= inside or set()
-        if not (queue := following):
-            break
+    while queue:
+        item = queue.pop()
+        inside = _inside(hass, item)
+        if inside is not None and not inside - {item}:
+            clear = False  # np. encja wyliczana szablonem
+        queue += [found for found in inside or () if found not in seen]
+        seen |= inside or set()
+        if len(seen) > _MOST:
+            raise ValueError(f"{entity}: za dużo encji")
     return seen, clear
 
 
