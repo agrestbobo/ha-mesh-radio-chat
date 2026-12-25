@@ -38,6 +38,8 @@ class Conversation extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({ mode: "open" });
+    // Kliknięcie obok zamyka okienko przekaźnika
+    this.shadowRoot.addEventListener("click", (ev) => { if (this._opened && !ev.target.closest(".relay,.relay-info")) this._closeRelay(); });
     this._rows = new Map();
     this._open = new Set();
     this._group = 0;
@@ -82,7 +84,6 @@ class Conversation extends HTMLElement {
     this._via = el("select", { class: "via", "aria-label": t("via"), onchange: (ev) => this._client.setPrefs({ via: { ...this._client.state.prefs.via, [this._id]: ev.target.value } }).catch(() => {}) });
     this._warn = el("span", { class: "warn muted" });
     this._error = el("span", { class: "error", role: "alert" });
-    this.shadowRoot.onclick = (ev) => { if (this._info && !ev.target.closest(".relay,.relay-info")) this._closeRelay(); };
     this._iconsButton = el("button", { class: "chip", type: "button", "aria-pressed": "false", onclick: () => this._toggleIcons() }, `😊 ${t("icons")}`);
     this._icons = el("div", { class: "icons", hidden: true });
     // Kursor zostaje w polu, więc ikonka trafia tam, gdzie się pisze
@@ -275,10 +276,10 @@ class Conversation extends HTMLElement {
       this._closeRelay();
       if (open) return;
       button.setAttribute("aria-expanded", "true");
-      this._info = { button, box };
+      this._opened = { button, box };
       let who;
       try { who = await this._client.call("relay_who", { code }); } catch (err) { box.textContent = W.problem(err); return; }
-      if (this._info?.button !== button) return;
+      if (this._opened?.button !== button) return;
       const source = (item) => t(item.heard ? "rwKnown" : "rwMap"), short = /^([0-9a-f]{2}){1,4}$/.test(code) ? `${t("rwCode")} ${code}, ` : "";
       box.replaceChildren(...(who.count === 1 ? [el("b", {}, who.found[0].name), el("div", {}, `${short}${t("rwKey")} ${who.found[0].key}`), el("div", {}, source(who.found[0]))]
         : who.count ? [el("b", {}, code), el("div", {}, `${t("rwMany")}: ${who.found.map((item) => item.name).join(", ")}${who.count > who.found.length ? ` ${t("rwMore")} ${who.count - who.found.length}` : ""}.`)]
@@ -288,9 +289,9 @@ class Conversation extends HTMLElement {
   }
 
   _closeRelay() {
-    this._info?.button.setAttribute("aria-expanded", "false");
-    this._info?.box.replaceChildren();
-    this._info = null;
+    this._opened?.button.setAttribute("aria-expanded", "false");
+    this._opened?.box.replaceChildren();
+    this._opened = null;
   }
 
   _again(msg) {
