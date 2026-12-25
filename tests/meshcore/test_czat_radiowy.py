@@ -65,7 +65,6 @@ async def world(hass, enable_custom_integrations):
     )
     names = ["Public", "Rodzina"]
     coordinator._channel_info = {i: {"channel_idx": i, "channel_name": name} for i, name in enumerate(names)}
-    coordinator.max_channels = 8
     coordinator.tracked_contacts = set()
     hass.data[DOMAIN] = {entry.entry_id: coordinator}
     await async_setup_services(hass)
