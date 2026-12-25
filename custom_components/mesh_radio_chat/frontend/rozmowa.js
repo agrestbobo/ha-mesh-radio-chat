@@ -310,7 +310,12 @@ class Conversation extends HTMLElement {
     this._text.placeholder = `${t("write")}: ${conv.name}`;
     this._text.disabled = !conv.writable;
     this._iconsButton.disabled = !conv.writable;
-    this._warn.textContent = conv.writable ? (conv.public ? t("publicWarn") : "") : t(conv.private ? "noContact" : "noChannel");
+    // Od razu, a nie dopiero po napisaniu całej wiadomości
+    const node = state.nodes.find((item) => item.tag === conv.via) || state.nodes[0];
+    this._down = !!node && !node.online;
+    this._warn.classList.toggle("error", this._down);
+    this._warn.textContent = !conv.writable ? t(conv.private ? "noContact" : "noChannel")
+      : this._down ? `${t("node1")} ${node.name} ${t("nodeDown")}` : conv.public ? t("publicWarn") : "";
     this._warn.hidden = !this._warn.textContent;
     this._info.textContent = [
       !conv.private && (conv.region ? `${t("region")}: ${conv.region}` : t("noRegion")),
@@ -331,7 +336,7 @@ class Conversation extends HTMLElement {
     const over = used > conv.limit;
     this._count.textContent = `${used} / ${conv.limit}`;
     this._count.classList.toggle("over", over);
-    this._go.disabled = over || !text || !conv.writable || !!this._sending;
+    this._go.disabled = over || !text || !conv.writable || this._down || !!this._sending;
     this._text.style.height = "auto";
     this._text.style.height = `${Math.min(160, Math.max(44, this._text.scrollHeight + 2))}px`;
   }

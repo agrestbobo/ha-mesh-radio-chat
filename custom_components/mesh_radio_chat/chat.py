@@ -614,6 +614,8 @@ class Chat:
         node = station.node
         if logic.size(content) > logic.limit_for(conv, node.node_name):
             raise NetworkError("too_long")
+        if not node.online:
+            raise NetworkError("node_down", node.node_name)
 
         # Po kolei, żeby stan jednej wiadomości nie trafił do drugiej
         async with self._lock:

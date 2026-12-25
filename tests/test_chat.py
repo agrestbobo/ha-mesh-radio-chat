@@ -354,6 +354,10 @@ class ChatTest(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(convs["Public"]["writable"])
         # Ani wybór w przeglądarce, ani awaria nie przełączą na inny węzeł
         second.online = False
+        with self.assertRaises(meshcore.NetworkError) as caught:
+            await chat.async_send(ALA, "mc:c:Rodzina", "hej", None, "aaaaaa")
+        self.assertEqual((caught.exception.code, len(first.sent), len(second.sent)), ("node_down", 0, 0))
+        second.online = True
         await chat.async_send(ALA, "mc:c:Rodzina", "hej", None, "aaaaaa")
         self.assertEqual((len(first.sent), len(second.sent)), (0, 1))
         with self.assertRaises(meshcore.NetworkError):

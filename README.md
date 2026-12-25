@@ -2,19 +2,22 @@
 
 Czat i bot dla radiowych sieci mesh opartych na LoRa® w Home Assistancie. Pierwsza wersja będzie działać z siecią MeshCore.
 
-> **Wersja próbna.** Działa czat, ustawienia, powiadomienia na telefon i trzy karty. Bot jest w przygotowaniu.
+> **Wersja próbna.** Działa czat, zarządzanie węzłem, ustawienia, powiadomienia na telefon i trzy karty. Bot jest w przygotowaniu.
 
 *English: unofficial Home Assistant chat and bot for LoRa®-based mesh radio networks. Early version, MeshCore only for now. The interface is in Polish and English.*
 
 ## Co potrafi
 
-- **Czat w menu bocznym:** kanały i rozmowy prywatne prosto z węzła, wyszukiwanie, licznik nowych, zwijanie rozmów bez nowych wiadomości.
+- **Czat w menu bocznym:** kanały i rozmowy prywatne prosto z węzła, wyszukiwanie, licznik nowych, grupy Prywatne, Publiczne i Testowe z wybraną kolejnością.
+- **Menu osoby:** kliknij nazwę nad wiadomością, żeby dodać kontakt, napisać prywatnie albo zobaczyć jej wiadomości.
+- **Kilka węzłów** w jednym czacie, bez powtórzonych wiadomości. Administrator może przypisać kontu konkretny węzeł.
 - **Osobny czat dla każdego konta Home Assistanta:** administrator wybiera, które kanały widzi dana osoba, i ustawia jej podpis. Nowy kanał widzi najpierw tylko administrator.
 - **Pisanie:** ikonki, licznik znaków z podpisem i blokada za długiej wiadomości.
 - **Co stało się z wiadomością:** które przekaźniki ją powtórzyły albo czy odbiorca potwierdził. Jeśli nie, „Wyślij ponownie”.
 - **Regiony** osobno dla każdego kanału.
 - **Mój czat:** każdy ustawia sobie wielkość tekstu, kolory, kolejność i wyciszanie kanałów.
 - **Powiadomienia na telefon** z odpowiedzią: wiadomości prywatne, wybrane kanały, oznaczenie, kanał alarmowy, brak węzła. Włączają się po przypisaniu telefonu do konta.
+- **Węzeł** (tylko administrator): nazwa, moc, pozycja, zegar, porządki w kontaktach, siła odbioru. Przekaźnik dodany w integracji MeshCore: stan, sąsiedzi, ustawienia, regiony i polecenia. Hasło przekaźnika zostaje w MeshCore.
 - **Trzy karty na dashboard:** nowe wiadomości, rozmowa, węzeł i radio.
 
 W przygotowaniu: bot z regułami i sterowanie domem przez radio. Zakres i kolejność prac: [docs/zakres.md](docs/zakres.md).
@@ -31,7 +34,7 @@ W przygotowaniu: bot z regułami i sterowanie domem przez radio. Zakres i kolejn
 3. **Ustawienia → Urządzenia oraz usługi → Dodaj integrację → Mesh Radio Chat + Bot** i wybierz węzeł.
 4. W menu bocznym otwórz **Czat radiowy**, a w nim **Ustawienia → Kto co widzi** i zaznacz domownikom kanały.
 
-Integracja niczego nie nadaje sama. Wiadomość wychodzi dopiero po kliknięciu „Wyślij”.
+Integracja niczego nie nadaje sama. Wiadomość, advert i polecenie do przekaźnika wychodzą dopiero po kliknięciu.
 
 ## Prywatność
 
