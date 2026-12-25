@@ -23,6 +23,7 @@
 - Reguła słucha na jednym lub kilku kanałach. Reaguje na całą wiadomość, jej początek albo słowo w środku.
 - Wstawki: nadawca, godzina, kanał, hopy, SNR, przekaźniki, trasa i dowolna encja Home Assistanta.
 - Limity dla każdej reguły: hopy, losowe opóźnienie, przerwa, ta sama osoba, liczba na dobę.
+- Trzy widoki: Reguły, Dziennik i Ustawienia bota. Dziennik ma filtr reguły i wyniku, trzyma od 50 do 1000 wpisów (domyślnie 200) i można go wyczyścić. Limity liczą się wtedy dalej.
 - Podgląd odpowiedzi z licznikiem. Za długą odpowiedź bot skraca sam: pomija pierwszy przekaźnik, potem całą trasę, potem SNR.
 - Przy kilku węzłach regułę obsługuje wybrany węzeł albo ten, który usłyszał wiadomość.
 - Na kanale Public bot nigdy nie pisze.

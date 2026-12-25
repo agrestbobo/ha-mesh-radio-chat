@@ -88,3 +88,9 @@ The decision and the responsibility are yours. If your alarm needs a PIN, run it
 3. **Try it now** turns the lamp on without transmitting.
 4. Save. From now on “light on”, written on that channel from another device, turns the lamp on, and the bot replies whether it really did.
 5. Use **Duplicate rule** and change the action to “turn off”.
+
+## Log
+
+The “Log” view shows whom the bot answered, whom it skipped and why. You can narrow it to one rule or one result. In “Bot settings” you choose how many entries to keep: 50 to 1000, 200 by default. You can clear the log there too.
+
+Clearing does not reset the limits. To count them, the integration remembers the time, channel and sender of replies and of wrong code attempts for 26 hours, without the reply text.

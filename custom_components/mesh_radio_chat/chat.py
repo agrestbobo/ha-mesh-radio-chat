@@ -721,6 +721,12 @@ class Chat:
         await self._save_config()
         self._send_admins({"type": "bot"})
 
+    async def async_clear_bot_log(self) -> None:
+        """Wyczyść dziennik bota."""
+        self.bot.clear()
+        await self._save_config()
+        self._send_admins({"type": "bot"})
+
     @callback
     def _send_admins(self, event: dict[str, Any]) -> None:
         for send, user in list(self._listeners.items()):

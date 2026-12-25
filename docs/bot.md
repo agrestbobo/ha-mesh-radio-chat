@@ -88,3 +88,9 @@ Decyzja i odpowiedzialność należą do Ciebie. Alarm, który wymaga PIN-u, uru
 3. **Wypróbuj teraz** zapali lampę bez nadawania.
 4. Zapisz. Od tej chwili „włącz światło” napisane na tym kanale z innego urządzenia zapali lampę, a bot odpisze, czy naprawdę się zapaliła.
 5. **Powiel regułę** i zmień czynność na „wyłącz”.
+
+## Dziennik
+
+Widok „Dziennik” pokazuje, komu bot odpowiedział, kogo pominął i dlaczego. Wpisy można zawęzić do jednej reguły albo wyniku. W „Ustawieniach bota” wybierasz, ile wpisów trzymać: od 50 do 1000, domyślnie 200. Tam też wyczyścisz dziennik.
+
+Wyczyszczenie nie zeruje limitów. Do ich liczenia integracja przez 26 godzin pamięta czas, kanał i nadawcę odpowiedzi oraz prób ze złym kodem, bez treści odpowiedzi.

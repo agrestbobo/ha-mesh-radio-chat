@@ -172,10 +172,23 @@ class RulesTest(unittest.TestCase):
         one = rule(limits={"gap": 0, "person": 0})
         self.assertIsNone(R.allowed_now(one, [{"r": "a", "c": "k", "s": "Ola", "t": 1000.04}], "k", "Ola", 1000, 500))
 
-    def test_refused_rows_do_not_push_out_answers(self):
-        log = [{"t": 1}] + [{"t": i + 2, "x": "gap"} for i in range(500)]
-        self.assertEqual(R.trim_log(log)[0], {"t": 1})
-        self.assertEqual(len(R.trim_log(log)), 101)
+    def test_log_is_short_but_limits_still_count(self):
+        now = 1_000_000
+        log = [{"t": now - 90 * 3600, "s": "dawno"}, {"t": now - 700, "s": "Ola", "r": "a", "c": "k", "m": "tak"}]
+        log += [{"t": now - 600, "x": "code"}, {"t": now - 599, "x": "hops"}]
+        log += [{"t": now - 500 + i, "x": "gap"} for i in range(60)]
+        left = R.trim_log(log, 50, now)
+        self.assertEqual(sum(not row.get("z") for row in left), 50)
+        # Ukryte: odpowiedź bez treści i zły kod, bo z nich liczą się limity
+        self.assertEqual([(row.get("x"), "m" in row) for row in left if row.get("z")], [(None, False), ("code", False)])
+        one = rule(limits={"gap": 0, "person": 60})
+        self.assertEqual(R.allowed_now(one | {"id": "a"}, [r for r in left if "r" in r], "k", "Ola", now, 0), "person")
+        self.assertEqual(R.trim_log(left, 0, now + 27 * 3600), [])
+
+    def test_outcome(self):
+        rows = [{"m": "a"}, {"x": "hops"}, {"x": "node_down"}, {"m": "a", "a": "failed"}, {"m": "a", "a": "confirmed"}]
+        self.assertEqual([R.outcome(row) for row in rows], ["done", "skipped", "error", "error", "done"])
+        self.assertEqual([R.clean_bot({}, {"keep": value})["keep"] for value in (500, 7, None)], [500, 200, 200])
 
 
 if __name__ == "__main__":

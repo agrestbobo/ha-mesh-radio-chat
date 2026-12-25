@@ -58,6 +58,8 @@ async def async_setup_panel(hass: HomeAssistant) -> None:
         _relay_forget,
         _bot,
         _bot_set,
+        _bot_log,
+        _bot_clear,
         _bot_preview,
         _bot_try,
     ):
@@ -343,3 +345,22 @@ async def _relay_forget(chat: Chat, connection: websocket_api.ActiveConnection, 
     else:
         chat.book.forget(msg["what"], chat.settings)
     return chat.book.status()
+
+
+@_command(
+    "bot_log",
+    {
+        vol.Optional("rule", default=""): vol.All(str, vol.Length(max=20)),
+        vol.Optional("result", default=""): vol.In(("", "done", "skipped", "error")),
+        vol.Optional("count", default=20): vol.All(int, vol.Range(min=1, max=1000)),
+    },
+    admin=True,
+)
+async def _bot_log(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
+    return chat.bot.entries(msg["rule"], msg["result"], msg["count"])
+
+
+@_command("bot_clear", admin=True)
+async def _bot_clear(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
+    await chat.async_clear_bot_log()
+    return chat.bot.public()

@@ -36,7 +36,13 @@ class Bot:
 
     def load(self, data: dict[str, Any]) -> None:
         """Wczytaj zapisane reguły i dziennik."""
-        self.settings = reguly.clean_bot(data.get("settings") or {}, data.get("settings") or {})
+        saved = data.get("settings") or {}
+        if "keep" not in saved:
+            # Do wersji 0.5.0 „bez limitu” było pod 20
+            for rule in saved.get("rules") or []:
+                if rule["limits"].get("hops") == 20:
+                    rule["limits"]["hops"] = reguly.HOPS_ANY
+        self.settings = reguly.clean_bot(saved, saved)
         self.log = data.get("log") or []
         self._used = data.get("used") or []
         for row in self.log:
@@ -58,7 +64,20 @@ class Bot:
             }
             for rule in self.settings["rules"]
         ]
-        return {"settings": {**self.settings, "rules": rules}, "log": self.log[-100:]}
+        return {"settings": {**self.settings, "rules": rules}}
+
+    def entries(self, rule: str, result: str, count: int) -> dict[str, Any]:
+        """Najnowsze wpisy dziennika, po odfiltrowaniu."""
+        rows = [
+            {**row, "o": kind}
+            for row in reversed(self.log)
+            if not row.get("z") and rule in ("", row["r"]) and result in ("", kind := reguly.outcome(row))
+        ]
+        return {"rows": rows[:count], "count": len(rows)}
+
+    def clear(self) -> None:
+        """Wyczyść dziennik. Limity liczą się dalej."""
+        self.log = reguly.trim_log(self.log, 0, time.time())
 
     @callback
     def async_close(self) -> None:
@@ -117,6 +136,7 @@ class Bot:
                 self.settings = old
                 raise NetworkError(f"bot_{found}", rule["name"])
             rule["on"] = False
+        self.log = reguly.trim_log(self.log, new["keep"], time.time())
 
     def preview(self, rule: dict[str, Any]) -> dict[str, Any]:
         """Jak wyglądałaby odpowiedź na przykładową wiadomość."""
@@ -227,7 +247,7 @@ class Bot:
         return chosen if chosen and logic.channel_name(conv) in chosen.node.channels else heard
 
     def _write(self, row: dict[str, Any]) -> None:
-        self.log = reguly.trim_log([*self.log, row])
+        self.log = reguly.trim_log([*self.log, row], self.settings["keep"], time.time())
         self._chat.async_bot_changed()
 
     async def _reply(

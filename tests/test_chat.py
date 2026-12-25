@@ -297,6 +297,26 @@ class ChatTest(unittest.IsolatedAsyncioTestCase):
         await self.heard("#wlkp", "test")
         self.assertEqual((self.out(), self.chat.bot.log[-1]["x"]), ([], "too_long"))
 
+    async def test_bot_log(self):
+        """Wyczyszczenie dziennika nie zeruje limitów, a stare „bez limitu” zostaje bez limitu."""
+        bot = self.chat.bot
+        rule = {"id": "a", "name": "A", "chats": [], "words": ["x"], "answer": "y", "limits": {"hops": 20}}
+        now = time.time()
+        log = [
+            {"t": now - 5, "r": "a", "c": "k", "s": "Ola", "m": "y"},
+            {"t": now, "r": "a", "c": "k", "s": "Ela", "x": "hops"},
+        ]
+        bot.load({"settings": {"rules": [rule]}, "log": log})
+        self.assertEqual(bot.settings["rules"][0]["limits"]["hops"], 21)
+        bot.load({"settings": {"rules": [rule | {"limits": {"hops": 20}}], "keep": 200}, "log": log})
+        self.assertEqual(bot.settings["rules"][0]["limits"]["hops"], 20)
+        self.assertEqual([row["s"] for row in bot.entries("", "", 20)["rows"]], ["Ela", "Ola"])
+        self.assertEqual([row["s"] for row in bot.entries("a", "done", 20)["rows"]], ["Ola"])
+        self.assertEqual(bot.entries("", "", 1)["count"], 2)
+        await self.chat.async_clear_bot_log()
+        self.assertEqual(bot.entries("", "", 20), {"rows": [], "count": 0})
+        self.assertEqual([(row["s"], "m" in row) for row in bot.log], [("Ola", False)])
+
     async def test_bot_failed_send(self):
         await self.bot()
         self.node.online = False

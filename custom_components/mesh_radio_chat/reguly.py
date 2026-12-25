@@ -10,7 +10,9 @@ from typing import Any
 from .logic import channel_name, is_public, size
 
 RULES_MAX = 50
-HOPS_ANY = 20  # tyle na suwaku oznacza „bez limitu”
+HOPS_ANY = 21  # tyle na suwaku oznacza „bez limitu”
+LOG_KEEP = (50, 100, 200, 500, 1000)
+_LIMITS_NEED = 26 * 3600  # tyle wstecz sięgają limity, z zapasem na zmianę czasu
 MATCHES = ("whole", "start", "contains")
 # Ustawienie: (od, do, domyślnie)
 LIMITS = {
@@ -21,7 +23,7 @@ LIMITS = {
     "day": (1, 300, 60),
     "length": (60, 160, 130),
 }
-DEFAULT_BOT: dict[str, Any] = {"on": False, "mode": "", "skip": ["bot", "bocik"], "rules": []}
+DEFAULT_BOT: dict[str, Any] = {"on": False, "mode": "", "skip": ["bot", "bocik"], "keep": 200, "rules": []}
 # Polskie i angielskie nazwy wstawek znaczą to samo
 INSERTS = {
     "nadawca": "sender",
@@ -227,6 +229,8 @@ def clean_bot(old: dict[str, Any], change: dict[str, Any]) -> dict[str, Any]:
         new["mode"] = change["mode"]
     if "skip" in change:
         new["skip"] = _words(change["skip"])
+    if change.get("keep") in LOG_KEEP:
+        new["keep"] = change["keep"]
     if isinstance(change.get("rules"), list):
         new["rules"] = [clean_rule(rule) for rule in change["rules"][:RULES_MAX] if isinstance(rule, dict)]
     return new
@@ -296,11 +300,34 @@ def allowed_now(
     return None
 
 
-def trim_log(log: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Odrzucone wiadomości nie mogą wypchnąć odpowiedzi, z których liczą się limity."""
-    done = [row for row in log if not row.get("x")][-1000:]
-    refused = [row for row in log if row.get("x")][-100:]
-    return sorted(done + refused, key=lambda row: row["t"])
+def trim_log(log: list[dict[str, Any]], keep: int, now: float) -> list[dict[str, Any]]:
+    """Zostaw tyle wpisów, ile wybrano. Starsze, z których liczą się limity, zostają ukryte („z”)."""
+    extra = sum(not row.get("z") for row in log) - keep
+    left = []
+    for row in log:
+        if not row.get("z") and extra > 0:
+            extra -= 1
+            row["z"] = True
+        if row.get("z"):
+            # Złe kody też się liczą, bo po kilku reguła milknie
+            if now - row["t"] > _LIMITS_NEED or row.get("x") not in (None, "code"):
+                continue
+            row.pop("m", None)
+        left.append(row)
+    return left
+
+
+# Bot celowo nie odpowiedział. Każdy inny powód to błąd
+SKIPPED = {
+    "old", "hops", "gap", "person", "day", "off", "who", "code", "locked", "again", "clock", "control_off", "risk"
+}  # fmt: skip
+
+
+def outcome(row: dict[str, Any]) -> str:
+    """Wynik wpisu do filtra dziennika: done, skipped albo error."""
+    if row.get("x"):
+        return "skipped" if row["x"] in SKIPPED else "error"
+    return "error" if row.get("a") in ("failed", "unconfirmed") else "done"
 
 
 def _plain(name: str) -> str:
