@@ -249,6 +249,33 @@ async def test_relay(hass, world, hass_admin_user):
     assert chat.async_messages(hass_admin_user, f"mc:d:{key}", None)["messages"] == []
 
 
+async def test_bot(hass, world, hass_admin_user, monkeypatch):
+    """Bot odpowiada na wiadomość usłyszaną na żywo, a na zaległą z węzła nie."""
+    chat, coordinator, radio = world
+    monkeypatch.setattr("custom_components.mesh_radio_chat.bot.random.uniform", lambda _low, _high: 0)
+    hass.config.language = "pl"
+    hass.states.async_set("sensor.ogrod", "3.46", {"unit_of_measurement": "°C"})
+    rule = {"on": True, "chats": ["mc:c:Rodzina"], "words": ["test"], "limits": {"gap": 0, "person": 0}}
+    rule["answer"] = "{nadawca}: {hopy} {trasa}, {snr}, {encja:sensor.ogrod:1}"
+    await chat.async_set_bot({"on": True, "rules": [rule]})
+    now = 1700000000
+    message = {"text": "Ktoś: Test", "channel_idx": 1, "path_len": 1, "SNR": 4.5, "sender_timestamp": now}
+    await handle_channel_message(Event(EventType.CHANNEL_MSG_RECV, message), coordinator)
+    await hass.async_block_till_done()
+    assert chat.bot.log[-1]["x"] == "old"
+    log = {"path": "aa11", "path_len": 1, "path_hash_size": 2, "snr": 4.5}
+    coordinator._pending_rx_logs[create_message_correlation_key(1, now + 5)] = [log]
+    message = {**message, "sender_timestamp": now + 5}
+    await handle_channel_message(Event(EventType.CHANNEL_MSG_RECV, message), coordinator)
+    for _ in range(50):
+        if chat.bot.log[-1].get("m"):
+            break
+        await asyncio.sleep(0.1)
+    sent = [call for call in radio.calls if call[0] == "send_chan_msg"]
+    assert [call[1:3] for call in sent] == [(1, "Ktoś: 1 hop przez Wieża, SNR 4,5 dB, 3,5 °C")]
+    assert last(chat, hass_admin_user, "mc:c:Rodzina")["n"] == "Bot"
+
+
 def test_login_button_is_still_there():
     """Ponowne logowanie używa przycisku MeshCore, bo hasło zna tylko ta integracja."""
     source = Path(meshcore_button.__file__).read_text()

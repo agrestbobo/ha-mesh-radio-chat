@@ -19,6 +19,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from . import logic
+from .bot import Bot
 from .const import DOMAIN, VERSION
 from .meshcore import MeshCore, NetworkError
 from .powiadomienia import Notifier
@@ -43,6 +44,7 @@ class Station:
         self.node = node
         self.radio = Radio()
         self.manager = Nodes(hass, node)
+        self.linked = time.time()
 
 
 class Chat:
@@ -54,6 +56,7 @@ class Chat:
         self.stations = {station.tag: station for station in (Station(hass, node) for node in nodes)}
         self._first = next(iter(self.stations.values()))
         self._heard: dict[str, set[str]] = {}
+        self.bot = Bot(hass, self)
         self.settings: dict[str, Any] = dict(logic.DEFAULT_SETTINGS)
         self._users: dict[str, dict[str, Any]] = {}
         self._messages: dict[str, list[dict[str, Any]]] = {}
@@ -83,7 +86,8 @@ class Chat:
         """Nazwy własnych węzłów."""
         return tuple(station.node.node_name for station in self.stations.values() if station.node.node_name)
 
-    def _relays(self) -> dict[str, str]:
+    def relays(self) -> dict[str, str]:
+        """Przekaźniki znane wszystkim węzłom."""
         found: dict[str, str] = {}
         for station in self.stations.values():
             found |= station.node.relays
@@ -142,6 +146,7 @@ class Chat:
         config = await self._config.async_load() or {}
         self.settings = {**logic.DEFAULT_SETTINGS, **config.get("settings", {})}
         self._users = config.get("users", {})
+        self.bot.load(config.get("bot") or {})
         for messages in self._messages.values():
             for msg in messages:
                 # Po restarcie nikt już nie dośle stanu tej wiadomości
@@ -169,6 +174,7 @@ class Chat:
     async def async_stop(self) -> None:
         """Zapisz i odłącz."""
         self._stopped = True
+        self.bot.async_close()
         for station in self.stations.values():
             station.node.async_close()
         if self._settling:
@@ -208,11 +214,12 @@ class Chat:
             msg["h"] = hops
         if isinstance(data.get("snr"), int | float):
             msg["d"] = data["snr"]
-        if path := logic.route(data.get("rx_log_data"), hops, self._relays()):
+        if path := logic.route(data.get("rx_log_data"), hops, self.relays()):
             msg["r"] = path
         if not direct and self._again(station, conv, msg):
             return
         self._add(conv, msg, station.tag)
+        self.bot.async_message(station, conv, msg, bool(data.get("rx_log_data")))
 
     def _again(self, station: Station, conv: str, msg: dict[str, Any]) -> bool:
         """Czy tę wiadomość podał już inny nasz węzeł."""
@@ -273,7 +280,7 @@ class Chat:
         if not data.get("send_id") or not (found := self._find(data["send_id"])):
             return
         conv, msg = found
-        state = logic.delivery(msg.get("x", {}), data, self._relays())
+        state = logic.delivery(msg.get("x", {}), data, self.relays())
         if state != msg.get("x"):
             msg["x"] = state
             self._save()
@@ -286,6 +293,7 @@ class Chat:
 
     @callback
     def _on_link(self, station: Station, _data: dict[str, Any]) -> None:
+        station.linked = time.time()
         self.hass.async_create_task(self._async_link(station))
 
     @callback
@@ -379,7 +387,7 @@ class Chat:
         await self._config.async_save(self._config_data())
 
     def _config_data(self) -> dict[str, Any]:
-        return {"settings": self.settings, "users": self._users}
+        return {"settings": self.settings, "users": self._users, "bot": self.bot.data()}
 
     # ---- konta ----
 
@@ -611,8 +619,17 @@ class Chat:
         name = logic.channel_name(conv)
         if not self._able(user, conv):
             raise NetworkError("no_contact" if name is None else "no_channel")
-        station = self._pick(user, conv, wanted)
-        node = station.node
+        await self.async_transmit(self._pick(user, conv, wanted), conv, content, author, user.id)
+        if old is not None:
+            await self.async_delete([old["i"]])
+
+    async def async_transmit(
+        self, station: Station, conv: str, content: str, author: dict[str, Any], user_id: str | None = None
+    ) -> None:
+        """Nadaj gotową treść. Uprawnienia sprawdza ten, kto to wywołuje."""
+        node, name = station.node, logic.channel_name(conv)
+        if name is not None and name not in node.channels:
+            raise NetworkError("no_channel")
         if logic.size(content) > logic.limit_for(conv, node.node_name):
             raise NetworkError("too_long")
         if not node.online:
@@ -624,7 +641,7 @@ class Chat:
             self._pending = {"conv": conv, "text": content, "author": author, "done": done, "tag": station.tag}
             kind = ("direct", None) if name is None else ("channel", node.channels[name])
             self._pending["target"] = (station.tag, *kind)
-            context = Context(user_id=user.id)
+            context = Context(user_id=user_id)
             try:
                 if name is None:
                     await node.async_send_direct(conv[5:], content, context)
@@ -640,8 +657,26 @@ class Chat:
             if not done.done():
                 raise NetworkError("failed")
             await done
-        if old is not None:
-            await self.async_delete([old["i"]])
+
+    # ---- bot ----
+
+    @callback
+    def async_bot_changed(self) -> None:
+        """Zapisz dziennik i odśwież zakładkę „Bot”."""
+        self._config.async_delay_save(self._config_data, _SAVE_DELAY)
+        self._send_admins({"type": "bot"})
+
+    async def async_set_bot(self, change: dict[str, Any]) -> None:
+        """Zapisz ustawienia bota."""
+        self.bot.set(change)
+        await self._save_config()
+        self._send_admins({"type": "bot"})
+
+    @callback
+    def _send_admins(self, event: dict[str, Any]) -> None:
+        for send, user in list(self._listeners.items()):
+            if user.is_admin:
+                send(event)
 
     # ---- dawna historia ----
 

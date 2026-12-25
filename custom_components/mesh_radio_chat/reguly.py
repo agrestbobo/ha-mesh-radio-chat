@@ -1,0 +1,233 @@
+"""Reguły bota: sprawdzanie, dopasowanie i składanie odpowiedzi. Bez Home Assistanta, łatwe do sprawdzenia."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+import re
+from typing import Any
+
+from .logic import channel_name, is_public, size
+
+RULES_MAX = 50
+HOPS_ANY = 20  # tyle na suwaku oznacza „bez limitu”
+MATCHES = ("whole", "start", "contains")
+# Ustawienie: (od, do, domyślnie)
+LIMITS = {
+    "hops": (0, HOPS_ANY, 10),
+    "delay": (5, 60, 15),
+    "gap": (0, 600, 60),
+    "person": (0, 120, 2),
+    "day": (1, 300, 60),
+    "length": (60, 160, 130),
+}
+DEFAULT_BOT: dict[str, Any] = {"on": False, "skip": ["bot"], "rules": []}
+# Polskie i angielskie nazwy wstawek znaczą to samo
+INSERTS = {
+    "nadawca": "sender",
+    "godzina": "time",
+    "kanal": "channel",
+    "hopy": "hops",
+    "snr": "snr",
+    "trasa": "route",
+    "przekazniki": "relays",
+    "pierwszy": "first",
+    "ostatni": "last",
+    "encja": "state",
+}
+_TOKEN = re.compile(r"\{([a-z]+)(?::([a-z_]+\.[a-z0-9_]+)(?::([0-3]))?)?\}")
+_EMPTY = "\x00"
+
+# To, czego nikt obcy nie powinien wiedzieć o domu. Tego nie da się wyłączyć
+SECRET_DOMAINS = {"person", "device_tracker", "zone", "lock", "alarm_control_panel", "camera", "calendar"}
+SECRET_CLASSES = {
+    "occupancy", "presence", "motion", "moving", "door", "garage_door", "garage", "window", "opening", "lock",
+    "safety", "tamper", "gate",
+}  # fmt: skip
+
+
+def is_secret(entity_id: str, device_class: str | None) -> bool:
+    """Czy stan tej encji zdradza, kto jest w domu albo czy dom jest zamknięty."""
+    return entity_id.partition(".")[0] in SECRET_DOMAINS or device_class in SECRET_CLASSES
+
+
+def tokens(text: str) -> list[tuple[str, str | None]]:
+    """Wstawki użyte w odpowiedzi: nazwa i ewentualna encja."""
+    return [(INSERTS.get(found[1], found[1]), found[2]) for found in _TOKEN.finditer(text)]
+
+
+def states_in(text: str) -> list[tuple[str, str | None]]:
+    """Encje z liczbą miejsc po przecinku."""
+    return [(found[2], found[3]) for found in _TOKEN.finditer(text) if found[2]]
+
+
+def entities(text: str) -> list[str]:
+    """Encje użyte w odpowiedzi."""
+    return [entity for name, entity in tokens(text) if name == "state" and entity]
+
+
+def _words(value: Any, count: int = 20) -> list[str]:
+    items = value if isinstance(value, list) else []
+    clean = [" ".join(str(item).lower().split())[:40] for item in items]
+    return list(dict.fromkeys(item for item in clean if item))[:count]
+
+
+def is_everyones(rule: dict[str, Any]) -> bool:
+    """Czy odpowiedź może dostać obcy. Prywatnie też może napisać każdy."""
+    return rule["direct"] or any((name := channel_name(conv)) is not None and is_public(name) for conv in rule["chats"])
+
+
+def clean_rule(rule: dict[str, Any]) -> dict[str, Any]:
+    """Przyjmij tylko znane pola we właściwych granicach."""
+    chats = [str(conv)[:90] for conv in rule.get("chats") or [] if str(conv).startswith("mc:c:")]
+    limits = rule.get("limits") if isinstance(rule.get("limits"), dict) else {}
+    return {
+        "id": re.sub(r"[^a-z0-9]", "", str(rule.get("id") or ""))[:12],
+        "name": " ".join(str(rule.get("name") or "").split())[:40],
+        "on": rule.get("on") is True,
+        # Public czytają wszyscy, także ludzie, którzy o bota nie prosili
+        "chats": [conv for conv in dict.fromkeys(chats) if (channel_name(conv) or "").lower() != "public"][:40],
+        "direct": rule.get("direct") is True,
+        "node": str(rule.get("node") or "")[:12],
+        "match": rule["match"] if rule.get("match") in MATCHES else "whole",
+        "words": _words(rule.get("words")),
+        "answer": str(rule.get("answer") or "").replace("\r", "").strip()[:400],
+        "limits": {
+            key: max(low, min(high, int(limits[key]))) if isinstance(limits.get(key), int | float) else normal
+            for key, (low, high, normal) in LIMITS.items()
+        },
+    }
+
+
+def problem(rule: dict[str, Any], device_class: Callable[[str], str | None]) -> str | None:
+    """Dlaczego tej reguły nie można zapisać. None = w porządku."""
+    if not rule["words"]:
+        return "no_words"
+    if not rule["answer"]:
+        return "no_answer"
+    if not rule["chats"] and not rule["direct"]:
+        return "no_chats"
+    if any(
+        name not in INSERTS.values() or (name == "state") != bool(entity) for name, entity in tokens(rule["answer"])
+    ):
+        return "bad_insert"
+    if is_everyones(rule) and any(is_secret(item, device_class(item)) for item in entities(rule["answer"])):
+        return "secret"
+    return None
+
+
+def clean_bot(old: dict[str, Any], change: dict[str, Any]) -> dict[str, Any]:
+    """Ustawienia całego bota."""
+    new = {**DEFAULT_BOT, **old}
+    if isinstance(change.get("on"), bool):
+        new["on"] = change["on"]
+    if "skip" in change:
+        new["skip"] = _words(change["skip"])
+    if isinstance(change.get("rules"), list):
+        new["rules"] = [clean_rule(rule) for rule in change["rules"][:RULES_MAX] if isinstance(rule, dict)]
+    return new
+
+
+def matches(rule: dict[str, Any], text: str, names: tuple[str, ...] = ()) -> bool:
+    """Czy wiadomość uruchamia regułę. „Test!” i „@[węzeł] test” to też „test”."""
+    text = text.lower()
+    for name in names:
+        text = text.replace(f"@[{name.lower()}]", " ")
+    text = " ".join(text.split())
+    whole = re.sub(r"[\s.!?]+$", "", text)
+    for word in rule["words"]:
+        if rule["match"] == "whole":
+            found = whole == word
+        else:
+            edge = "^" if rule["match"] == "start" else r"(?<!\w)"
+            found = re.search(rf"{edge}{re.escape(word)}(?!\w)", text) is not None
+        if found:
+            return True
+    return False
+
+
+def skipped(skip: list[str], sender: str, text: str) -> bool:
+    """Innym botom nie odpowiadamy, bo dwa boty rozmawiałyby bez końca."""
+    return any(word in sender.lower() for word in skip) or text.lstrip().startswith("🤖")
+
+
+def allowed_now(
+    rule: dict[str, Any], log: list[dict[str, Any]], conv: str, sender: str, now: float, midnight: float
+) -> str | None:
+    """Limity reguły. Zwraca nazwę limitu, który zatrzymał odpowiedź."""
+    limits = rule["limits"]
+    mine = [row for row in log if row["r"] == rule["id"] and row["c"] == conv and not row.get("x")]
+    if any(now - row["t"] < limits["gap"] for row in mine):
+        return "gap"
+    if any(now - row["t"] < limits["person"] * 60 for row in mine if row["s"] == sender):
+        return "person"
+    if sum(row["t"] >= midnight for row in mine) >= limits["day"]:
+        return "day"
+    return None
+
+
+def trim_log(log: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Odrzucone wiadomości nie mogą wypchnąć odpowiedzi, z których liczą się limity."""
+    done = [row for row in log if not row.get("x")][-1000:]
+    refused = [row for row in log if row.get("x")][-100:]
+    return sorted(done + refused, key=lambda row: row["t"])
+
+
+def _plain(name: str) -> str:
+    """Nazwa przekaźnika bez ikonek, bo każda zajmuje kilka bajtów."""
+    return " ".join(re.sub(r"[^\w /.()-]", "", name).split()) or name
+
+
+def hop_text(hops: int, polish: bool) -> str:
+    """Liczba hopów słownie."""
+    if hops == 0:
+        return "bezpośrednio" if polish else "direct"
+    if not polish:
+        return f"{hops} hop{'s' if hops > 1 else ''}"
+    if hops == 1:
+        return "1 hop"
+    few = hops % 10 in (2, 3, 4) and hops % 100 not in (12, 13, 14)
+    return f"{hops} {'hopy' if few else 'hopów'}"
+
+
+def compose(answer: str, facts: dict[str, Any], polish: bool, limit: int) -> str | None:
+    """Odpowiedź gotowa do wysłania. Za długa jest skracana, a gdy i to nie pomoże, None."""
+    route = [_plain(name) for name in facts.get("route") or []]
+    via = "przez" if polish else "via"
+    snr = facts.get("snr")
+    number = f"{snr:.1f}".replace(".", ",") if polish and snr is not None else f"{snr:.1f}" if snr is not None else ""
+    base = {
+        "sender": facts.get("sender", ""),
+        "time": facts.get("time", ""),
+        "channel": facts.get("channel", ""),
+        "hops": hop_text(facts["hops"], polish) if isinstance(facts.get("hops"), int) else "",
+        "snr": f"SNR {number} dB" if number else "",
+        "first": route[0] if route else "",
+        "last": route[-1] if route else "",
+        "relays": " → ".join(route),
+        "route": (f"{via} {route[0]} … {route[-1]}" if len(route) > 1 else f"{via} {route[0]}") if route else "",
+    }
+    states = facts.get("states") or {}
+    # Najpierw ginie to, bez czego odpowiedź nadal ma sens
+    shorter: list[dict[str, str]] = [{}]
+    if len(route) > 1:
+        shorter.append({"route": f"{via} {route[-1]}", "relays": f"{route[0]} … {route[-1]}", "first": ""})
+    if route:
+        shorter.append({"route": "", "relays": "", "first": "", "last": ""})
+    if number:
+        shorter.append({**shorter[-1], "snr": ""})
+    for change in shorter:
+        values = base | change
+
+        def fill(found: re.Match[str], values: dict[str, str] = values) -> str:
+            name = INSERTS.get(found[1], found[1])
+            if name == "state":
+                return states.get((found[2], found[3]), "?")
+            return values.get(name) or _EMPTY
+
+        text = _TOKEN.sub(fill, answer)
+        # Pusta wstawka zabiera ze sobą przecinek albo dwukropek, który ją poprzedzał
+        text = re.sub(rf"\s*[,;:·|–-]?[ \t]*{_EMPTY}", "", text)
+        text = "\n".join(" ".join(line.split()) for line in text.split("\n")).strip(" ,;")
+        if text and size(text) <= limit:
+            return text
+    return None

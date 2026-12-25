@@ -17,11 +17,12 @@ Czat i bot dla radiowych sieci mesh opartych na LoRa® w Home Assistancie. Pierw
 - **Regiony** osobno dla każdego kanału.
 - **Mój czat:** każdy ustawia sobie wielkość tekstu, kolory, kolejność i wyciszanie kanałów.
 - **Powiadomienia na telefon** z odpowiedzią: wiadomości prywatne, wybrane kanały, oznaczenie, kanał alarmowy, brak węzła. Włączają się po przypisaniu telefonu do konta.
-- **Węzeł** (tylko administrator): nazwa, moc, pozycja (także z mapy), zegar, porządki w kontaktach, siła odbioru.
+- **Węzły** (tylko administrator): nazwa, moc, pozycja (także z mapy), zegar, porządki w kontaktach, siła odbioru.
 - **Przekaźniki** dodane w integracji MeshCore (tylko administrator): stan, sąsiedzi, ustawienia, regiony i polecenia. Hasło przekaźnika zostaje w MeshCore.
+- **Bot** (tylko administrator, po instalacji wyłączony): własne reguły „słowo → odpowiedź” na wybranych kanałach i w wiadomościach prywatnych. W odpowiedzi mogą być nadawca, hopy, trasa, SNR i stan z Home Assistanta. Każda reguła ma limity i podgląd, a dziennik pokazuje, co bot zrobił i czego nie wysłał.
 - **Trzy karty na dashboard:** nowe wiadomości, rozmowa, węzeł i radio.
 
-W przygotowaniu: bot z regułami i sterowanie domem przez radio. Zakres i kolejność prac: [docs/zakres.md](docs/zakres.md).
+W przygotowaniu: sterowanie domem przez radio. Zakres i kolejność prac: [docs/zakres.md](docs/zakres.md).
 
 ## Wymagania
 
@@ -35,7 +36,9 @@ W przygotowaniu: bot z regułami i sterowanie domem przez radio. Zakres i kolejn
 3. **Ustawienia → Urządzenia oraz usługi → Dodaj integrację → Mesh Radio Chat + Bot** i wybierz węzeł.
 4. W menu bocznym otwórz **Czat radiowy**, a w nim **Ustawienia → Kto co widzi** i zaznacz domownikom kanały.
 
-Integracja niczego nie nadaje sama. Wiadomość, advert i polecenie do przekaźnika wychodzą dopiero po kliknięciu.
+Integracja niczego nie nadaje sama, dopóki nie włączysz bota. Wiadomość, advert i polecenie do przekaźnika wychodzą dopiero po kliknięciu.
+
+Bot nigdy nie pisze na Public. Na kanałach publicznych i w wiadomościach prywatnych nie poda osób, lokalizacji, zamków, drzwi, okien, ruchu ani alarmu.
 
 ## Prywatność
 

@@ -4,6 +4,7 @@ const W = await import(`./wspolne.js${V}`);
 await import(`./rozmowa.js${V}`);
 await import(`./ustawienia.js${V}`);
 await import(`./wezel.js${V}`);
+await import(`./bot.js${V}`);
 const { t, el } = W;
 const LOADED = new URLSearchParams(V).get("v");
 
@@ -138,7 +139,7 @@ class Panel extends HTMLElement {
     const tab = (id, name = id) => el("button", { type: "button", role: "tab", "aria-selected": String(this._tab === id), onclick: () => this._switch(id) }, t(name));
     this._header1.replaceChildren(
       el("button", { class: "menu", type: "button", "aria-label": t("menu"), onclick: () => this.dispatchEvent(new Event("hass-toggle-menu", { bubbles: true, composed: true })) }, icon("M4 6h16M4 12h16M4 18h16")),
-      el("h1", {}, t("title")), ...(state.user.admin ? [el("nav", { role: "tablist" }, tab("chat"), tab("node", "nodeTab"), tab("relays"), tab("settings"))] : [el("span", { style: "flex:1" })]),
+      el("h1", {}, t("title")), ...(state.user.admin ? [el("nav", { role: "tablist" }, tab("chat"), tab("node", "nodeTab"), tab("relays"), tab("bot"), tab("settings"))] : [el("span", { style: "flex:1" })]),
       this._nodes(),
     );
   }

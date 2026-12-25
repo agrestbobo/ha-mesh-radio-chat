@@ -314,7 +314,7 @@ class BrowserTest(unittest.TestCase):
         self.item("#okolica").click()
         page.wait_for_timeout(100)
         self.assertFalse(page.get_by_label("Nadaje").is_visible())
-        page.get_by_role("tab", name="Węzeł").click()
+        page.get_by_role("tab", name="Węzły").click()
         self.shot("wezly")
         page.get_by_role("button", name="DZIALKA").click()
         page.locator(".people").wait_for()
@@ -334,7 +334,7 @@ class BrowserTest(unittest.TestCase):
 
     def test_relay_chart(self):
         self.open()
-        self.page.get_by_role("tab", name="Węzeł").click()
+        self.page.get_by_role("tab", name="Węzły").click()
         chart = self.page.locator("svg[role=img]")
         chart.wait_for()
         for days in ("24 h", "3 dni", "7 dni"):
@@ -351,7 +351,7 @@ class BrowserTest(unittest.TestCase):
 
     def tab_node(self, *flags):
         self.open(*flags)
-        self.page.get_by_role("tab", name="Węzeł").click()
+        self.page.get_by_role("tab", name="Węzły").click()
         self.page.get_by_role("heading", name="Mój węzeł").wait_for()
         self.page.locator(".people").wait_for()
 
@@ -448,6 +448,49 @@ class BrowserTest(unittest.TestCase):
     def test_no_relay(self):
         self.tab_relays("bezprzekaznika")
         self.page.locator("text=Nie masz jeszcze przekaźnika").wait_for()
+
+    def test_bot(self):
+        self.open()
+        self.page.get_by_role("tab", name="Bot").click()
+        self.page.get_by_role("button", name="Dodaj gotową").click()
+        self.page.locator("text=Wybierz, gdzie reguła ma słuchać.").wait_for()
+        self.assertEqual(self.page.locator(".chip", has_text="Public").count(), 0)
+        self.page.locator(".chip", has_text="Rodzina").click()
+        self.assertFalse(self.page.locator("text=Taką odpowiedź może dostać każdy").is_visible())
+        self.page.locator(".chip", has_text="#test").click()
+        self.assertTrue(self.page.locator("text=Taką odpowiedź może dostać każdy").is_visible())
+        self.page.locator(".out", has_text="@[Wędrowiec] ACK 12:01, 3 hopy przez Komin").wait_for()
+        self.page.locator("textarea").focus()
+        self.page.keyboard.press("End")
+        self.page.locator(".chip", has_text="+ kanał").click()
+        self.assertTrue(self.page.locator("textarea").input_value().endswith("{snr}{kanal}"))
+        self.page.locator(".chip", has_text="+ stan z Home").click()
+        self.page.get_by_placeholder("sensor.temperatura").fill("sensor.ogrod")
+        self.page.get_by_label("Miejsca po przecinku").select_option("1")
+        self.page.get_by_role("button", name="Wstaw stan").click()
+        self.assertTrue(self.page.locator("textarea").input_value().endswith("{encja:sensor.ogrod:1}"))
+        # Niezapisana reguła nie ginie po jednym kliknięciu
+        self.page.get_by_role("button", name="Dodaj pustą").click()
+        self.page.locator("text=Porzucić zmiany?").wait_for()
+        self.page.get_by_role("button", name="Zapisz regułę").click()
+        self.page.locator("text=Zapisano ✓").wait_for()
+        rule = self.calls("bot_set")[-1]["settings"]["rules"][0]
+        self.assertEqual((rule["chats"], rule["words"]), (["mc:c:Rodzina", "mc:c:#test"], ["test", "ping"]))
+        self.page.get_by_label("Bot odpowiada").check()
+        self.page.wait_for_timeout(100)
+        self.assertEqual(self.calls("bot_set")[-1], {"settings": {"on": True}})
+        self.page.locator(".log", has_text="ta sama osoba zbyt szybko").wait_for()
+        self.shot("bot")
+        self.page.get_by_role("button", name="Usuń regułę").click()
+        self.page.get_by_role("button", name="Na pewno usunąć regułę?").click()
+        self.page.locator("text=Nie ma jeszcze żadnej reguły").wait_for()
+
+    def test_bot_on_phone(self):
+        self.open("dwa", 390, 800)
+        self.page.get_by_role("tab", name="Bot").click()
+        self.page.get_by_role("button", name="Dodaj gotową").click()
+        self.page.get_by_label("Odpowiada z węzła").select_option("bbbbbb")
+        self.shot("bot-telefon")
 
     def test_advert_in_chat(self):
         self.open()

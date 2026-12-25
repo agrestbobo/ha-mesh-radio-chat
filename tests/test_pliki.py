@@ -31,9 +31,11 @@ class FilesTest(unittest.TestCase):
     def test_frontend_texts(self):
         source = (FRONT / "wspolne.js").read_text()
         polish, english = (
-            set(re.findall(r"(\w+): \"", source[source.index(f"const {name} = {{") :].split("\n};")[0]))
+            re.findall(r"(\w+): \"", source[source.index(f"const {name} = {{") :].split("\n};")[0])
             for name in ("pl", "en")
         )
+        self.assertEqual({key for key in polish if polish.count(key) > 1}, set(), "powtórzona nazwa tekstu")
+        polish, english = set(polish), set(english)
         self.assertEqual(polish, english)
         used = set()
         for file in FRONT.glob("*.js"):

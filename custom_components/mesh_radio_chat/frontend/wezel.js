@@ -28,7 +28,7 @@ const ago = (sec) => `${span(Math.max(0, sec))} ${t("ago")}`.trim();
 const stamp = (sec) => `${t("readAt")} ${W.when(sec)}${W.when(sec) === W.clock(sec) ? "" : ` ${W.clock(sec)}`}`;
 const TYPES = { 1: "tPerson", 2: "tRelay", 3: "tRoom", 4: "tSensor" };
 
-class Page extends HTMLElement {
+export class Page extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({ mode: "open" });

@@ -45,7 +45,11 @@ export const hass = ({ admin = true, empty = false, language = "pl" } = {}) => {
     region: ({ name, value }) => { relay.regions.v = value === "remove" ? relay.regions.v.filter((x) => x.name !== name) : value === "add" ? [...relay.regions.v, { name, level: 1, on: true }] : relay.regions.v.map((x) => (x.name === name ? { ...x, on: value === "on" } : x)); },
     login: () => { throw { code: "no_login" }; },
   };
+  const bot = { on: false, skip: ["bot"], rules: [] }, log = [{ t: now - 900, r: "r1", c: "mc:c:#test", s: "Wędrowiec", h: 6, m: "🤖 @[Wędrowiec] ACK 12:01, 6 hopów" }, { t: now - 800, r: "r1", c: "mc:c:#test", s: "Wędrowiec", h: 6, x: "person" }];
   const commands = {
+    bot: () => ({ settings: bot, log }),
+    bot_set: ({ settings: change }) => { if (change.rules?.some((x) => !x.words.length)) throw { code: "bot_no_words" }; Object.assign(bot, change); bot.rules.forEach((x, i) => { x.id ||= `r${i + 1}`; }); send({ type: "bot" }); return { settings: bot, log }; },
+    bot_preview: ({ rule }) => { const text = rule.answer.replace(/\{(\w+)[^}]*\}/g, (_, x) => ({ nadawca: "Wędrowiec", godzina: "12:01", hopy: "3 hopy", trasa: "przez Komin … Wieża Północ", snr: "SNR 5,5 dB" })[x] || "21,5 °C"); return { text, size: new TextEncoder().encode(text).length, limit: rule.limits.length, problem: rule.answer.includes("lock.") ? "secret" : !rule.chats.length && !rule.direct ? "no_chats" : null }; },
     node_info: () => node,
     node_set: ({ name, value }) => { if (name === "position") Object.assign(node, value); else if (name === "clock") node.drift = 0; else node[name] = value; return node; },
     contacts: () => contacts,

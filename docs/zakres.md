@@ -21,7 +21,9 @@
 - Reguła słucha na jednym lub kilku kanałach. Reaguje na całą wiadomość, jej początek albo słowo w środku.
 - Wstawki: nadawca, godzina, kanał, hopy, SNR, przekaźniki, trasa i dowolna encja Home Assistanta.
 - Limity dla każdej reguły: hopy, losowe opóźnienie, przerwa, ta sama osoba, liczba na dobę.
-- Podgląd odpowiedzi z licznikiem i lista rzeczy, które można pominąć, gdy odpowiedź jest za długa.
+- Podgląd odpowiedzi z licznikiem. Za długą odpowiedź bot skraca sam: pomija pierwszy przekaźnik, potem całą trasę, potem SNR.
+- Przy kilku węzłach regułę obsługuje wybrany węzeł albo ten, który usłyszał wiadomość.
+- Na kanale Public bot nigdy nie pisze.
 
 ## Uprawnienia
 
@@ -34,7 +36,7 @@
 
 - Sterowanie nigdy nie działa na kanale Public ani na kanałach z `#`.
 - Stare i powtórzone wiadomości są odrzucane.
-- Na kanały publiczne bot nie wyśle osób, lokalizacji, stanu zamków ani alarmu.
+- Na kanały publiczne i w wiadomościach prywatnych bot nie poda osób, lokalizacji, zamków, drzwi, okien, ruchu ani alarmu. Prywatnie też może napisać każdy.
 - Reguła z choć jednym kanałem publicznym nie może sterować.
 - Reguła wykonuje tylko wybraną akcję, osobno „włącz” i „wyłącz”.
 - Bot nie odpowiada innym botom i pilnuje limitów.

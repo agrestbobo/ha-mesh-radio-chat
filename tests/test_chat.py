@@ -56,7 +56,11 @@ sys.modules["homeassistant.core"].callback = lambda function: function
 sys.modules["homeassistant.core"].Context = lambda user_id: user_id
 sys.modules["homeassistant.helpers.storage"].Store = FakeStore
 sys.modules["homeassistant.exceptions"].HomeAssistantError = type("HomeAssistantError", (Exception,), {})
-sys.modules["homeassistant.util"].dt = types.SimpleNamespace(parse_datetime=datetime.fromisoformat)
+sys.modules["homeassistant.util"].dt = types.SimpleNamespace(
+    parse_datetime=datetime.fromisoformat,
+    now=datetime.now,
+    start_of_local_day=lambda: datetime.now().replace(hour=0, minute=0, second=0, microsecond=0),
+)
 sys.modules["mrc"] = types.ModuleType("mrc")
 sys.modules["mrc"].__path__ = [str(ROOT)]
 chat_module = importlib.import_module("mrc.chat")
@@ -161,6 +165,97 @@ class ChatTest(unittest.IsolatedAsyncioTestCase):
 
     def convs(self, who):
         return {conv["name"] for conv in self.chat.async_state(who)["convs"]}
+
+    async def bot(self, **change):
+        """Włączony bot z jedną regułą, bez czekania przed odpowiedzią."""
+        self.hass.config.language = "pl"
+        self.hass.async_create_background_task = lambda coro, _name: asyncio.create_task(coro)
+        self.hass.states.get = lambda _entity: None
+        rule = {
+            "on": True,
+            "chats": ["mc:c:Rodzina", "mc:c:#wlkp"],
+            "words": ["test"],
+            "answer": "🤖 {nadawca}: {hopy}",
+        }
+        rule |= {"limits": {"gap": 0, "person": 0}} | change
+        sys.modules["mrc.bot"].random = types.SimpleNamespace(uniform=lambda _low, _high: 0)
+        await self.chat.async_set_bot({"on": True, "rules": [rule]})
+
+    async def heard(self, *args, **more):
+        self.receive(*args, **{"rx_log_data": [{"path_len": 0}], **more})
+        for _ in range(8):
+            await asyncio.sleep(0)
+
+    def out(self):
+        return [text for _data, text in self.node.sent]
+
+    async def test_bot_answers(self):
+        await self.bot()
+        await self.heard("#wlkp", "Test!")
+        self.assertEqual(self.out(), ["🤖 Ktoś: bezpośrednio"])
+        self.assertEqual(self.node.sent[0][0]["scope"], "#wlkp")
+        last = self.chat.async_messages(ADMIN, "mc:c:#wlkp", None)["messages"][-1]
+        self.assertEqual((last["n"], last.get("u")), ("Bot", None))
+        self.assertEqual(self.chat.bot.log[-1]["m"], "🤖 Ktoś: bezpośrednio")
+        self.assertEqual(saved[next(key for key in saved if "bot" in saved[key])]["bot"]["log"], self.chat.bot.log)
+        self.assertNotIn({"type": "bot"}, self.got["ala"])
+
+    async def test_bot_stays_quiet(self):
+        await self.bot()
+        await self.heard("#wlkp", "test", rx_log_data=[])
+        self.assertEqual(self.chat.bot.log[-1]["x"], "old")
+        await self.heard("#wlkp", "test", hop_count=11)
+        self.assertEqual(self.chat.bot.log[-1]["x"], "hops")
+        for channel, text, sender in (
+            ("Public", "test", "Ola"),
+            ("#wlkp", "hej", "Ola"),
+            ("#wlkp", "test", "MiejskiBot"),
+            ("#wlkp", "test", "WEZEL"),
+        ):
+            await self.heard(channel, text, sender_name=sender)
+        await self.chat.async_set_bot({"on": False})
+        await self.heard("#wlkp", "test")
+        self.assertEqual(self.out(), [])
+        self.assertEqual(len(self.chat.bot.log), 2)
+
+    async def test_bot_limits_and_switch_while_waiting(self):
+        await self.bot(limits={"gap": 60})
+        self.receive("#wlkp", "test", rx_log_data=[1])
+        await self.heard("#wlkp", "test", sender_name="Ola")
+        self.assertEqual(len(self.out()), 1)
+        self.assertEqual([row.get("x") for row in self.chat.bot.log], [None, "gap"])
+        self.receive("Rodzina", "test", rx_log_data=[1])
+        await self.chat.async_set_bot({"on": False})
+        for _ in range(5):
+            await asyncio.sleep(0)
+        self.assertEqual(len(self.out()), 1)
+        self.assertIn("off", [row.get("x") for row in self.chat.bot.log])
+
+    async def test_bot_private(self):
+        await self.bot(chats=[], direct=True)
+        self.direct("test")
+        await asyncio.sleep(0)
+        self.assertEqual(self.chat.bot.log[-1]["x"], "old")  # tuż po połączeniu węzeł oddaje zaległości
+        self.chat.station().linked = 0
+        self.direct("test")
+        for _ in range(8):
+            await asyncio.sleep(0)
+        self.assertEqual(self.out(), ["🤖 Kolega: bezpośrednio"])
+
+    async def test_bot_refuses_bad_rule_and_long_answer(self):
+        with self.assertRaises(meshcore.NetworkError) as caught:
+            await self.bot(answer="{encja:lock.dom}")
+        self.assertEqual(caught.exception.code, "bot_secret")
+        self.assertEqual(self.chat.bot.settings["rules"], [])
+        await self.bot(answer="a" * 200)
+        await self.heard("#wlkp", "test")
+        self.assertEqual((self.out(), self.chat.bot.log[-1]["x"]), ([], "too_long"))
+
+    async def test_bot_failed_send(self):
+        await self.bot()
+        self.node.online = False
+        await self.heard("#wlkp", "test")
+        self.assertEqual(self.chat.bot.log[-1]["x"], "node_down")
 
     async def refused(self, code, *args):
         with self.assertRaises(meshcore.NetworkError) as caught:
