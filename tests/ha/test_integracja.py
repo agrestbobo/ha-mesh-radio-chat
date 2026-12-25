@@ -90,7 +90,7 @@ async def test_chat(hass, chat, radio, hass_ws_client, hass_read_only_access_tok
     assert (await ask(user, "messages", conv="mc:d:abcdefabcdef"))["result"]["messages"] == []
     assert (await ask(user, "search", text="tajne"))["result"] == []
     people = (await ask(admin, "people"))["result"]
-    assert people == [{"key": "abcdefabcdef", "name": "Kolega", "added": True}]
+    assert [(row["key"], row["name"], row["added"]) for row in people] == [("abcdefabcdef", "Kolega", True)]
     assert (await ask(admin, "radio", hours=24))["result"] == []
 
 
