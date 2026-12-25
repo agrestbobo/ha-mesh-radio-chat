@@ -32,8 +32,8 @@ RANGES = {
     "alarm_hours": (1, 72),
     "months": (1, 24),
     "limit": (50, 1000),
-    "limit_small": (20, 500),
-    "limit_direct": (100, 2000),
+    "limit_small": (50, 1000),
+    "limit_direct": (50, 1000),
     "offline": (1, 60),
 }
 

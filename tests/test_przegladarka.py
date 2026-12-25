@@ -258,6 +258,17 @@ class BrowserTest(unittest.TestCase):
         page.get_by_role("button", name="Wędrowiec", exact=True).last.click()
         self.assertEqual(menu.count(), 0)
 
+    def test_history_scale(self):
+        self.open()
+        self.page.get_by_role("tab", name="Ustawienia").click()
+        card = self.page.locator(".card", has=self.page.get_by_role("heading", name="Historia"))
+        ranges = card.locator("input").evaluate_all("list => list.map((x) => [x.min, x.max, x.value])")
+        self.assertEqual(
+            ranges, [["1", "24", "6"], ["50", "1000", "200"], ["50", "1000", "100"], ["50", "1000", "1000"]]
+        )
+        card.scroll_into_view_if_needed()
+        self.shot("historia")
+
     def test_relay_chart(self):
         self.open()
         self.page.get_by_role("tab", name="Ustawienia").click()

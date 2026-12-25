@@ -13,7 +13,7 @@ h2{margin:0;font-size:17px;font-weight:500}p{margin:0}.pills{display:flex;flex-w
 .channel{display:grid;grid-template-columns:minmax(0,1fr) 120px auto;align-items:center;gap:12px;min-height:52px}.channel span{overflow-wrap:anywhere}
 .channel label{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--secondary-text-color)}
 .stack{display:flex;flex-direction:column;gap:4px}
-.add{display:flex;gap:8px}@media(max-width:480px){.channel{grid-template-columns:minmax(0,1fr) 110px}.channel label{grid-column:1/-1}}`;
+.scale{display:grid;grid-template-columns:1fr auto 1fr;gap:8px}.scale span:last-child{text-align:right}.add{display:flex;gap:8px}@media(max-width:480px){.channel{grid-template-columns:minmax(0,1fr) 110px}.channel label{grid-column:1/-1}}`;
 
 // Jeden wspólny wykres: linie przekaźników na tle progów, pod spodem legenda od najsilniejszego
 const COLORS = ["#2196f3", "#ba68c8", "#ff7043", "#00bcd4", "#90a4ae"];
@@ -214,8 +214,9 @@ class Settings extends HTMLElement {
 
   _history() {
     return el("section", { class: "card" }, el("h2", {}, t("history")),
-      this._slider("months", t("months"), t("monthsUnit"), 1, 24, 1, 6), this._slider("limit", t("limit"), "", 50, 1000, 50, 200),
-      this._slider("limit_small", t("limitSmall"), "", 20, 500, 10, 100), this._slider("limit_direct", t("limitDirect"), "", 100, 2000, 100, 1000),
+      this._slider("months", t("months"), t("monthsUnit"), 1, 24, 1, 6),
+      // Jedna skala, żeby różnice było widać po samym położeniu suwaków
+      el("p", {}, t("limits")), ...[["limit", "limit", 200], ["limit_small", "limitSmall", 100], ["limit_direct", "limitDirect", 1000]].map(([key, label, normal]) => this._slider(key, t(label), "", 50, 1000, 50, normal)),
       el("p", { class: "muted" }, t("historyHelp")));
   }
 
@@ -224,7 +225,7 @@ class Settings extends HTMLElement {
     const text = (number) => `${label}: ${number} ${unit}`.trim();
     const title = el("span", {}, text(value));
     return el("div", { class: "stack" }, el("label", { class: "stack" }, title, el("input", { type: "range", min, max, step, value, oninput: (ev) => { title.textContent = text(ev.target.value); }, onchange: async (ev) => { await this._save({ [key]: Number(ev.target.value) }); this._draw(); } })),
-      el("div", { class: "row", style: "min-height:28px" }, el("span", { class: "muted" }, `${t("recommended")}: ${normal} ${unit}`.trim()), value !== normal && el("button", { class: "link", type: "button", onclick: async () => { await this._save({ [key]: normal }); this._draw(); } }, t("reset"))));
+      el("div", { class: "scale muted" }, el("span", {}, `${min} ${unit}`.trim()), el("span", {}, `${t("recommended")}: ${normal} ${unit}`.trim()), el("span", {}, `${max} ${unit}`.trim())), value !== normal && el("button", { class: "link", type: "button", style: "align-self:center", onclick: async () => { await this._save({ [key]: normal }); this._draw(); } }, t("reset")));
   }
 }
 if (!customElements.get("mesh-radio-chat-settings")) customElements.define("mesh-radio-chat-settings", Settings);
