@@ -6,6 +6,23 @@
 2. **Powiadomienia i karty:** nowe wiadomości, rozmowa, węzeł i radio.
 3. **Bot:** odpowiedzi, potem sterowanie prywatne, na końcu sterowanie z kanału i wyzwalacz dla własnych automatyzacji.
 
+## Czat
+
+- Lista rozmów: nowe z podglądem, reszta w jednym wierszu. Filtr: wszystkie, nowe, prywatne. Kanał zwykły, wyciszony lub ukryty.
+- Pisanie: ikonki (grupy, ostatnie, moje) i licznik bajtów na żywo, z podpisem konta i `@[nazwa]`.
+- Stan własnej wiadomości: czeka, ile przekaźników powtórzyło i które, dostarczona. Przy braku powtórzenia lub potwierdzenia „Wyślij ponownie”.
+- Cudza wiadomość: hopy, trasa, SNR i „Odpowiedz”.
+- Klikalne linki, starsze wiadomości pogrupowane dniami, wyszukiwanie, usuwanie z historii.
+- Kanał alarmowy: wyróżnienie przez wybrany czas i osobne powiadomienia.
+- Powiadomienia na telefon z odpowiedzią: prywatne, wybrane kanały, oznaczenie, brak węzła.
+
+## Bot
+
+- Reguła słucha na jednym lub kilku kanałach. Reaguje na całą wiadomość, jej początek albo słowo w środku.
+- Wstawki: nadawca, godzina, kanał, hopy, SNR, przekaźniki, trasa i dowolna encja Home Assistanta.
+- Limity dla każdej reguły: hopy, losowe opóźnienie, przerwa, ta sama osoba, liczba na dobę.
+- Podgląd odpowiedzi z licznikiem i lista rzeczy, które można pominąć, gdy odpowiedź jest za długa.
+
 ## Uprawnienia
 
 - Administrator widzi wszystko: kanały, wiadomości prywatne, bota i ustawienia.
@@ -17,6 +34,8 @@
 
 - Sterowanie nigdy nie działa na kanale Public ani na kanałach z `#`.
 - Stare i powtórzone wiadomości są odrzucane.
+- Na kanały publiczne bot nie wyśle osób, lokalizacji, stanu zamków ani alarmu.
+- Reguła z choć jednym kanałem publicznym nie może sterować.
 - Reguła wykonuje tylko wybraną akcję, osobno „włącz” i „wyłącz”.
 - Bot nie odpowiada innym botom i pilnuje limitów.
 
@@ -27,6 +46,7 @@ Dodatkowo: kod przy ważnych akcjach, dziennik poleceń, odpowiedź z prawdziwym
 - Po instalacji działa bez ustawiania czegokolwiek, także u kogoś z innymi kanałami.
 - **Moje** dla każdego konta, **wspólne** dla administratora, rzadkie w części **Zaawansowane**.
 - Suwaki, listy i przełączniki. Każda opcja ma opis i powrót do wartości domyślnej.
+- Kolory z motywu Home Assistanta, a do wyboru: moje wiadomości, cudze, nowe i alarm.
 
 ## Na później
 
