@@ -285,7 +285,7 @@ async def test_control(hass, world, monkeypatch):
     assert await async_setup_component(hass, "input_boolean", {"input_boolean": {"lampa": None}})
     rule = {"on": True, "chats": ["mc:c:Rodzina"], "words": ["włącz światło"], "limits": {"gap": 0, "person": 0}}
     rule |= {"answer": "Światło: {wynik}", "action": {"entity": "input_boolean.lampa", "service": "turn_on"}}
-    await chat.async_set_bot({"on": True, "control": True, "rules": [rule]})
+    await chat.async_set_bot({"on": True, "mode": "careful", "rules": [rule]})
     # Sekunda własnej odpowiedzi jest w MeshCore zarezerwowana, więc polecenie musi być z innej
     now = int(time.time()) - 30
 

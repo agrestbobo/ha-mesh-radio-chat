@@ -59,33 +59,46 @@ class RulesTest(unittest.TestCase):
             self.assertIsNone(R.problem(rule(answer=answer, chats=["mc:c:Rodzina"]), classes))
 
     def test_control_rules(self):
-        def why(**change):
+        def why(mode="careful", inside=(), **change):
             base = {"chats": ["mc:c:Rodzina"], "action": {"entity": "light.salon", "service": "turn_on"}}
-            return R.problem(rule(**{**base, **change}), lambda _entity: None)
+            one = rule(**{**base, **change})
+            return R.action_problem(one, mode, {one["action"]["entity"].partition(".")[0], *inside})
 
         def act(entity, service="turn_on"):
             return {"action": {"entity": entity, "service": service}}
 
         self.assertIsNone(why())
-        self.assertEqual(why(chats=["mc:c:Rodzina", "mc:c:#test"]), "control_public")
-        self.assertEqual(why(direct=True), "control_who")
-        self.assertIsNone(why(direct=True, people=["abcdefabcdef"]))
-        for entity, service in (
-            ("lock.dom", "unlock"),
-            ("alarm_control_panel.dom", "alarm_disarm"),
-            ("light.salon", "toggle"),
-            ("recorder.x", "purge"),
-            ("", ""),
-        ):
-            self.assertEqual(why(**act(entity, service)), "action", entity)
-        gate = act("cover.brama", "open_cover")
+        for mode in ("", "reply"):
+            self.assertEqual(why(mode), "control_mode")
+        for mode in ("careful", "full"):
+            self.assertEqual(why(mode, chats=["mc:c:Rodzina", "mc:c:#test"]), "control_public")
+            self.assertEqual(why(mode, direct=True), "control_who")
+            self.assertIsNone(why(mode, direct=True, people=["abcdefabcdef"]))
+            for entity, service in (("light.salon", "toggle"), ("recorder.x", "purge"), ("", "")):
+                self.assertEqual(why(mode, **act(entity, service)), "action", entity)
+        gate, lock = act("cover.brama", "open_cover"), act("lock.dom", "unlock")
+        # Ostrożnie: brama z kodem na kanale, zamków nie ma, także schowanych w skrypcie
         self.assertEqual(why(**gate), "control_code")
         self.assertIsNone(why(**gate, code="1234"))
         self.assertEqual(why(**gate, code="1234", direct=True, people=["abcdefabcdef"]), "control_code")
-        self.assertEqual(why(code="•"), "code_again")
+        self.assertEqual(why(**lock, code="1234"), "control_locked")
+        self.assertEqual(why(**act("script.x"), inside=("lock",)), "control_locked")
+        self.assertEqual(why(**act("script.x"), inside=("cover",)), "control_code")
+        # Bez ograniczeń: wystarczy zgoda, ale tylko na tę jedną czynność
+        self.assertEqual(why("full", **lock), "control_ack")
+        self.assertIsNone(why("full", **lock, ack="unlock lock.dom"))
+        self.assertEqual(why("full", **act("lock.dom", "open"), ack="unlock lock.dom"), "control_ack")
+        self.assertEqual(why("full", **act("script.x"), inside=("alarm_control_panel",)), "control_ack")
+        self.assertIsNone(why("full", **gate, ack="open_cover cover.brama", direct=True, people=["abcdefabcdef"]))
+        self.assertEqual(R.problem(rule(**act("light.x"), chats=["mc:c:Rodzina"], code="•"), None), "code_again")
         # Polecenie zawsze jest całą wiadomością, a kod bez sterowania nie ma sensu
         self.assertEqual(rule(**act("light.x"), match="contains")["match"], "whole")
         self.assertEqual((rule(code="1234")["code"], rule(**act("light.x"), code="12")["code"]), ("", ""))
+
+    def test_levels(self):
+        self.assertEqual([R.level({name}) for name in ("light", "switch", "lock")], ["", "notice", "risk"])
+        self.assertEqual(R.level({"script", "light", "cover"}), "risk")
+        self.assertEqual(R.level({"script"}, clear=False), "notice")
 
     def test_code(self):
         one = rule(chats=["mc:c:Rodzina"], action={"entity": "light.x", "service": "turn_on"}, code="1234")

@@ -1,0 +1,72 @@
+# Bot: zasady i bezpieczeństwo
+
+[English](bot.en.md)
+
+Bot jest po instalacji wyłączony. Widzi go i ustawia tylko administrator Home Assistanta, w zakładce **Bot**.
+
+## Tryby
+
+Przy pierwszym otwarciu bot pyta, co ma robić. Tryb można zmienić w każdej chwili.
+
+| Tryb | Co wolno |
+| --- | --- |
+| **Tylko odpowiada** | Odpisuje na słowa, np. „test”. Niczym nie steruje. |
+| **Steruje ostrożnie** | Światła, przełączniki, sceny, skrypty, ogrzewanie i inne. Bramy i rolety tylko z kodem i na kanale z tajnym kluczem. Zamki i alarm są niedostępne, także schowane w skrypcie. |
+| **Steruje bez ograniczeń** | Wszystkie urządzenia. Przy ryzykownych jest czerwone ostrzeżenie i zgoda „Rozumiem ryzyko”. |
+
+Po zmianie trybu reguły, które przestały pasować, wyłączają się, ale nie znikają. Przy każdej jest powód.
+
+## Czego bot nie zrobi w żadnym trybie
+
+- Nie napisze na kanale Public.
+- Nie wykona polecenia z Public ani z kanału z `#`. Pisać tam może każdy, a kod zobaczyliby wszyscy.
+- Nie poda na kanale publicznym ani prywatnie niezaznaczonym osobom: osób, lokalizacji, zamków, drzwi, okien, ruchu, alarmu, kamer i kalendarza. Własnego pomocnika, np. „ktoś jest w domu”, nie rozpozna, więc nie wstawiaj go do takich odpowiedzi.
+- Nie odpowie innemu botowi: pomija nadawców z podanym tekstem w nazwie i wiadomości zaczynające się od 🤖.
+
+## Kod
+
+Wymyślasz go przy regule: 4–8 cyfr. Dopisuje się go na końcu polecenia, np. „otwórz bramę 4821”.
+
+- Chroni przed kimś, kto zna polecenie, ale nie kod.
+- Widzą go wszyscy na tym kanale i zostaje w historii rozmowy. Nie używaj PIN-u do alarmu ani telefonu.
+- Bez kodu lub ze złym bot milczy i zapisuje to w dzienniku. Po 5 złych kodach w ciągu godziny reguła milknie.
+
+## Kto może sterować
+
+- **Prywatnie:** tylko osoby zaznaczone w regule. Liczy się klucz urządzenia, a nie nazwa, którą może wpisać każdy. Zgubione urządzenie trzeba odznaczyć.
+- **Na kanale z tajnym kluczem:** każdy, kto ma klucz tego kanału.
+
+## Nagrania
+
+Radio słyszy każdy w okolicy. Zaszyfrowaną wiadomość można nagrać i nadać drugi raz, nawet nie wiedząc, co w niej jest. Kod nie pomaga, bo jest w środku nagrania.
+
+- **Na kanale** bot to wykryje. Polecenie działa raz i najwyżej 5 minut po nadaniu, więc urządzenie nadawcy musi mieć dobrze ustawiony zegar.
+- **Prywatnie** MeshCore nie podaje czasu nadania, więc nagranie mogłoby zadziałać.
+
+Do ważnych rzeczy używaj kanału z tajnym kluczem i kodu.
+
+## Jak integracja rozpoznaje ryzyko
+
+| Poziom | Co |
+| --- | --- |
+| Zwykły | światła, wentylatory, odtwarzacze, odkurzacze |
+| Uwaga | przełączniki, przyciski, ogrzewanie, zawory, syreny |
+| Ryzyko | zamki, alarm, bramy i rolety |
+
+Liczy się typ encji w Home Assistancie. Integracja zagląda też do skryptów, scen, automatyzacji i grup, i sprawdza je ponownie przed wykonaniem polecenia.
+
+**Nie wykryje wszystkiego**, na przykład:
+
+- elektrozaczepu podłączonego pod zwykły przełącznik,
+- encji wyliczanej szablonem,
+- skryptu uruchamianego przez inny skrypt jego nazwą.
+
+Decyzja i odpowiedzialność należą do Ciebie. Alarm, który wymaga PIN-u, uruchamiaj własnym skryptem.
+
+## Przykład: światło w salonie
+
+1. Wybierz tryb **Steruje ostrożnie**.
+2. Kliknij **Dodaj przykład: włącz światło**, zaznacz kanał z tajnym kluczem i wybierz lampę.
+3. **Wypróbuj teraz** zapali lampę bez nadawania.
+4. Zapisz. Od tej chwili „włącz światło” napisane na tym kanale z innego urządzenia zapali lampę, a bot odpisze, czy naprawdę się zapaliła.
+5. **Powiel regułę** i zmień czynność na „wyłącz”.

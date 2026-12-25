@@ -1,0 +1,72 @@
+# Bot: rules and safety
+
+[Polski](bot.md)
+
+The bot is off after installation. Only a Home Assistant administrator can see it and set it up, on the **Bot** tab.
+
+## Modes
+
+When you open the tab for the first time, the bot asks what it should do. You can change the mode at any time.
+
+| Mode | What is allowed |
+| --- | --- |
+| **Only replies** | Replies to words such as “test”. Controls nothing. |
+| **Controls carefully** | Lights, switches, scenes, scripts, heating and more. Gates and blinds only with a code and on a channel with a secret key. Locks and the alarm are not available, even when hidden in a script. |
+| **Controls without limits** | All devices. Risky ones show a red warning and need “I understand the risk”. |
+
+After a mode change, rules that no longer fit are turned off, not deleted. Each one shows the reason.
+
+## What the bot never does, in any mode
+
+- It does not write on the Public channel.
+- It does not carry out commands from Public or from channels with `#`. Anyone can write there, and everyone would see the code.
+- On public channels, and privately to people who are not chosen, it does not tell about people, locations, locks, doors, windows, motion, the alarm, cameras or the calendar. It cannot recognise your own helper such as “someone is home”, so do not put one in such replies.
+- It does not reply to another bot: it skips senders with the given text in the name and messages starting with 🤖.
+
+## Code
+
+You make it up for each rule: 4–8 digits. It is written at the end of the command, e.g. “open gate 4821”.
+
+- It protects against someone who knows the command but not the code.
+- Everyone on that channel can see it, and it stays in the conversation history. Do not use your alarm or phone PIN.
+- Without a code or with a wrong one, the bot stays silent and writes it to the log. After 5 wrong codes within an hour the rule goes silent.
+
+## Who may control
+
+- **Privately:** only the people chosen in the rule. The device key counts, not the name, which anyone can type. Untick a lost device.
+- **On a channel with a secret key:** anyone who has the key of that channel.
+
+## Recordings
+
+Anyone nearby can hear the radio. An encrypted message can be recorded and sent again, even without knowing what is in it. The code does not help, because it is inside the recording.
+
+- **On a channel** the bot detects this. A command works once and at most 5 minutes after sending, so the sender's device needs a correct clock.
+- **Privately** MeshCore gives no sending time, so a recording could work.
+
+For important things use a channel with a secret key and a code.
+
+## How the integration recognises risk
+
+| Level | What |
+| --- | --- |
+| Normal | lights, fans, media players, vacuums |
+| Caution | switches, buttons, heating, valves, sirens |
+| Risk | locks, the alarm, gates and blinds |
+
+The entity type in Home Assistant counts. The integration also looks inside scripts, scenes, automations and groups, and checks them again before carrying out a command.
+
+**It cannot detect everything**, for example:
+
+- a door strike wired to an ordinary switch,
+- an entity computed by a template,
+- a script run by another script by its name.
+
+The decision and the responsibility are yours. If your alarm needs a PIN, run it with your own script.
+
+## Example: living room light
+
+1. Choose the **Controls carefully** mode.
+2. Click **Add an example: turn on a light**, choose a channel with a secret key and pick the lamp.
+3. **Try it now** turns the lamp on without transmitting.
+4. Save. From now on “light on”, written on that channel from another device, turns the lamp on, and the bot replies whether it really did.
+5. Use **Duplicate rule** and change the action to “turn off”.

@@ -21,7 +21,7 @@ LIMITS = {
     "day": (1, 300, 60),
     "length": (60, 160, 130),
 }
-DEFAULT_BOT: dict[str, Any] = {"on": False, "control": False, "skip": ["bot", "bocik"], "rules": []}
+DEFAULT_BOT: dict[str, Any] = {"on": False, "mode": "", "skip": ["bot", "bocik"], "rules": []}
 # Polskie i angielskie nazwy wstawek znaczą to samo
 INSERTS = {
     "nadawca": "sender",
@@ -39,19 +39,35 @@ INSERTS = {
 _TOKEN = re.compile(r"\{([a-z]+)(?::([a-z_]+\.[a-z0-9_]+)(?::([0-3]))?)?\}")
 _EMPTY = "\x00"
 
-# Czym można sterować. Zamków i alarmu celowo tu nie ma
+# Tryb bota. Pusty = administrator jeszcze nie wybrał, działa jak „reply”
+MODES = ("reply", "careful", "full")
+# Czynności bez dodatkowych pól. Bardziej złożone można zamknąć w skrypcie
+_SWITCH = ("turn_on", "turn_off")
 ACTIONS = {
-    "light": ("turn_on", "turn_off"),
-    "switch": ("turn_on", "turn_off"),
-    "input_boolean": ("turn_on", "turn_off"),
-    "fan": ("turn_on", "turn_off"),
+    "light": _SWITCH,
+    "switch": _SWITCH,
+    "input_boolean": _SWITCH,
+    "fan": _SWITCH,
+    "humidifier": _SWITCH,
+    "siren": _SWITCH,
+    "climate": _SWITCH,
+    "water_heater": _SWITCH,
+    "media_player": (*_SWITCH, "media_play", "media_pause", "media_stop"),
+    "vacuum": ("start", "stop", "return_to_base"),
+    "lawn_mower": ("start_mowing", "pause", "dock"),
     "scene": ("turn_on",),
     "script": ("turn_on",),
     "automation": ("trigger",),
     "button": ("press",),
-    "cover": ("open_cover", "close_cover"),
+    "input_button": ("press",),
+    "valve": ("open_valve", "close_valve"),
+    "cover": ("open_cover", "close_cover", "stop_cover"),
+    "lock": ("lock", "unlock", "open"),
+    "alarm_control_panel": ("alarm_arm_home", "alarm_arm_away", "alarm_arm_night", "alarm_disarm"),
 }
-CAREFUL = {"cover"}  # brama i rolety: zawsze kod i tylko kanał z tajnym kluczem
+LOCKED = {"lock", "alarm_control_panel"}  # w trybie ostrożnym niedostępne
+GATES = {"cover"}  # w trybie ostrożnym tylko z kodem i na kanale z tajnym kluczem
+NOTICE = {"switch", "button", "input_button", "climate", "water_heater", "valve", "siren"}
 SAME_CODE = "•"  # panel nie dostaje kodu, tylko ten znak
 CLOCK = 300  # o tyle sekund może różnić się zegar nadawcy
 TRIES = 5  # po tylu złych kodach w godzinie reguła milknie
@@ -104,17 +120,35 @@ def clean_action(action: Any) -> dict[str, str] | None:
     return {"entity": str(action.get("entity") or "")[:255], "service": str(action.get("service") or "")[:20]}
 
 
-def action_problem(rule: dict[str, Any]) -> str | None:
-    """Dlaczego ta reguła nie może sterować domem."""
-    domain = rule["action"]["entity"].partition(".")[0]
-    if rule["action"]["service"] not in ACTIONS.get(domain, ()):
+def level(domains: set[str], clear: bool = True) -> str:
+    """Jak ryzykowna jest czynność: „risk”, „notice” albo „”."""
+    if domains & (LOCKED | GATES):
+        return "risk"
+    return "notice" if domains & NOTICE or not clear else ""
+
+
+def action_mark(action: dict[str, str]) -> str:
+    """Zgoda na ryzyko dotyczy jednej czynności na jednym urządzeniu."""
+    return f"{action['service']} {action['entity']}"
+
+
+def action_problem(rule: dict[str, Any], mode: str, domains: set[str]) -> str | None:
+    """Dlaczego ta reguła nie może sterować. domains = typy wszystkiego, czego dotknie czynność."""
+    if rule["action"]["service"] not in ACTIONS.get(rule["action"]["entity"].partition(".")[0], ()):
         return "action"
     if any(is_public(channel_name(conv) or "") for conv in rule["chats"]):
         return "control_public"
     if rule["direct"] and not rule["people"]:
         return "control_who"
-    if domain in CAREFUL and (not rule["code"] or rule["direct"]):
-        return "control_code"
+    if mode not in ("careful", "full"):
+        return "control_mode"
+    if mode == "careful":
+        if domains & LOCKED:
+            return "control_locked"
+        if domains & GATES and (not rule["code"] or rule["direct"]):
+            return "control_code"
+    elif level(domains) == "risk" and rule["ack"] != action_mark(rule["action"]):
+        return "control_ack"
     return None
 
 
@@ -133,6 +167,7 @@ def clean_rule(rule: dict[str, Any]) -> dict[str, Any]:
         "node": str(rule.get("node") or "")[:12],
         "action": (action := clean_action(rule.get("action"))),
         "code": code if action and re.fullmatch(rf"\d{{4,8}}|{SAME_CODE}", code := str(rule.get("code") or "")) else "",
+        "ack": str(rule.get("ack") or "")[:300] if action else "",
         # Polecenie musi być całą wiadomością, żeby nie zadziałało przypadkiem w rozmowie
         "match": rule["match"] if rule.get("match") in MATCHES and not action else "whole",
         "words": _words(rule.get("words")),
@@ -145,7 +180,7 @@ def clean_rule(rule: dict[str, Any]) -> dict[str, Any]:
 
 
 def problem(rule: dict[str, Any], device_class: Callable[[str], str | None]) -> str | None:
-    """Dlaczego tej reguły nie można zapisać. None = w porządku."""
+    """Dlaczego tej reguły nie można zapisać. None = w porządku. Sterowanie sprawdza action_problem."""
     if not rule["words"]:
         return "no_words"
     if not rule["answer"]:
@@ -158,8 +193,6 @@ def problem(rule: dict[str, Any], device_class: Callable[[str], str | None]) -> 
         return "bad_insert"
     if rule["code"] == SAME_CODE:
         return "code_again"
-    if rule["action"] and (found := action_problem(rule)):
-        return found
     if is_everyones(rule) and any(is_secret(item, device_class(item)) for item in entities(rule["answer"])):
         return "secret"
     return None
@@ -170,8 +203,8 @@ def clean_bot(old: dict[str, Any], change: dict[str, Any]) -> dict[str, Any]:
     new = {**DEFAULT_BOT, **old}
     if isinstance(change.get("on"), bool):
         new["on"] = change["on"]
-    if isinstance(change.get("control"), bool):
-        new["control"] = change["control"]
+    if change.get("mode") in MODES:
+        new["mode"] = change["mode"]
     if "skip" in change:
         new["skip"] = _words(change["skip"])
     if isinstance(change.get("rules"), list):

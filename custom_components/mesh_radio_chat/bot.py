@@ -12,30 +12,13 @@ from typing import TYPE_CHECKING, Any
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.util import dt as dt_util
 
-from . import logic, reguly
+from . import logic, reguly, sterowanie
 from .meshcore import NetworkError
 
 if TYPE_CHECKING:
     from .chat import Chat, Station
 
 _LOGGER = logging.getLogger(__name__)
-_EXPECTED = {
-    "turn_on": ("on",),
-    "turn_off": ("off",),
-    "open_cover": ("open", "opening"),
-    "close_cover": ("closed", "closing"),
-}
-_WAIT = 10  # tyle sekund urządzenie ma na zmianę stanu
-_STATES = {
-    "on": ("włączone", "on"),
-    "off": ("wyłączone", "off"),
-    "open": ("otwarte", "open"),
-    "opening": ("otwiera się", "opening"),
-    "closed": ("zamknięte", "closed"),
-    "closing": ("zamyka się", "closing"),
-    "done": ("wykonane", "done"),
-    "failed": ("nie udało się", "failed"),
-}
 _SETTLED = 60  # sekundy po połączeniu, w których węzeł oddaje zaległe wiadomości
 
 
@@ -66,7 +49,15 @@ class Bot:
 
     def public(self) -> dict[str, Any]:
         """Dla panelu, bez kodów."""
-        rules = [{**rule, "code": reguly.SAME_CODE if rule["code"] else ""} for rule in self.settings["rules"]]
+        rules = [
+            {
+                **rule,
+                "code": reguly.SAME_CODE if rule["code"] else "",
+                "why": self._control_problem(rule),
+                "risk": bool(rule["action"]) and self._touches(rule["action"]["entity"])["level"] == "risk",
+            }
+            for rule in self.settings["rules"]
+        ]
         return {"settings": {**self.settings, "rules": rules}, "log": self.log[-100:]}
 
     @callback
@@ -81,9 +72,32 @@ class Bot:
         state = self._hass.states.get(entity_id)
         return state.attributes.get("device_class") if state else None
 
+    def _touches(self, entity: str) -> dict[str, Any]:
+        """Czego dotknie czynność i jak jest to ryzykowne."""
+        try:
+            found, clear = sterowanie.contents(self._hass, entity)
+        except Exception:  # noqa: BLE001 - zmiana w Home Assistancie nie może zatrzymać bota
+            _LOGGER.exception("Nie udało się sprawdzić, czego używa %s", entity)
+            found, clear = {entity}, False
+        domains = {item.partition(".")[0] for item in found}
+        risky = sorted(
+            item for item in found - {entity} if item.partition(".")[0] in reguly.LOCKED | reguly.GATES | reguly.NOTICE
+        )
+        names = []
+        for item in risky[:10]:
+            state = self._hass.states.get(item)
+            names.append(str((state.attributes.get("friendly_name") if state else None) or item))
+        return {"level": reguly.level(domains, clear), "found": names, "clear": clear, "domains": domains}
+
+    def _control_problem(self, rule: dict[str, Any]) -> str | None:
+        """Czy tryb bota pozwala na tę czynność. Skrypt mógł się zmienić po zapisaniu reguły."""
+        if not rule["action"]:
+            return None
+        return reguly.action_problem(rule, self.settings["mode"], self._touches(rule["action"]["entity"])["domains"])
+
     def set(self, change: dict[str, Any]) -> None:
         """Zapisz ustawienia. Zła reguła nie zostaje przyjęta."""
-        new = reguly.clean_bot(self.settings, change)
+        old, new = self.settings, reguly.clean_bot(self.settings, change)
         used: set[str] = set()
         codes = {rule["id"]: rule["code"] for rule in self.settings["rules"]}
         for rule in new["rules"]:
@@ -95,22 +109,34 @@ class Bot:
             if found := reguly.problem(rule, self._class):
                 raise NetworkError(f"bot_{found}", rule["name"])
         self.settings = new
+        for rule in new["rules"]:
+            if not rule["on"] or not (found := self._control_problem(rule)):
+                continue
+            # Po zmianie trybu reguły, które przestały pasować, wyłączają się, ale nie znikają
+            if "rules" in change:
+                self.settings = old
+                raise NetworkError(f"bot_{found}", rule["name"])
+            rule["on"] = False
 
     def preview(self, rule: dict[str, Any]) -> dict[str, Any]:
         """Jak wyglądałaby odpowiedź na przykładową wiadomość."""
         rule = reguly.clean_rule(rule)
         problem = reguly.problem({**rule, "code": rule["code"].replace(reguly.SAME_CODE, "0000")}, self._class)
+        problem = problem or self._control_problem(rule)
+        touches = self._touches(rule["action"]["entity"]) if rule["action"] else {}
+        touches.pop("domains", None)
         names = list(self._chat.relays().values())[:2] or ["Wieża Północ", "Komin"]
         conv = rule["chats"][0] if rule["chats"] else ""
         facts = {"sender": "Wędrowiec", "hops": 3, "snr": 5.5, "route": [names[0], "Las", names[-1]]}
         if rule["action"]:
-            facts["result"] = self._word({"turn_off": "off", "turn_on": "on"}.get(rule["action"]["service"], "done"))
+            facts["result"] = self._word((sterowanie.expected(rule["action"]) or ("done",))[0])
         text = self._answer(rule, conv, facts, self._limit(rule, conv))
         return {
             "text": text or "",
             "size": logic.size(text or ""),
             "limit": self._limit(rule, conv),
             "problem": problem or (None if text else "too_long"),
+            "touches": touches,
         }
 
     def _limit(self, rule: dict[str, Any], conv: str) -> int:
@@ -120,40 +146,16 @@ class Bot:
     # ---- sterowanie ----
 
     def _word(self, state: str) -> str:
-        words = _STATES.get(state)
-        return words[0 if self._hass.config.language == "pl" else 1] if words else state
+        return sterowanie.word(state, self._hass.config.language == "pl")
 
     async def async_try(self, rule: dict[str, Any]) -> str:
         """Wykonaj czynność z reguły od razu, bez radia. Tylko dla administratora."""
         rule = reguly.clean_rule(rule)
-        domain = (rule["action"] or {}).get("entity", "").partition(".")[0]
-        if not rule["action"] or rule["action"]["service"] not in reguly.ACTIONS.get(domain, ()):
-            raise NetworkError("bot_action")
-        return self._word(await self._act(rule["action"]))
-
-    async def _act(self, action: dict[str, str]) -> str:
-        """Wykonaj i sprawdź, czy urządzenie naprawdę zmieniło stan."""
-        entity, service = action["entity"], action["service"]
-        state = self._hass.states.get(entity)
-        if state is None or state.state == "unavailable":
-            return "failed"
-        try:
-            async with asyncio.timeout(_WAIT):
-                await self._hass.services.async_call(
-                    entity.partition(".")[0], service, {"entity_id": entity}, blocking=True
-                )
-        except Exception as err:  # noqa: BLE001 - nadawca ma dostać odpowiedź także wtedy, gdy się nie uda
-            _LOGGER.warning("Bot: %s %s: %s", service, entity, err)
-            return "failed"
-        # Scena, skrypt i przycisk nie mają stanu, który by to potwierdził
-        if entity.partition(".")[0] in ("scene", "script", "automation", "button"):
-            return "done"
-        for _ in range(round(_WAIT * 4)):
-            state = self._hass.states.get(entity)
-            if state is not None and state.state in _EXPECTED[service]:
-                return str(state.state)
-            await asyncio.sleep(0.25)
-        return "failed"
+        found = self._control_problem(rule) if rule["action"] else "action"
+        # Kanał, osoby i kod nie mają tu znaczenia, bo klika administrator
+        if found in ("action", "control_mode", "control_locked", "control_ack"):
+            raise NetworkError(f"bot_{found}")
+        return self._word(await sterowanie.act(self._hass, rule["action"]))
 
     # ---- odpowiadanie ----
 
@@ -189,7 +191,8 @@ class Bot:
         if not mine:
             reason = "who"
         elif rule["action"] and not reason:
-            reason = "control_off" if not self.settings["control"] else None
+            if problem := self._control_problem(rule):
+                reason = "control_off" if problem == "control_mode" else "risk"
             reason = reason or reguly.command_problem(rule, self.log, self._used, mark, now)
         if how == "code":
             reason = reason or "code"
@@ -228,7 +231,7 @@ class Bot:
         self, station: Station, rule: dict[str, Any], conv: str, facts: dict[str, Any], row: dict[str, Any]
     ) -> None:
         if rule["action"]:
-            result = await self._act(rule["action"])
+            result = await sterowanie.act(self._hass, rule["action"])
             row["a"] = result
             facts["result"] = self._word(result)
             self._chat.async_bot_changed()

@@ -563,7 +563,15 @@ class BrowserTest(unittest.TestCase):
         self.open("", 1280, 1700)
         self.page.get_by_role("tab", name="Bot").click()
         self.page.get_by_label("Bot odpowiada").check()
-        self.page.get_by_label("Sterowanie domem").check()
+        # Pierwsze pytanie: tryb. Dopóki bot tylko odpowiada, sterowania nie ma w regułach
+        self.assertEqual(self.page.locator(".mode").count(), 3)
+        self.assertEqual(self.page.get_by_role("button", name="Dodaj przykład").count(), 0)
+        self.shot("bot-tryby")
+        self.page.locator(".mode", has_text="Steruje ostrożnie").click()
+        self.page.locator("text=Tryb: Steruje ostrożnie").wait_for()
+        self.page.locator("summary", has_text="Zasady i bezpieczeństwo").click()
+        self.assertTrue(self.page.get_by_text("Zaszyfrowaną wiadomość można nagrać").is_visible())
+        self.page.locator("summary", has_text="Zasady i bezpieczeństwo").click()
         self.page.get_by_role("button", name="Dodaj przykład: włącz światło").click()
         # Kanałów publicznych nie da się nawet zaznaczyć
         self.assertEqual(self.page.locator(".chip", has_text="#okolica").count(), 0)
@@ -571,7 +579,7 @@ class BrowserTest(unittest.TestCase):
         self.assertFalse(self.page.get_by_text("Od kogo prywatnie").is_visible())
         self.page.locator(".chip", has_text="Wiadomości prywatne").click()
         self.page.locator(".chip", has_text="Kolega").click()
-        self.page.get_by_label("Urządzenie").fill("lock.dom")
+        self.page.get_by_label("Urządzenie").fill("recorder.x")
         self.assertEqual(self.page.get_by_label("Czynność").count(), 0)
         self.page.get_by_label("Urządzenie").fill("light.salon")
         self.assertEqual(self.page.get_by_label("Czynność").locator("option").all_text_contents(), ["włącz", "wyłącz"])
@@ -593,6 +601,30 @@ class BrowserTest(unittest.TestCase):
         rules = self.calls("bot_set")[-1]["settings"]["rules"]
         self.assertEqual([item["action"]["service"] for item in rules], ["turn_on", "turn_off"])
         self.assertEqual(rules[1]["code"], "")
+
+    def test_bot_risk(self):
+        self.open("tryb", 1280, 1700)
+        self.page.get_by_role("tab", name="Bot").click()
+        self.page.get_by_role("button", name="Dodaj przykład: włącz światło").click()
+        self.page.locator(".chip", has_text="Rodzina").click()
+        self.page.get_by_label("Urządzenie").fill("switch.furtka")
+        self.page.locator(".warn:not(.red)", has_text="Jeśli to otwiera drzwi").wait_for()
+        self.page.get_by_label("Urządzenie").fill("script.wychodze")
+        self.page.locator(".warn.red", has_text="Używa: Drzwi wejściowe").wait_for()
+        self.page.get_by_role("button", name="Zapisz regułę").click()
+        self.page.locator("text=Zaznacz „Rozumiem ryzyko”.").wait_for()
+        self.page.get_by_label("Rozumiem ryzyko").check()
+        # Zgoda dotyczy jednego urządzenia, przy innym trzeba zaznaczyć ją od nowa
+        self.page.get_by_label("Urządzenie").fill("lock.dom")
+        self.page.locator(".warn.red").wait_for()
+        self.page.wait_for_timeout(500)
+        self.assertFalse(self.page.get_by_label("Rozumiem ryzyko").is_checked())
+        self.page.get_by_label("Rozumiem ryzyko").check()
+        self.page.wait_for_timeout(500)
+        self.shot("bot-ryzyko")
+        self.page.get_by_role("button", name="Zapisz regułę").click()
+        self.page.locator("text=Zapisano ✓").wait_for()
+        self.assertEqual(self.calls("bot_set")[-1]["settings"]["rules"][0]["ack"], "lock lock.dom")
 
     def test_bot_on_phone(self):
         self.open("dwa", 390, 800)

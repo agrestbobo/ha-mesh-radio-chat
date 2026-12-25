@@ -47,6 +47,7 @@ for name in (
     "homeassistant.core",
     "homeassistant.exceptions",
     "homeassistant.helpers",
+    "homeassistant.helpers.entity_registry",
     "homeassistant.helpers.event",
     "homeassistant.helpers.storage",
     "homeassistant.util",
@@ -288,10 +289,12 @@ class ChatTest(unittest.IsolatedAsyncioTestCase):
                 lamp[data["entity_id"]] = service.removeprefix("turn_")
 
         self.hass.services.async_call = call
+        await self.chat.async_set_bot({"mode": "careful"})
         rule = {"chats": ["mc:c:Rodzina"], "words": ["włącz światło"], "answer": "{nadawca}: {wynik}"}
         await self.bot(**rule, action={"entity": "light.salon", "service": "turn_on"}, **change)
-        self.hass.states.get = lambda entity: types.SimpleNamespace(state=lamp[entity], attributes={})
-        await self.chat.async_set_bot({"control": True})
+        self.hass.states.get = lambda entity: (
+            types.SimpleNamespace(state=lamp[entity], attributes={}) if entity in lamp else None
+        )
         return lamp
 
     async def command(self, text="włącz światło", sent=None, **more):
@@ -303,10 +306,17 @@ class ChatTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_control(self):
         lamp = await self.control()
-        await self.chat.async_set_bot({"control": False})
+        # Tryb bez sterowania wyłącza regułę, ale jej nie kasuje
+        await self.chat.async_set_bot({"mode": "reply"})
         await self.command()
-        self.assertEqual((lamp["light.salon"], self.why()), ("off", "control_off"))
-        await self.chat.async_set_bot({"control": True})
+        self.assertEqual((lamp["light.salon"], self.out()), ("off", []))
+        shown = self.chat.bot.public()["settings"]["rules"][0]
+        self.assertEqual((shown["on"], shown["why"]), (False, "control_mode"))
+        with self.assertRaises(meshcore.NetworkError):
+            await self.chat.async_set_bot({"rules": [{**shown, "on": True}]})
+        self.assertEqual(self.chat.bot.settings["mode"], "reply")
+        await self.chat.async_set_bot({"mode": "careful"})
+        await self.chat.async_set_bot({"rules": [{**shown, "on": True}]})
         now = time.time()
         await self.command(sent=now)
         self.assertEqual((lamp["light.salon"], self.out()), ("on", ["Ktoś: włączone"]))
@@ -320,9 +330,23 @@ class ChatTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((lamp["light.salon"], len(self.out())), ("off", 1))
         self.assertIn(["mc:c:Rodzina", now, "włącz światło"], self.chat.bot.data()["used"])
 
+    async def test_script_changed_after_saving(self):
+        """Do zapisanego skryptu ktoś dopisał zamek."""
+        await self.control()
+        module = sys.modules["mrc.sterowanie"]
+        before = module.contents
+        module.contents = lambda _hass, entity: ({entity, "lock.dom"}, True)
+        try:
+            await self.command()
+            self.assertEqual((self.out(), self.why()), ([], "risk"))
+            shown = self.chat.bot.public()["settings"]["rules"][0]
+            self.assertEqual((shown["risk"], shown["why"]), (True, "control_locked"))
+        finally:
+            module.contents = before
+
     async def test_control_failure_is_told(self):
         await self.control(works=False)
-        module = sys.modules["mrc.bot"]
+        module = sys.modules["mrc.sterowanie"]
         before, module._WAIT = module._WAIT, 0.001
         try:
             await self.command()

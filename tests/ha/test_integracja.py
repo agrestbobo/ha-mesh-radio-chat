@@ -243,3 +243,30 @@ async def test_relay(hass, chat, hass_ws_client, hass_read_only_access_token, mo
     assert (await ask(admin, "relay", key="bb1100000000", action="advert"))["error"]["code"] == "no_relay"
     # Odpowiedzi przekaźnika nie zaśmiecają rozmów prywatnych
     assert (await ask(admin, "messages", conv=f"mc:d:{key}"))["result"]["messages"] == []
+
+
+async def test_looking_inside(hass):
+    """Bot widzi zamek także wtedy, gdy jest schowany w skrypcie, scenie, automatyzacji albo grupie."""
+    from custom_components.mesh_radio_chat.sterowanie import contents
+
+    unlock = {"action": "lock.unlock", "target": {"entity_id": "lock.dom"}}
+    run_scene = {"action": "scene.turn_on", "target": {"entity_id": "scene.wieczor"}}
+    template = {"action": "light.turn_on", "target": {"entity_id": "{{ 'light.' ~ 'a' }}"}}
+    scripts = {"zamek": {"sequence": [unlock]}, "scena": {"sequence": [run_scene]}, "szablon": {"sequence": [template]}}
+    assert await async_setup_component(hass, "script", {"script": scripts})
+    scene = {"name": "wieczor", "entities": {"light.salon": "on", "cover.brama": "open"}}
+    assert await async_setup_component(hass, "scene", {"scene": [scene]})
+    rule = {"alias": "furtka", "triggers": [{"trigger": "event", "event_type": "x"}], "actions": [unlock]}
+    assert await async_setup_component(hass, "automation", {"automation": [rule]})
+    hass.states.async_set("light.grupa", "on", {"entity_id": ["light.a", "switch.b"]})
+    await hass.async_block_till_done()
+    assert contents(hass, "script.zamek") == ({"script.zamek", "lock.dom"}, True)
+    assert contents(hass, "script.scena") == (
+        {"script.scena", "scene.wieczor", "light.salon", "cover.brama"},
+        True,
+    )
+    assert contents(hass, "automation.furtka")[0] == {"automation.furtka", "lock.dom"}
+    assert contents(hass, "light.grupa") == ({"light.grupa", "light.a", "switch.b"}, True)
+    assert contents(hass, "light.salon") == ({"light.salon"}, True)
+    # Encji wyliczanej szablonem nie widać, więc bot ma o tym uprzedzić
+    assert contents(hass, "script.szablon")[1] is False
