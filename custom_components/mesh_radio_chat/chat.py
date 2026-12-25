@@ -129,19 +129,28 @@ class Chat:
         changed = False
         for station in self.stations.values():
             changed = await station.node.async_refresh(force) or changed
-            self.book.learn(station.node.relays)
+        self._learn()
         return changed
+
+    def _learn(self) -> None:
+        relays: dict[str, str] = {}
+        seen: dict[str, float] = {}
+        for station in self.stations.values():
+            relays |= station.node.relays
+            for key, moment in station.node.seen.items():
+                seen[key] = max(moment, seen.get(key, 0))
+        self.book.learn(relays, seen, self.settings)
 
     async def async_start(self) -> None:
         """Wczytaj dane i zacznij słuchać."""
         history = await self._history.async_load() or {}
-        await self.book.async_load()
         self._messages = history.get("messages", {})
         radios = history.get("radios") or {self._first.tag: history.get("radio", {})}
         for tag, station in self.stations.items():
             station.radio.data = radios.get(tag, {})
         config = await self._config.async_load() or {}
         self.settings = {**logic.DEFAULT_SETTINGS, **config.get("settings", {})}
+        await self.book.async_load()
         self._users = config.get("users", {})
         self.bot.load(config.get("bot") or {})
         for messages in self._messages.values():
@@ -347,7 +356,7 @@ class Chat:
                 if self.settings["relay_map"]:
                     self.async_download_relays()
                 else:
-                    self.book.forget_map()
+                    self.book.forget_map(self.settings)
             self._send_admins({"type": "relay_book", "status": self.book.status()})
             self.async_reset()
 
@@ -585,13 +594,17 @@ class Chat:
     async def async_set_settings(self, change: dict[str, Any]) -> None:
         """Zapisz ustawienia wspólne."""
         before = self.settings["relay_map"], self.settings["relay_km"]
+        kept = self.settings["relay_keep"], self.settings["relay_days"]
         self.settings = logic.clean_settings(self.settings, change)
         await self._save_config()
+        if kept != (self.settings["relay_keep"], self.settings["relay_days"]):
+            self._learn()
+            self.book.use(self.settings)
         if before != (self.settings["relay_map"], self.settings["relay_km"]):
             if self.settings["relay_map"]:
                 self.async_download_relays()
             else:
-                self.book.forget_map()
+                self.book.forget_map(self.settings)
         self._trim()
         self.async_reset()
 

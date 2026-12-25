@@ -248,7 +248,7 @@ class Bot:
             row["x"] = "too_long"
         else:
             try:
-                await self._chat.async_transmit(station, conv, text, {"n": "Bot", "b": True})
+                await self._chat.async_transmit(station, conv, text, {"n": "Bot", "b": True, "rn": rule["name"]})
                 row["m"] = text
             except NetworkError as err:
                 _LOGGER.debug("Bot: %s %s", err.code, err.detail)

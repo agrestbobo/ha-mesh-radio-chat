@@ -79,7 +79,6 @@ class Settings extends HTMLElement {
 
   _start() {
     this._stop ||= this._client.listen((event) => {
-      if (event.type === "relay_book") { this._book = event.status; if (!this._account) this._draw(); }
       // Nie przerysowujemy pod palcami osoby, która właśnie coś wpisuje
       if (event.type === "state" && !this.shadowRoot.activeElement?.matches("input:not([type=checkbox]),select")) this._load();
     });
@@ -96,7 +95,6 @@ class Settings extends HTMLElement {
     }
     // Bez wybranego konta widać ustawienia wspólne
     this._account = this._accounts.find((item) => item.id === this._account?.id) || null;
-    if (!this._book) this._book = await this._client.call("relay_book").catch(() => null);
     this._draw();
   }
 
@@ -116,7 +114,7 @@ class Settings extends HTMLElement {
     this._note = el("p", { class: "error", role: "alert" });
     this.shadowRoot.replaceChildren(el("style", {}, CSS), this._who(), this._account ? el("main", { class: "one" }, el("div", { class: "col" }, this._access(), this._note)) : el("main", {},
       el("div", { class: "col" }, this._alarm(), this._history()),
-      el("div", { class: "col" }, this._channels(), this._relays(), this._note)));
+      el("div", { class: "col" }, this._channels(), this._note)));
   }
 
   // Ustawienia wspólne osobno od ustawień kont, żeby nie wyglądały na czyjeś
@@ -127,19 +125,6 @@ class Settings extends HTMLElement {
     return el("div", { class: "who" }, el("div", { class: "pills" }, chip(null, t("shared")), shown.map((item) => chip(item, item.name)),
       count > 0 && el("button", { class: "link", type: "button", onclick: () => { this._all = !this._all; this._draw(); } }, this._all ? t("lessAccounts") : `${t("moreAccounts")} (${count})`)),
     !this._account && el("p", { class: "muted" }, t("sharedHelp")));
-  }
-
-  _relays() {
-    const { settings, _book: book } = this;
-    if (!book) return null;
-    const save = async (change) => { this._book = { ...this._book, error: "", busy: !!(change.relay_map ?? settings.relay_map), ...(change.relay_map === "" && { map: 0, at: null }) }; await this._save(change); this._draw(); };
-    return el("section", { class: "card" }, el("h2", {}, t("rbTitle")), el("p", { class: "muted" }, t("rbHelp")),
-      el("p", {}, `${t("rbHeard")}: ${book.heard}${settings.relay_map ? `, ${t("rbMap").toLowerCase()}: ${book.map}` : ""}`),
-      W.part(t("rbRange"), el("select", { class: "field", "aria-label": t("rbRange"), onchange: (ev) => save({ relay_map: ev.target.value }) }, ["", "near", "country", "neighbours"].map((id) => el("option", { value: id, selected: id === settings.relay_map }, t(`rb_${id}`)))),
-        settings.relay_map === "near" && this._slider("relay_km", t("rbKm"), "km", 50, 500, 50, 200),
-        el("p", { class: "muted" }, t("rbMapHelp")),
-        settings.relay_map && el("div", { class: "row" }, el("span", { class: book.error ? "error" : "muted", role: "status" }, book.busy ? t("rbBusy") : book.error ? t("rbError") : book.at ? `${t("rbAt")}: ${W.when(book.at)}` : ""),
-          el("button", { class: "b", type: "button", disabled: book.busy, onclick: async () => { try { this._book = await this._client.call("relay_book", { download: true }); } catch (err) { this._message(W.problem(err)); } this._draw(); } }, t("rbNow")))));
   }
 
   _access() {

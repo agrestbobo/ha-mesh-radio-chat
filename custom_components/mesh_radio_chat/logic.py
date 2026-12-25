@@ -31,6 +31,9 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "antennas": {},
     "relay_map": "",
     "relay_km": 200,
+    "relay_every": "week",
+    "relay_keep": True,
+    "relay_days": 180,
 }
 RANGES = {
     "alarm_hours": (1, 72),
@@ -153,14 +156,18 @@ def repeated_by(logs: Any, name_of: Callable[[str], str]) -> list[list[Any]]:
 def named(msg: dict[str, Any], name_of: Callable[[str], str]) -> dict[str, Any]:
     """Wiadomość z obecnymi nazwami przekaźników. Przed 0.5.0 zapisywała się sama nazwa albo sam skrót."""
 
-    def fresh(text: str) -> str:
-        return name_of(text) if re.fullmatch(r"(?:[0-9a-f]{2}){1,4}", text) else text
+    def fresh(code: str, saved: str) -> str:
+        if not re.fullmatch(r"(?:[0-9a-f]{2}){1,4}", code):
+            return saved
+        # Usunięty z bazy: zostaje nazwa zapisana przy wiadomości
+        return saved if (now := name_of(code)) == code else now
 
     new = msg
-    if codes := msg.get("p") or msg.get("r"):
-        new = {**msg, "p": codes, "r": [fresh(code) for code in codes]}
+    if names := msg.get("r"):
+        codes = msg.get("p") or names
+        new = {**msg, "p": codes, "r": [fresh(code, name) for code, name in zip(codes, names, strict=False)]}
     if by := (msg.get("x") or {}).get("by"):
-        rows = [[fresh(code := row[2] if len(row) > 2 else row[0]), row[1], code] for row in by]
+        rows = [[fresh(code := row[2] if len(row) > 2 else row[0], row[0]), row[1], code] for row in by]
         new = {**new, "x": {**msg["x"], "by": rows}}
     return new
 
@@ -241,6 +248,12 @@ def clean_settings(old: dict[str, Any], change: dict[str, Any]) -> dict[str, Any
         new["hidden_accounts"] = _names(change["hidden_accounts"], 200)
     if "small" in change:
         new["small"] = _names(change["small"])
+    if change.get("relay_every") in ("day", "week", "month", "manual"):
+        new["relay_every"] = change["relay_every"]
+    if isinstance(change.get("relay_keep"), bool):
+        new["relay_keep"] = change["relay_keep"]
+    if change.get("relay_days") in (30, 90, 180, 365, 0) and not isinstance(change["relay_days"], bool):
+        new["relay_days"] = change["relay_days"]
     if change.get("relay_map") in ("", "near", "country", "neighbours"):
         new["relay_map"] = change["relay_map"]
     if isinstance(change.get("alarm"), str):

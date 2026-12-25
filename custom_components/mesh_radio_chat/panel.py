@@ -54,6 +54,8 @@ async def async_setup_panel(hass: HomeAssistant) -> None:
         _relay,
         _relay_who,
         _relay_book,
+        _relay_list,
+        _relay_forget,
         _bot,
         _bot_set,
         _bot_preview,
@@ -319,3 +321,25 @@ async def _relay_book(chat: Chat, connection: websocket_api.ActiveConnection, ms
     if msg["download"]:
         chat.async_download_relays()
     return chat.book.status() | ({"busy": True} if msg["download"] and chat.settings["relay_map"] else {})
+
+
+@_command(
+    "relay_list",
+    {
+        vol.Optional("text", default=""): vol.All(str, vol.Length(max=60)),
+        vol.Optional("start", default=0): vol.All(int, vol.Range(min=0)),
+    },
+    admin=True,
+)
+async def _relay_list(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
+    return chat.book.rows(msg["text"], msg["start"])
+
+
+@_command("relay_forget", {vol.Required("what"): vol.Any(vol.In(("all", "heard")), _KEY)}, admin=True)
+async def _relay_forget(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
+    """Jeden wpis po kluczu, zapamiętane („heard”) albo cała baza („all”)."""
+    if msg["what"] in ("all", "heard"):
+        await chat.book.async_clear(chat.settings, msg["what"] == "heard")
+    else:
+        chat.book.forget(msg["what"], chat.settings)
+    return chat.book.status()

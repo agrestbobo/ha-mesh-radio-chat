@@ -52,6 +52,7 @@ class MeshCore:
         self.channels: dict[str, int] = {}
         self.contacts: dict[str, dict[str, Any]] = {}
         self.relays: dict[str, str] = {}
+        self.seen: dict[str, float] = {}  # kiedy ostatnio słyszany
         self._read_at = 0.0
         self._name = ""
         self._unsubs: list[CALLBACK_TYPE] = []
@@ -153,6 +154,11 @@ class MeshCore:
                 key: str(item.get("adv_name") or key[:6])
                 for key, item in contacts.items()
                 if item.get("type") in _RELAY_TYPES
+            }
+            self.seen = {
+                key: float(moment)
+                for key in self.relays
+                if isinstance(moment := contacts[key].get("lastmod") or contacts[key].get("last_advert"), int | float)
             }
         return self.channels != before
 

@@ -11,6 +11,8 @@
 - Lista rozmów: nowe z podglądem, reszta w jednym wierszu. Filtr: wszystkie, nowe, prywatne. Kanał zwykły, wyciszony lub ukryty.
 - Pisanie: ikonki (grupy, ostatnie, moje) i licznik bajtów na żywo, z podpisem konta i `@[nazwa]`.
 - Stan własnej wiadomości: czeka, ile przekaźników powtórzyło i które, dostarczona. Przy braku powtórzenia lub potwierdzenia „Wyślij ponownie”.
+- Przy odpowiedzi bota nazwa węzła, który ją nadał („Bot przez …”). Przy kilku węzłach także przy wiadomościach domowników. W szczegółach węzeł i reguła bota.
+- Baza przekaźników (Przekaźniki → Baza): wyszukiwanie, usuwanie wpisu lub całości, pamięć 30, 90, 180, 365 dni lub bez końca, nazwy z oficjalnej mapy codziennie, co tydzień, co miesiąc albo ręcznie.
 - Cudza wiadomość: hopy, trasa, SNR i „Odpowiedz”.
 - Klikalne linki, starsze wiadomości pogrupowane dniami, wyszukiwanie, usuwanie z historii.
 - Kanał alarmowy: wyróżnienie przez wybrany czas i osobne powiadomienia.

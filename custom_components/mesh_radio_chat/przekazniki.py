@@ -18,7 +18,10 @@ from .const import DOMAIN, VERSION
 
 _LOGGER = logging.getLogger(__name__)
 MAP_URL = "https://map.meshcore.io/api/v1/nodes"
-WEEK = 7 * 86400
+DAY = 86400
+EVERY = {"day": DAY, "week": 7 * DAY, "month": 30 * DAY}  # „manual” nigdy samo
+KEEP_DAYS = (30, 90, 180, 365, 0)  # 0 = nie usuwaj
+_PAGE = 50
 _RETRY = 6 * 3600  # po nieudanym pobraniu nie próbuj co 10 minut
 _HEARD_MAX = 10000
 _BIGGEST = 300_000_000  # bajtów, zabezpieczenie przed pomyłką po drugiej stronie
@@ -158,7 +161,9 @@ class Book:
         """Pusta, dopóki nie wczyta się plik."""
         self._hass = hass
         self._store: Store[dict[str, Any]] = Store(hass, 1, f"{DOMAIN}.relays", private=True)
-        self.heard: dict[str, str] = {}
+        self._memory: dict[str, list[Any]] = {}  # klucz: [nazwa, kiedy ostatnio słyszany]
+        self._now: dict[str, list[Any]] = {}  # to, co teraz zna integracja MeshCore
+        self.heard: dict[str, list[Any]] = {}
         self.map: dict[str, str] = {}
         self.at: float | None = None  # kiedy pobrano mapę
         self._area: list[Any] = []  # dla jakiego zakresu
@@ -170,16 +175,17 @@ class Book:
     async def async_load(self) -> None:
         """Wczytaj zapamiętane."""
         data = await self._store.async_load() or {}
-        self.heard, self.map = data.get("heard") or {}, data.get("map") or {}
+        self._memory, self.map = data.get("heard") or {}, data.get("map") or {}
         self.at, self._area = data.get("at"), data.get("area") or []
         self._rebuild()
 
     def _save(self) -> None:
         self._store.async_delay_save(
-            lambda: {"heard": self.heard, "map": self.map, "at": self.at, "area": self._area}, 30
+            lambda: {"heard": self._memory, "map": self.map, "at": self.at, "area": self._area}, 30
         )
 
-    def _rebuild(self) -> None:
+    def _rebuild(self, keep: bool = True) -> None:
+        self.heard = {**self._memory, **self._now} if keep else dict(self._now)
         index: dict[str, tuple[list[str], list[str]]] = {}
         for place, keys in enumerate((self.heard, self.map)):
             for key in keys:
@@ -189,18 +195,69 @@ class Book:
                     index.setdefault(key[:size], ([], []))[place].append(key)
         self._index = index
 
-    def learn(self, relays: dict[str, str]) -> bool:
-        """Zapamiętaj usłyszane. True = doszło coś nowego albo zmieniła się nazwa."""
-        new = {key.lower(): name for key, name in relays.items() if self.heard.get(key.lower()) != name}
-        if not new:
-            return False
-        for key in new:
-            self.heard.pop(key, None)  # zmienione idą na koniec, najstarsze wypadają pierwsze
-        self.heard |= new
-        self.heard = dict(list(self.heard.items())[-_HEARD_MAX:])
-        self._rebuild()
+    def learn(self, relays: dict[str, str], seen: dict[str, float], settings: dict[str, Any]) -> None:
+        """Weź to, co zna integracja, zapamiętaj i usuń dawno niesłyszane."""
+        now, keep, days = time.time(), settings["relay_keep"], settings["relay_days"]
+        # Zegar nadawcy bywa z przyszłości
+        fresh = {key.lower(): [name, min(now, seen.get(key) or now)] for key, name in relays.items()}
+        names_changed = {k: v[0] for k, v in fresh.items()} != {k: v[0] for k, v in self._now.items()}
+        self._now = fresh
+        changed = False
+        if keep:
+            oldest = now - days * DAY if days else 0
+            for key, row in fresh.items():
+                old = self._memory.get(key)
+                # Sama godzina nie jest warta zapisu na dysk co kilka minut
+                if row[1] >= oldest and (old is None or old[0] != row[0] or row[1] - old[1] > DAY / 4):
+                    self._memory[key] = row
+                    changed = True
+            stale = [key for key, row in self._memory.items() if row[1] < oldest]
+            if len(self._memory) - len(stale) > _HEARD_MAX:
+                newest = sorted(self._memory, key=lambda key: -self._memory[key][1])
+                stale = newest[_HEARD_MAX:]
+            for key in stale:
+                del self._memory[key]
+                changed = True
+        if changed:
+            self._save()
+        if changed or names_changed:
+            self._rebuild(keep)
+
+    def use(self, settings: dict[str, Any]) -> None:
+        """Po włączeniu albo wyłączeniu pamięci."""
+        self._rebuild(settings["relay_keep"])
+
+    def forget(self, key: str, settings: dict[str, Any]) -> None:
+        """Usuń jeden wpis. Wróci, gdy węzeł znów go usłyszy."""
+        for place in (self._memory, self._now, self.map):
+            for full in [item for item in place if item.startswith(key)]:
+                del place[full]
+        self._rebuild(settings["relay_keep"])
         self._save()
-        return True
+
+    async def async_clear(self, settings: dict[str, Any], only_heard: bool = False) -> None:
+        """Usuń bazę razem z plikiem w danych Home Assistanta."""
+        self._memory = {}
+        if not only_heard:
+            self.map, self.at, self._area, self.error = {}, None, [], ""
+        self._rebuild(settings["relay_keep"])
+        if self.map:
+            self._save()
+        else:
+            await self._store.async_remove()
+
+    def rows(self, text: str, start: int) -> dict[str, Any]:
+        """Jedna strona listy, od ostatnio słyszanych. Szuka w nazwie i na początku klucza."""
+        text = text.strip().lower()
+        everything = [(key, row[0], row[1]) for key, row in self.heard.items()]
+        everything += [(key, name, None) for key, name in self.map.items() if key not in self.heard]
+        found = [item for item in everything if text in item[1].lower() or item[0].startswith(text)]
+        found.sort(key=lambda item: (item[2] is None, -(item[2] or 0), item[1].lower()))
+        page = [
+            {"key": key[:12], "name": name, "heard": heard, "map": key in self.map}
+            for key, name, heard in found[start : start + _PAGE]
+        ]
+        return {"rows": page, "count": len(found)}
 
     def _found(self, code: str) -> tuple[list[str], list[str]]:
         code = code.lower()
@@ -211,7 +268,7 @@ class Book:
     def name_of(self, code: str) -> str:
         """Nazwa albo sam kod, gdy nie wiadomo, kto to."""
         heard, listed = self._found(code)
-        names = sorted({self.heard[key] for key in heard})
+        names = sorted({self.heard[key][0] for key in heard})
         if 0 < len(names) <= 2:
             return " / ".join(names)
         # Skrót jednobajtowy pasuje na mapie do wielu, więc nazwa byłaby zgadywaniem
@@ -224,15 +281,15 @@ class Book:
         heard, listed = self._found(code) if _is_code(code) else ([], [])
         if not heard and not listed:
             names = set(code.split(" / "))
-            heard = [key for key, name in self.heard.items() if name in names]
+            heard = [key for key, row in self.heard.items() if row[0] in names]
             listed = [key for key, name in self.map.items() if name in names and key not in self.heard]
-        rows = [{"name": self.heard[key], "key": key[:12], "heard": True} for key in heard]
+        rows = [{"name": self.heard[key][0], "key": key[:12], "heard": True} for key in heard]
         rows += [{"name": self.map[key], "key": key[:12], "heard": False} for key in listed]
         return {"code": code, "count": len(rows), "found": rows[:8]}
 
     def examples(self) -> list[str]:
         """Dwie nazwy do podglądu odpowiedzi bota."""
-        return list(self.heard.values())[:2]
+        return [row[0] for row in list(self.heard.values())[:2]]
 
     def status(self) -> dict[str, Any]:
         """Dla karty w Ustawieniach."""
@@ -249,15 +306,16 @@ class Book:
         return bool(self._area) and self._wanted(settings) != self._area
 
     def due(self, settings: dict[str, Any], now: float) -> bool:
-        """Czy pora pobrać: raz w tygodniu albo po zmianie zakresu."""
-        if not settings["relay_map"] or self.busy or now - self._tried < _RETRY:
+        """Czy pora pobrać. Przy „tylko ręcznie” nigdy samo."""
+        every = EVERY.get(settings["relay_every"])
+        if not settings["relay_map"] or not every or self.busy or now - self._tried < _RETRY:
             return False
-        return self._wanted(settings) != self._area or now - (self.at or 0) > WEEK
+        return self._wanted(settings) != self._area or now - (self.at or 0) > every
 
-    def forget_map(self) -> None:
+    def forget_map(self, settings: dict[str, Any]) -> None:
         """Wyłączone pobieranie usuwa pobrane nazwy, usłyszane zostają."""
         self.map, self.at, self._area, self.error, self._tried = {}, None, [], "", 0.0
-        self._rebuild()
+        self._rebuild(settings["relay_keep"])
         self._save()
 
     async def async_download(self, settings: dict[str, Any], changed: CALLBACK_TYPE) -> None:
@@ -286,7 +344,7 @@ class Book:
             self.error = "download"
         else:
             self.map, self.at, self._area = reader.found, time.time(), wanted
-            self._rebuild()
+            self._rebuild(settings["relay_keep"])
             self._save()
         finally:
             self.busy = False

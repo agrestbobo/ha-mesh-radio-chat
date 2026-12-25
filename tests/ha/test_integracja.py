@@ -300,3 +300,19 @@ async def test_relay_map(hass, chat, hass_ws_client, aioclient_mock):
     assert (status["map"], status["error"]) == (1, "download")
     await ask(admin, "settings", settings={"relay_map": ""})
     assert (await ask(admin, "relay_book"))["result"]["map"] == 0
+
+
+async def test_relay_database(hass, chat, hass_ws_client, hass_storage):
+    """Usunięcie bazy kasuje też plik z danych Home Assistanta."""
+    admin = await hass_ws_client(hass)
+    name = "mesh_radio_chat.relays"
+    rows = (await ask(admin, "relay_list"))["result"]
+    assert [(row["name"], row["map"]) for row in rows["rows"]] == [("Wieża", False)]
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=60))
+    await hass.async_block_till_done()
+    assert name in hass_storage
+    await ask(admin, "relay_forget", what="all")
+    assert name not in hass_storage
+    assert (await ask(admin, "relay_list"))["result"]["count"] == 1  # integracja MeshCore nadal go zna
+    await ask(admin, "relay_forget", what=rows["rows"][0]["key"])
+    assert (await ask(admin, "relay_list"))["result"]["count"] == 0

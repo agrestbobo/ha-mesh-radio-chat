@@ -12,7 +12,7 @@ export const hass = ({ admin = true, empty = false, language = "pl" } = {}) => {
     "mc:c:Public": [],
     "mc:d:abcdefabcdef": [m(90, "WEZEL", "Jaki masz zasięg?", { o: true, u: "robert", n: "Robert", to: "Kolega", x: { ack: false, end: true } }), m(12, "Kolega", "Spokojnie łapię miasto.", { h: 3, d: 5.5, k: "abcdefabcdef", r: ["Las", "7c", "a41357", "Komin", "Wieża Północ"] })],
   };
-  const settings = { accounts: { ala: { channels: ["Rodzina"] }, tablet: { channels: ["Rodzina"], signature: "Kuchnia:" } }, hidden_accounts: [], regions: { "#okolica": "okolica" }, default_region: "", small: ["#test"], alarm: "#emergency", relay_map: "", relay_km: 200, alarm_hours: 24, months: 6, limit: 200, limit_small: 100, limit_direct: 1000, offline: 10 };
+  const settings = { accounts: { ala: { channels: ["Rodzina"] }, tablet: { channels: ["Rodzina"], signature: "Kuchnia:" } }, hidden_accounts: [], regions: { "#okolica": "okolica" }, default_region: "", small: ["#test"], alarm: "#emergency", relay_map: "", relay_km: 200, relay_every: "week", relay_keep: true, relay_days: 180, alarm_hours: 24, months: 6, limit: 200, limit_small: 100, limit_direct: 1000, offline: 10 };
   const users = [{ id: "robert", name: "Robert", admin: true }, { id: "ala", name: "Ala" }, { id: "tablet", name: "Tablet" }];
   const prefs = { size: 16, details: true, collapse: true, filter: "all", modes: {}, order: [], test: ["mc:c:#test"], groups: ["private", "public", "test"], sort: {}, closed: ["test"], via: {}, colors: {}, icons: "📻 🏡", notify: { direct: true, mention: true, alarm: true, offline: true, convs: {} } };
   const read = Object.fromEntries(Object.keys(data).map((conv) => [conv, now - 30 * 60]));
@@ -45,11 +45,14 @@ export const hass = ({ admin = true, empty = false, language = "pl" } = {}) => {
     region: ({ name, value }) => { relay.regions.v = value === "remove" ? relay.regions.v.filter((x) => x.name !== name) : value === "add" ? [...relay.regions.v, { name, level: 1, on: true }] : relay.regions.v.map((x) => (x.name === name ? { ...x, on: value === "on" } : x)); },
     login: () => { throw { code: "no_login" }; },
   };
+  const gone = new Set();
   const book = { heard: 412, map: 0, at: null, error: "", busy: false };
   const bot = { on: false, mode: location.search.includes("tryb") ? "full" : "", skip: ["bot", "bocik"], rules: [] }, log = [{ t: now - 900, r: "r1", c: "mc:c:#test", s: "Wędrowiec", h: 6, m: "🤖 @[Wędrowiec] ACK 12:01, 6 hopów" }, { t: now - 800, r: "r1", c: "mc:c:#test", s: "Wędrowiec", h: 6, x: "person" }];
   const commands = {
     relay_who: ({ code }) => ({ code, ...(code === "Las" ? { count: 1, found: [{ name: "Las", key: "bb3300000000", heard: true }] } : code === "7c" ? { count: 11, found: Array.from({ length: 8 }, (_, i) => ({ name: `Szczyt ${i + 1}`, key: `7c${i}`, heard: false })) } : { count: 0, found: [] }) }),
     relay_book: ({ download }) => { if (download) setTimeout(() => { book.at = Date.now() / 1000; send({ type: "relay_book", status: book }); }, 100); return { ...book, busy: !!download }; },
+    relay_list: ({ text, start }) => { const all = [{ name: "Wieża Północ", key: "aa1100000000", heard: now - 600, map: true }, { name: "Komin", key: "bb2200000000", heard: now - 3 * 86400, map: false }, ...Array.from({ length: 60 }, (_, i) => ({ name: `Szczyt ${i + 1}`, key: `7c${String(i).padStart(10, "0")}`, heard: null, map: true }))].filter((x) => !gone.has(x.key) && x.name.toLowerCase().includes(text.toLowerCase())); return { rows: all.slice(start, start + 50), count: all.length }; },
+    relay_forget: ({ what }) => { if (what === "all" || what === "heard") book.heard = 0; else gone.add(what); return book; },
     bot: () => ({ settings: bot, log }),
     bot_set: ({ settings: change }) => { if (change.rules?.some((x) => !x.words.length)) throw { code: "bot_no_words" }; if (change.rules?.some((x) => x.action && /^(lock|script)/.test(x.action.entity) && !x.ack)) throw { code: "bot_control_ack" }; Object.assign(bot, change); bot.rules = bot.rules.map((x, i) => ({ ...x, id: x.id || `r${i + 1}`, code: x.code && "•" })); send({ type: "bot" }); return { settings: bot, log }; },
     bot_try: async ({ rule }) => { await new Promise((done) => setTimeout(done, 30)); if (!rule.action.entity) throw { code: "bot_action" }; return "włączone"; },

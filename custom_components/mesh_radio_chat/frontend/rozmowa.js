@@ -19,7 +19,7 @@ const CSS = `${W.CSS}
 .person{--grey:color-mix(in srgb,#8a8a8a 42%,var(--card-background-color,#fff));width:min(340px,100%);margin:6px 0 8px;overflow:hidden;background:var(--grey);border:1px solid color-mix(in srgb,#8a8a8a 75%,var(--card-background-color,#fff));border-radius:10px;box-shadow:0 6px 18px rgba(0,0,0,.35)}
 .person>*{display:block;padding:10px 14px}.person>*+*{border-top:1px solid color-mix(in srgb,currentColor 18%,transparent)}.person>.error:empty{display:none}
 .person .b{width:100%;text-align:left;background:none;border-width:0;border-radius:0}.person>.b+.b,.person>.muted+.b{border-top-width:1px}.person .b:hover:enabled{background:color-mix(in srgb,currentColor 12%,transparent);border-color:color-mix(in srgb,currentColor 18%,transparent)}
-.relay{background:none;border:0;padding:4px 0;color:inherit;text-decoration:underline;text-underline-offset:3px;text-align:left;overflow-wrap:anywhere}.relay[aria-expanded=true]{color:var(--primary-color)}.relay-info:not(:empty){background:var(--card-background-color);border:1px solid var(--divider-color);border-radius:10px;padding:8px 12px;margin:4px 0;color:var(--primary-text-color)}
+.through{font-weight:400;font-size:12px;opacity:.75;margin-left:6px}.relay{background:none;border:0;padding:4px 0;color:inherit;text-decoration:underline;text-underline-offset:3px;text-align:left;overflow-wrap:anywhere}.relay[aria-expanded=true]{color:var(--primary-color)}.relay-info:not(:empty){background:var(--card-background-color);border:1px solid var(--divider-color);border-radius:10px;padding:8px 12px;margin:4px 0;color:var(--primary-text-color)}
 .person .muted{font-size:13px;color:var(--primary-text-color);opacity:.85}.person .error{background:var(--card-background-color)}
 .bubble a{color:inherit}
 .meta{display:flex;flex-wrap:wrap;align-items:center;gap:0 12px;font-size:13px;color:var(--secondary-text-color);padding:0 4px;min-height:28px}.mine .meta{justify-content:flex-end}
@@ -200,7 +200,8 @@ class Conversation extends HTMLElement {
       if (msg.r?.length) more.push([`${t("route")}: `, ...msg.r.flatMap((name, index) => [this._relay(name, msg.p?.[index]), " → "]), t("you")]);
       if (msg.d !== undefined) more.push(`SNR ${W.decimal(msg.d)} dB`);
     }
-    if (state.nodes.length > 1 && msg.w) more = [...more, `${t(msg.o ? "via" : "heardBy")}: ${W.nodeName(state, msg.w)}`];
+    if (msg.w && (msg.o || state.nodes.length > 1)) more = [...more, `${t(msg.o ? "sentBy" : "heardBy")}: ${W.nodeName(state, msg.w)}`];
+    if (msg.rn) more = [...more, `${t("ruleOf")}: ${msg.rn}`];
     // Usuwanie musi być dostępne także bez hopów i stanu
     if (state.user.admin && !meta.querySelector("[aria-expanded]")) meta.append(toggle(t("details")));
     const parts = [el("div", { class: "bubble", style: `font-size:${state.prefs.size}px` }, this._author(node, msg, me), ...W.linkify(W.body(msg))), meta];
@@ -212,7 +213,10 @@ class Conversation extends HTMLElement {
   // Nazwa cudzej osoby otwiera menu, o ile jest w nim co pokazać
   _author(node, msg, me) {
     const name = W.author(msg, me);
-    if (msg.o || !(this._client.state.user.admin || this._options.onMessages)) return el("b", {}, name);
+    const { state } = this._client;
+    // Przy jednym węźle i człowieku nazwa węzła tylko by się powtarzała
+    const through = msg.o && msg.w && (msg.b || state.nodes.length > 1) && el("span", { class: "through" }, `${t("through")} ${W.nodeName(state, msg.w)}`);
+    if (msg.o || !(state.user.admin || this._options.onMessages)) return el("b", {}, name, through);
     return el("button", { class: "who", type: "button", "aria-expanded": String(this._person?.node === node), onclick: () => this._openPerson(node, msg) }, name);
   }
 

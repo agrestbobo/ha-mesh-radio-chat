@@ -4,6 +4,7 @@ import importlib
 import json
 from pathlib import Path
 import sys
+import time
 import types
 import unittest
 from unittest.mock import MagicMock
@@ -16,6 +17,7 @@ for name in ("homeassistant.helpers.aiohttp_client", "homeassistant.helpers.stor
 sys.modules.setdefault("mrc", types.ModuleType("mrc")).__path__ = [str(ROOT)]
 R = importlib.import_module("mrc.przekazniki")
 HOME = (50.06, 19.94)
+SET = {"relay_keep": True, "relay_days": 180, "relay_every": "week", "relay_map": "", "relay_km": 200}
 
 
 def key(start):
@@ -29,9 +31,16 @@ def node(start, name, lat=50.1, lon=20.0, kind=2):
 class RelayTest(unittest.TestCase):
     def setUp(self):
         self.book = R.Book(MagicMock())
+        self.saves = []
+        self.book._save = lambda: self.saves.append(1)
+
+    def learn(self, relays, ago=None, **change):
+        """ago = ile dni temu słyszany."""
+        moments = {key: time.time() - days * 86400 for key, days in (ago or {}).items()}
+        self.book.learn(relays, moments, {**SET, **change})
 
     def test_names(self):
-        self.book.learn({key("aa11"): "Wieża", key("aa22"): "Komin", key("bb33"): "Las"})
+        self.learn({key("aa11"): "Wieża", key("aa22"): "Komin", key("bb33"): "Las"})
         self.book.map = {key("cc4455"): "Góra", key("dd0011"): "A", key("dd0022"): "B", key("ee"): "Sam"}
         self.book._rebuild()
         name = self.book.name_of
@@ -45,11 +54,43 @@ class RelayTest(unittest.TestCase):
         self.assertEqual(one, [{"name": "Wieża", "key": "aa1100000000", "heard": True}])
 
     def test_remembering(self):
-        self.assertTrue(self.book.learn({key("aa11"): "Wieża"}))
-        self.assertFalse(self.book.learn({key("aa11"): "Wieża"}))
-        self.assertTrue(self.book.learn({key("bb22"): "Las"}))
-        self.assertTrue(self.book.learn({key("aa11"): "Nowa Wieża"}))
+        self.learn({key("aa11"): "Wieża"})
+        self.learn({key("aa11"): "Wieża"})
+        self.assertEqual(len(self.saves), 1)
+        self.learn({key("bb22"): "Las"})
+        self.learn({key("aa11"): "Nowa Wieża"})
         self.assertEqual([self.book.name_of("aa11"), self.book.name_of("bb22")], ["Nowa Wieża", "Las"])
+
+    def test_memory_can_be_off(self):
+        self.learn({key("aa11"): "Wieża"})
+        self.learn({key("bb22"): "Las"}, relay_keep=False)
+        self.assertEqual([self.book.name_of("aa11"), self.book.name_of("bb22")], ["aa11", "Las"])
+        # Zebrane czeka na ponowne włączenie, a to z czasu wyłączenia nie zostało zapisane
+        self.learn({}, relay_keep=True)
+        self.book.use(SET)
+        self.assertEqual([self.book.name_of("aa11"), self.book.name_of("bb22")], ["Wieża", "bb22"])
+
+    def test_old_ones_go_away(self):
+        both = {key("aa11"): "Wieża", key("bb22"): "Las"}
+        self.learn(both, {key("aa11"): 100, key("bb22"): 10})
+        self.learn({}, relay_days=0)
+        self.assertEqual(len(self.book.heard), 2)
+        self.learn({}, relay_days=90)
+        self.assertEqual([row[0] for row in self.book.heard.values()], ["Las"])
+        # Integracja nadal go zna, więc nazwa działa, ale do pamięci nie wraca
+        self.learn(both, {key("aa11"): 100, key("bb22"): 10}, relay_days=90)
+        self.assertEqual((self.book.name_of("aa11"), len(self.book._memory)), ("Wieża", 1))
+
+    def test_list_and_forgetting(self):
+        self.learn({key("aa11"): "Wieża", key("bb22"): "Las"}, {key("aa11"): 5, key("bb22"): 1})
+        self.book.map = {key("cc33"): "Góra", key("bb22"): "Las"}
+        self.book.use(SET)
+        found = self.book.rows("", 0)
+        self.assertEqual([row["name"] for row in found["rows"]], ["Las", "Wieża", "Góra"])
+        self.assertEqual([row["map"] for row in found["rows"]], [True, False, True])
+        self.assertEqual([self.book.rows(text, 0)["count"] for text in ("wie", "CC33", "zzz")], [1, 1, 0])
+        self.book.forget(key("bb22")[:12], SET)
+        self.assertEqual([row["name"] for row in self.book.rows("", 0)["rows"]], ["Wieża", "Góra"])
 
     def test_areas(self):
         krakow, berlin, warsaw, prague, paris = (50.06, 19.94), (52.5, 13.4), (52.2, 21.0), (50.1, 14.4), (48.9, 2.3)
@@ -85,7 +126,7 @@ class RelayTest(unittest.TestCase):
 
     def test_when_to_download(self):
         self.book._hass.config.country = "PL"
-        settings = {"relay_map": "", "relay_km": 200}
+        settings = dict(SET)
         self.assertFalse(self.book.due(settings, 1e9))
         settings["relay_map"] = "country"
         self.assertTrue(self.book.due(settings, 1e9))
@@ -93,6 +134,8 @@ class RelayTest(unittest.TestCase):
         self.assertFalse(self.book.due(settings, 1e9 + 86400))
         self.assertTrue(self.book.due(settings, 1e9 + 8 * 86400))
         self.assertTrue(self.book.due({**settings, "relay_map": "near"}, 1e9 + 86400))
+        self.assertTrue(self.book.due({**settings, "relay_every": "day"}, 1e9 + 2 * 86400))
+        self.assertFalse(self.book.due({**settings, "relay_every": "manual"}, 1e9 + 900 * 86400))
         self.book._tried = 1e9 + 8 * 86400 - 60
         self.assertFalse(self.book.due(settings, 1e9 + 8 * 86400))
 

@@ -230,15 +230,56 @@ class BrowserTest(unittest.TestCase):
         self.page.locator("text=W węźle nie ma miejsca").wait_for()
         self.assertEqual(self.calls("node"), [{"action": "add_channel", "name": "#nowy"}])
 
-    def test_relay_names(self):
-        self.open()
-        self.page.get_by_role("tab", name="Ustawienia").click()
+    def test_relay_base(self):
+        self.open("", 1280, 1100)
+        self.page.get_by_role("tab", name="Przekaźniki").click()
+        self.page.get_by_role("button", name="Baza", exact=True).click()
         self.page.locator("text=Usłyszane: 412").wait_for()
         self.assertEqual(self.page.get_by_role("button", name="Pobierz teraz").count(), 0)
         self.page.get_by_label("Pobieraj też z oficjalnej mapy").select_option("near")
         self.page.locator("text=Odległość od domu: 200 km").wait_for()
         self.assertEqual(self.calls("settings")[-1]["settings"], {"relay_map": "near"})
-        self.page.locator("text=Pobieram…").wait_for()
+        self.page.get_by_label("Aktualizuj z mapy").select_option("month")
+        self.page.get_by_label("Usuwaj niesłyszane od").select_option("90")
+        self.page.wait_for_timeout(150)
+        self.assertEqual(self.calls("settings")[-1]["settings"], {"relay_days": 90})
+        self.page.locator("text=50 / 62").wait_for()
+        self.shot("baza")
+        self.page.get_by_role("button", name="Pokaż więcej").click()
+        self.page.locator("text=62 / 62").wait_for()
+        self.page.get_by_label("Szukaj nazwy lub klucza").fill("komin")
+        self.page.locator("text=1 / 1").wait_for()
+        self.page.get_by_role("button", name="Usuń", exact=True).click()
+        self.page.locator(".entry button").click()
+        self.page.locator("text=Nic nie znaleziono.").wait_for()
+        # Wyłączenie pamięci pyta o to, co już zebrano
+        self.page.get_by_label("Pamiętaj usłyszane przekaźniki").uncheck()
+        self.page.get_by_role("button", name="Usuń zebrane").click()
+        self.page.locator("text=Usłyszane: 0").wait_for()
+        self.page.get_by_role("button", name="Usuń całą bazę").click()
+        self.page.get_by_role("button", name="Na pewno usunąć całą bazę?").click()
+        self.page.wait_for_timeout(100)
+        self.assertEqual([call["what"] for call in self.calls("relay_forget")], ["bb2200000000", "heard", "all"])
+        self.page.get_by_role("button", name="Moje", exact=True).click()
+        self.page.locator("h3", has_text="Ustawienia przekaźnika").wait_for()
+
+    def test_node_next_to_message(self):
+        bot = "hass.add('mc:c:#okolica', hass.message(0, 'WEZEL', 'ACK', { o: true, n: 'Bot', b: true, rn: 'Próba', w: 'aaaaaa', x: { by: [['Las', 1]], end: true } }))"
+        human = "hass.add('mc:c:#okolica', hass.message(0, 'WEZEL', 'Hej', { o: true, u: 'robert', n: 'Robert', w: 'aaaaaa', x: { by: [['Las', 1]], end: true } }))"
+        for query, count in (("", 1), ("dwa", 2)):
+            self.open(query)
+            self.item("#okolica").click()
+            self.page.evaluate(bot)
+            self.page.evaluate(human)
+            self.page.locator(".bubble", has_text="Hej").wait_for()
+            # Przy jednym węźle tylko bot, przy kilku każda własna wiadomość
+            self.assertEqual(self.page.locator(".through", has_text="przez WEZEL").count(), count)
+            self.page.get_by_role("button", name="powtórzył 1 przekaźnik").nth(-2).click()
+            self.page.locator("text=Nadane przez: WEZEL").wait_for()
+            self.page.locator("text=Reguła: Próba").wait_for()
+            self.shot(f"wezel_przy_wiadomosci_{count}")
+            if count == 1:
+                self.page.close()
 
     def test_click_on_relay(self):
         self.open()

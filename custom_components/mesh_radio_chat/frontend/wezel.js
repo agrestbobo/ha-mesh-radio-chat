@@ -2,6 +2,7 @@
 const V = new URL(import.meta.url).search;
 const W = await import(`./wspolne.js${V}`);
 const { powerBox } = await import(`./moc.js${V}`);
+await import(`./baza.js${V}`);
 const { relayRows } = await import(`./ustawienia.js${V}`);
 const { t, el } = W;
 
@@ -14,6 +15,7 @@ const CSS = `${W.CSS}${W.PAGE}
 h3{margin:8px 0 0;font-size:15px;font-weight:500;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;border-top:1px solid var(--divider-color);padding-top:12px}h3 .muted{font-weight:400}h3:first-child{border:0;padding:0;margin:0}
 table{width:100%;border-collapse:collapse;font-size:14px}td{padding:6px 0;border-top:1px solid var(--divider-color)}td:not(:first-child){text-align:right;white-space:nowrap;padding-left:12px}
 .brief{display:flex;align-items:center;gap:4px 12px;flex-wrap:wrap}.erp b{font-weight:500}.over{color:var(--error-color,#c62828)}summary{cursor:pointer;padding:10px 0;color:var(--primary-color)}
+.views{max-width:1240px;margin:0 auto;padding:16px 16px 0}
 .which{max-width:1240px;margin:0 auto;padding:16px 16px 0}
 .tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,230px),1fr));gap:10px}.tile{text-align:left;display:flex;flex-direction:column;gap:2px;padding:12px 14px;border-radius:12px;border:2px solid var(--divider-color);background:var(--ha-card-background,var(--card-background-color));overflow-wrap:anywhere}
 .tile[aria-pressed=true]{border-color:var(--primary-color)}.tile b{display:flex;align-items:center;gap:8px;font-weight:500}.dot{flex:none;width:10px;height:10px;border-radius:50%;background:var(--error-color,#c62828)}.dot.on{background:var(--success-color,#43a047)}
@@ -258,7 +260,12 @@ class Relays extends Page {
     this._card = el("section", { class: "card" }, el("p", { class: "muted" }, t("loading")));
     this._which = el("div", { class: "which" });
     this._main = el("main", {}, el("div", { class: "col" }, this._card), el("div", { class: "col" }));
-    this.shadowRoot.replaceChildren(el("style", {}, CSS), this._which, this._main);
+    // Moje: zarządzanie dodanymi przekaźnikami, Baza: nazwy wszystkich usłyszanych
+    const mine = el("div", {}, this._which, this._main), base = document.createElement("mesh-radio-chat-relay-base");
+    const tab = (name, part) => el("button", { class: "chip", type: "button", "aria-pressed": String(part === mine), onclick: (ev) => { for (const chip of ev.currentTarget.parentElement.children) chip.setAttribute("aria-pressed", String(chip === ev.currentTarget)); this._shown.replaceChildren(part); } }, name);
+    base.setup(this._client);
+    this._shown = el("div", {}, mine);
+    this.shadowRoot.replaceChildren(el("style", {}, CSS), el("div", { class: "views pills" }, tab(t("rbMine"), mine), tab(t("rbBase"), base)), this._shown);
     this._part(this._card, t("relays"), async () => {
       const { nodes } = this._client.state;
       const lists = await Promise.all(nodes.map((node) => this._client.call("relays", { node: node.tag })));

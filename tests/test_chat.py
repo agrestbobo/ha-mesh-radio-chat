@@ -35,6 +35,9 @@ class FakeStore:
     async def async_save(self, data):
         saved[self.key] = data
 
+    async def async_remove(self):
+        saved.pop(self.key, None)
+
     def async_delay_save(self, data, _delay):
         saved[self.key] = data()
 
@@ -82,6 +85,7 @@ class Node:
         self.ids = "s" if tag == "aaaaaa" else tag
         self.channels = {"Public": 0, "Rodzina": 1, "#wlkp": 2}
         self.relays = {"aa11" + "0" * 60: "Wieża"}
+        self.seen = {}
         self.sent = []
         self.answer = "ok"
 
@@ -174,9 +178,16 @@ class ChatTest(unittest.IsolatedAsyncioTestCase):
         self.receive("Rodzina", "hej", hop_count=2, rx_log_data=log)
         page = self.chat.async_messages(ALA, "mc:c:Rodzina", None)["messages"]
         self.assertEqual((page[-1]["r"], page[-1]["p"]), (["Wieża", "cc33"], ["aa11", "cc33"]))
-        self.chat.book.learn({"cc33" + "0" * 60: "Las"})
+        self.node.relays["cc33" + "0" * 60] = "Las"
+        self.chat._learn()
         page = self.chat.async_messages(ALA, "mc:c:Rodzina", None)["messages"]
         self.assertEqual(page[-1]["r"], ["Wieża", "Las"])
+        # Po usunięciu bazy zostaje nazwa zapisana przy wiadomości
+        self.node.relays = {}
+        await self.chat.book.async_clear(self.chat.settings)
+        self.chat._learn()
+        page = self.chat.async_messages(ALA, "mc:c:Rodzina", None)["messages"]
+        self.assertEqual(page[-1]["r"], ["Wieża", "cc33"])
 
     async def test_admin_hears_about_failed_messages(self):
         told = []
@@ -211,7 +222,7 @@ class ChatTest(unittest.IsolatedAsyncioTestCase):
             "words": ["test"],
             "answer": "🤖 {nadawca}: {hopy}",
         }
-        rule |= {"limits": {"gap": 0, "person": 0}} | change
+        rule |= {"name": "Test", "limits": {"gap": 0, "person": 0}} | change
         sys.modules["mrc.bot"].random = types.SimpleNamespace(uniform=lambda _low, _high: 0)
         await self.chat.async_set_bot({"on": True, "rules": [rule]})
 
@@ -229,7 +240,8 @@ class ChatTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.out(), ["🤖 Ktoś: bezpośrednio"])
         self.assertEqual(self.node.sent[0][0]["scope"], "#wlkp")
         last = self.chat.async_messages(ADMIN, "mc:c:#wlkp", None)["messages"][-1]
-        self.assertEqual((last["n"], last.get("u")), ("Bot", None))
+        self.assertEqual((last["n"], last.get("u"), last["b"], last["w"]), ("Bot", None, True, "aaaaaa"))
+        self.assertEqual(last["rn"], "Test")
         self.assertEqual(self.chat.bot.log[-1]["m"], "🤖 Ktoś: bezpośrednio")
         self.assertEqual(saved[next(key for key in saved if "bot" in saved[key])]["bot"]["log"], self.chat.bot.log)
         self.assertNotIn({"type": "bot"}, self.got["ala"])
