@@ -1,0 +1,288 @@
+// Widok „Czat radiowy” w menu bocznym.
+const V = new URL(import.meta.url).search;
+const W = await import(`./wspolne.js${V}`);
+await import(`./rozmowa.js${V}`);
+await import(`./ustawienia.js${V}`);
+const { t, el } = W;
+
+const CSS = `${W.CSS}
+:host{display:flex;flex-direction:column;height:100vh;height:100dvh;background:var(--primary-background-color)}
+header{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:0 12px;min-height:56px;padding:0 12px;background:var(--app-header-background-color,var(--primary-color));color:var(--app-header-text-color,#fff)}
+h1{font-size:20px;font-weight:400;margin:0 8px 0 4px}.menu{background:none;border:0;padding:8px;min-width:44px;min-height:44px}
+nav{display:flex;flex:1;align-self:stretch}nav button{background:none;border:0;border-bottom:3px solid transparent;border-top:3px solid transparent;padding:0 16px;font-size:14px;font-weight:500;opacity:.8;min-height:48px}nav button[aria-selected=true]{opacity:1;border-bottom-color:currentColor}
+.node{display:flex;align-items:center;gap:8px;font-size:14px}.dot{width:10px;height:10px;border-radius:50%;background:var(--error-color,#c62828)}.dot.on{background:var(--success-color,#43a047)}
+.body{flex:1;min-height:0;display:flex}.scroll{flex:1;overflow-y:auto}
+aside{width:340px;flex:none;display:flex;flex-direction:column;gap:10px;padding:14px;overflow-y:auto;border-right:1px solid var(--divider-color)}
+section.talk{flex:1;min-width:0;display:flex;flex-direction:column;min-height:0}mesh-radio-chat-conversation{flex:1}
+.head{display:flex;align-items:center;gap:10px;padding:10px 16px;border-bottom:1px solid var(--divider-color)}.head div{flex:1;min-width:0}h2{margin:0;font-size:18px;font-weight:500;overflow-wrap:anywhere}
+.filters{display:flex;gap:6px}.filters .chip{flex:1;min-height:44px;padding:0 6px;font-weight:500}
+.items{display:flex;flex-direction:column;gap:6px}
+.item{text-align:left;background:var(--ha-card-background,var(--card-background-color));border:1px solid var(--divider-color);border-radius:12px;padding:10px 14px;display:flex;flex-direction:column;gap:4px;width:100%;min-height:44px;justify-content:center}
+.item[aria-current=true]{border-color:var(--primary-color)}.item.alarm{background:var(--c-alarm);color:var(--c-alarm-text)}.item.alarm .muted{color:inherit}
+.top{display:flex;align-items:center;gap:8px;width:100%}.top b{font-weight:500;overflow-wrap:anywhere}.unread .top b{font-weight:700}.top time{margin-left:auto;font-size:13px;color:var(--secondary-text-color);flex:none}.alarm .top time{color:inherit}
+.preview{font-size:14px;line-height:1.4;color:var(--secondary-text-color);overflow-wrap:anywhere}.alarm .preview{color:inherit}
+.center{margin:auto;padding:24px;max-width:420px;text-align:center;line-height:1.5}
+.prefs{padding:12px 16px;border-bottom:1px solid var(--divider-color);background:var(--ha-card-background,var(--card-background-color));display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:4px 32px;overflow-y:auto;max-height:60vh}
+.stack{display:flex;flex-direction:column;gap:4px;padding:6px 0}.pair{display:flex;gap:6px}select.field{width:auto}
+input[type=color]{width:52px;height:36px;padding:3px;border:1px solid var(--divider-color);border-radius:8px;background:none;cursor:pointer}
+.menu{display:none}.narrow .menu{display:block}.narrow aside{width:100%;border:0}.narrow .talk{display:none}.narrow.open aside{display:none}.narrow.open .talk{display:flex}.back{display:none}.narrow .back{display:block}
+.narrow nav{order:9;flex:0 0 100%}.narrow nav button{flex:1}.narrow h1{flex:1}.narrow.open header{display:none}
+.root{display:contents}`;
+
+const icon = (path) => {
+  const holder = el("span", { style: "display:flex" });
+  // Tylko stałe rysunki z tego pliku
+  holder.innerHTML = `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${path}"/></svg>`;
+  return holder;
+};
+
+class Panel extends HTMLElement {
+  constructor() {
+    super();
+    this.attachShadow({ mode: "open" });
+    this._tab = "chat";
+    this._back = () => this._fromAddress();
+  }
+
+  set narrow(value) { this._narrow = value; this._layout(); }
+  set hass(hass) {
+    const first = !this._client;
+    this._client = W.Client.get(hass);
+    if (first && this.isConnected) this._start();
+  }
+
+  connectedCallback() { if (this._client) this._start(); }
+  disconnectedCallback() { this._stop?.(); this._stop = null; window.removeEventListener("popstate", this._back); }
+
+  _start() {
+    if (this._stop) return;
+    this._stop = this._client.listen((event) => this._event(event));
+    window.addEventListener("popstate", this._back);
+    if (this._client.state) this._event({ type: "state" });
+    else this._message(t(this._client.failed ? "noNode" : "loading"));
+  }
+
+  _message(text) {
+    this._built = false;
+    this.shadowRoot.replaceChildren(el("style", {}, CSS), el("div", { class: "center" }, text));
+  }
+
+  _event(event) {
+    if (event.type === "failed") { if (!this._client.state) this._message(t("noNode")); return; }
+    const { state } = this._client;
+    if (!state) return;
+    W.applyColors(this, state.prefs);
+    if (!this._built || this._admin !== state.user.admin) this._build();
+    if (event.type === "state" || event.type === "prefs") this._header();
+    this._items();
+    if (this._current && !this._client.conv(this._current)) this._show(null);
+  }
+
+  _build() {
+    const { state } = this._client;
+    this._built = true;
+    this._admin = state.user.admin;
+    this._filter ??= state.prefs.filter;
+    this._header1 = el("header");
+    this._list = el("div", { class: "items" });
+    this._filters = el("div", { class: "filters" });
+    this._searchField = el("input", { class: "field", type: "search", placeholder: t("search"), "aria-label": t("search"), oninput: () => this._typing() });
+    this._people = el("div", { class: "items", hidden: true });
+    this._name = el("h2");
+    this._kind = el("span", { class: "muted" });
+    this._mine = el("button", { class: "b", type: "button", "aria-pressed": "false", onclick: () => { this._prefs.hidden = !this._prefs.hidden; this._mine.setAttribute("aria-pressed", String(!this._prefs.hidden)); this._drawPrefs(); } }, t("mine"));
+    this._prefs = el("div", { class: "prefs", hidden: true });
+    this._talk = document.createElement("mesh-radio-chat-conversation");
+    this._pick = el("div", { class: "center muted" });
+    this._head = el("div", { class: "head" }, el("button", { class: "menu back", type: "button", "aria-label": t("back"), onclick: () => this._go(null) }, icon("M19 12H5M11 6l-6 6 6 6")), el("div", {}, this._name, this._kind), this._mine);
+    this._body = el("div", { class: "body" });
+    this._chat = [
+      el("aside", {}, this._filters, this._searchField, this._list,
+        el("button", { class: "b", type: "button", onclick: () => this._client.call("read").catch(() => {}) }, t("readAll")),
+        state.user.admin && el("button", { class: "b", type: "button", onclick: () => this._togglePeople() }, t("newChat")), this._people),
+      el("section", { class: "talk" }, this._head, this._prefs, this._pick, this._talk),
+    ];
+    this._root = el("div", { class: "root" }, this._header1, this._body);
+    this.shadowRoot.replaceChildren(el("style", {}, CSS), this._root);
+    this._talk.setup(this._client);
+    this._layout();
+    this._switch(this._tab === "settings" && !this._admin ? "chat" : this._tab);
+    this._fromAddress();
+  }
+
+  _layout() {
+    this._root?.classList.toggle("narrow", !!this._narrow);
+    this._root?.classList.toggle("open", !!this._current && this._tab === "chat");
+  }
+
+  _header() {
+    const { state } = this._client;
+    const tab = (id) => el("button", { type: "button", role: "tab", "aria-selected": String(this._tab === id), onclick: () => this._switch(id) }, t(id));
+    this._header1.replaceChildren(
+      el("button", { class: "menu", type: "button", "aria-label": t("menu"), onclick: () => this.dispatchEvent(new Event("hass-toggle-menu", { bubbles: true, composed: true })) }, icon("M4 6h16M4 12h16M4 18h16")),
+      el("h1", {}, t("title")), ...(state.user.admin ? [el("nav", { role: "tablist" }, tab("chat"), tab("settings"))] : [el("span", { style: "flex:1" })]),
+      el("span", { class: "node" }, el("span", { class: `dot${state.node.online ? " on" : ""}` }), t(state.node.online ? "online" : "offline")),
+    );
+  }
+
+  _switch(tab) {
+    this._tab = tab;
+    if (tab === "settings") {
+      const settings = document.createElement("mesh-radio-chat-settings");
+      settings.setup(this._client);
+      this._body.replaceChildren(el("div", { class: "scroll" }, settings));
+    } else if (this._body.firstChild !== this._chat[0]) this._body.replaceChildren(...this._chat);
+    this._header();
+    this._layout();
+    this._items();
+  }
+
+  // Adres pamięta rozmowę: działa „wstecz” na telefonie i wejście prosto z karty
+  _go(id) {
+    const address = id ? `#${encodeURIComponent(id)}` : location.pathname;
+    if (id && this._current) history.replaceState(history.state, "", address);
+    else history.pushState(history.state, "", address);
+    this._show(id);
+  }
+
+  _fromAddress() {
+    let id = null;
+    try { id = decodeURIComponent(location.hash.slice(1)); } catch (err) { /* cudzy adres */ }
+    this._show(this._client.conv(id) ? id : null);
+  }
+
+  _show(id) {
+    this._current = id;
+    if (!id && !this._narrow && this._client.state) id = this._first()?.id;
+    this._shown = id;
+    const conv = id && this._client.conv(id);
+    this._talk.hidden = !conv;
+    this._head.hidden = !conv;
+    this._pick.hidden = !!conv;
+    this._pick.textContent = t(this._client.state.convs.length ? "pick" : "noAccess");
+    if (conv) {
+      this._name.textContent = conv.name;
+      this._kind.textContent = t(conv.private ? "directChat" : conv.name === this._client.state.alarm.channel ? "alarmChannel" : conv.public ? "publicChannel" : "privateChannel");
+      if (this._talk._id !== id || !this._narrow) this._talk.open(id);
+    }
+    if (!this._prefs.hidden) this._drawPrefs();
+    this._layout();
+    this._items();
+  }
+
+  // Na komputerze od razu widać pierwszą rozmowę prywatną, publicznej nie otwieramy sami
+  _first() {
+    const { state } = this._client;
+    return W.sortConvs(state, W.filterConvs(state, "private"))[0] || W.sortConvs(state, W.filterConvs(state, "all"))[0];
+  }
+
+  _items() {
+    if (!this._built || this._tab !== "chat") return;
+    const { state } = this._client;
+    this._filters.replaceChildren(...["all", "new", "private"].map((id) => el("button", { class: "chip", type: "button", "aria-pressed": String(this._filter === id), onclick: () => { this._filter = id; this._items(); } }, t(id))));
+    const query = this._searchField.value.trim();
+    if (query.length > 1 && this._found) { this._list.replaceChildren(...this._results()); return; }
+    const convs = W.sortConvs(state, W.filterConvs(state, this._filter)).filter((conv) => conv.name.toLowerCase().includes(query.toLowerCase()));
+    this._list.replaceChildren(...(convs.length ? convs.map((conv) => this._item(conv)) : [el("p", { class: "muted" }, t(state.convs.length ? "empty" : "noAccess"))]));
+  }
+
+  _item(conv) {
+    const { state } = this._client;
+    const muted = W.modeOf(state.prefs, conv) === "muted", alarm = W.alarmFresh(state, conv);
+    const preview = conv.last && !muted && (conv.unread || alarm || !state.prefs.collapse);
+    return el("button", { class: `item${conv.unread && !muted ? " unread" : ""}${alarm ? " alarm" : ""}`, type: "button", "aria-current": String(conv.id === this._shown), onclick: () => this._go(conv.id) },
+      el("span", { class: "top" }, el("b", {}, conv.name), muted && el("span", { class: "muted" }, t("muted")), el("time", {}, conv.last ? W.when(conv.last.t) : ""), conv.unread > 0 && el("span", { class: `badge${muted ? " quiet" : ""}`, "aria-label": W.newCount(conv.unread) }, String(conv.unread))),
+      preview && el("span", { class: "preview" }, `${W.author(conv.last, state.user.id)}: ${W.body(conv.last)}`));
+  }
+
+  _typing() {
+    clearTimeout(this._timer);
+    this._found = null;
+    const text = this._searchField.value.trim();
+    this._items();
+    if (text.length > 1) this._timer = setTimeout(async () => {
+      const found = await this._client.call("search", { text }).catch(() => []);
+      if (text !== this._searchField.value.trim()) return;
+      this._found = found;
+      this._items();
+    }, 300);
+  }
+
+  _results() {
+    const me = this._client.state.user.id;
+    const rows = this._found.map(({ conv, msg }) => el("button", { class: "item", type: "button", onclick: () => this._go(conv) },
+      el("span", { class: "top" }, el("b", {}, this._client.conv(conv)?.name || conv), el("time", {}, `${W.when(msg.t)}${W.when(msg.t) === W.clock(msg.t) ? "" : ` ${W.clock(msg.t)}`}`)),
+      el("span", { class: "preview" }, `${W.author(msg, me)}: ${W.body(msg)}`)));
+    return rows.length ? rows : [el("p", { class: "muted" }, t("empty"))];
+  }
+
+  async _togglePeople() {
+    this._people.hidden = !this._people.hidden;
+    if (this._people.hidden) return;
+    this._people.replaceChildren(el("p", { class: "muted" }, t("loading")));
+    let people = [];
+    try { people = await this._client.call("people"); } catch (err) { this._people.replaceChildren(el("p", { class: "error" }, W.problem(err))); return; }
+    const list = el("div", { class: "items" });
+    const error = el("p", { class: "error", role: "alert" });
+    const field = el("input", { class: "field", type: "search", placeholder: t("findPerson"), "aria-label": t("findPerson"), oninput: () => draw() });
+    const draw = () => list.replaceChildren(...people.filter((person) => person.name.toLowerCase().includes(field.value.trim().toLowerCase())).slice(0, 30).map((person) => el("button", { class: "item", type: "button", onclick: async () => {
+      const id = `mc:d:${person.key}`;
+      if (!person.added) {
+        try { await this._client.call("node", { action: "add_contact", key: person.key }); } catch (err) { error.textContent = W.problem(err); return; }
+        person.added = true;
+        draw();
+        return;
+      }
+      if (!this._client.conv(id)) this._client.extra.set(id, { id, name: person.name, private: true, writable: true, limit: 160, unread: 0, since: Date.now() / 1000, last: null });
+      this._people.hidden = true;
+      this._go(id);
+    } }, el("span", {}, person.name), !person.added && el("span", { class: "muted" }, `${t("notAdded")}. ${t("addToNode")}`))));
+    this._people.replaceChildren(field, error, list);
+    draw();
+  }
+
+  _drawPrefs() {
+    const { state } = this._client;
+    const { prefs } = state;
+    const conv = this._shown && this._client.conv(this._shown);
+    const save = async (change, redraw = true) => {
+      await this._client.setPrefs(change).catch(() => {});
+      if (redraw) this._drawPrefs();
+    };
+    const toggle = (key, label, help) => el("label", { class: "row" }, el("span", {}, t(label), help && el("span", { class: "muted" }, el("br"), t(help))), el("input", { type: "checkbox", class: "sw", checked: prefs[key], onchange: (ev) => save({ [key]: ev.target.checked }) }));
+    const choice = (label, value, options, change) => el("label", { class: "row" }, el("span", {}, label), el("select", { class: "field", onchange: (ev) => change(ev.target.value) }, options.map(([id, name]) => el("option", { value: id, selected: id === value }, name))));
+    const size = el("span", {}, `${t("size")}: ${prefs.size} px`);
+    const move = (step) => {
+      const order = W.sortConvs(state, state.convs).map((item) => item.id);
+      const from = order.indexOf(conv.id), to = from + step;
+      if (to < 0 || to >= order.length) return;
+      [order[from], order[to]] = [order[to], order[from]];
+      save({ order });
+    };
+    // Kolor startowy w okienku wyboru: to, co widać teraz
+    const shown = (key) => {
+      const probe = el("span", { style: `color:var(--c-${key})` });
+      this._prefs.append(probe);
+      const values = getComputedStyle(probe).color;
+      probe.remove();
+      const canvas = document.createElement("canvas").getContext("2d");
+      canvas.fillStyle = values;
+      canvas.fillRect(0, 0, 1, 1);
+      return `#${[...canvas.getImageData(0, 0, 1, 1).data].slice(0, 3).map((value) => value.toString(16).padStart(2, "0")).join("")}`;
+    };
+    const hidden = state.convs.filter((item) => W.modeOf(prefs, item) === "hidden");
+    this._prefs.replaceChildren(...[
+      el("label", { class: "stack" }, size, el("input", { type: "range", min: 14, max: 24, value: prefs.size, oninput: (ev) => { size.textContent = `${t("size")}: ${ev.target.value} px`; }, onchange: (ev) => save({ size: Number(ev.target.value) }) })),
+      toggle("details", "showDetails"), toggle("collapse", "collapse", "collapseHelp"),
+      choice(t("startFilter"), prefs.filter, ["all", "new", "private"].map((id) => [id, t(id)]), (filter) => save({ filter })),
+      conv && !this._client.extra.has(conv.id) && el("div", { class: "stack" }, choice(`${conv.name}: ${t("thisChat")}`, W.modeOf(prefs, conv), ["normal", "muted", "hidden"].map((id) => [id, t(id)]), (mode) => save({ modes: { ...prefs.modes, [conv.id]: mode } })), el("span", { class: "muted" }, t("modeHelp"))),
+      conv && !this._client.extra.has(conv.id) && el("div", { class: "row" }, el("span", {}, `${conv.name}: ${t("place")}`), el("span", { class: "pair" }, el("button", { class: "chip", type: "button", onclick: () => move(-1) }, t("up")), el("button", { class: "chip", type: "button", onclick: () => move(1) }, t("down")))),
+      ...["mine", "other", "new", "alarm"].map((key) => el("label", { class: "row" }, el("span", {}, `${t("color")}: ${t(`c_${key}`)}`), el("input", { type: "color", value: shown(key), onchange: (ev) => save({ colors: { ...prefs.colors, [key]: ev.target.value } }) }))),
+      Object.keys(prefs.colors).length > 0 && el("button", { class: "b", type: "button", onclick: () => save({ colors: {} }) }, t("themeColors")),
+      el("label", { class: "stack" }, el("span", {}, t("myIcons")), el("input", { class: "field", value: prefs.icons, maxLength: 300, placeholder: "📻 🏡 🎣", onchange: (ev) => save({ icons: ev.target.value }) })),
+      hidden.length > 0 && el("div", { class: "stack" }, el("span", {}, t("hiddenChats")), hidden.map((item) => el("div", { class: "row" }, el("span", {}, item.name), el("button", { class: "chip", type: "button", onclick: () => save({ modes: { ...prefs.modes, [item.id]: "normal" } }) }, t("show"))))),
+      el("button", { class: "b", type: "button", onclick: () => this._mine.click() }, t("close")),
+    ].filter(Boolean));
+  }
+}
+if (!customElements.get("mesh-radio-chat-panel")) customElements.define("mesh-radio-chat-panel", Panel);

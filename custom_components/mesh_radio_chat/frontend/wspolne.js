@@ -1,0 +1,276 @@
+// Wspólne dla widoku i kart: teksty, wygląd i jedno połączenie z serwerem na całą stronę.
+const pl = {
+  title: "Czat radiowy", chat: "Czat", settings: "Ustawienia", mine: "Mój czat", me: "Ja",
+  all: "Wszystkie", new: "Nowe", private: "Prywatne", search: "Szukaj w wiadomościach",
+  readAll: "Oznacz wszystkie jako przeczytane", empty: "Nic tu nie ma. Zmień filtr albo szukane słowo.",
+  noAccess: "Nie masz jeszcze dostępu do żadnego kanału. Poproś administratora, żeby zaznaczył Ci kanały w ustawieniach czatu.",
+  noNode: "Czat nie działa. Sprawdź w Ustawienia → Urządzenia oraz usługi, czy działają integracje Mesh Radio Chat i MeshCore.",
+  loading: "Wczytuję…", pick: "Wybierz rozmowę z listy.", nothing: "Nie ma tu jeszcze wiadomości.",
+  online: "Węzeł połączony", offline: "Węzeł niepołączony", back: "Wróć do listy", menu: "Menu",
+  publicChannel: "Kanał publiczny", privateChannel: "Kanał prywatny", directChat: "Rozmowa prywatna", alarmChannel: "Kanał alarmowy",
+  publicWarn: "Ten kanał czyta każdy w sieci.", region: "Region", noRegion: "Bez regionu", muted: "wyciszony", hidden: "ukryty", normal: "zwykły",
+  write: "Napisz", send: "Wyślij", sending: "Wysyłam…", icons: "Ikonki", recent: "Ostatnie", own: "Moje", insert: "Wstaw",
+  sign: "Podpis", noChannel: "Tego kanału nie ma już w węźle.", noContact: "Tego kontaktu nie ma już w węźle.",
+  reply: "Odpowiedz", again: "Wyślij ponownie", delete: "Usuń z historii", sure: "Na pewno usunąć?", older: "Wcześniejsze wiadomości",
+  waiting: "czeka na przekaźniki…", waitingAck: "czeka na potwierdzenie…", nobody: "nikt nie powtórzył", blind: "za długa, by sprawdzić powtórzenia",
+  delivered: "dostarczono", noAck: "brak potwierdzenia", direct: "odebrane wprost", route: "Trasa", you: "Ty", details: "szczegóły", newOnes: "Nowe",
+  today: "Dziś", yesterday: "Wczoraj",
+  size: "Wielkość tekstu", showDetails: "Hopy, trasa i SNR przy wiadomości", collapse: "Zwijaj rozmowy bez nowych", collapseHelp: "Zwinięta rozmowa to jeden wiersz, bez treści.",
+  startFilter: "Na start pokazuj", thisChat: "ta rozmowa", modeHelp: "Wyciszona nie liczy się do nowych i jest na końcu listy.", place: "miejsce na liście", up: "wyżej", down: "niżej",
+  color: "Kolor", c_mine: "moje wiadomości", c_other: "cudze wiadomości", c_new: "nowe", c_alarm: "alarm", themeColors: "Przywróć kolory z motywu",
+  myIcons: "Moje ikonki, rozdzielone spacją", hiddenChats: "Ukryte rozmowy", show: "Pokaż", close: "Zamknij",
+  newChat: "Nowa rozmowa", findPerson: "Szukaj osoby", addToNode: "Dodaj do węzła", notAdded: "usłyszana, jeszcze niedodana",
+  access: "Kto co widzi", accessHelp: "Nowy kanał widzi najpierw tylko administrator.", adminAll: "Administrator widzi wszystkie rozmowy i ustawienia.",
+  everyone: "Czyta to każdy w sieci", signHelp: "Wszyscy nadają przez jeden węzeł, więc podpis mówi, kto pisze.", receiver: "Odbiorca zobaczy", example: "Będę o 17:00", noSign: "bez podpisu",
+  channels: "Kanały i regiony", channelsHelp: "Kanały i kontakty pojawiają się same, prosto z węzła. Kanał z tajnym kluczem dodaj w aplikacji MeshCore.",
+  regionHelp: "Wiadomość z regionem przekazują dalej tylko przekaźniki, które mają go ustawiony. Zły region oznacza, że może nigdzie nie dotrzeć.",
+  defaultRegion: "Region dla nowych kanałów", addChannel: "Dodaj kanał", channelName: "Nazwa kanału, np. #krakow", add: "Dodaj", advert: "Wyślij advert", advertHelp: "Advert ogłasza Twój węzeł w sieci. Wystarczy raz na jakiś czas.", sent: "Wysłano",
+  small: "mała historia", smallHelp: "Dla kanałów testowych, na których dużo się dzieje.",
+  alarm: "Kanał alarmowy", none: "brak", alarmHours: "Wyróżniaj wiadomość przez", hours: "godz.",
+  radio: "Węzeł i radio", snr: "Siła odbioru (SNR) najczęściej słyszanych przekaźników", noRelays: "Brak danych. Zbierają się od uruchomienia czatu.", reboot: "Restart węzła", rebootSure: "Na pewno uruchomić ponownie?",
+  history: "Historia", months: "Trzymaj wiadomości przez", monthsUnit: "mies.", limit: "Najwięcej na zwykły kanał", limitSmall: "Najwięcej na kanał z małą historią", limitDirect: "Najwięcej na rozmowę prywatną", historyHelp: "Starsze wiadomości usuwają się same, tylko z Home Assistanta.",
+  recommended: "Zalecane", reset: "Przywróć domyślne", saved: "Zapisano", openChat: "Otwórz czat", noNew: "Brak nowych wiadomości", mutedSep: "Wyciszone",
+  battery: "Bateria", noise: "Szum tła", lastSnr: "Ostatni SNR", lastRssi: "Ostatni RSSI", received: "Odebrane", sentCount: "Nadane", days3: "3 dni", days7: "7 dni", h24: "24 h",
+  e_too_long: "Za długa wiadomość.", e_empty: "Wpisz treść.", e_not_allowed: "Nie masz dostępu do tej rozmowy.", e_no_channel: "Tego kanału nie ma w węźle.", e_no_contact: "Tego kontaktu nie ma w węźle.", e_contact_not_found: "Tego kontaktu nie ma w węźle.",
+  e_no_node: "Integracja MeshCore nie działa.", e_not_connected: "Węzeł nie jest połączony.", e_traffic_policy: "Limit nadawania w integracji MeshCore. Spróbuj później.", e_rejected: "Węzeł odrzucił wiadomość.", e_no_slot: "W węźle nie ma miejsca na nowy kanał.", e_channel_exists: "Ten kanał już jest.", e_invalid_format: "Niepoprawna wartość.", e_failed: "Nie udało się. Spróbuj ponownie.",
+};
+const en = {
+  title: "Radio chat", chat: "Chat", settings: "Settings", mine: "My chat", me: "Me",
+  all: "All", new: "New", private: "Private", search: "Search messages",
+  readAll: "Mark all as read", empty: "Nothing here. Change the filter or the search.",
+  noAccess: "You have no access to any channel yet. Ask an administrator to select channels for you in the chat settings.",
+  noNode: "The chat is not running. Check the Mesh Radio Chat and MeshCore integrations in Settings → Devices & services.",
+  loading: "Loading…", pick: "Pick a conversation.", nothing: "No messages yet.",
+  online: "Node connected", offline: "Node disconnected", back: "Back to the list", menu: "Menu",
+  publicChannel: "Public channel", privateChannel: "Private channel", directChat: "Direct messages", alarmChannel: "Emergency channel",
+  publicWarn: "Everyone on the network can read this channel.", region: "Region", noRegion: "No region", muted: "muted", hidden: "hidden", normal: "normal",
+  write: "Message", send: "Send", sending: "Sending…", icons: "Emoji", recent: "Recent", own: "Mine", insert: "Insert",
+  sign: "Signature", noChannel: "This channel is no longer on the node.", noContact: "This contact is no longer on the node.",
+  reply: "Reply", again: "Send again", delete: "Delete from history", sure: "Really delete?", older: "Earlier messages",
+  waiting: "waiting for repeaters…", waitingAck: "waiting for confirmation…", nobody: "nobody repeated it", blind: "too long to check repeats",
+  delivered: "delivered", noAck: "not confirmed", direct: "received directly", route: "Route", you: "You", details: "details", newOnes: "New",
+  today: "Today", yesterday: "Yesterday",
+  size: "Text size", showDetails: "Hops, route and SNR next to messages", collapse: "Collapse conversations without new messages", collapseHelp: "A collapsed conversation is one line without text.",
+  startFilter: "Show at start", thisChat: "this conversation", modeHelp: "Muted ones are not counted as new and stay at the end.", place: "position", up: "up", down: "down",
+  color: "Colour", c_mine: "my messages", c_other: "other messages", c_new: "new", c_alarm: "emergency", themeColors: "Restore theme colours",
+  myIcons: "My emoji, separated by spaces", hiddenChats: "Hidden conversations", show: "Show", close: "Close",
+  newChat: "New conversation", findPerson: "Find a person", addToNode: "Add to node", notAdded: "heard, not added yet",
+  access: "Who sees what", accessHelp: "A new channel is visible only to administrators at first.", adminAll: "An administrator sees all conversations and settings.",
+  everyone: "Everyone on the network can read it", signHelp: "Everyone sends through one node, so the signature says who is writing.", receiver: "The receiver sees", example: "Home at 5 pm", noSign: "no signature",
+  channels: "Channels and regions", channelsHelp: "Channels and contacts come straight from the node. Add a channel with a secret key in the MeshCore app.",
+  regionHelp: "Only repeaters with the same region pass such a message on. With a wrong region it may reach nobody.",
+  defaultRegion: "Region for new channels", addChannel: "Add channel", channelName: "Channel name, e.g. #local", add: "Add", advert: "Send advert", advertHelp: "An advert announces your node. Once in a while is enough.", sent: "Sent",
+  small: "short history", smallHelp: "For busy test channels.",
+  alarm: "Emergency channel", none: "none", alarmHours: "Highlight a message for", hours: "h",
+  radio: "Node and radio", snr: "Signal (SNR) of the most often heard repeaters", noRelays: "No data yet. It is collected since the chat started.", reboot: "Restart node", rebootSure: "Really restart?",
+  history: "History", months: "Keep messages for", monthsUnit: "months", limit: "Most per normal channel", limitSmall: "Most per channel with short history", limitDirect: "Most per direct conversation", historyHelp: "Older messages are removed automatically, only from Home Assistant.",
+  recommended: "Recommended", reset: "Restore default", saved: "Saved", openChat: "Open chat", noNew: "No new messages", mutedSep: "Muted",
+  battery: "Battery", noise: "Noise floor", lastSnr: "Last SNR", lastRssi: "Last RSSI", received: "Received", sentCount: "Sent", days3: "3 days", days7: "7 days", h24: "24 h",
+  e_too_long: "The message is too long.", e_empty: "Write something.", e_not_allowed: "You have no access to this conversation.", e_no_channel: "The channel is not on the node.", e_no_contact: "The contact is not on the node.", e_contact_not_found: "The contact is not on the node.",
+  e_no_node: "The MeshCore integration is not running.", e_not_connected: "The node is not connected.", e_traffic_policy: "MeshCore sending limit reached. Try later.", e_rejected: "The node rejected the message.", e_no_slot: "No free channel slot on the node.", e_channel_exists: "The channel already exists.", e_invalid_format: "Invalid value.", e_failed: "It did not work. Try again.",
+};
+export const TEXTS = { pl, en };
+let language = "en";
+export const setLanguage = (code) => { language = String(code || "").startsWith("pl") ? "pl" : "en"; };
+export const t = (key) => TEXTS[language][key] ?? key;
+export const locale = () => language;
+
+// 1 nowa, 2 nowe, 5 nowych, 12 nowych, 22 nowe
+const form = (n, one, few, many) => (n === 1 ? one : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? few : many);
+export const newCount = (n) => (language === "pl" ? `${n} ${form(n, "nowa", "nowe", "nowych")}` : `${n} new`);
+export const hopCount = (n) => (language === "pl" ? `${n} ${form(n, "hop", "hopy", "hopów")}` : `${n} ${n === 1 ? "hop" : "hops"}`);
+export const repeatCount = (n) => (language === "pl"
+  ? `${form(n, "powtórzył", "powtórzyły", "powtórzyło")} ${n} ${form(n, "przekaźnik", "przekaźniki", "przekaźników")}`
+  : `repeated by ${n} ${n === 1 ? "repeater" : "repeaters"}`);
+export const decimal = (value) => String(value).replace(".", language === "pl" ? "," : ".").replace("-", "−");
+
+export const bytes = (text) => new TextEncoder().encode(text).length;
+export const sameDay = (a, b) => new Date(a * 1000).toDateString() === new Date(b * 1000).toDateString();
+export const clock = (sec) => new Date(sec * 1000).toLocaleTimeString(language, { hour: "2-digit", minute: "2-digit" });
+export const day = (sec) => {
+  const date = new Date(sec * 1000), now = new Date();
+  if (date.toDateString() === now.toDateString()) return t("today");
+  now.setDate(now.getDate() - 1);
+  if (date.toDateString() === now.toDateString()) return t("yesterday");
+  return date.toLocaleDateString(language, { weekday: "long", day: "numeric", month: "long" });
+};
+export const when = (sec) => (sameDay(sec, Date.now() / 1000) ? clock(sec)
+  : new Date(sec * 1000).toLocaleDateString(language, { day: "2-digit", month: "2-digit" }));
+
+export const el = (tag, props = {}, ...children) => {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(props)) {
+    if (value === undefined || value === null) continue;
+    if (key.startsWith("on")) node.addEventListener(key.slice(2), value);
+    else if (key === "class") node.className = value;
+    else if (key === "style" || key === "for" || key === "role" || key.startsWith("aria-")) node.setAttribute(key, value);
+    else node[key] = value;
+  }
+  node.append(...children.flat().filter((child) => child !== null && child !== undefined && child !== false));
+  return node;
+};
+
+// Adresy klikalne, reszta zawsze jako zwykły tekst: wiadomości piszą obcy ludzie
+export const linkify = (text) => text.split(/(https?:\/\/[^\s<>"]+[^\s<>".,;:!?)\]])/g).map((part, index) => (index % 2
+  ? el("a", { href: part, target: "_blank", rel: "noopener noreferrer" }, part) : part));
+
+export const isMine = (msg, me) => !!msg.o && msg.u === me;
+export const isUnread = (msg, me) => !msg.o || (!!msg.u && msg.u !== me);
+export const author = (msg, me) => (isMine(msg, me) ? t("me") : (msg.o && msg.n) || msg.s || "?");
+// Podpis pokazujemy jako autora, więc z treści znika
+export const body = (msg) => (msg.g && msg.m.startsWith(`${msg.g} `) ? msg.m.slice(msg.g.length + 1) : msg.m);
+export const modeOf = (prefs, conv) => prefs.modes[conv.id] || (conv.small ? "muted" : "normal");
+export const alarmFresh = (state, conv, now = Date.now() / 1000) => conv.name === state.alarm.channel && !conv.private
+  && !!conv.last && !conv.last.o && now - conv.last.t < state.alarm.hours * 3600;
+
+// Kolejność listy: świeży alarm, nowe, reszta, wyciszone. W grupie własna kolejność, potem czas.
+export const sortConvs = (state, convs) => {
+  const place = (conv) => { const i = state.prefs.order.indexOf(conv.id); return i < 0 ? 1e6 : i; };
+  const group = (conv) => (alarmFresh(state, conv) ? 0 : modeOf(state.prefs, conv) === "muted" ? 3 : conv.unread ? 1 : 2);
+  return [...convs].sort((a, b) => group(a) - group(b) || place(a) - place(b)
+    || (b.last?.t || 0) - (a.last?.t || 0) || a.name.localeCompare(b.name));
+};
+export const filterConvs = (state, filter) => state.convs.filter((conv) => {
+  const mode = modeOf(state.prefs, conv);
+  if (mode === "hidden" && !alarmFresh(state, conv)) return false;
+  if (filter === "new") return conv.unread > 0 && mode === "normal";
+  return filter !== "private" || conv.private || !conv.public;
+});
+
+// Czytelny tekst na kolorze wybranym przez użytkownika
+export const textOn = (hex) => {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.18 ? "#111111" : "#ffffff";
+};
+export const applyColors = (host, prefs) => {
+  for (const key of ["mine", "other", "new", "alarm"]) {
+    const color = prefs.colors[key];
+    host.style[color ? "setProperty" : "removeProperty"](`--mrc-${key}`, color);
+    host.style[color ? "setProperty" : "removeProperty"](`--mrc-${key}-text`, color && textOn(color));
+  }
+};
+
+export const CSS = `
+:host{--c-mine:var(--mrc-mine,color-mix(in srgb,var(--primary-color) 28%,var(--card-background-color)));--c-mine-text:var(--mrc-mine-text,var(--primary-text-color));
+--c-other:var(--mrc-other,var(--secondary-background-color));--c-other-text:var(--mrc-other-text,var(--primary-text-color));
+--c-new:var(--mrc-new,var(--primary-color));--c-new-text:var(--mrc-new-text,var(--text-primary-color,#fff));--c-alarm:var(--mrc-alarm,var(--error-color,#c62828));--c-alarm-text:var(--mrc-alarm-text,#fff);
+color:var(--primary-text-color);font-family:var(--ha-font-family-body,Roboto,sans-serif)}
+*{box-sizing:border-box}[hidden]{display:none!important}
+button,input,select,textarea{font:inherit;color:inherit}button{cursor:pointer}button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:2px solid var(--primary-color);outline-offset:2px}
+.muted{color:var(--secondary-text-color);font-size:14px;line-height:1.45}
+.b{background:var(--secondary-background-color);border:1px solid var(--divider-color);border-radius:10px;padding:0 14px;min-height:44px}.b:hover:enabled{border-color:var(--primary-color)}
+.go{background:var(--primary-color);color:var(--text-primary-color,#fff);border:0;border-radius:10px;padding:0 18px;min-height:44px;font-weight:500}
+.field{background:var(--primary-background-color);border:1px solid var(--divider-color);border-radius:10px;padding:0 12px;min-height:44px;width:100%;min-width:0}
+option{background:var(--card-background-color);color:var(--primary-text-color)}
+.chip{background:var(--secondary-background-color);border:1px solid var(--divider-color);border-radius:18px;padding:0 12px;min-height:36px;font-size:14px}
+.chip[aria-pressed=true]{background:var(--primary-color);color:var(--text-primary-color,#fff);border-color:var(--primary-color)}
+.link{background:none;border:0;padding:6px 0;font-size:13px;color:var(--primary-color);text-decoration:underline}
+.badge{flex:none;background:var(--c-new);color:var(--c-new-text);border-radius:11px;padding:2px 8px;font-size:13px;font-weight:700}.badge.quiet{background:var(--divider-color);color:var(--primary-text-color)}
+input[type=range]{width:100%;height:28px;margin:0;accent-color:var(--primary-color)}
+.sw{appearance:none;flex:none;margin:0;width:46px;height:26px;border-radius:13px;cursor:pointer;background:radial-gradient(circle at 13px 13px,#fff 9px,transparent 10px),var(--disabled-text-color,#888)}
+.sw:checked{background:radial-gradient(circle at 33px 13px,#fff 9px,transparent 10px),var(--primary-color)}
+.row{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:44px}
+.error{color:var(--error-color,#c62828);font-size:14px}`;
+
+const PREFIX = "mesh_radio_chat/";
+export const problem = (err) => t(`e_${err?.code}`) === `e_${err?.code}` ? t("e_failed") : t(`e_${err.code}`);
+
+// Jedno połączenie na stronę, nawet gdy jest na niej kilka kart
+export class Client {
+  static get(hass) {
+    const shared = (window.meshRadioChat ||= new Client());
+    shared.hass = hass;
+    setLanguage(hass.locale?.language || hass.language);
+    if (shared.connection !== hass.connection) shared.start();
+    return shared;
+  }
+
+  constructor() {
+    this.cache = new Map();
+    this.extra = new Map();
+    this.drafts = new Map();
+    this.listeners = new Set();
+    this.state = null;
+    this.failed = false;
+  }
+
+  // Własne ponawianie: po restarcie Home Assistanta czat rusza później niż strona
+  start() {
+    if (this.connection !== this.hass.connection) {
+      this.connection = this.hass.connection;
+      this.connection.addEventListener("ready", () => this.start());
+    }
+    clearTimeout(this.timer);
+    this.connection.subscribeMessage((event) => this.receive(event), { type: `${PREFIX}subscribe` }, { resubscribe: false })
+      .then(() => { this.failed = false; })
+      .catch(() => {
+        this.failed = true;
+        this.emit({ type: "failed" });
+        this.timer = setTimeout(() => this.start(), 10000);
+      });
+  }
+
+  call(name, data = {}) { return this.hass.callWS({ type: PREFIX + name, ...data }); }
+  listen(callback) { this.listeners.add(callback); return () => this.listeners.delete(callback); }
+  emit(event) { for (const callback of [...this.listeners]) callback(event); }
+
+  conv(id) { return this.state?.convs.find((conv) => conv.id === id) || this.extra.get(id); }
+
+  receive(event) {
+    const { type } = event;
+    if (type === "state") {
+      this.state = event;
+      for (const id of this.cache.keys()) this.check(id);
+    } else if (type === "stopped") {
+      this.start();
+      return;
+    } else if (!this.state) return;
+    else if (type === "message") {
+      const conv = this.conv(event.conv);
+      if (conv) {
+        conv.last = event.msg;
+        if (isUnread(event.msg, this.state.user.id)) conv.unread += 1;
+      }
+      const cached = this.cache.get(event.conv);
+      if (cached && !cached.list.some((msg) => msg.i === event.msg.i)) cached.list.push(event.msg);
+    } else if (type === "update") {
+      for (const msg of [this.conv(event.conv)?.last, ...(this.cache.get(event.conv)?.list || [])]) if (msg?.i === event.id) msg.x = event.x;
+    } else if (type === "delete") {
+      for (const cached of this.cache.values()) cached.list = cached.list.filter((msg) => !event.ids.includes(msg.i));
+      for (const conv of this.state.convs) if (event.ids.includes(conv.last?.i)) conv.last = this.cache.get(conv.id)?.list.at(-1) || null;
+    } else if (type === "read") {
+      const conv = this.conv(event.conv);
+      if (conv) Object.assign(conv, { unread: 0, since: event.since });
+    } else if (type === "prefs") this.state.prefs = event.prefs;
+    this.emit(event);
+  }
+
+  // Po przerwie w połączeniu mogło czegoś zabraknąć
+  async check(id) {
+    const cached = this.cache.get(id), last = this.conv(id)?.last;
+    if (!this.conv(id)) { this.cache.delete(id); return; }
+    if (last && !cached.list.some((msg) => msg.i === last.i)) {
+      this.cache.delete(id);
+      await this.load(id).catch(() => {});
+      this.emit({ type: "loaded", conv: id });
+    }
+  }
+
+  async load(id) {
+    if (!this.cache.has(id)) {
+      const page = await this.call("messages", { conv: id });
+      this.cache.set(id, { list: page.messages, more: page.more });
+    }
+    return this.cache.get(id);
+  }
+
+  async older(id) {
+    const cached = this.cache.get(id);
+    const page = await this.call("messages", { conv: id, before: cached.list[0]?.i });
+    cached.list = [...page.messages, ...cached.list];
+    cached.more = page.more;
+  }
+
+  setPrefs(prefs) { return this.call("prefs", { prefs }); }
+}

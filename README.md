@@ -2,24 +2,39 @@
 
 Czat i bot dla radiowych sieci mesh opartych na LoRa® w Home Assistancie. Pierwsza wersja będzie działać z siecią MeshCore.
 
-> **W przygotowaniu.** Nie ma tu jeszcze działającego kodu ani wydania do zainstalowania.
+> **Wersja 0.1.0, próbna.** Działa czat, ustawienia i trzy karty. Powiadomienia i bot są w przygotowaniu.
 
-*English: unofficial Home Assistant chat and bot for LoRa®-based mesh radio networks. Work in progress, MeshCore first. The interface will be available in Polish and English.*
+*English: unofficial Home Assistant chat and bot for LoRa®-based mesh radio networks. Early version, MeshCore only for now. The interface is in Polish and English.*
 
-## Co ma potrafić pierwsza wersja
+## Co potrafi
 
 - **Czat w menu bocznym:** kanały i rozmowy prywatne prosto z węzła, wyszukiwanie, licznik nowych, zwijanie rozmów bez nowych wiadomości.
-- **Osobny czat dla każdego konta Home Assistanta:** administrator wybiera, które kanały widzi dana osoba, i ustawia jej podpis.
+- **Osobny czat dla każdego konta Home Assistanta:** administrator wybiera, które kanały widzi dana osoba, i ustawia jej podpis. Nowy kanał widzi najpierw tylko administrator.
+- **Pisanie:** ikonki, licznik znaków z podpisem i blokada za długiej wiadomości.
+- **Co stało się z wiadomością:** które przekaźniki ją powtórzyły albo czy odbiorca potwierdził. Jeśli nie, „Wyślij ponownie”.
+- **Regiony** osobno dla każdego kanału.
+- **Mój czat:** każdy ustawia sobie wielkość tekstu, kolory, kolejność i wyciszanie kanałów.
 - **Trzy karty na dashboard:** nowe wiadomości, rozmowa, węzeł i radio.
-- **Bot z regułami:** własne odpowiedzi ze wstawkami, na przykład liczba hopów, SNR lub wartość czujnika.
-- **Sterowanie domem przez radio:** tylko w wiadomościach prywatnych od wybranych kontaktów albo na kanale z tajnym kluczem.
 
-Zakres i kolejność prac: [docs/zakres.md](docs/zakres.md).
+W przygotowaniu: powiadomienia na telefon, bot z regułami i sterowanie domem przez radio. Zakres i kolejność prac: [docs/zakres.md](docs/zakres.md).
 
 ## Wymagania
 
-- Home Assistant
-- integracja [MeshCore](https://github.com/meshcore-dev/meshcore-ha) z podłączonym węzłem
+- Home Assistant 2025.8 lub nowszy
+- integracja [MeshCore](https://github.com/meshcore-dev/meshcore-ha) 3.0 lub nowsza, z podłączonym węzłem
+
+## Instalacja
+
+1. Dodaj to repozytorium jako własne w katalogu dodatków społeczności (typ: integracja) i pobierz integrację.
+2. Uruchom ponownie Home Assistanta.
+3. **Ustawienia → Urządzenia oraz usługi → Dodaj integrację → Mesh Radio Chat + Bot** i wybierz węzeł.
+4. W menu bocznym otwórz **Czat radiowy**, a w nim **Ustawienia → Kto co widzi** i zaznacz domownikom kanały.
+
+Integracja niczego nie nadaje sama. Wiadomość wychodzi dopiero po kliknięciu „Wyślij”.
+
+## Prywatność
+
+Wiadomości są w plikach Home Assistanta (`.storage/mesh_radio_chat.history`) i w jego kopiach zapasowych. Nie trafiają do żadnej usługi w internecie. Kanał z `#` w nazwie i Public czyta każdy w sieci radiowej.
 
 ## Informacje prawne
 

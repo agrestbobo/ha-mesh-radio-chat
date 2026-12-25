@@ -10,8 +10,7 @@
       }
     },
     "abort": {
-      "no_meshcore": "Add the MeshCore integration first and connect a node.",
-      "single_instance_allowed": "The chat is already added."
+      "no_meshcore": "Add the MeshCore integration first and connect a node."
     }
   },
   "services": {

@@ -1,0 +1,24 @@
+<!doctype html><html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Próba czatu bez Home Assistanta</title>
+<style>html{--primary-color:#f0b84a;--text-primary-color:#1c1503;--primary-background-color:#0f211b;--card-background-color:#17312a;--secondary-background-color:#1f3d34;--divider-color:#2b4c42;--primary-text-color:#eef5f1;--secondary-text-color:#a9c0b6;--app-header-background-color:#142b24;--app-header-text-color:#eef5f1;--error-color:#d9534b;--success-color:#5fd08a}
+html.jasny{--primary-color:#03a9f4;--text-primary-color:#fff;--primary-background-color:#fafafa;--card-background-color:#fff;--secondary-background-color:#e8ecef;--divider-color:#d5dade;--primary-text-color:#212121;--secondary-text-color:#5f666b;--app-header-background-color:#03a9f4;--app-header-text-color:#fff}
+body{margin:0;background:var(--primary-background-color)}ha-card{display:block;background:var(--card-background-color);border:1px solid var(--divider-color);border-radius:12px;color:var(--primary-text-color)}.karty{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px;padding:16px;align-items:start}</style></head>
+<body><script type="module">
+import { hass } from "./serwer.js";
+const q = new URLSearchParams(location.search), base = "../../custom_components/mesh_radio_chat/frontend/";
+document.documentElement.classList.toggle("jasny", q.has("jasny"));
+window.hass = hass({ admin: !q.has("domownik"), empty: q.has("pusty"), language: q.get("jezyk") || "pl" });
+if (q.has("karty")) {
+  await import(base + "karty.js?v=t");
+  const box = Object.assign(document.createElement("div"), { className: "karty" });
+  document.body.append(box);
+  for (const [type, config] of [["new", { last: 2 }], ["conversation", { conv: "mc:c:Rodzina" }], ["node", {}]]) {
+    const card = document.createElement(`mesh-radio-chat-${type}-card`);
+    card.setConfig(config); card.hass = window.hass; box.append(card);
+  }
+} else {
+  await import(base + "panel.js?v=t");
+  const panel = document.createElement("mesh-radio-chat-panel");
+  panel.narrow = innerWidth < 870; panel.hass = window.hass; document.body.append(panel); window.panel = panel;
+}
+window.gotowe = true;
+</script></body></html>

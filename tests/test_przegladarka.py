@@ -1,0 +1,276 @@
+"""Czat i karty w prawdziwej przeglądarce, z serwerem na niby. Wymaga playwright."""
+
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+import sys
+import threading
+import unittest
+
+from playwright.sync_api import sync_playwright
+
+ROOT = Path(__file__).parents[1]
+SHOTS = Path(sys.argv.pop()) if len(sys.argv) > 1 and sys.argv[-1].startswith("/") else None
+
+
+class Quiet(SimpleHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+
+class BrowserTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.server = ThreadingHTTPServer(("127.0.0.1", 0), partial(Quiet, directory=ROOT))
+        threading.Thread(target=cls.server.serve_forever, daemon=True).start()
+        cls.play = sync_playwright().start()
+        try:
+            cls.browser = cls.play.chromium.launch()
+        except Exception:
+            cls.browser = cls.play.chromium.launch(channel="chrome")
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.browser.close()
+        cls.play.stop()
+        cls.server.shutdown()
+
+    def open(self, query="", width=1280, height=860):
+        self.page = self.browser.new_page(viewport={"width": width, "height": height})
+        self.errors = []
+        self.page.on("pageerror", lambda err: self.errors.append(str(err)))
+        self.page.on(
+            "console", lambda m: self.errors.append(m.text) if m.type == "error" and "404" not in m.text else None
+        )
+        self.page.goto(f"http://127.0.0.1:{self.server.server_port}/tests/przegladarka/index.html?{query}")
+        self.page.wait_for_function("window.gotowe === true")
+        self.page.wait_for_timeout(300)
+
+    def tearDown(self):
+        self.assertEqual(self.errors, [])
+        wide = self.page.evaluate("document.documentElement.scrollWidth - innerWidth")
+        self.assertLessEqual(wide, 0, "strona przewija się w bok")
+        self.page.close()
+
+    def shot(self, name):
+        if SHOTS:
+            self.page.screenshot(path=SHOTS / f"{name}.png")
+
+    def calls(self, name):
+        return self.page.evaluate("n => window.hass.calls.filter(c => c[0] === n).map(c => c[1])", name)
+
+    def item(self, name):
+        return self.page.locator("aside .item", has=self.page.locator(f".top b:text-is('{name}')"))
+
+    def test_list_and_order(self):
+        self.open()
+        names = self.page.locator("aside .item .top b").all_text_contents()
+        self.assertEqual(names[0], "#emergency")
+        self.assertEqual(names[-1], "#test")
+        self.assertIn("Kolega", names)
+        self.assertEqual(self.page.locator("h2").first.text_content(), "Rodzina")
+        self.shot("komputer")
+        self.page.get_by_role("button", name="Nowe", exact=True).click()
+        self.assertNotIn("#test", self.page.locator("aside .item .top b").all_text_contents())
+
+    def test_public_channel_is_not_opened_by_itself(self):
+        self.open()
+        self.assertEqual([c["conv"] for c in self.calls("messages")], ["mc:c:Rodzina"])
+
+    def test_send_and_delivery(self):
+        self.open()
+        field = self.page.locator("textarea")
+        send = self.page.locator("button[type=submit]")
+        self.assertTrue(send.is_disabled())
+        field.fill("ą" * 77)
+        self.assertTrue(send.is_disabled())
+        self.assertIn("154 / 153", self.page.locator(".count").text_content())
+        self.assertIn("over", self.page.locator(".count").get_attribute("class"))
+        self.shot("za_dluga")
+        field.press("Control+Enter")
+        self.assertEqual(self.calls("send"), [])
+        field.fill("Już jadę 🚗")
+        send.click()
+        self.page.locator("text=czeka na przekaźniki").wait_for()
+        self.page.get_by_role("button", name="powtórzyły 2 przekaźniki").nth(1).click()
+        self.page.locator("text=Komin, SNR 4,5 dB").wait_for()
+        self.assertEqual(field.input_value(), "")
+        self.assertEqual(len(self.calls("send")), 1)
+
+    def test_error_keeps_text(self):
+        self.open()
+        self.page.locator("textarea").fill("błąd")
+        self.page.locator("button[type=submit]").click()
+        self.page.locator("text=Węzeł nie jest połączony.").wait_for()
+        self.assertEqual(self.page.locator("textarea").input_value(), "błąd")
+
+    def test_new_message_keeps_opened_details_and_draft(self):
+        self.open()
+        self.item("#okolica").click()
+        self.page.get_by_role("button", name="1 hop", exact=True).last.click()
+        route = self.page.locator("text=Trasa: Komin → Ty")
+        route.wait_for()
+        self.page.locator("textarea").fill("szkic")
+        self.page.evaluate("hass.add('mc:c:#okolica', hass.message(0, 'Ktoś', 'Nowa'))")
+        self.page.locator(".bubble", has_text="Nowa").wait_for()
+        self.assertTrue(route.is_visible())
+        self.assertEqual(self.page.locator("textarea").input_value(), "szkic")
+        self.shot("okolica")
+        self.item("Rodzina").click()
+        self.assertEqual(self.page.locator("textarea").input_value(), "")
+        self.item("#okolica").click()
+        self.assertEqual(self.page.locator("textarea").input_value(), "szkic")
+
+    def test_foreign_text_is_only_text(self):
+        self.open()
+        self.item("#okolica").click()
+        bubble = self.page.locator(".bubble", has_text="mapa").last
+        self.assertIn("<b>nie html</b>", bubble.text_content())
+        self.assertEqual(bubble.locator("a").get_attribute("href"), "https://example.org/a?b=1")
+        self.page.evaluate(
+            "hass.add('mc:c:#okolica', hass.message(0, '<img src=x onerror=1>', 'javascript:alert(1) <img src=x>'))"
+        )
+        self.page.wait_for_timeout(100)
+        self.assertEqual(self.page.locator("img").count(), 0)
+
+    def test_older(self):
+        self.open()
+        self.item("#okolica").click()
+        self.page.locator(".bubble").first.wait_for()
+        self.assertEqual(self.page.locator(".bubble").count(), 50)
+        self.page.get_by_role("button", name="Wcześniejsze wiadomości").click()
+        self.page.locator("text=Wiadomość 1").first.wait_for()
+        self.page.wait_for_timeout(100)
+        self.assertEqual(self.page.locator(".bubble").count(), 62)
+
+    def test_send_again(self):
+        self.open()
+        self.item("Kolega").click()
+        self.page.locator("text=brak potwierdzenia").wait_for()
+        self.page.get_by_role("button", name="Wyślij ponownie").click()
+        self.page.locator("text=dostarczono").wait_for()
+        self.assertEqual(self.page.locator("text=brak potwierdzenia").count(), 0)
+        self.assertEqual(self.page.locator(".bubble", has_text="Jaki masz zasięg?").count(), 1)
+
+    def test_icons_and_reply(self):
+        self.open()
+        self.item("#okolica").click()
+        self.page.get_by_role("button", name="Odpowiedz").last.click()
+        self.page.locator(".under .chip").click()
+        self.page.get_by_role("button", name="Wstaw 🏡").click()
+        self.assertEqual(self.page.locator("textarea").input_value(), "@[Kominiarz] 🏡")
+        self.page.wait_for_timeout(100)
+        self.assertTrue(self.page.locator(".bubble", has_text="mapa").last.is_visible())
+        gap = self.page.evaluate(
+            "(() => { const l = document.querySelector('mesh-radio-chat-panel').shadowRoot.querySelector('mesh-radio-chat-conversation').shadowRoot.querySelector('.list'); return l.scrollHeight - l.scrollTop - l.clientHeight; })()"
+        )
+        self.assertLess(gap, 2)
+        self.shot("ikonki")
+
+    def test_search_and_delete(self):
+        self.open()
+        self.page.locator("input[type=search]").fill("zasięg")
+        self.page.locator(".preview", has_text="Jaki masz zasięg?").wait_for()
+        self.page.locator("aside .item").first.click()
+        self.assertEqual(self.page.locator("h2").first.text_content(), "Kolega")
+        self.page.get_by_role("button", name="3 hopy").click()
+        self.page.get_by_role("button", name="Usuń z historii").click()
+        self.assertEqual(self.calls("delete"), [])
+        self.page.get_by_role("button", name="Na pewno usunąć?").click()
+        self.page.wait_for_timeout(100)
+        self.assertEqual(self.page.locator(".bubble", has_text="łapię miasto").count(), 0)
+
+    def test_my_chat(self):
+        self.open()
+        self.page.get_by_role("button", name="Mój czat").click()
+        self.shot("moj_czat")
+        self.page.locator(".prefs input[type=color]").first.evaluate(
+            "e => { e.value = '#ffffaa'; e.dispatchEvent(new Event('change')); }"
+        )
+        self.page.wait_for_timeout(150)
+        style = self.page.locator(".mine .bubble").first.evaluate(
+            "e => [getComputedStyle(e).backgroundColor, getComputedStyle(e).color]"
+        )
+        self.assertEqual(style, ["rgb(255, 255, 170)", "rgb(17, 17, 17)"])
+        self.page.get_by_role("button", name="Przywróć kolory z motywu").click()
+        self.page.locator(".prefs select").nth(1).select_option("hidden")
+        self.page.wait_for_timeout(100)
+        self.assertEqual(self.item("Rodzina").count(), 0)
+        self.page.get_by_role("button", name="Pokaż").click()
+        self.page.wait_for_timeout(100)
+        self.assertEqual(self.item("Rodzina").count(), 1)
+
+    def test_settings(self):
+        self.open()
+        self.page.get_by_role("tab", name="Ustawienia").click()
+        self.page.locator("text=Kto co widzi").wait_for()
+        self.shot("ustawienia")
+        self.page.locator("label.row", has_text="#okolica").locator("input").check()
+        self.page.wait_for_timeout(100)
+        saved = self.calls("settings")[-1]["settings"]["accounts"]
+        self.assertEqual(saved["ala"]["channels"], ["Rodzina", "#okolica"])
+        self.assertEqual(saved["tablet"], {"channels": ["Rodzina"], "signature": "Kuchnia:"})
+        self.page.get_by_role("button", name="Restart węzła").click()
+        self.assertEqual(self.calls("node"), [])
+        self.page.locator("input[placeholder*='#krakow']").fill("Nowy")
+        self.page.get_by_role("button", name="Dodaj", exact=True).click()
+        self.page.locator("text=W węźle nie ma miejsca").wait_for()
+        self.assertEqual(self.calls("node"), [{"action": "add_channel", "name": "#nowy"}])
+
+    def test_household_member(self):
+        self.open("domownik", 390, 844)
+        self.assertEqual(self.page.locator("aside .item .top b").all_text_contents(), ["Rodzina"])
+        self.assertEqual(self.page.get_by_role("tab").count(), 0)
+        self.assertEqual(self.page.locator("text=Nowa rozmowa").count(), 0)
+        self.item("Rodzina").click()
+        self.page.locator("textarea").fill("hej")
+        self.assertIn("8 / 153", self.page.locator(".count").text_content())
+        self.assertIn("Ala:", self.page.locator(".under").text_content())
+        self.assertEqual(self.page.locator("text=Usuń").count(), 0)
+        self.shot("domownik")
+        self.page.go_back()
+        self.assertTrue(self.item("Rodzina").is_visible())
+
+    def test_phone(self):
+        self.open("", 390, 844)
+        self.shot("telefon")
+        self.assertFalse(self.page.locator("textarea").is_visible())
+        self.assertEqual(self.calls("read"), [])
+        self.item("#okolica").click()
+        self.page.locator("textarea").wait_for()
+        self.shot("telefon_rozmowa")
+        self.page.get_by_role("button", name="Wróć do listy").click()
+        self.assertTrue(self.item("Rodzina").is_visible())
+        self.page.get_by_role("tab", name="Ustawienia").click()
+        self.page.locator("text=Kto co widzi").wait_for()
+        self.shot("telefon_ustawienia")
+
+    def test_empty_and_english(self):
+        self.open("pusty&domownik&jezyk=en")
+        self.assertGreaterEqual(self.page.locator("text=You have no access to any channel yet").count(), 1)
+
+    def test_cards(self):
+        self.open("karty", 1280, 700)
+        self.page.locator("text=Siła odbioru").wait_for()
+        self.shot("karty")
+        self.assertIn("nowe", self.page.locator("mesh-radio-chat-new-card .badge").text_content())
+        self.assertEqual(self.page.locator("mesh-radio-chat-conversation").count(), 1)
+        self.page.locator("mesh-radio-chat-conversation-card textarea").fill("z karty")
+        self.page.evaluate("hass.add('mc:c:Rodzina', hass.message(0, 'Ktoś', 'Nowa na karcie'))")
+        self.page.locator(".bubble", has_text="Nowa na karcie").wait_for()
+        self.assertEqual(self.page.locator("textarea").input_value(), "z karty")
+        self.page.evaluate("hass.callWS({ type: 'x/read' })")
+        self.page.wait_for_timeout(100)
+        self.page.evaluate(
+            "hass.callWS({ type: 'x/prefs', prefs: { modes: Object.fromEntries(['#emergency'].map(n => ['mc:c:' + n, 'muted'])) } })"
+        )
+        self.page.wait_for_timeout(100)
+        self.assertFalse(self.page.locator("mesh-radio-chat-new-card").is_visible())
+
+    def test_light_theme(self):
+        self.open("jasny")
+        self.shot("jasny")
+
+
+if __name__ == "__main__":
+    unittest.main()

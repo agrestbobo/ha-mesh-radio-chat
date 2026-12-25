@@ -10,8 +10,7 @@
       }
     },
     "abort": {
-      "no_meshcore": "Najpierw dodaj integrację MeshCore i połącz węzeł.",
-      "single_instance_allowed": "Czat jest już dodany."
+      "no_meshcore": "Najpierw dodaj integrację MeshCore i połącz węzeł."
     }
   },
   "services": {

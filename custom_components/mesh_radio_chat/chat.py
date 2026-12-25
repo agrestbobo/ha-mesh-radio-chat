@@ -78,6 +78,8 @@ class Chat:
     async def async_stop(self) -> None:
         """Zapisz i odłącz."""
         self.node.async_close()
+        self._send_all({"type": "stopped"})
+        self._listeners.clear()
         while self._unsubs:
             self._unsubs.pop()()
         await self._history.async_save(self._history_data())

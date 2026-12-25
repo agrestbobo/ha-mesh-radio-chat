@@ -1,0 +1,235 @@
+// Karty na dashboard: nowe wiadomości, rozmowa, węzeł i radio.
+// Ten plik wczytuje się na każdej stronie, więc reszta dopiero wtedy, gdy karta jest użyta.
+(() => {
+  const V = new URL(import.meta.url).search;
+  if (customElements.get("mesh-radio-chat-new-card")) return;
+  const pl = () => (document.querySelector("home-assistant")?.hass?.language || navigator.language || "").startsWith("pl");
+  const say = (a, b) => (pl() ? a : b);
+  const convs = () => (window.meshRadioChat?.state?.convs || []).map((conv) => ({ value: conv.id, label: conv.name }));
+  let loading;
+  const shared = () => (loading ||= Promise.all([import(`./wspolne.js${V}`), import(`./rozmowa.js${V}`), import(`./ustawienia.js${V}`)]).then(([W, , S]) => ({ W, S })));
+
+  const LABELS = {
+    look: ["Wygląd", "Look"], chats: ["Co liczyć (puste = wszystko, czego nie wyciszyłeś)", "What to count (empty = everything not muted)"],
+    last: ["Ile ostatnich wiadomości", "How many recent messages"], quiet: ["Pokazuj wyciszone osobno", "Show muted separately"],
+    empty: ["Gdy nie ma nowych", "When there is nothing new"], tap: ["Dotknięcie otwiera czat", "Tap opens the chat"],
+    conv: ["Kanał lub kontakt", "Channel or contact"], count: ["Ile wiadomości", "How many messages"], write: ["Pisanie", "Writing"], height: ["Wysokość", "Height"],
+    show: ["Co pokazać", "What to show"], chart: ["Wykres przekaźników", "Repeater chart"], hours: ["Zakres wykresu", "Chart range"],
+  };
+  const list = (options, multiple = false) => ({ select: { options: options.map(([value, a, b]) => ({ value, label: say(a, b) })), mode: "dropdown", multiple } });
+  const slider = (min, max, unit) => ({ number: { min, max, mode: "slider", unit_of_measurement: unit } });
+  const form = (schema) => ({ schema, computeLabel: (field) => say(...(LABELS[field.name] || [field.name, field.name])) });
+
+  class Base extends HTMLElement {
+    constructor() {
+      super();
+      this.attachShadow({ mode: "open" });
+      // Ukryta karta też musi dostawać wiadomości, żeby wiedzieć, kiedy się pokazać
+      this.connectedWhileHidden = true;
+    }
+
+    setConfig(config) {
+      this._config = { ...this.constructor.defaults, ...config };
+      if (this._W) this._update();
+    }
+
+    set hass(hass) {
+      this._hass = hass;
+      if (this._W) { this._W.Client.get(hass); this._states?.(); } else this._load();
+    }
+
+    connectedCallback() { if (this._W) this._start(); }
+    disconnectedCallback() { this._stop?.(); this._stop = null; }
+
+    async _load() {
+      if (this._loading) return;
+      this._loading = true;
+      const { W, S } = await shared();
+      this._W = W;
+      this._S = S;
+      this._client = W.Client.get(this._hass);
+      if (this.isConnected) this._start();
+    }
+
+    _start() {
+      this._stop ||= this._client.listen((event) => { if (event.type !== "failed" || !this._client.state) this._update(event); });
+      this._update();
+    }
+
+    _card(...children) {
+      const { W } = this;
+      const { state } = this._client;
+      if (state) W.applyColors(this, state.prefs);
+      this.shadowRoot.replaceChildren(W.el("style", {}, `${W.CSS}${CSS}`), W.el("ha-card", {}, ...children));
+    }
+
+    get W() { return this._W; }
+
+    _hide(hidden) {
+      if (this.hidden === hidden) return;
+      this.hidden = hidden;
+      this.dispatchEvent(new Event("card-visibility-changed", { bubbles: true, composed: true }));
+    }
+
+    _open(id) {
+      history.pushState(null, "", `/mesh-radio-chat${id ? `#${encodeURIComponent(id)}` : ""}`);
+      window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } }));
+    }
+
+    // Podpowiedź zamiast pustej karty, gdy czat nie działa albo konto nic nie widzi
+    _trouble() {
+      const { W } = this;
+      if (this._client.state?.convs.length) return false;
+      this._card(W.el("p", { class: "muted" }, W.t(this._client.state ? "noAccess" : this._client.failed ? "noNode" : "loading")));
+      return true;
+    }
+  }
+
+  const CSS = `
+:host{display:block}:host([hidden]){display:none!important}
+ha-card{display:flex;flex-direction:column;padding:14px 16px;height:100%;overflow:hidden}p{margin:0}
+.title{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:17px;font-weight:500;background:none;border:0;padding:0;min-height:32px;width:100%;text-align:left}
+.line{display:flex;justify-content:space-between;gap:12px;width:100%;background:none;border:0;border-top:1px solid var(--divider-color);padding:9px 0;text-align:left;min-height:40px}.line b{color:var(--c-new)}
+.note{border-top:1px solid var(--divider-color);padding-top:9px}.last{display:block;line-height:1.4}
+.values{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:12px;margin-top:10px}.values b{display:block;font-size:21px;font-weight:500}.values button{background:none;border:0;padding:0;text-align:left}
+.relay{display:grid;grid-template-columns:minmax(0,1fr) 110px 70px;align-items:center;gap:12px;min-height:34px}.relay b{text-align:right;font-weight:500}
+.dot{width:12px;height:12px;border-radius:50%;background:var(--error-color,#c62828)}.dot.on{background:var(--success-color,#43a047)}
+mesh-radio-chat-conversation{flex:1;margin:0 -16px -14px}`;
+
+  class NewCard extends Base {
+    static defaults = { look: "normal", chats: [], last: 1, quiet: true, empty: "hide", tap: true };
+    static getStubConfig() { return { ...NewCard.defaults, empty: "text" }; }
+    static getConfigForm() {
+      return form([
+        { name: "look", selector: list([["small", "mały (tylko liczba)", "small (just the number)"], ["normal", "zwykły", "normal"]]) },
+        { name: "last", selector: slider(0, 5) },
+        { name: "chats", selector: { select: { options: convs(), multiple: true, custom_value: true } } },
+        { name: "empty", selector: list([["hide", "ukryj kartę", "hide the card"], ["text", "pokaż „Brak nowych”", "show “No new messages”"]]) },
+        { name: "quiet", selector: { boolean: {} } }, { name: "tap", selector: { boolean: {} } },
+      ]);
+    }
+
+    getCardSize() { return 3; }
+    getGridOptions() { return { columns: 12, min_columns: 6, rows: "auto" }; }
+
+    _update() {
+      if (!this._client || this._trouble()) return;
+      const { W, _config: config } = this;
+      const { state } = this._client;
+      const chosen = config.chats || [];
+      const counted = state.convs.filter((conv) => (chosen.length ? chosen.includes(conv.id) : W.modeOf(state.prefs, conv) === "normal"));
+      const fresh = counted.filter((conv) => conv.unread > 0).sort((a, b) => b.unread - a.unread);
+      const quiet = state.convs.filter((conv) => conv.unread > 0 && !counted.includes(conv) && W.modeOf(state.prefs, conv) !== "hidden");
+      const alarms = state.convs.filter((conv) => W.alarmFresh(state, conv) && conv.unread > 0);
+      this._hide(!fresh.length && !alarms.length && config.empty === "hide" && !this.preview);
+      const total = fresh.reduce((sum, conv) => sum + conv.unread, 0);
+      const go = (id) => (config.tap ? () => this._open(id) : null);
+      const small = config.look === "small";
+      const last = fresh.filter((conv) => conv.last).sort((a, b) => b.last.t - a.last.t).slice(0, config.last);
+      const { el } = W;
+      this._card(
+        el("button", { class: "title", type: "button", onclick: go() }, W.t("title"), total ? el("span", { class: "badge" }, W.newCount(total)) : el("span", { class: "muted" }, W.t("noNew"))),
+        ...alarms.map((conv) => el("button", { class: "line", type: "button", style: "background:var(--c-alarm);color:var(--c-alarm-text);padding:9px 12px;border-radius:8px", onclick: go(conv.id) }, `${conv.name}: ${W.body(conv.last)}`)),
+        ...(small ? [] : fresh.filter((conv) => !alarms.includes(conv)).map((conv) => el("button", { class: "line", type: "button", onclick: go(conv.id) }, el("span", {}, conv.name), el("b", {}, String(conv.unread))))),
+        ...last.map((conv) => el("button", { class: "line", type: "button", onclick: go(conv.id) }, el("span", { class: "last" }, el("span", { class: "muted" }, `${W.when(conv.last.t)}, ${conv.name}`), el("br"), `${W.author(conv.last, state.user.id)}: ${W.body(conv.last)}`))),
+        config.quiet && !small && quiet.length > 0 && el("p", { class: "muted note" }, `${W.t("mutedSep")}: ${quiet.map((conv) => `${conv.name} ${conv.unread}`).join(", ")}`),
+      );
+    }
+  }
+
+  class ChatCard extends Base {
+    static defaults = { conv: "", count: 20, write: true, height: 420 };
+    static getStubConfig() { return { ...ChatCard.defaults, conv: (window.meshRadioChat?.state?.convs.find((conv) => !conv.public && !conv.private) || {}).id || "" }; }
+    static getConfigForm() {
+      return form([
+        { name: "conv", selector: { select: { options: convs(), custom_value: true, mode: "dropdown" } } },
+        { name: "count", selector: slider(3, 50) }, { name: "height", selector: slider(250, 900, "px") }, { name: "write", selector: { boolean: {} } },
+      ]);
+    }
+
+    getCardSize() { return Math.round((this._config?.height || 420) / 50); }
+    getGridOptions() { return { columns: 12, min_columns: 6, rows: "auto" }; }
+
+    _update(event) {
+      if (!this._client || this._trouble()) { this._talk = null; return; }
+      const { W, _config: config } = this;
+      const { state } = this._client;
+      const conv = this._client.conv(config.conv) || state.convs.find((item) => !item.public && !item.private) || state.convs[0];
+      // Rozmowa odświeża się sama. Karta rysuje ją od nowa tylko po zmianie ustawień
+      const stamp = JSON.stringify([config, conv.id]);
+      W.applyColors(this, state.prefs);
+      if (event && this._talk && this._stamp === stamp) return;
+      if (this._talk && this._stamp === stamp) return;
+      this._stamp = stamp;
+      this._talk = document.createElement("mesh-radio-chat-conversation");
+      this._talk.setup(this._client, { count: config.count, writable: config.write });
+      this._card(W.el("button", { class: "title", type: "button", onclick: () => this._open(conv.id) }, conv.name), this._talk);
+      this.shadowRoot.querySelector("ha-card").style.height = `${config.height}px`;
+      this._talk.open(conv.id);
+    }
+  }
+
+  const VALUES = [["battery_percentage", "battery"], ["noise_floor", "noise"], ["last_snr", "lastSnr"], ["last_rssi", "lastRssi"], ["nb_recv", "received"], ["nb_sent", "sentCount"]];
+  class NodeCard extends Base {
+    static defaults = { show: ["battery_percentage", "noise_floor", "last_snr", "nb_recv"], chart: true, hours: "24" };
+    static getStubConfig() { return { ...NodeCard.defaults }; }
+    static getConfigForm() {
+      return form([
+        { name: "show", selector: list([["battery_percentage", "Bateria", "Battery"], ["noise_floor", "Szum tła", "Noise floor"], ["last_snr", "Ostatni SNR", "Last SNR"], ["last_rssi", "Ostatni RSSI", "Last RSSI"], ["nb_recv", "Odebrane", "Received"], ["nb_sent", "Nadane", "Sent"]], true) },
+        { name: "chart", selector: { boolean: {} } }, { name: "hours", selector: list([["24", "24 godziny", "24 hours"], ["72", "3 dni", "3 days"], ["168", "7 dni", "7 days"]]) },
+      ]);
+    }
+
+    getCardSize() { return 5; }
+    getGridOptions() { return { columns: 12, min_columns: 6, rows: "auto" }; }
+
+    connectedCallback() { super.connectedCallback(); this._timer = setInterval(() => this._relays(), 300000); }
+    disconnectedCallback() { super.disconnectedCallback(); clearInterval(this._timer); }
+
+    // Stany encji zmieniają się często, więc rysujemy tylko, gdy zmieniła się pokazywana wartość
+    _states() {
+      const ids = this._client.state?.node.entities;
+      const stamp = ids && JSON.stringify(Object.values(ids).map((id) => this._hass.states[id]?.state));
+      if (stamp && stamp !== this._last) { this._last = stamp; this._draw(); }
+    }
+
+    _update(event) {
+      if (!this._client || (event && !["state", "prefs"].includes(event.type))) return;
+      this._draw();
+      this._relays();
+    }
+
+    async _relays() {
+      if (!this._client?.state || !this._config.chart) return;
+      try { this._rows = await this._client.call("radio", { hours: Number(this._config.hours) }); } catch (err) { this._rows = null; }
+      this._draw();
+    }
+
+    _draw() {
+      const { W, _config: config } = this;
+      const { state } = this._client;
+      const { el } = W;
+      if (!state) { this._trouble(); return; }
+      const values = VALUES.filter(([key]) => config.show.includes(key) && this._hass.states[state.node.entities[key]]).map(([key, label]) => {
+        const entity = this._hass.states[state.node.entities[key]];
+        return el("button", { type: "button", onclick: () => this.dispatchEvent(new CustomEvent("hass-more-info", { bubbles: true, composed: true, detail: { entityId: entity.entity_id } })) },
+          el("span", { class: "muted" }, W.t(label)), el("b", {}, this._hass.formatEntityState?.(entity) ?? entity.state));
+      });
+      this._card(
+        el("div", { class: "title" }, el("span", {}, `${state.node.name || W.t("radio")}`), el("span", { class: "muted", style: "display:flex;align-items:center;gap:8px" }, el("span", { class: `dot${state.node.online ? " on" : ""}` }), W.t(state.node.online ? "online" : "offline"))),
+        values.length > 0 && el("div", { class: "values" }, values),
+        config.chart && this._rows && el("div", { style: "margin-top:12px" }, el("p", { class: "muted" }, W.t("snr")), this._S.relayRows(this._rows, Number(config.hours))),
+      );
+    }
+  }
+
+  window.customCards ||= [];
+  for (const [type, card, a, b, helpA, helpB] of [
+    ["mesh-radio-chat-new-card", NewCard, "Czat radiowy – nowe wiadomości", "Radio chat – new messages", "Liczba nowych wiadomości na Twoich kanałach.", "New messages on your channels."],
+    ["mesh-radio-chat-conversation-card", ChatCard, "Czat radiowy – rozmowa", "Radio chat – conversation", "Jeden kanał z polem do pisania.", "One channel with a text field."],
+    ["mesh-radio-chat-node-card", NodeCard, "Czat radiowy – węzeł i radio", "Radio chat – node and radio", "Stan węzła i siła odbioru przekaźników.", "Node state and repeater signal."],
+  ]) {
+    customElements.define(type, card);
+    window.customCards.push({ type, get name() { return say(a, b); }, get description() { return say(helpA, helpB); }, preview: true, documentationURL: "https://github.com/agrestbobo/ha-mesh-radio-chat" });
+  }
+})();

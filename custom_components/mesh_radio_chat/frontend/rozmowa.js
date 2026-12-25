@@ -1,0 +1,326 @@
+// Jedna rozmowa: wiadomości i pole do pisania. Używa jej widok i karta „Rozmowa”.
+const V = new URL(import.meta.url).search;
+const W = await import(`./wspolne.js${V}`);
+const { GROUPS } = await import(`./ikonki.js${V}`);
+const { t, el, bytes } = W;
+const RECENT = "mesh-radio-chat-ikonki";
+const split = (text) => String(text || "").split(/\s+/).filter(Boolean);
+const recent = () => { try { return JSON.parse(localStorage.getItem(RECENT)) || []; } catch (err) { return []; } };
+
+const CSS = `${W.CSS}
+:host{display:flex;flex-direction:column;min-height:0;min-width:0}
+.list{flex:1;min-height:0;overflow-y:auto;padding:14px 16px;display:flex;flex-direction:column;gap:10px;overscroll-behavior:contain}
+.day{align-self:center;font-size:13px;color:var(--secondary-text-color);padding:4px 0}.day.fresh{color:var(--primary-text-color);font-weight:500}
+.msg{max-width:min(620px,88%);align-self:flex-start}.msg.mine{align-self:flex-end}
+.bubble{border:2px solid transparent;border-radius:14px;padding:8px 13px;line-height:1.4;background:var(--c-other);color:var(--c-other-text);overflow-wrap:anywhere;white-space:pre-wrap}
+.mine .bubble{background:var(--c-mine);color:var(--c-mine-text)}.new .bubble{border-color:var(--c-new)}.alarm .bubble{background:var(--c-alarm);color:var(--c-alarm-text)}
+.bubble b{display:block;font-weight:600}.bubble a{color:inherit}
+.meta{display:flex;flex-wrap:wrap;align-items:center;gap:0 12px;font-size:13px;color:var(--secondary-text-color);padding:0 4px;min-height:28px}.mine .meta{justify-content:flex-end}
+.more{font-size:13px;line-height:1.5;color:var(--secondary-text-color);padding:0 4px 4px}
+.older{align-self:center}
+form{border-top:1px solid var(--divider-color);padding:12px 16px;display:flex;flex-direction:column;gap:8px}
+.line{display:flex;gap:10px;align-items:flex-end}textarea.field{flex:1;padding:10px 12px;resize:none;line-height:1.35;max-height:160px}
+.under{display:flex;align-items:center;gap:6px 12px;flex-wrap:wrap;font-size:13px;color:var(--secondary-text-color)}.under .count{margin-left:auto}.over{color:var(--error-color,#c62828);font-weight:700}
+.icons{border:1px solid var(--divider-color);border-radius:12px;padding:8px;display:flex;flex-direction:column;gap:6px}
+.tabs{display:flex;flex-wrap:wrap;gap:4px}.tabs button{font-size:19px;padding:0 9px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(44px,1fr));max-height:180px;overflow-y:auto;overscroll-behavior:contain}.grid button{background:none;border:0;min-height:44px;font-size:22px;padding:0}
+.warn{font-size:14px}`;
+
+class Conversation extends HTMLElement {
+  constructor() {
+    super();
+    this.attachShadow({ mode: "open" });
+    this._rows = new Map();
+    this._open = new Set();
+    this._group = 0;
+    this._seen = () => this._markRead();
+  }
+
+  // writable: false ukrywa pole do pisania, count ogranicza liczbę wiadomości (karta)
+  setup(client, options = {}) {
+    this._client = client;
+    this._options = options;
+    if (!this._built) this._build();
+    this._listen();
+  }
+
+  connectedCallback() { if (this._client) { this._listen(); if (this._id) this.open(this._id); } }
+  disconnectedCallback() {
+    this._saveDraft();
+    this._stop?.();
+    this._stop = null;
+    document.removeEventListener("visibilitychange", this._seen);
+  }
+
+  _listen() {
+    if (this._stop) return;
+    this._stop = this._client.listen((event) => this._event(event));
+    document.addEventListener("visibilitychange", this._seen);
+  }
+
+  get conv() { return this._client.conv(this._id); }
+
+  _build() {
+    this._built = true;
+    this._list = el("div", { class: "list", role: "log", "aria-label": t("chat"), onscroll: () => { this._bottom = this._atBottom(); } });
+    // Ikonki, klawiatura telefonu i dłuższe pole zmniejszają listę. Najnowsza wiadomość ma zostać widoczna
+    this._size = new ResizeObserver(() => { if (this._bottom) this._list.scrollTop = this._list.scrollHeight; });
+    this._size.observe(this._list);
+    this._text = el("textarea", { class: "field", rows: 1, oninput: () => this._typed(), "aria-label": t("write") });
+    this._go = el("button", { class: "go", type: "submit" }, t("send"));
+    this._count = el("span", { class: "count" });
+    this._info = el("span");
+    this._warn = el("span", { class: "warn muted" });
+    this._error = el("span", { class: "error", role: "alert" });
+    this._iconsButton = el("button", { class: "chip", type: "button", "aria-pressed": "false", onclick: () => this._toggleIcons() }, `😊 ${t("icons")}`);
+    this._icons = el("div", { class: "icons", hidden: true });
+    // Kursor zostaje w polu, więc ikonka trafia tam, gdzie się pisze
+    for (const type of ["pointerdown", "mousedown"]) this._icons.addEventListener(type, (ev) => ev.preventDefault());
+    this._form = el("form", { onsubmit: (ev) => { ev.preventDefault(); this._send(); } },
+      this._warn, el("div", { class: "line" }, this._text, this._go), this._icons,
+      el("div", { class: "under" }, this._iconsButton, this._info, this._count), this._error);
+    this.shadowRoot.append(el("style", {}, CSS), this._list, this._form);
+  }
+
+  async open(id) {
+    if (this._id !== id) {
+      this._saveDraft();
+      this._id = id;
+      this._error.textContent = "";
+      this._open.clear();
+      this._text.value = this._client.drafts.get(id) || "";
+      this._since = this.conv?.since ?? Infinity;
+    }
+    this._reset();
+    this._compose();
+    try {
+      await this._client.load(id);
+    } catch (err) {
+      if (this._id === id) this._list.replaceChildren(el("div", { class: "error" }, W.problem(err)));
+      return;
+    }
+    if (this._id !== id) return;
+    this._draw(true);
+    this._markRead();
+  }
+
+  _saveDraft() { if (this._id) this._client.drafts.set(this._id, this._text.value); }
+  _reset() { this._rows.clear(); this._list.replaceChildren(el("div", { class: "muted day" }, t("loading"))); }
+
+  _markRead() {
+    if (this.isConnected && this.conv?.unread && document.visibilityState === "visible" && this._client.cache.has(this._id)) {
+      this.conv.unread = 0;
+      this._client.call("read", { conv: this._id }).catch(() => {});
+    }
+  }
+
+  _event(event) {
+    if (!this._id) return;
+    if (event.type === "failed") return;
+    if (event.type === "state" || event.type === "prefs") { this._compose(); if (this._client.cache.has(this._id)) this._draw(); return; }
+    if (event.type === "delete") { this._draw(); return; }
+    if (event.conv !== this._id || event.type === "read") return;
+    this._draw();
+    if (event.type !== "update") this._markRead();
+  }
+
+  _atBottom() { return this._list.scrollHeight - this._list.scrollTop - this._list.clientHeight < 80; }
+
+  // Rysuje tylko to, co się zmieniło: rozwinięte szczegóły i miejsce przewinięcia zostają
+  _draw(jump = false) {
+    const cached = this._client.cache.get(this._id);
+    if (!cached || !this.conv) return;
+    const list = this._list;
+    const bottom = jump || this._atBottom();
+    const messages = this._options.count ? cached.list.slice(-this._options.count) : cached.list;
+    const nodes = [];
+    if (cached.more && !this._options.count) nodes.push(this._olderButton ||= el("button", { class: "b older", type: "button", onclick: () => this._older() }, t("older")));
+    const keep = new Set();
+    const put = (key, make) => {
+      keep.add(key);
+      if (!this._rows.has(key)) this._rows.set(key, make());
+      nodes.push(this._rows.get(key));
+    };
+    const me = this._client.state.user.id;
+    let last = null, marked = false;
+    for (const msg of messages) {
+      if (!last || !W.sameDay(last.t, msg.t)) put(`day${new Date(msg.t * 1000).toDateString()}`, () => el("div", { class: "day" }));
+      const date = this._rows.get(`day${new Date(msg.t * 1000).toDateString()}`);
+      if (date.textContent !== W.day(msg.t)) date.textContent = W.day(msg.t);
+      if (!marked && msg.t > this._since && W.isUnread(msg, me)) {
+        marked = true;
+        if (last) put("fresh", () => el("div", { class: "day fresh" }, t("newOnes")));
+      }
+      put(msg.i, () => el("div", { class: "msg" }));
+      this._row(this._rows.get(msg.i), msg, me);
+      last = msg;
+    }
+    if (!messages.length) nodes.push(el("div", { class: "muted day" }, t("nothing")));
+    for (const key of [...this._rows.keys()]) if (!keep.has(key)) this._rows.delete(key);
+    nodes.forEach((node, index) => { if (list.children[index] !== node) list.insertBefore(node, list.children[index] || null); });
+    while (list.children.length > nodes.length) list.lastChild.remove();
+    if (bottom) { list.scrollTop = list.scrollHeight; this._bottom = true; }
+  }
+
+  _row(node, msg, me) {
+    const { state } = this._client;
+    const details = state.prefs.details, open = this._open.has(msg.i), mine = W.isMine(msg, me);
+    const stamp = JSON.stringify([msg.x, details, open, W.locale(), W.day(msg.t), state.prefs.size, msg.t > this._since]);
+    if (node.stamp === stamp) return;
+    node.stamp = stamp;
+    const alarm = this.conv.name === state.alarm.channel && !msg.o && Date.now() / 1000 - msg.t < state.alarm.hours * 3600;
+    node.className = `msg${W.isUnread(msg, me) ? "" : " mine"}${msg.t > this._since && W.isUnread(msg, me) ? " new" : ""}${alarm ? " alarm" : ""}`;
+    const meta = el("div", { class: "meta" }, el("span", {}, W.clock(msg.t)));
+    const toggle = (text) => el("button", { class: "link", type: "button", "aria-expanded": String(open), onclick: () => {
+      if (!this._open.delete(msg.i)) this._open.add(msg.i);
+      this._row(node, msg, me);
+    } }, text);
+    let more = [];
+    if (msg.o) {
+      const [text, retry, extra] = this._status(msg);
+      if (text) meta.append(extra ? toggle(text) : el("span", {}, text));
+      if (retry && (mine || state.user.admin)) meta.append(this._again(msg));
+      more = extra || [];
+    } else {
+      if (details && msg.h !== undefined) meta.append(toggle(msg.h ? W.hopCount(msg.h) : t("direct")));
+      if (this._canWrite()) meta.append(el("button", { class: "link", type: "button", onclick: () => this._reply(msg) }, t("reply")));
+      if (msg.r?.length) more.push(`${t("route")}: ${[...msg.r, t("you")].join(" → ")}`);
+      if (msg.d !== undefined) more.push(`SNR ${W.decimal(msg.d)} dB`);
+    }
+    // Usuwanie musi być dostępne także bez hopów i stanu
+    if (state.user.admin && !meta.querySelector("[aria-expanded]")) meta.append(toggle(t("details")));
+    const parts = [el("div", { class: "bubble", style: `font-size:${state.prefs.size}px` }, el("b", {}, W.author(msg, me)), ...W.linkify(W.body(msg))), meta];
+    if (open) parts.push(el("div", { class: "more" }, more.map((line) => el("div", {}, line)), state.user.admin && this._remove(msg)));
+    node.replaceChildren(...parts);
+  }
+
+  // [tekst, czy można wysłać ponownie, szczegóły]
+  _status(msg) {
+    const state = msg.x || {};
+    if (state.ack !== undefined) return state.ack ? [t("delivered")] : [t("noAck"), true];
+    if (state.by?.length) return [W.repeatCount(state.by.length), false, state.by.map(([name, snr]) => (snr === null ? name : `${name}, SNR ${W.decimal(snr)} dB`))];
+    if (state.old) return [""];
+    if (!state.end) return [t(this.conv.private ? "waitingAck" : "waiting")];
+    if (state.blind) return [t("blind")];
+    return state.by ? [t("nobody"), true] : [""];
+  }
+
+  _again(msg) {
+    const button = el("button", { class: "link", type: "button", onclick: async () => {
+      button.disabled = true;
+      button.textContent = t("sending");
+      try {
+        await this._client.call("send", { conv: this._id, again: msg.i });
+      } catch (err) {
+        this._error.textContent = W.problem(err);
+        button.disabled = false;
+        button.textContent = t("again");
+      }
+    } }, t("again"));
+    return button;
+  }
+
+  _remove(msg) {
+    let sure = false;
+    const button = el("button", { class: "link", type: "button", onclick: () => {
+      if (sure) this._client.call("delete", { ids: [msg.i] }).catch((err) => { this._error.textContent = W.problem(err); });
+      sure = true;
+      button.textContent = t("sure");
+    } }, t("delete"));
+    return button;
+  }
+
+  async _older() {
+    const { scrollHeight, scrollTop } = this._list;
+    this._olderButton.disabled = true;
+    try { await this._client.older(this._id); } catch (err) { this._error.textContent = W.problem(err); }
+    this._olderButton.disabled = false;
+    this._draw();
+    this._list.scrollTop = this._list.scrollHeight - scrollHeight + scrollTop;
+  }
+
+  _canWrite() { return this._options.writable !== false && !!this.conv?.writable; }
+
+  _compose() {
+    const { conv } = this;
+    const { state } = this._client;
+    if (!conv || !state) return;
+    this._form.hidden = this._options.writable === false;
+    this._text.placeholder = `${t("write")}: ${conv.name}`;
+    this._text.disabled = !conv.writable;
+    this._iconsButton.disabled = !conv.writable;
+    this._warn.textContent = conv.writable ? (conv.public ? t("publicWarn") : "") : t(conv.private ? "noContact" : "noChannel");
+    this._warn.hidden = !this._warn.textContent;
+    this._info.textContent = [
+      !conv.private && (conv.region ? `${t("region")}: ${conv.region}` : t("noRegion")),
+      state.signature && `${t("sign")}: ${state.signature}`,
+    ].filter(Boolean).join(" · ");
+    this._typed();
+  }
+
+  _typed() {
+    const { conv } = this;
+    if (!conv) return;
+    const text = this._text.value.trim();
+    const sign = this._client.state.signature;
+    const used = bytes(sign ? `${sign} ${text}` : text);
+    const over = used > conv.limit;
+    this._count.textContent = `${used} / ${conv.limit}`;
+    this._count.classList.toggle("over", over);
+    this._go.disabled = over || !text || !conv.writable || !!this._sending;
+    this._text.style.height = "auto";
+    this._text.style.height = `${Math.min(160, Math.max(44, this._text.scrollHeight + 2))}px`;
+  }
+
+  async _send() {
+    const text = this._text.value.trim(), id = this._id;
+    if (this._go.disabled || !text) return;
+    this._sending = true;
+    this._go.textContent = t("sending");
+    this._error.textContent = "";
+    this._typed();
+    try {
+      await this._client.call("send", { conv: id, text });
+      this._client.drafts.delete(id);
+      if (this._id === id) { this._text.value = ""; this._list.scrollTop = this._list.scrollHeight; }
+    } catch (err) {
+      // Treść zostaje w polu, nic nie ginie
+      if (this._id === id) this._error.textContent = W.problem(err);
+    }
+    this._sending = false;
+    this._go.textContent = t("send");
+    this._typed();
+  }
+
+  _reply(msg) {
+    const tag = this.conv.private ? "" : `@[${msg.s}] `;
+    if (!this._text.value.startsWith(tag)) this._text.value = tag + this._text.value;
+    this._typed();
+    this._text.focus();
+  }
+
+  _insert(icon) {
+    const { selectionStart: start, selectionEnd: end, value } = this._text;
+    this._text.value = value.slice(0, start) + icon + value.slice(end);
+    this._text.setSelectionRange(start + icon.length, start + icon.length);
+    try { localStorage.setItem(RECENT, JSON.stringify([icon, ...recent().filter((x) => x !== icon)].slice(0, 24))); } catch (err) { /* tryb prywatny */ }
+    this._typed();
+  }
+
+  _toggleIcons() {
+    this._icons.hidden = !this._icons.hidden;
+    this._iconsButton.setAttribute("aria-pressed", String(!this._icons.hidden));
+    if (!this._icons.hidden) this._drawIcons();
+  }
+
+  _drawIcons() {
+    const groups = [["🕘", t("recent"), recent()], ["⭐", t("own"), split(this._client.state.prefs.icons)],
+      ...GROUPS.map(([sign, names, set]) => [sign, names[W.locale() === "pl" ? 0 : 1], split(set)])].filter((group) => group[2].length);
+    const group = groups[this._group] || groups[0];
+    this._icons.replaceChildren(
+      el("div", { class: "tabs" }, groups.map((item, index) => el("button", { class: "chip", type: "button", title: item[1], "aria-label": item[1], "aria-pressed": String(item === group), onclick: () => { this._group = index; this._drawIcons(); } }, item[0]))),
+      el("div", { class: "grid" }, group[2].map((icon) => el("button", { type: "button", "aria-label": `${t("insert")} ${icon}`, onclick: () => this._insert(icon) }, icon))),
+    );
+  }
+}
+if (!customElements.get("mesh-radio-chat-conversation")) customElements.define("mesh-radio-chat-conversation", Conversation);

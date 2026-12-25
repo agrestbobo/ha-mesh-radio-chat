@@ -1,0 +1,186 @@
+// Zakładka „Ustawienia”, tylko dla administratora. Każda zmiana zapisuje się od razu.
+const V = new URL(import.meta.url).search;
+const W = await import(`./wspolne.js${V}`);
+const { t, el } = W;
+
+const CSS = `${W.CSS}
+:host{display:block}
+main{max-width:1240px;margin:0 auto;padding:16px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:16px;align-items:start}
+.col{display:flex;flex-direction:column;gap:16px;min-width:0}
+.card{background:var(--ha-card-background,var(--card-background-color));border:1px solid var(--ha-card-border-color,var(--divider-color));border-radius:var(--ha-card-border-radius,12px);padding:16px;display:flex;flex-direction:column;gap:12px}
+h2{margin:0;font-size:17px;font-weight:500}p{margin:0}.pills{display:flex;flex-wrap:wrap;gap:8px}
+.lines{display:flex;flex-direction:column}.lines>*{border-top:1px solid var(--divider-color);padding:4px 0}
+.channel{display:grid;grid-template-columns:minmax(0,1fr) 120px auto;align-items:center;gap:12px;min-height:52px}.channel span{overflow-wrap:anywhere}
+.channel label{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--secondary-text-color)}
+.stack{display:flex;flex-direction:column;gap:4px}.relay{display:grid;grid-template-columns:minmax(0,1fr) 110px 70px;align-items:center;gap:12px;min-height:36px}.relay b{text-align:right;font-weight:500}
+.add{display:flex;gap:8px}@media(max-width:480px){.channel{grid-template-columns:minmax(0,1fr) 110px}.channel label{grid-column:1/-1}}`;
+
+// Wykres SNR w wierszu; 0 dB i poniżej oznacza już słaby sygnał
+export const sparkline = (points, hours) => {
+  const NS = "http://www.w3.org/2000/svg", now = Date.now() / 1000, width = 110, height = 30;
+  const svg = document.createElementNS(NS, "svg");
+  svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+  svg.setAttribute("width", width);
+  svg.setAttribute("height", height);
+  svg.setAttribute("aria-hidden", "true");
+  const x = (sec) => Math.max(2, Math.min(width - 2, width - 2 - ((now - sec) / 3600 / hours) * (width - 4)));
+  const y = (snr) => 3 + (1 - (Math.max(-15, Math.min(12, snr)) + 15) / 27) * (height - 6);
+  const add = (tag, attributes) => {
+    const node = document.createElementNS(NS, tag);
+    for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value);
+    svg.append(node);
+  };
+  if (points.length > 1) add("polyline", { points: points.map(([sec, snr]) => `${x(sec).toFixed(1)},${y(snr).toFixed(1)}`).join(" "), fill: "none", stroke: "var(--primary-color)", "stroke-width": 2, "stroke-linejoin": "round" });
+  else if (points.length) add("circle", { cx: x(points[0][0]), cy: y(points[0][1]), r: 3, fill: "var(--primary-color)" });
+  return svg;
+};
+
+export const relayRows = (rows, hours) => (rows.length
+  ? rows.map((row) => el("div", { class: "relay" }, el("span", {}, row.name), sparkline(row.points, hours), el("b", {}, `${W.decimal(row.snr)} dB`)))
+  : [el("p", { class: "muted" }, t("noRelays"))]);
+
+class Settings extends HTMLElement {
+  constructor() {
+    super();
+    this.attachShadow({ mode: "open" });
+    this._hours = 24;
+  }
+
+  setup(client) {
+    this._client = client;
+    if (this.isConnected) this._start();
+  }
+
+  connectedCallback() { if (this._client) this._start(); }
+  disconnectedCallback() { this._stop?.(); this._stop = null; }
+
+  _start() {
+    this._stop ||= this._client.listen((event) => {
+      // Nie przerysowujemy pod palcami osoby, która właśnie coś wpisuje
+      if (event.type === "state" && !this.shadowRoot.activeElement?.matches("input:not([type=checkbox]),select")) this._load();
+    });
+    this._load();
+  }
+
+  async _load() {
+    try {
+      this._accounts = await this._client.call("accounts");
+      this._relays = await this._client.call("radio", { hours: this._hours });
+    } catch (err) {
+      this.shadowRoot.replaceChildren(el("style", {}, CSS), el("main", {}, el("p", { class: "error" }, W.problem(err))));
+      return;
+    }
+    this._account = this._accounts.find((item) => item.id === this._account?.id) || this._accounts.find((item) => !item.admin) || this._accounts[0];
+    this._draw();
+  }
+
+  get settings() { return this._client.state.settings; }
+
+  async _save(settings) {
+    try {
+      await this._client.call("settings", { settings });
+      this._message("");
+    } catch (err) { this._message(W.problem(err)); }
+  }
+
+  _message(text) { if (this._note) this._note.textContent = text; }
+
+  _draw() {
+    if (!this._client.state?.settings) return;
+    this._note = el("p", { class: "error", role: "alert" });
+    this.shadowRoot.replaceChildren(el("style", {}, CSS), el("main", {},
+      el("div", { class: "col" }, this._access(), this._alarm(), this._history()),
+      el("div", { class: "col" }, this._channels(), this._radio(), this._note)));
+  }
+
+  _access() {
+    const account = this._account, { settings } = this;
+    const change = (values) => {
+      const old = settings.accounts[account.id] || { channels: account.channels };
+      Object.assign(account, values);
+      return this._save({ accounts: { ...settings.accounts, [account.id]: { ...old, ...values } } });
+    };
+    const channels = this._client.state.convs.filter((conv) => !conv.private);
+    const preview = el("b");
+    const show = (sign) => { preview.textContent = `${sign ? `${sign} ` : ""}${t("example")}`; };
+    show(account.signature);
+    return el("section", { class: "card" }, el("h2", {}, t("access")),
+      el("div", { class: "pills" }, this._accounts.map((item) => el("button", { class: "chip", type: "button", "aria-pressed": String(item === account), onclick: () => { this._account = item; this._draw(); } }, item.name))),
+      account.admin ? el("p", { class: "muted" }, t("adminAll")) : el("div", { class: "lines" }, channels.map((conv) => {
+        const on = account.channels.includes(conv.name);
+        return el("label", { class: "row" }, el("span", {}, conv.name, conv.public && el("span", { class: "muted" }, el("br"), t("everyone"))),
+          el("input", { type: "checkbox", class: "sw", checked: on, onchange: (ev) => change({ channels: ev.target.checked ? [...account.channels, conv.name] : account.channels.filter((name) => name !== conv.name) }) }));
+      })),
+      !account.admin && el("p", { class: "muted" }, t("accessHelp")),
+      el("label", { class: "stack" }, el("span", {}, t("sign")), el("input", { class: "field", value: account.signature, maxLength: 30, placeholder: t("noSign"), oninput: (ev) => show(ev.target.value.trim()), onchange: (ev) => change({ signature: ev.target.value.trim() }) })),
+      el("p", { class: "muted" }, `${t("signHelp")} ${t("receiver")}: `, preview));
+  }
+
+  _region(value, label, save) {
+    return el("input", { class: "field", value, placeholder: t("noRegion"), "aria-label": label, maxLength: 30, onchange: (ev) => save(ev.target.value.trim().replace(/^#/, "").toLowerCase()) });
+  }
+
+  _channels() {
+    const { settings } = this;
+    const channels = this._client.state.convs.filter((conv) => !conv.private && conv.writable);
+    const name = el("input", { class: "field", placeholder: t("channelName"), "aria-label": t("channelName"), maxLength: 31 });
+    return el("section", { class: "card" }, el("h2", {}, t("channels")), el("p", { class: "muted" }, t("regionHelp")),
+      el("div", { class: "lines" }, channels.map((conv) => el("div", { class: "channel" }, el("span", {}, conv.name),
+        this._region(conv.region, `${t("region")}: ${conv.name}`, (region) => this._save({ regions: { ...settings.regions, [conv.name]: region } })),
+        el("label", { title: t("smallHelp") }, el("input", { type: "checkbox", checked: conv.small, onchange: (ev) => this._save({ small: ev.target.checked ? [...settings.small, conv.name] : settings.small.filter((item) => item !== conv.name) }) }), t("small"))))),
+      el("label", { class: "stack" }, el("span", {}, t("defaultRegion")), this._region(settings.default_region, t("defaultRegion"), (region) => this._save({ default_region: region }))),
+      el("div", { class: "add" }, name, this._action(t("add"), () => {
+        const value = name.value.trim().toLowerCase();
+        return { action: "add_channel", name: value.startsWith("#") ? value : `#${value}` };
+      })),
+      el("p", { class: "muted" }, t("channelsHelp")));
+  }
+
+  _alarm() {
+    const { settings } = this;
+    const names = [...new Set([...this._client.state.convs.filter((conv) => !conv.private).map((conv) => conv.name), settings.alarm].filter(Boolean))];
+    return el("section", { class: "card" }, el("h2", {}, t("alarm")),
+      el("select", { class: "field", "aria-label": t("alarm"), onchange: (ev) => this._save({ alarm: ev.target.value }) }, ["", ...names].map((name) => el("option", { value: name, selected: name === settings.alarm }, name || t("none")))),
+      this._slider("alarm_hours", t("alarmHours"), t("hours"), 1, 72, 1, 24));
+  }
+
+  _radio() {
+    const list = el("div", {}, relayRows(this._relays, this._hours));
+    return el("section", { class: "card" }, el("h2", {}, t("radio")), el("p", { class: "muted" }, t("snr")),
+      el("div", { class: "pills" }, [[24, "h24"], [72, "days3"], [168, "days7"]].map(([hours, key]) => el("button", { class: "chip", type: "button", "aria-pressed": String(hours === this._hours), onclick: () => { this._hours = hours; this._load(); } }, t(key)))),
+      list, el("div", { class: "pills" }, this._action(t("advert"), () => ({ action: "advert" })), this._action(t("reboot"), () => ({ action: "reboot" }), t("rebootSure"))),
+      el("p", { class: "muted" }, t("advertHelp")));
+  }
+
+  _action(label, data, question) {
+    let sure = !question;
+    const button = el("button", { class: "b", type: "button", onclick: async () => {
+      if (!sure) { sure = true; button.textContent = question; return; }
+      button.disabled = true;
+      try {
+        await this._client.call("node", data());
+        this._message("");
+        button.textContent = `${label} ✓`;
+      } catch (err) { this._message(W.problem(err)); button.textContent = label; }
+      sure = !question;
+      button.disabled = false;
+    } }, label);
+    return button;
+  }
+
+  _history() {
+    return el("section", { class: "card" }, el("h2", {}, t("history")),
+      this._slider("months", t("months"), t("monthsUnit"), 1, 24, 1, 6), this._slider("limit", t("limit"), "", 50, 1000, 50, 200),
+      this._slider("limit_small", t("limitSmall"), "", 20, 500, 10, 100), this._slider("limit_direct", t("limitDirect"), "", 100, 2000, 100, 1000),
+      el("p", { class: "muted" }, t("historyHelp")));
+  }
+
+  _slider(key, label, unit, min, max, step, normal) {
+    const value = this.settings[key];
+    const text = (number) => `${label}: ${number} ${unit}`.trim();
+    const title = el("span", {}, text(value));
+    return el("div", { class: "stack" }, el("label", { class: "stack" }, title, el("input", { type: "range", min, max, step, value, oninput: (ev) => { title.textContent = text(ev.target.value); }, onchange: async (ev) => { await this._save({ [key]: Number(ev.target.value) }); this._draw(); } })),
+      el("div", { class: "row", style: "min-height:28px" }, el("span", { class: "muted" }, `${t("recommended")}: ${normal} ${unit}`.trim()), value !== normal && el("button", { class: "link", type: "button", onclick: async () => { await this._save({ [key]: normal }); this._draw(); } }, t("reset"))));
+  }
+}
+if (!customElements.get("mesh-radio-chat-settings")) customElements.define("mesh-radio-chat-settings", Settings);
