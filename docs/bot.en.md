@@ -84,7 +84,7 @@ The decision and the responsibility are yours. If your alarm needs a PIN, run it
 ## Example: living room light
 
 1. Choose the **Controls carefully** mode.
-2. Click **Add an example: turn on a light**, choose a channel with a secret key and pick the lamp. **Kind** narrows the list.
+2. Click **+ Add a rule**, then **Example: turn on a light**, choose a channel with a secret key and pick the lamp. **Kind** narrows the list.
 3. **Try it now** turns the lamp on without transmitting.
 4. Save. From now on “light on”, written on that channel from another device, turns the lamp on, and the bot replies whether it really did.
 5. Use **Duplicate rule** and change the action to “turn off”.

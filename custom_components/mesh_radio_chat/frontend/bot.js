@@ -124,7 +124,7 @@ class Bot extends Page {
         if (await this._save({ rules: this._bot.rules.map((item) => (item.id === rule.id ? { ...item, on } : item)) }) && this._rule?.id === rule.id) this._rule.on = on;
       } })));
     const choosing = this._adding || !rules.length;
-    this._main.replaceChildren(el("h2", {}, t("ruleList")), ...(bot.mode ? [] : this._mode()),
+    this._main.replaceChildren(...(bot.mode ? [] : this._mode()), el("h2", {}, t("ruleList")),
       rules.length ? el("div", { class: "lines" }, rules) : el("p", { class: "muted" }, t("noRules")),
       choosing ? el("div", { class: "pills" }, add("addReady", ready), this._steers && add("addLight", light), add("addRule", blank))
         : el("div", {}, el("button", { class: "b", type: "button", onclick: () => { this._adding = true; this._drawMain(); } }, `+ ${t("addNew")}`)),
