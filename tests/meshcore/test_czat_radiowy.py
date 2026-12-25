@@ -1,0 +1,170 @@
+"""Czat z prawdziwym kodem MeshCore i udawanym radiem.
+
+Ten plik działa w kopii repozytorium meshcore-ha, bo korzysta z jego udawanego
+radia. Kopiuje go tam .github/workflows/zgodnosc.yml.
+"""
+
+import asyncio
+from datetime import timedelta
+import logging
+
+from custom_components.meshcore.const import DOMAIN
+from custom_components.meshcore.coordinator import MeshCoreDataUpdateCoordinator
+from custom_components.meshcore.logbook import handle_channel_message, handle_contact_message, handle_outgoing_message
+from custom_components.meshcore.radio import RadioSession
+from custom_components.meshcore.services import async_setup_services
+from custom_components.meshcore.utils import create_message_correlation_key
+from meshcore.events import Event, EventType
+import pytest
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+from tests.support.fake_radio import FakeRadio
+
+from homeassistant.config_entries import ConfigEntryState
+from homeassistant.setup import async_setup_component
+
+FRIEND, TOWER = "ab" * 32, "aa11" + "0" * 60
+
+
+class Script(dict):
+    """Odpowiedź według nazwy polecenia, bez względu na godzinę w argumentach."""
+
+    def __getitem__(self, key):
+        answer = super().__getitem__(key[0])
+        return answer(*key[1:]) if callable(answer) else answer
+
+
+@pytest.fixture
+async def world(hass, enable_custom_integrations):
+    """MeshCore z dwoma kanałami, jednym znajomym i jednym przekaźnikiem."""
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="WEZEL",
+        data={"connection_type": "tcp", "tcp_host": "fixture.invalid", "name": "WEZEL", "pubkey": "cc" * 32},
+        state=ConfigEntryState.LOADED,
+    )
+    entry.add_to_hass(hass)
+    radio = FakeRadio()
+    await radio.start()
+    radio.contacts = {
+        FRIEND: {"adv_name": "Kolega", "public_key": FRIEND, "type": 1, "out_path_len": -1},
+        TOWER: {"adv_name": "Wieża", "public_key": TOWER, "type": 2, "out_path_len": -1},
+    }
+    ok = Event(EventType.OK, {})
+    radio.script = Script(
+        send_chan_msg=ok,
+        set_flood_scope=ok,
+        send_advert=ok,
+        set_channel=ok,
+        get_channel=lambda index: Event(EventType.CHANNEL_INFO, {"channel_idx": index, "channel_name": ""}),
+    )
+    api = RadioSession(hass=hass, connection_type="tcp", tcp_host="fixture.invalid", entry=entry)
+    api._mesh_core = radio
+    api._connected = True
+    coordinator = MeshCoreDataUpdateCoordinator(
+        hass, logging.getLogger(__name__), DOMAIN, timedelta(seconds=5), api, entry
+    )
+    names = ["Public", "Rodzina"]
+    coordinator._channel_info = {i: {"channel_idx": i, "channel_name": name} for i, name in enumerate(names)}
+    coordinator.max_channels = 8
+    coordinator.tracked_contacts = set()
+    hass.data[DOMAIN] = {entry.entry_id: coordinator}
+    await async_setup_services(hass)
+
+    async def sent(event):
+        if not event.data.get("progressive"):
+            await handle_outgoing_message(event.data, coordinator)
+
+    hass.bus.async_listen("meshcore_message_sent", sent)
+    assert await async_setup_component(hass, "http", {})
+    chat = MockConfigEntry(domain="mesh_radio_chat", title="WEZEL", data={"node": entry.entry_id})
+    chat.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(chat.entry_id)
+    try:
+        yield hass.data["mesh_radio_chat"], coordinator, radio
+    finally:
+        await hass.config_entries.async_unload(chat.entry_id)
+        await coordinator.async_shutdown()
+        await api.disconnect()
+        await radio.close()
+
+
+def last(chat, user, conv):
+    return chat.async_messages(user, conv, None)["messages"][-1]
+
+
+async def test_channels_and_contacts(world):
+    chat, _, _ = world
+    assert chat.node.channels == {"Public": 0, "Rodzina": 1}
+    assert chat.node.relays == {TOWER: "Wieża"}
+    assert [person["name"] for person in chat.node.people()] == ["Kolega"]
+    assert chat.node.node_name == "WEZEL"
+
+
+async def test_receiving(hass, world, hass_admin_user):
+    chat, coordinator, _ = world
+    now = 1700000000
+    log = {"path": "aa11", "path_len": 1, "path_hash_size": 2, "snr": 4.5}
+    coordinator._pending_rx_logs[create_message_correlation_key(1, now)] = [log]
+    message = {"text": "Ktoś: hej: tam", "channel_idx": 1, "path_len": 1, "SNR": 4.5, "sender_timestamp": now}
+    await handle_channel_message(Event(EventType.CHANNEL_MSG_RECV, message), coordinator)
+    await hass.async_block_till_done()
+    got = last(chat, hass_admin_user, "mc:c:Rodzina")
+    assert (got["s"], got["m"], got["h"], got["d"], got["r"]) == ("Ktoś", "hej: tam", 1, 4.5, ["Wieża"])
+
+    message = {"text": "prywatnie", "pubkey_prefix": FRIEND[:12], "path_len": 255, "SNR": 2.0}
+    handle_contact_message(Event(EventType.CONTACT_MSG_RECV, message), coordinator)
+    await hass.async_block_till_done()
+    got = last(chat, hass_admin_user, f"mc:d:{FRIEND[:12]}")
+    assert (got["s"], got["m"], got["h"]) == ("Kolega", "prywatnie", 0)
+
+
+async def test_sending(hass, world, hass_admin_user):
+    chat, coordinator, radio = world
+    await chat.async_set_settings({"regions": {"Rodzina": "okolica"}})
+
+    async def heard(event):
+        key = create_message_correlation_key(1, event.data["send_timestamp"])
+        log = {"path": "aa11", "path_len": 1, "path_hash_size": 2, "snr": 4.5}
+        coordinator._pending_rx_logs[key] = [log]
+
+    hass.bus.async_listen("meshcore_message_sent", heard)
+    await chat.async_send(hass_admin_user, "mc:c:Rodzina", "zażółć 📻")
+    calls = [call[0] for call in radio.calls]
+    assert calls == ["set_flood_scope", "send_chan_msg", "set_flood_scope"]
+    assert radio.calls[0][1] == "#okolica"
+    assert radio.calls[1][1:3] == (1, "zażółć 📻")
+    for _ in range(300):
+        if last(chat, hass_admin_user, "mc:c:Rodzina")["x"].get("end"):
+            break
+        await asyncio.sleep(0.1)
+    assert last(chat, hass_admin_user, "mc:c:Rodzina")["x"] == {"by": [["Wieża", 4.5]], "end": True}
+
+
+async def test_limit_is_the_same(world, hass_admin_user):
+    """Nasz licznik i MeshCore muszą liczyć tak samo."""
+    chat, _, radio = world
+    await chat.async_send(hass_admin_user, "mc:c:Rodzina", "a" * 153)
+    assert "a" * 153 in radio.calls[0]
+    from custom_components.meshcore.utils import channel_text_budget, direct_text_budget
+
+    assert (channel_text_budget("WEZEL"), direct_text_budget()) == (153, 160)
+
+
+async def test_failure_is_reported(world, hass_admin_user):
+    chat, _, radio = world
+    radio.script["send_chan_msg"] = Event(EventType.ERROR, {"reason": "test"})
+    with pytest.raises(Exception, match="") as caught:
+        await chat.async_send(hass_admin_user, "mc:c:Rodzina", "hej")
+    assert caught.value.code == "rejected"
+    assert chat.async_messages(hass_admin_user, "mc:c:Rodzina", None)["messages"] == []
+
+
+async def test_node_commands(world):
+    """Te polecenia MeshCore może zmienić bez zapowiedzi."""
+    chat, _, radio = world
+    await chat.node.async_advert()
+    assert radio.calls[-1][:2] == ("send_advert", True)
+    await chat.node.async_add_channel("#nowy")
+    assert ("get_channel", 2) in radio.calls
+    assert any(call[:3] == ("set_channel", 2, "#nowy") for call in radio.calls)
+    assert str(EventType.RX_LOG_DATA).endswith("RX_LOG_DATA")

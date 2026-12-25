@@ -16,6 +16,7 @@ MONTH = 30 * 86400
 
 DEFAULT_SETTINGS: dict[str, Any] = {
     "accounts": {},
+    "hidden_accounts": [],
     "regions": {},
     "default_region": "",
     "small": list(SMALL_CHANNELS),
@@ -205,6 +206,8 @@ def clean_settings(old: dict[str, Any], change: dict[str, Any]) -> dict[str, Any
     for key, (low, high) in RANGES.items():
         if isinstance(change.get(key), int | float):
             new[key] = max(low, min(high, int(change[key])))
+    if "hidden_accounts" in change:
+        new["hidden_accounts"] = _names(change["hidden_accounts"], 200)
     if "small" in change:
         new["small"] = _names(change["small"])
     if isinstance(change.get("alarm"), str):

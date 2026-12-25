@@ -227,6 +227,21 @@ class BrowserTest(unittest.TestCase):
         self.page.locator("text=W węźle nie ma miejsca").wait_for()
         self.assertEqual(self.calls("node"), [{"action": "add_channel", "name": "#nowy"}])
 
+    def test_hiding_accounts(self):
+        self.open()
+        self.page.get_by_role("tab", name="Ustawienia").click()
+        self.page.get_by_role("button", name="Tablet", exact=True).click()
+        self.page.get_by_role("button", name="Ukryj to konto na liście").click()
+        self.page.get_by_role("button", name="Pokaż ukryte (1)").wait_for()
+        self.assertEqual(self.page.get_by_role("button", name="Tablet", exact=True).count(), 0)
+        self.assertEqual(self.calls("settings")[-1]["settings"], {"hidden_accounts": ["tablet"]})
+        self.shot("ukryte")
+        self.page.get_by_role("button", name="Pokaż ukryte (1)").click()
+        self.page.get_by_role("button", name="Tablet", exact=True).click()
+        self.page.get_by_role("button", name="Pokazuj to konto na liście").click()
+        self.page.wait_for_timeout(100)
+        self.assertEqual(self.calls("settings")[-1]["settings"], {"hidden_accounts": []})
+
     def test_household_member(self):
         self.open("domownik", 390, 844)
         self.assertEqual(self.page.locator("aside .item .top b").all_text_contents(), ["Rodzina"])

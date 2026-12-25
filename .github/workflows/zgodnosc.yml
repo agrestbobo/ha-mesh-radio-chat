@@ -1,0 +1,39 @@
+name: Zgodność z MeshCore
+
+# Co tydzień: czat z najnowszą wersją integracji MeshCore i udawanym radiem
+on:
+  push:
+  schedule:
+    - cron: "23 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  meshcore:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # „main” pokazuje problem, zanim trafi do wydania
+        wersja: [wydanie, main]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          path: czat
+      - name: Pobierz MeshCore
+        run: |
+          url=https://github.com/meshcore-dev/meshcore-ha
+          if [ "${{ matrix.wersja }}" = main ]; then ref=main
+          else ref=$(git ls-remote --tags --refs --sort=-v:refname "$url" 'v*' | sed 's#.*/##' | grep -E '^v[0-9.]+$' | head -1); fi
+          echo "MeshCore: $ref" | tee -a "$GITHUB_STEP_SUMMARY"
+          git clone -q --depth 1 --branch "$ref" "$url" meshcore
+          cp -r czat/custom_components/mesh_radio_chat meshcore/custom_components/
+          cp czat/tests/meshcore/test_czat_radiowy.py meshcore/tests_integration/
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+      - run: pip install -q -r meshcore/requirements-test-integration-current.txt
+      - run: pytest -q tests_integration/test_czat_radiowy.py
+        working-directory: meshcore

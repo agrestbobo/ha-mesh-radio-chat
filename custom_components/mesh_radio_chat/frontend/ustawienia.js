@@ -71,7 +71,7 @@ class Settings extends HTMLElement {
       this.shadowRoot.replaceChildren(el("style", {}, CSS), el("main", {}, el("p", { class: "error" }, W.problem(err))));
       return;
     }
-    this._account = this._accounts.find((item) => item.id === this._account?.id) || this._accounts.find((item) => !item.admin && item.channels.length) || this._accounts.find((item) => !item.admin) || this._accounts[0];
+    this._account = this._accounts.find((item) => item.id === this._account?.id) || this._accounts.find((item) => !item.admin && item.channels.length && !this.settings.hidden_accounts.includes(item.id)) || this._accounts.find((item) => !item.admin) || this._accounts[0];
     this._draw();
   }
 
@@ -105,8 +105,18 @@ class Settings extends HTMLElement {
     const preview = el("b");
     const show = (sign) => { preview.textContent = `${sign ? `${sign} ` : ""}${t("example")}`; };
     show(account.signature);
+    // Tylko porządek na liście. Uprawnienia ukrytego konta się nie zmieniają
+    const hidden = settings.hidden_accounts, isHidden = hidden.includes(account.id);
+    const count = this._accounts.filter((item) => hidden.includes(item.id)).length;
+    const shown = this._accounts.filter((item) => this._all || item === account || !hidden.includes(item.id));
+    const hide = async () => {
+      await this._save({ hidden_accounts: isHidden ? hidden.filter((id) => id !== account.id) : [...hidden, account.id] });
+      if (!isHidden && !this._all) this._account = this._accounts.find((item) => item !== account && !hidden.includes(item.id)) || account;
+      this._draw();
+    };
     return el("section", { class: "card" }, el("h2", {}, t("access")),
-      el("div", { class: "pills" }, this._accounts.map((item) => el("button", { class: "chip", type: "button", "aria-pressed": String(item === account), onclick: () => { this._account = item; this._draw(); } }, item.name))),
+      el("div", { class: "pills" }, shown.map((item) => el("button", { class: "chip", type: "button", "aria-pressed": String(item === account), onclick: () => { this._account = item; this._draw(); } }, item.name))),
+      count > 0 && el("button", { class: "link", type: "button", style: "align-self:flex-start", onclick: () => { this._all = !this._all; this._draw(); } }, this._all ? t("lessAccounts") : `${t("moreAccounts")} (${count})`),
       account.admin ? el("p", { class: "muted" }, t("adminAll")) : el("div", { class: "lines" }, channels.map((conv) => {
         const on = account.channels.includes(conv.name);
         return el("label", { class: "row" }, el("span", {}, conv.name, conv.public && el("span", { class: "muted" }, el("br"), t("everyone"))),
@@ -116,7 +126,8 @@ class Settings extends HTMLElement {
       el("label", { class: "stack" }, el("span", {}, t("sign")), el("input", { class: "field", value: account.signature, maxLength: 30, placeholder: t("noSign"), oninput: (ev) => show(ev.target.value.trim()), onchange: (ev) => change({ signature: ev.target.value.trim() }) })),
       el("label", { class: "stack" }, el("span", {}, t("phone")), el("select", { class: "field", onchange: (ev) => change({ phone: ev.target.value }) },
         [...new Set(["", ...this._phones, account.phone || ""])].map((name) => el("option", { value: name, selected: name === (account.phone || "") }, name.replace("mobile_app_", "").replaceAll("_", " ") || t("noPhone")))), el("span", { class: "muted" }, t("phoneHelp"))),
-      el("p", { class: "muted" }, `${t("signHelp")} ${t("receiver")}: `, preview));
+      el("p", { class: "muted" }, `${t("signHelp")} ${t("receiver")}: `, preview),
+      this._accounts.length > 1 && el("div", {}, el("button", { class: "link", type: "button", onclick: hide }, t(isHidden ? "unhideAccount" : "hideAccount")), el("p", { class: "muted" }, t("hideHelp"))));
   }
 
   _region(value, label, save) {
