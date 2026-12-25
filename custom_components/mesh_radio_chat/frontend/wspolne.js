@@ -19,7 +19,7 @@ const pl = {
   startFilter: "Na start pokazuj", thisChat: "ta rozmowa", modeHelp: "Wyciszona nie liczy się do nowych i jest na końcu listy.", place: "miejsce na liście", up: "wyżej", down: "niżej",
   color: "Kolor", c_mine: "moje wiadomości", c_other: "cudze wiadomości", c_new: "nowe", c_alarm: "alarm", themeColors: "Przywróć kolory z motywu",
   myIcons: "Moje ikonki, rozdzielone spacją", hiddenChats: "Ukryte rozmowy", show: "Pokaż", close: "Zamknij",
-  newChat: "Nowa rozmowa", findPerson: "Szukaj osoby", addToNode: "Dodaj do węzła", notAdded: "usłyszana, jeszcze niedodana",
+  newChat: "Nowa rozmowa lub osoba", findPerson: "Szukaj osoby", addToNode: "Dodaj do węzła", notAdded: "usłyszana, jeszcze niedodana",
   access: "Kto co widzi", accessHelp: "Nowy kanał widzi najpierw tylko administrator.", adminAll: "Administrator widzi wszystkie rozmowy i ustawienia.",
   everyone: "Czyta to każdy w sieci", signHelp: "Wszyscy nadają przez jeden węzeł, więc podpis mówi, kto pisze.", receiver: "Odbiorca zobaczy", example: "Będę o 17:00", noSign: "bez podpisu",
   channels: "Kanały i regiony", channelsHelp: "Kanały i kontakty pojawiają się same, prosto z węzła. Kanał z tajnym kluczem dodaj w aplikacji MeshCore.",
@@ -27,7 +27,7 @@ const pl = {
   defaultRegion: "Region dla nowych kanałów", addChannel: "Dodaj kanał", channelName: "Nazwa kanału, np. #krakow", add: "Dodaj", advert: "Wyślij advert", advertHelp: "Advert ogłasza Twój węzeł w sieci. Wystarczy raz na jakiś czas.", sent: "Wysłano",
   small: "mała historia", smallHelp: "Dla kanałów testowych, na których dużo się dzieje.",
   alarm: "Kanał alarmowy", none: "brak", alarmHours: "Wyróżniaj wiadomość przez", hours: "godz.",
-  radio: "Węzeł i radio", snr: "Siła odbioru (SNR) najczęściej słyszanych przekaźników", noRelays: "Brak danych. Zbierają się od uruchomienia czatu.", reboot: "Restart węzła", rebootSure: "Na pewno uruchomić ponownie?",
+  radio: "Węzeł i radio", snr: "Siła odbioru (SNR) najczęściej słyszanych przekaźników", noRelays: "Brak danych. Zbierają się od uruchomienia czatu.", average: "średnio", packets: "pakiety", snrHourly: "SNR w dB, średnia z każdej godziny. Im wyżej, tym lepiej.", snrGood: "powyżej 0: bardzo dobry", snrWeak: "od 0 do −5: dobry, od −5 do −10: słaby, bywają straty", snrLost: "poniżej −10: wiadomości giną", advertChat: "Nie ma kogoś na liście? Pojawi się tu sam, gdy wyśle swój advert. Żeby ta osoba mogła dodać Ciebie, wyślij swój.", reboot: "Restart węzła", rebootSure: "Na pewno uruchomić ponownie?",
   history: "Historia", months: "Trzymaj wiadomości przez", monthsUnit: "mies.", limit: "Najwięcej na zwykły kanał", limitSmall: "Najwięcej na kanał z małą historią", limitDirect: "Najwięcej na rozmowę prywatną", historyHelp: "Starsze wiadomości usuwają się same, tylko z Home Assistanta.",
   recommended: "Zalecane", reset: "Przywróć domyślne", saved: "Zapisano", openChat: "Otwórz czat", noNew: "Brak nowych wiadomości", mutedSep: "Wyciszone",
   hideAccount: "Ukryj to konto na liście", unhideAccount: "Pokazuj to konto na liście", moreAccounts: "Pokaż ukryte", lessAccounts: "Schowaj ukryte", hideHelp: "Ukrycie porządkuje tylko tę listę. Uprawnienia się nie zmieniają.",
@@ -57,7 +57,7 @@ const en = {
   startFilter: "Show at start", thisChat: "this conversation", modeHelp: "Muted ones are not counted as new and stay at the end.", place: "position", up: "up", down: "down",
   color: "Colour", c_mine: "my messages", c_other: "other messages", c_new: "new", c_alarm: "emergency", themeColors: "Restore theme colours",
   myIcons: "My emoji, separated by spaces", hiddenChats: "Hidden conversations", show: "Show", close: "Close",
-  newChat: "New conversation", findPerson: "Find a person", addToNode: "Add to node", notAdded: "heard, not added yet",
+  newChat: "New conversation or person", findPerson: "Find a person", addToNode: "Add to node", notAdded: "heard, not added yet",
   access: "Who sees what", accessHelp: "A new channel is visible only to administrators at first.", adminAll: "An administrator sees all conversations and settings.",
   everyone: "Everyone on the network can read it", signHelp: "Everyone sends through one node, so the signature says who is writing.", receiver: "The receiver sees", example: "Home at 5 pm", noSign: "no signature",
   channels: "Channels and regions", channelsHelp: "Channels and contacts come straight from the node. Add a channel with a secret key in the MeshCore app.",
@@ -65,7 +65,7 @@ const en = {
   defaultRegion: "Region for new channels", addChannel: "Add channel", channelName: "Channel name, e.g. #local", add: "Add", advert: "Send advert", advertHelp: "An advert announces your node. Once in a while is enough.", sent: "Sent",
   small: "short history", smallHelp: "For busy test channels.",
   alarm: "Emergency channel", none: "none", alarmHours: "Highlight a message for", hours: "h",
-  radio: "Node and radio", snr: "Signal (SNR) of the most often heard repeaters", noRelays: "No data yet. It is collected since the chat started.", reboot: "Restart node", rebootSure: "Really restart?",
+  radio: "Node and radio", snr: "Signal (SNR) of the most often heard repeaters", noRelays: "No data yet. It is collected since the chat started.", average: "average", packets: "packets", snrHourly: "SNR in dB, hourly average. Higher is better.", snrGood: "above 0: very good", snrWeak: "0 to −5: good, −5 to −10: weak, some losses", snrLost: "below −10: messages get lost", advertChat: "Someone missing? They appear here once they send an advert. To let them add you, send yours.", reboot: "Restart node", rebootSure: "Really restart?",
   history: "History", months: "Keep messages for", monthsUnit: "months", limit: "Most per normal channel", limitSmall: "Most per channel with short history", limitDirect: "Most per direct conversation", historyHelp: "Older messages are removed automatically, only from Home Assistant.",
   recommended: "Recommended", reset: "Restore default", saved: "Saved", openChat: "Open chat", noNew: "No new messages", mutedSep: "Muted",
   hideAccount: "Hide this account from the list", unhideAccount: "Show this account in the list", moreAccounts: "Show hidden", lessAccounts: "Hide again", hideHelp: "Hiding only tidies this list. Permissions stay the same.",
@@ -175,6 +175,9 @@ color:var(--primary-text-color);font-family:var(--ha-font-family-body,Roboto,san
 button,input,select,textarea{font:inherit;color:inherit}button{cursor:pointer}button:disabled{opacity:.5;cursor:default}
 :focus-visible{outline:2px solid var(--primary-color);outline-offset:2px}
 .muted{color:var(--secondary-text-color);font-size:14px;line-height:1.45}
+svg[role=img]{display:block;width:100%;max-width:640px;color:var(--secondary-text-color)}svg[role=img] text{fill:currentColor;font-size:12px}
+.relays{display:flex;flex-direction:column;gap:8px;margin-top:12px}.relays>div{display:grid;grid-template-columns:14px minmax(0,1fr);gap:8px;overflow-wrap:anywhere}
+.relays b{font-weight:500}.relays i{width:12px;height:12px;border-radius:50%;margin-top:5px}.relays i.dash{height:4px;border-radius:2px;margin-top:9px}
 .b{background:var(--secondary-background-color);border:1px solid var(--divider-color);border-radius:10px;padding:0 14px;min-height:44px}.b:hover:enabled{border-color:var(--primary-color)}
 .go{background:var(--primary-color);color:var(--mrc-on-primary,var(--text-primary-color,#fff));border:0;border-radius:10px;padding:0 18px;min-height:44px;font-weight:500}
 .field{background:var(--primary-background-color);border:1px solid var(--divider-color);border-radius:10px;padding:0 12px;min-height:44px;width:100%;min-width:0}

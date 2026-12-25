@@ -12,32 +12,62 @@ h2{margin:0;font-size:17px;font-weight:500}p{margin:0}.pills{display:flex;flex-w
 .lines{display:flex;flex-direction:column}.lines>*{border-top:1px solid var(--divider-color);padding:4px 0}
 .channel{display:grid;grid-template-columns:minmax(0,1fr) 120px auto;align-items:center;gap:12px;min-height:52px}.channel span{overflow-wrap:anywhere}
 .channel label{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--secondary-text-color)}
-.stack{display:flex;flex-direction:column;gap:4px}.relay{display:grid;grid-template-columns:minmax(0,1fr) 110px 70px;align-items:center;gap:12px;min-height:36px}.relay b{text-align:right;font-weight:500}
+.stack{display:flex;flex-direction:column;gap:4px}
 .add{display:flex;gap:8px}@media(max-width:480px){.channel{grid-template-columns:minmax(0,1fr) 110px}.channel label{grid-column:1/-1}}`;
 
-// Wykres SNR w wierszu; 0 dB i poniżej oznacza już słaby sygnał
-export const sparkline = (points, hours) => {
-  const NS = "http://www.w3.org/2000/svg", now = Date.now() / 1000, width = 110, height = 30;
+// Jeden wspólny wykres: linie przekaźników na tle progów, pod spodem legenda od najsilniejszego
+const COLORS = ["#2196f3", "#ba68c8", "#ff7043", "#00bcd4", "#90a4ae"];
+const LEVELS = [[0, "#43a047", "snrGood"], [-5, "#fbc02d", "snrWeak"], [-10, "#e53935", "snrLost"]];
+const signed = (value) => `${value > 0 ? "+" : ""}${W.decimal(Math.round(value * 10) / 10)} dB`;
+
+const chart = (rows, hours) => {
+  const NS = "http://www.w3.org/2000/svg", [left, right, top, bottom] = [34, 392, 10, 170];
+  const now = Math.floor(Date.now() / 3600000) * 3600, first = now - (hours - 1) * 3600;
   const svg = document.createElementNS(NS, "svg");
-  svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
-  svg.setAttribute("width", width);
-  svg.setAttribute("height", height);
-  svg.setAttribute("aria-hidden", "true");
-  const x = (sec) => Math.max(2, Math.min(width - 2, width - 2 - ((now - sec) / 3600 / hours) * (width - 4)));
-  const y = (snr) => 3 + (1 - (Math.max(-15, Math.min(12, snr)) + 15) / 27) * (height - 6);
-  const add = (tag, attributes) => {
+  const add = (tag, attributes, text = "") => {
     const node = document.createElementNS(NS, tag);
     for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value);
+    node.textContent = text;
     svg.append(node);
   };
-  if (points.length > 1) add("polyline", { points: points.map(([sec, snr]) => `${x(sec).toFixed(1)},${y(snr).toFixed(1)}`).join(" "), fill: "none", stroke: "var(--primary-color)", "stroke-width": 2, "stroke-linejoin": "round" });
-  else if (points.length) add("circle", { cx: x(points[0][0]), cy: y(points[0][1]), r: 3, fill: "var(--primary-color)" });
+  svg.setAttribute("viewBox", "0 0 400 190");
+  svg.setAttribute("role", "img");
+  svg.setAttribute("aria-label", t("snr"));
+  const x = (sec) => Math.max(left, Math.min(right, left + ((sec - first) / (now - first)) * (right - left)));
+  const y = (snr) => top + ((12 - Math.max(-17, Math.min(12, snr))) / 29) * (bottom - top);
+  for (const value of [10, 5, 0, -5, -10, -15]) {
+    const color = LEVELS.find(([level]) => level === value)?.[1];
+    add("line", { x1: left, x2: right, y1: y(value), y2: y(value), stroke: color || "currentColor", "stroke-opacity": color ? 0.9 : 0.2, ...(color && { "stroke-dasharray": "5 4" }) });
+    add("text", { x: left - 6, y: y(value) + 4, "text-anchor": "end" }, String(value).replace("-", "−"));
+  }
+  const label = (sec, text) => add("text", { x: x(sec), y: 186, "text-anchor": x(sec) > right - 18 ? "end" : x(sec) < left + 14 ? "start" : "middle" }, text);
+  if (hours <= 24) for (const ago of [23, 18, 12, 6, 0]) label(now - ago * 3600, W.clock(now - ago * 3600));
+  else {
+    const day = new Date(now * 1000);
+    day.setHours(0, 0, 0, 0);
+    for (; day / 1000 >= first; day.setDate(day.getDate() - 1)) {
+      add("line", { x1: x(day / 1000), x2: x(day / 1000), y1: top, y2: bottom, stroke: "currentColor", "stroke-opacity": 0.2 });
+      label(day / 1000, `${day.getDate()}.${String(day.getMonth() + 1).padStart(2, "0")}`);
+    }
+  }
+  rows.forEach((row, n) => {
+    if (row.points.length > 1) add("polyline", { points: row.points.map(([sec, snr]) => `${x(sec).toFixed(1)},${y(snr).toFixed(1)}`).join(" "), fill: "none", stroke: COLORS[n], "stroke-width": 2, "stroke-linejoin": "round" });
+    for (const [sec, snr] of row.points) add("circle", { cx: x(sec), cy: y(snr), r: hours <= 24 ? 3 : 1.5, fill: COLORS[n] });
+  });
   return svg;
 };
 
-export const relayRows = (rows, hours) => (rows.length
-  ? rows.map((row) => el("div", { class: "relay" }, el("span", {}, row.name), sparkline(row.points, hours), el("b", {}, `${W.decimal(row.snr)} dB`)))
-  : [el("p", { class: "muted" }, t("noRelays"))]);
+export const relayRows = (found, hours) => {
+  if (!found.length) return [el("p", { class: "muted" }, t("noRelays"))];
+  const rows = [...found].sort((a, b) => b.snr - a.snr);
+  return [chart(rows, hours),
+    el("div", { class: "relays" }, rows.map((row, n) => {
+      const [sec, last] = row.points.at(-1);
+      return el("div", {}, el("i", { style: `background:${COLORS[n]}` }), el("span", {}, el("b", {}, row.name), el("br"),
+        el("span", { class: "muted" }, `${W.when(sec)}${W.when(sec) === W.clock(sec) ? "" : ` ${W.clock(sec)}`}: ${signed(last)} · ${t("average")} ${signed(row.snr)} · ${t("packets")}: ${row.packets}`)));
+    })),
+    el("div", { class: "relays muted" }, el("span", {}, t("snrHourly")), LEVELS.map(([, color, key]) => el("div", {}, el("i", { class: "dash", style: `background:${color}` }), el("span", {}, t(key)))))];
+};
 
 class Settings extends HTMLElement {
   constructor() {

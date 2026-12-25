@@ -246,8 +246,26 @@ class Panel extends HTMLElement {
       this._people.hidden = true;
       this._go(id);
     } }, el("span", {}, person.name), !person.added && el("span", { class: "muted" }, `${t("notAdded")}. ${t("addToNode")}`))));
-    this._people.replaceChildren(field, error, list);
+    // Długa przerwa między advertami, bo każdy idzie przez całą sieć
+    const advert = el("button", { class: "b", type: "button", onclick: async () => {
+      advert.disabled = true;
+      error.textContent = "";
+      try {
+        await this._client.call("node", { action: "advert" });
+        advert.textContent = `${t("advert")} ✓`;
+        setTimeout(() => { advert.disabled = false; advert.textContent = t("advert"); }, 60000);
+      } catch (err) { error.textContent = W.problem(err); advert.disabled = false; }
+    } }, t("advert"));
+    this._people.replaceChildren(el("p", { class: "muted" }, t("advertChat")), advert, field, error, list);
+    // Nowa osoba pojawia się sama, bez ponownego otwierania listy
+    const timer = setInterval(async () => {
+      if (this._people.hidden || !list.isConnected) { clearInterval(timer); return; }
+      const fresh = await this._client.call("people").catch(() => null);
+      if (fresh && JSON.stringify(fresh) !== JSON.stringify(people)) { people = fresh; draw(); }
+    }, 10000);
     draw();
+    // Przycisk jest pod listą rozmów, więc bez tego wyniki byłyby poza ekranem
+    this._people.previousElementSibling.scrollIntoView({ block: "start" });
   }
 
   _drawPrefs() {

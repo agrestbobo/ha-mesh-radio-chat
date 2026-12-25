@@ -227,6 +227,33 @@ class BrowserTest(unittest.TestCase):
         self.page.locator("text=W węźle nie ma miejsca").wait_for()
         self.assertEqual(self.calls("node"), [{"action": "add_channel", "name": "#nowy"}])
 
+    def test_relay_chart(self):
+        self.open()
+        self.page.get_by_role("tab", name="Ustawienia").click()
+        chart = self.page.locator("svg[role=img]")
+        chart.wait_for()
+        for days in ("24 h", "3 dni", "7 dni"):
+            self.page.get_by_role("button", name=days, exact=True).click()
+            self.page.wait_for_timeout(150)
+            self.assertEqual(chart.locator("polyline").count(), 3)
+            self.assertNotIn("NaN", chart.inner_html())
+            self.assertGreater(chart.locator("text").count(), 8)
+            chart.scroll_into_view_if_needed()
+            self.shot("wykres-" + days.replace(" ", ""))
+        names = self.page.locator(".relays b").all_text_contents()
+        self.assertEqual(names, ["Wieża Północ", "Komin", "Las"])
+        self.page.locator("text=wiadomości giną").wait_for()
+
+    def test_advert_in_chat(self):
+        self.open()
+        self.page.get_by_role("button", name="Nowa rozmowa lub osoba").click()
+        self.page.get_by_role("button", name="Wyślij advert").click()
+        sent = self.page.get_by_role("button", name="Wyślij advert ✓")
+        sent.wait_for()
+        self.assertTrue(sent.is_disabled())
+        self.assertEqual([call["action"] for call in self.calls("node")], ["advert"])
+        self.shot("advert")
+
     def test_hiding_accounts(self):
         self.open()
         self.page.get_by_role("tab", name="Ustawienia").click()
