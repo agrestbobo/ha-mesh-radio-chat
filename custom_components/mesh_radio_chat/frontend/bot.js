@@ -241,10 +241,10 @@ class Bot extends Page {
       });
       states();
       const text = (value) => `${t("checkWait")}: ${value} s`, title = el("span", {}, text(rule.check.wait));
-      box.replaceChildren(what, expected, el("label", { class: "stack" }, title, el("input", { type: "range", min: 5, max: 120, step: 5, value: rule.check.wait, oninput: (ev) => { rule.check.wait = Number(ev.target.value); title.textContent = text(rule.check.wait); this._changed(); } })));
+      box.replaceChildren(what, expected, el("label", { class: "row" }, el("span", {}, t("checkSkip")), el("input", { class: "sw", type: "checkbox", checked: rule.check.skip, onchange: (ev) => { rule.check.skip = ev.target.checked; this._changed(); } })), el("span", { class: "muted" }, t("checkSkipHelp")), el("label", { class: "stack" }, title, el("input", { type: "range", min: 5, max: 120, step: 5, value: rule.check.wait, oninput: (ev) => { rule.check.wait = Number(ev.target.value); title.textContent = text(rule.check.wait); this._changed(); } })));
     };
     draw();
-    return W.part(null, el("label", { class: "row" }, el("span", {}, t("checkOn")), el("input", { class: "sw", type: "checkbox", checked: !!rule.check, onchange: (ev) => { rule.check = ev.target.checked ? { entity: "", state: "", wait: 30 } : null; draw(); this._changed(); } })), el("p", { class: "muted" }, t("checkHelp")), box);
+    return W.part(null, el("label", { class: "row" }, el("span", {}, t("checkOn")), el("input", { class: "sw", type: "checkbox", checked: !!rule.check, onchange: (ev) => { rule.check = ev.target.checked ? { entity: "", state: "", wait: 30, skip: true } : null; draw(); this._changed(); } })), el("p", { class: "muted" }, t("checkHelp")), box);
   }
 
   _control(rule) {

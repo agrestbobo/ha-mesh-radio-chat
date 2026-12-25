@@ -52,6 +52,8 @@ async def async_setup_panel(hass: HomeAssistant) -> None:
         _contacts_remove,
         _relays,
         _relay,
+        _relay_who,
+        _relay_book,
         _bot,
         _bot_set,
         _bot_preview,
@@ -163,7 +165,7 @@ async def _prefs(chat: Chat, connection: websocket_api.ActiveConnection, msg: di
 @_command("radio", {vol.Optional("hours", default=24): vol.In((24, 72, 168)), **_NODE})
 async def _radio(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
     station = chat.station(msg.get("node"))
-    return station.radio.top(station.node.relays, time.time(), msg["hours"])
+    return station.radio.top(chat.book.name_of, time.time(), msg["hours"])
 
 
 @_command("accounts", admin=True)
@@ -305,3 +307,15 @@ async def _bot_preview(chat: Chat, connection: websocket_api.ActiveConnection, m
 @_command("bot_try", {vol.Required("rule"): dict}, admin=True)
 async def _bot_try(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
     return await chat.bot.async_try(msg["rule"])
+
+
+@_command("relay_who", {vol.Required("code"): vol.All(str, vol.Length(min=1, max=120))})
+async def _relay_who(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
+    return chat.book.who(msg["code"])
+
+
+@_command("relay_book", {vol.Optional("download", default=False): bool}, admin=True)
+async def _relay_book(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
+    if msg["download"]:
+        chat.async_download_relays()
+    return chat.book.status() | ({"busy": True} if msg["download"] and chat.settings["relay_map"] else {})

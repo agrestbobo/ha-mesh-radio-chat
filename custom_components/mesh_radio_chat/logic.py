@@ -6,6 +6,7 @@ Pierwszy człon to sieć, więc kolejne sieci nie pomieszają się z MeshCore.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 import re
 from typing import Any
 
@@ -28,6 +29,8 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "limit_direct": 1000,
     "offline": 10,
     "antennas": {},
+    "relay_map": "",
+    "relay_km": 200,
 }
 RANGES = {
     "alarm_hours": (1, 72),
@@ -36,6 +39,7 @@ RANGES = {
     "limit_small": (50, 1000),
     "limit_direct": (50, 1000),
     "offline": (1, 60),
+    "relay_km": (50, 500),
 }
 
 GROUPS = ("private", "public", "test")  # grupy na liście rozmów
@@ -119,30 +123,22 @@ def limit_for(conv: str, node_name: str) -> int:
     return TEXT_MAX - size(f"{node_name}: ")
 
 
-def names_for(prefix: str, relays: dict[str, str]) -> str:
-    """Nazwa przekaźnika po skrócie klucza. Przy kilku pasujących wszystkie."""
-    prefix = prefix.lower()
-    found = sorted({name for key, name in relays.items() if key.startswith(prefix)})
-    # Skrót jednobajtowy pasuje do wielu, wtedy nazwy tylko mylą
-    return " / ".join(found) if 0 < len(found) <= 2 else prefix
-
-
 def _hops(entry: dict[str, Any]) -> list[str]:
     path = str(entry.get("path") or "")
     step = 2 * int(entry.get("path_hash_size") or 1)
     return [path[i : i + step] for i in range(0, len(path), step)]
 
 
-def route(logs: Any, hops: Any, relays: dict[str, str]) -> list[str]:
-    """Przekaźniki od nadawcy do nas."""
+def route(logs: Any, hops: Any) -> list[str]:
+    """Skróty kluczy przekaźników od nadawcy do nas."""
     for entry in logs if isinstance(logs, list) else []:
         if isinstance(entry, dict) and entry.get("path_len") == hops and hops:
-            return [names_for(hop, relays) for hop in _hops(entry)]
+            return [hop.lower() for hop in _hops(entry)]
     return []
 
 
-def repeated_by(logs: Any, relays: dict[str, str]) -> list[list[Any]]:
-    """Kto powtórzył naszą wiadomość: [nazwa, SNR], każdy raz, z najlepszym SNR."""
+def repeated_by(logs: Any, name_of: Callable[[str], str]) -> list[list[Any]]:
+    """Kto powtórzył naszą wiadomość: [nazwa, SNR, skrót klucza], każdy raz, z najlepszym SNR."""
     best: dict[str, Any] = {}
     for entry in logs if isinstance(logs, list) else []:
         if not isinstance(entry, dict) or not (path := _hops(entry)):
@@ -151,10 +147,25 @@ def repeated_by(logs: Any, relays: dict[str, str]) -> list[list[Any]]:
         snr = snr if isinstance(snr, int | float) else None
         if last not in best or (snr is not None and (best[last] or -99) < snr):
             best[last] = snr
-    return [[names_for(key, relays), snr] for key, snr in best.items()]
+    return [[name_of(code), snr, code] for code, snr in best.items()]
 
 
-def delivery(old: dict[str, Any], data: dict[str, Any], relays: dict[str, str]) -> dict[str, Any]:
+def named(msg: dict[str, Any], name_of: Callable[[str], str]) -> dict[str, Any]:
+    """Wiadomość z obecnymi nazwami przekaźników. Przed 0.5.0 zapisywała się sama nazwa albo sam skrót."""
+
+    def fresh(text: str) -> str:
+        return name_of(text) if re.fullmatch(r"(?:[0-9a-f]{2}){1,4}", text) else text
+
+    new = msg
+    if codes := msg.get("p") or msg.get("r"):
+        new = {**msg, "p": codes, "r": [fresh(code) for code in codes]}
+    if by := (msg.get("x") or {}).get("by"):
+        rows = [[fresh(code := row[2] if len(row) > 2 else row[0]), row[1], code] for row in by]
+        new = {**new, "x": {**msg["x"], "by": rows}}
+    return new
+
+
+def delivery(old: dict[str, Any], data: dict[str, Any], name_of: Callable[[str], str]) -> dict[str, Any]:
     """Nowy stan doręczenia. end = nic więcej już nie przyjdzie."""
     new = dict(old)
     if data.get("message_type") == "direct":
@@ -162,7 +173,7 @@ def delivery(old: dict[str, Any], data: dict[str, Any], relays: dict[str, str]) 
         if data.get("ack_received") or not data.get("progressive"):
             new |= {"ack": bool(data.get("ack_received")), "end": True}
     elif "rx_log_data" in data:
-        new["by"] = repeated_by(data["rx_log_data"], relays)
+        new["by"] = repeated_by(data["rx_log_data"], name_of)
     if data.get("repeats_observable") is False:
         new["blind"] = True
     # Pierwszy wpis o wysłanej wiadomości ma progressive=False, ale collecting=True: powtórzenia dopiero przyjdą
@@ -230,6 +241,8 @@ def clean_settings(old: dict[str, Any], change: dict[str, Any]) -> dict[str, Any
         new["hidden_accounts"] = _names(change["hidden_accounts"], 200)
     if "small" in change:
         new["small"] = _names(change["small"])
+    if change.get("relay_map") in ("", "near", "country", "neighbours"):
+        new["relay_map"] = change["relay_map"]
     if isinstance(change.get("alarm"), str):
         new["alarm"] = change["alarm"][:80]
     if isinstance(change.get("default_region"), str):

@@ -1,0 +1,303 @@
+"""Pamięć przekaźników: usłyszane przez nasze węzły i, na życzenie, z oficjalnej mapy MeshCore."""
+
+from __future__ import annotations
+
+import codecs
+from collections.abc import Iterator
+import json
+import logging
+import math
+import time
+from typing import Any
+
+from homeassistant.core import CALLBACK_TYPE, HomeAssistant
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.storage import Store
+
+from .const import DOMAIN, VERSION
+
+_LOGGER = logging.getLogger(__name__)
+MAP_URL = "https://map.meshcore.io/api/v1/nodes"
+WEEK = 7 * 86400
+_RETRY = 6 * 3600  # po nieudanym pobraniu nie próbuj co 10 minut
+_HEARD_MAX = 10000
+_BIGGEST = 300_000_000  # bajtów, zabezpieczenie przed pomyłką po drugiej stronie
+_TYPES = (2, 3)  # przekaźnik i serwer pokojów
+_MARGIN = 0.3  # stopnia, około 20–30 km za granicą
+RANGES = ("", "near", "country", "neighbours")
+
+# Uproszczone granice: [zachód, południe, wschód, północ]
+COUNTRIES: dict[str, tuple[float, float, float, float]] = {
+    "AL": (19.3, 39.6, 21.1, 42.7),
+    "AT": (9.5, 46.4, 17.2, 49.1),
+    "AU": (113.3, -43.7, 153.6, -10.6),
+    "BA": (15.7, 42.5, 19.7, 45.3),
+    "BE": (2.5, 49.5, 6.4, 51.5),
+    "BG": (22.3, 41.2, 28.7, 44.3),
+    "BY": (23.2, 51.2, 32.8, 56.2),
+    "CA": (-141.0, 41.7, -52.6, 83.1),
+    "CH": (5.9, 45.8, 10.5, 47.9),
+    "CY": (32.2, 34.5, 34.6, 35.7),
+    "CZ": (12.1, 48.5, 18.9, 51.1),
+    "DE": (5.9, 47.2, 15.1, 55.1),
+    "DK": (8.0, 54.5, 15.2, 57.8),
+    "EE": (21.7, 57.5, 28.2, 59.7),
+    "ES": (-9.4, 35.9, 4.4, 43.8),
+    "FI": (19.5, 59.7, 31.6, 70.1),
+    "FR": (-5.2, 41.3, 9.6, 51.1),
+    "GB": (-8.7, 49.8, 1.8, 60.9),
+    "GR": (19.3, 34.8, 28.3, 41.8),
+    "HR": (13.4, 42.3, 19.5, 46.6),
+    "HU": (16.1, 45.7, 22.9, 48.6),
+    "IE": (-10.6, 51.4, -5.9, 55.4),
+    "IS": (-24.6, 63.3, -13.4, 66.6),
+    "IT": (6.6, 36.6, 18.6, 47.1),
+    "LT": (20.9, 53.9, 26.9, 56.5),
+    "LU": (5.7, 49.4, 6.6, 50.2),
+    "LV": (20.9, 55.6, 28.3, 58.1),
+    "MD": (26.6, 45.4, 30.2, 48.5),
+    "ME": (18.4, 41.8, 20.4, 43.6),
+    "MK": (20.4, 40.8, 23.1, 42.4),
+    "MT": (14.1, 35.8, 14.6, 36.1),
+    "NL": (3.3, 50.7, 7.3, 53.6),
+    "NO": (4.5, 57.9, 31.2, 71.2),
+    "NZ": (166.4, -47.3, 178.6, -34.3),
+    "PL": (14.1, 49.0, 24.2, 54.9),
+    "PT": (-9.6, 36.9, -6.1, 42.2),
+    "RO": (20.2, 43.6, 29.8, 48.3),
+    "RS": (18.8, 42.2, 23.1, 46.2),
+    "SE": (10.9, 55.3, 24.2, 69.1),
+    "SI": (13.3, 45.4, 16.7, 46.9),
+    "SK": (16.8, 47.7, 22.6, 49.7),
+    "UA": (22.1, 44.3, 40.3, 52.4),
+    "US": (-125.0, 24.4, -66.9, 49.5),
+    "ZA": (16.4, -34.9, 32.9, -22.1),
+}
+
+
+class Area:
+    """Czy przekaźnik leży w wybranym zakresie."""
+
+    def __init__(self, kind: str, km: int, country: str | None, home: tuple[float, float]) -> None:
+        """Bez znanego kraju zostaje okolica domu."""
+        self._home, self._km = home, km
+        self._boxes: list[tuple[float, float, float, float]] = []
+        if kind != "near" and (box := COUNTRIES.get(country or "")):
+            wide = (box[0] - _MARGIN, box[1] - _MARGIN, box[2] + _MARGIN, box[3] + _MARGIN)
+            self._boxes = [wide]
+            if kind == "neighbours":
+                self._boxes += [
+                    other
+                    for other in COUNTRIES.values()
+                    if other[0] <= wide[2] and other[2] >= wide[0] and other[1] <= wide[3] and other[3] >= wide[1]
+                ]
+        elif kind != "near":
+            self._km = 500
+
+    def has(self, lat: float, lon: float) -> bool:
+        """Położenie w stopniach."""
+        if self._boxes:
+            return any(west <= lon <= east and south <= lat <= north for west, south, east, north in self._boxes)
+        a, b = math.radians(self._home[0]), math.radians(lat)
+        turn = math.sin((b - a) / 2) ** 2
+        turn += math.cos(a) * math.cos(b) * math.sin(math.radians(lon - self._home[1]) / 2) ** 2
+        return 12742 * math.asin(math.sqrt(min(1, turn))) <= self._km
+
+
+class Reader:
+    """Czyta długą tablicę JSON po kawałku, żeby cała lista świata nie zajęła pamięci."""
+
+    def __init__(self, area: Area) -> None:
+        """Zostają tylko przekaźniki z zakresu."""
+        self._area = area
+        self._text = ""
+        self._open = False
+        self._utf = codecs.getincrementaldecoder("utf-8")("replace")
+        self._json = json.JSONDecoder()
+        self.seen = 0
+        self.found: dict[str, str] = {}
+
+    def _items(self) -> Iterator[Any]:
+        if not self._open:
+            start = self._text.find("[")
+            if start < 0:
+                return
+            self._text, self._open = self._text[start + 1 :], True
+        at = 0
+        while True:
+            while at < len(self._text) and self._text[at] in " \r\n\t,":
+                at += 1
+            try:
+                item, at = self._json.raw_decode(self._text, at)
+            except json.JSONDecodeError:
+                break  # koniec kawałka w środku wpisu, reszta przyjdzie zaraz
+            yield item
+        self._text = self._text[at:]
+
+    def feed(self, chunk: bytes) -> None:
+        """Kolejny kawałek odpowiedzi."""
+        self._text += self._utf.decode(chunk)
+        for item in self._items():
+            self.seen += 1
+            if not isinstance(item, dict) or item.get("type") not in _TYPES:
+                continue
+            key, name = str(item.get("public_key") or "").lower(), " ".join(str(item.get("adv_name") or "").split())
+            try:
+                lat, lon = float(item["adv_lat"]), float(item["adv_lon"])
+                int(key, 16)
+            except (KeyError, TypeError, ValueError):
+                continue
+            if len(key) == 64 and name and (lat or lon) and self._area.has(lat, lon):
+                self.found[key] = name[:40]
+
+
+class Book:
+    """Nazwy przekaźników po skrócie klucza, którym podpisują się w trasie."""
+
+    def __init__(self, hass: HomeAssistant) -> None:
+        """Pusta, dopóki nie wczyta się plik."""
+        self._hass = hass
+        self._store: Store[dict[str, Any]] = Store(hass, 1, f"{DOMAIN}.relays", private=True)
+        self.heard: dict[str, str] = {}
+        self.map: dict[str, str] = {}
+        self.at: float | None = None  # kiedy pobrano mapę
+        self._area: list[Any] = []  # dla jakiego zakresu
+        self._tried = 0.0
+        self.error = ""
+        self.busy = False
+        self._index: dict[str, tuple[list[str], list[str]]] = {}
+
+    async def async_load(self) -> None:
+        """Wczytaj zapamiętane."""
+        data = await self._store.async_load() or {}
+        self.heard, self.map = data.get("heard") or {}, data.get("map") or {}
+        self.at, self._area = data.get("at"), data.get("area") or []
+        self._rebuild()
+
+    def _save(self) -> None:
+        self._store.async_delay_save(
+            lambda: {"heard": self.heard, "map": self.map, "at": self.at, "area": self._area}, 30
+        )
+
+    def _rebuild(self) -> None:
+        index: dict[str, tuple[list[str], list[str]]] = {}
+        for place, keys in enumerate((self.heard, self.map)):
+            for key in keys:
+                if place and key in self.heard:
+                    continue
+                for size in (2, 4, 6, 8):
+                    index.setdefault(key[:size], ([], []))[place].append(key)
+        self._index = index
+
+    def learn(self, relays: dict[str, str]) -> bool:
+        """Zapamiętaj usłyszane. True = doszło coś nowego albo zmieniła się nazwa."""
+        new = {key.lower(): name for key, name in relays.items() if self.heard.get(key.lower()) != name}
+        if not new:
+            return False
+        for key in new:
+            self.heard.pop(key, None)  # zmienione idą na koniec, najstarsze wypadają pierwsze
+        self.heard |= new
+        self.heard = dict(list(self.heard.items())[-_HEARD_MAX:])
+        self._rebuild()
+        self._save()
+        return True
+
+    def _found(self, code: str) -> tuple[list[str], list[str]]:
+        code = code.lower()
+        if len(code) in (2, 4, 6, 8):
+            return self._index.get(code, ([], []))
+        return [key for key in self.heard if key.startswith(code)], []
+
+    def name_of(self, code: str) -> str:
+        """Nazwa albo sam kod, gdy nie wiadomo, kto to."""
+        heard, listed = self._found(code)
+        names = sorted({self.heard[key] for key in heard})
+        if 0 < len(names) <= 2:
+            return " / ".join(names)
+        # Skrót jednobajtowy pasuje na mapie do wielu, więc nazwa byłaby zgadywaniem
+        if not names and len(code) >= 4 and len(listed) == 1:
+            return self.map[listed[0]]
+        return code.lower()
+
+    def who(self, code: str) -> dict[str, Any]:
+        """Do okienka po kliknięciu. Zamiast kodu może przyjść nazwa ze starej wiadomości."""
+        heard, listed = self._found(code) if _is_code(code) else ([], [])
+        if not heard and not listed:
+            names = set(code.split(" / "))
+            heard = [key for key, name in self.heard.items() if name in names]
+            listed = [key for key, name in self.map.items() if name in names and key not in self.heard]
+        rows = [{"name": self.heard[key], "key": key[:12], "heard": True} for key in heard]
+        rows += [{"name": self.map[key], "key": key[:12], "heard": False} for key in listed]
+        return {"code": code, "count": len(rows), "found": rows[:8]}
+
+    def examples(self) -> list[str]:
+        """Dwie nazwy do podglądu odpowiedzi bota."""
+        return list(self.heard.values())[:2]
+
+    def status(self) -> dict[str, Any]:
+        """Dla karty w Ustawieniach."""
+        return {"heard": len(self.heard), "map": len(self.map), "at": self.at, "error": self.error, "busy": self.busy}
+
+    # ---- oficjalna mapa ----
+
+    def _wanted(self, settings: dict[str, Any]) -> list[Any]:
+        kind = settings["relay_map"]
+        return [kind, settings["relay_km"] if kind == "near" else 0, self._hass.config.country]
+
+    def outdated(self, settings: dict[str, Any]) -> bool:
+        """Czy pobrana lista jest dla innego zakresu niż wybrany."""
+        return bool(self._area) and self._wanted(settings) != self._area
+
+    def due(self, settings: dict[str, Any], now: float) -> bool:
+        """Czy pora pobrać: raz w tygodniu albo po zmianie zakresu."""
+        if not settings["relay_map"] or self.busy or now - self._tried < _RETRY:
+            return False
+        return self._wanted(settings) != self._area or now - (self.at or 0) > WEEK
+
+    def forget_map(self) -> None:
+        """Wyłączone pobieranie usuwa pobrane nazwy, usłyszane zostają."""
+        self.map, self.at, self._area, self.error, self._tried = {}, None, [], "", 0.0
+        self._rebuild()
+        self._save()
+
+    async def async_download(self, settings: dict[str, Any], changed: CALLBACK_TYPE) -> None:
+        """Pobierz listę świata i zostaw tylko wybrany zakres."""
+        if self.busy or not settings["relay_map"]:
+            return
+        self.busy, self.error, self._tried = True, "", time.time()
+        wanted = self._wanted(settings)
+        config = self._hass.config
+        area = Area(wanted[0], settings["relay_km"], config.country, (config.latitude, config.longitude))
+        reader, size = Reader(area), 0
+        try:
+            session = async_get_clientsession(self._hass)
+            agent = f"ha-mesh-radio-chat/{VERSION} (+https://github.com/agrestbobo/ha-mesh-radio-chat)"
+            async with session.get(MAP_URL, headers={"User-Agent": agent}, timeout=_timeout()) as answer:
+                answer.raise_for_status()
+                async for chunk in answer.content.iter_chunked(262144):
+                    size += len(chunk)
+                    if size > _BIGGEST:
+                        raise ValueError("za duża odpowiedź")
+                    await self._hass.async_add_executor_job(reader.feed, chunk)
+            if not reader.seen:
+                raise ValueError("pusta lista")
+        except Exception as err:  # noqa: BLE001 - brak mapy nie może zatrzymać czatu
+            _LOGGER.warning("Nie pobrano listy przekaźników z mapy: %s", err)
+            self.error = "download"
+        else:
+            self.map, self.at, self._area = reader.found, time.time(), wanted
+            self._rebuild()
+            self._save()
+        finally:
+            self.busy = False
+            changed()
+
+
+def _timeout() -> Any:
+    from aiohttp import ClientTimeout
+
+    return ClientTimeout(total=900, sock_read=60)
+
+
+def _is_code(text: str) -> bool:
+    return len(text) in (2, 4, 6, 8) and all(char in "0123456789abcdefABCDEF" for char in text)

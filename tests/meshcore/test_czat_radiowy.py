@@ -145,7 +145,7 @@ async def test_sending(hass, world, hass_admin_user):
         if last(chat, hass_admin_user, "mc:c:Rodzina")["x"].get("end"):
             break
         await asyncio.sleep(0.1)
-    assert last(chat, hass_admin_user, "mc:c:Rodzina")["x"] == {"by": [["Wieża", 4.5]], "end": True}
+    assert last(chat, hass_admin_user, "mc:c:Rodzina")["x"] == {"by": [["Wieża", 4.5, "aa11"]], "end": True}
 
 
 async def test_direct_message(world, hass_admin_user):

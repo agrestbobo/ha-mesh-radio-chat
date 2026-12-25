@@ -15,6 +15,10 @@ radio = importlib.import_module("mrc.radio")
 RELAYS = {"aa11" + "0" * 60: "Wieża", "aa22" + "0" * 60: "Komin", "bb33" + "0" * 60: "Las"}
 
 
+def name_of(code):
+    return next((name for key, name in RELAYS.items() if key.startswith(code)), code)
+
+
 class LogicTest(unittest.TestCase):
     def test_size_counts_bytes(self):
         self.assertEqual(logic.size("ą"), 2)
@@ -54,12 +58,20 @@ class LogicTest(unittest.TestCase):
             {"path": "bb33", "path_len": 1, "path_hash_size": 2, "snr": 7},
             "śmieć",
         ]
-        self.assertEqual(logic.route(logs, 2, RELAYS), ["Wieża", "Las"])
-        self.assertEqual(logic.route(logs, 0, RELAYS), [])
-        self.assertEqual(logic.route(None, 2, RELAYS), [])
-        self.assertEqual(logic.repeated_by(logs, RELAYS), [["Wieża", 3], ["Las", 7]])
-        self.assertEqual(logic.names_for("aa", RELAYS), "Komin / Wieża")
-        self.assertEqual(logic.names_for("cc", RELAYS), "cc")
+        self.assertEqual(logic.route(logs, 2), ["aa11", "bb33"])
+        self.assertEqual(logic.route(logs, 0), [])
+        self.assertEqual(logic.route(None, 2), [])
+        self.assertEqual(logic.repeated_by(logs, name_of), [["Wieża", 3, "aa11"], ["Las", 7, "bb33"]])
+
+    def test_names_filled_in_later(self):
+        """Stare wiadomości mają samą nazwę albo sam skrót, nowe zawsze skrót."""
+        old = {"m": "a", "r": ["Wieża", "bb33"], "x": {"by": [["bb33", 1], ["Komin", None]]}}
+        new = logic.named(old, name_of)
+        self.assertEqual((new["r"], new["p"]), (["Wieża", "Las"], ["Wieża", "bb33"]))
+        self.assertEqual(new["x"]["by"], [["Las", 1, "bb33"], ["Komin", None, "Komin"]])
+        self.assertEqual(old["r"], ["Wieża", "bb33"])
+        self.assertEqual(logic.named({"p": ["aa11"], "r": ["aa11"]}, name_of)["r"], ["Wieża"])
+        self.assertEqual(logic.named({"m": "a"}, name_of), {"m": "a"})
 
     def test_delivery(self):
         direct = {"message_type": "direct", "ack_received": False}
@@ -158,7 +170,7 @@ class RadioTest(unittest.TestCase):
         self.assertTrue(data.add(self.packet("bb33aa11", 8), now))
         self.assertFalse(data.add(self.packet("aa", 8, path_hash_size=1), now))
         self.assertFalse(data.add({"event_type": "EventType.ACK", "payload": None}, now))
-        top = data.top(RELAYS, now, 24)
+        top = data.top(name_of, now, 24)
         self.assertEqual((top[0]["name"], top[0]["snr"], top[0]["packets"]), ("Wieża", 6.0, 2))
         data.trim(now + 8 * 86400)
         self.assertEqual(data.data, {})

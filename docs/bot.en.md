@@ -50,7 +50,7 @@ The bot replies only after checking the effect. The `{result}` insert is:
 | a script, scene, automation, button | nothing to check, it only knows that it started | “started” |
 | anything with **Check the effect** on | the state of the chosen entity, 5 to 120 seconds | “confirmed: open”, “not confirmed: closed” |
 
-The bot knows as much as Home Assistant does. If the expected state was there before the command, it confirms nothing and the bot writes “no change”. With a gate driven by an impulse, the impulse may even have closed it.
+The bot knows as much as Home Assistant does. If the expected state is already there before the command, the bot does nothing and writes “no change: open”. This matters for a one-button gate, because “open” would close an open gate. You can turn this off with **Do nothing if the state already matches**.
 
 ## Recordings
 

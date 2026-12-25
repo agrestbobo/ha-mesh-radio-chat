@@ -50,7 +50,7 @@ Bot odpowiada dopiero po sprawdzeniu skutku. Wstawka `{wynik}` to:
 | skrypt, scena, automatyzacja, przycisk | nie ma czego, wie tylko, że ruszyło | „uruchomione” |
 | dowolne z włączonym **Sprawdź skutek** | stan wybranej encji, od 5 do 120 sekund | „potwierdzone: otwarte”, „brak potwierdzenia: zamknięte” |
 
-Bot wie tyle, ile Home Assistant. Gdy oczekiwany stan był już przed poleceniem, niczego nie potwierdza i bot pisze „bez zmian”. Przy bramie sterowanej impulsem może się okazać, że impuls ją zamknął.
+Bot wie tyle, ile Home Assistant. Gdy oczekiwany stan jest już przed poleceniem, bot nic nie robi i pisze „bez zmian: otwarte”. To ważne przy bramie na jeden przycisk, bo polecenie „otwórz” zamknęłoby otwartą bramę. Można to wyłączyć opcją **Nic nie rób, jeśli stan już się zgadza**.
 
 ## Nagrania
 

@@ -23,6 +23,7 @@ from .bot import Bot
 from .const import DOMAIN, VERSION
 from .meshcore import MeshCore, NetworkError
 from .powiadomienia import Notifier
+from .przekazniki import Book
 from .radio import Radio
 from .wezel import Nodes
 
@@ -57,6 +58,7 @@ class Chat:
         self._first = next(iter(self.stations.values()))
         self._heard: dict[str, set[str]] = {}
         self.bot = Bot(hass, self)
+        self.book = Book(hass)
         self.settings: dict[str, Any] = dict(logic.DEFAULT_SETTINGS)
         self._users: dict[str, dict[str, Any]] = {}
         self._messages: dict[str, list[dict[str, Any]]] = {}
@@ -85,13 +87,6 @@ class Chat:
     def names(self) -> tuple[str, ...]:
         """Nazwy własnych węzłów."""
         return tuple(station.node.node_name for station in self.stations.values() if station.node.node_name)
-
-    def relays(self) -> dict[str, str]:
-        """Przekaźniki znane wszystkim węzłom."""
-        found: dict[str, str] = {}
-        for station in self.stations.values():
-            found |= station.node.relays
-        return found
 
     def contact(self, key: str) -> dict[str, Any] | None:
         """Kontakt znany któremukolwiek węzłowi."""
@@ -134,11 +129,13 @@ class Chat:
         changed = False
         for station in self.stations.values():
             changed = await station.node.async_refresh(force) or changed
+            self.book.learn(station.node.relays)
         return changed
 
     async def async_start(self) -> None:
         """Wczytaj dane i zacznij słuchać."""
         history = await self._history.async_load() or {}
+        await self.book.async_load()
         self._messages = history.get("messages", {})
         radios = history.get("radios") or {self._first.tag: history.get("radio", {})}
         for tag, station in self.stations.items():
@@ -214,8 +211,8 @@ class Chat:
             msg["h"] = hops
         if isinstance(data.get("snr"), int | float):
             msg["d"] = data["snr"]
-        if path := logic.route(data.get("rx_log_data"), hops, self.relays()):
-            msg["r"] = path
+        if path := logic.route(data.get("rx_log_data"), hops):
+            msg |= {"p": path, "r": [self.book.name_of(code) for code in path]}
         if not direct and self._again(station, conv, msg):
             return
         self._add(conv, msg, station.tag)
@@ -287,7 +284,7 @@ class Chat:
         if not data.get("send_id") or not (found := self._find(data["send_id"])):
             return
         conv, msg = found
-        state = logic.delivery(msg.get("x", {}), data, self.relays())
+        state = logic.delivery(msg.get("x", {}), data, self.book.name_of)
         if state != msg.get("x"):
             msg["x"] = state
             self._save()
@@ -334,6 +331,30 @@ class Chat:
         self._trim()
         if await self._refresh():
             self.async_reset()
+        if self.book.due(self.settings, time.time()):
+            self.async_download_relays()
+
+    @callback
+    def async_download_relays(self) -> None:
+        """Pobierz nazwy z oficjalnej mapy w tle."""
+
+        @callback
+        def done() -> None:
+            if self._stopped:
+                return
+            # W trakcie pobierania administrator mógł zmienić zakres albo go wyłączyć
+            if self.book.outdated(self.settings):
+                if self.settings["relay_map"]:
+                    self.async_download_relays()
+                else:
+                    self.book.forget_map()
+            self._send_admins({"type": "relay_book", "status": self.book.status()})
+            self.async_reset()
+
+        if not self.book.busy:
+            self.hass.async_create_background_task(
+                self.book.async_download(self.settings, done), "mesh_radio_chat relay map"
+            )
 
     # ---- historia ----
 
@@ -355,7 +376,7 @@ class Chat:
         if new:
             self.async_reset()
         else:
-            self._send(conv, {"type": "message", "conv": conv, "msg": msg})
+            self._send(conv, {"type": "message", "conv": conv, "msg": logic.named(msg, self.book.name_of)})
         if self._notifier:
             self.hass.async_create_task(self._notifier.async_message(conv, self._name(conv), msg))
 
@@ -483,7 +504,7 @@ class Chat:
             "nodes": [item.tag for item in able],
             "unread": logic.unread(messages, user.id, self._since(user, conv)),
             "since": self._since(user, conv),
-            "last": messages[-1] if messages else None,
+            "last": logic.named(messages[-1], self.book.name_of) if messages else None,
         }
         if name is None:
             contact = self.contact(conv[5:])
@@ -509,7 +530,8 @@ class Chat:
         if before:
             end = next((i for i, msg in enumerate(messages) if msg["i"] == before), 0)
         start = max(0, end - _PAGE)
-        return {"messages": messages[start:end], "more": start > 0}
+        page = [logic.named(msg, self.book.name_of) for msg in messages[start:end]]
+        return {"messages": page, "more": start > 0}
 
     @callback
     def async_search(self, user: User, text: str, author: bool = False) -> list[dict[str, Any]]:
@@ -527,7 +549,8 @@ class Chat:
                 else text in msg["m"].lower() or text in msg["s"].lower()
             )
         ]
-        return sorted(found, key=lambda item: -item["msg"]["t"])[:_SEARCH]
+        newest = sorted(found, key=lambda item: -item["msg"]["t"])[:_SEARCH]
+        return [{"conv": item["conv"], "msg": logic.named(item["msg"], self.book.name_of)} for item in newest]
 
     async def async_read(self, user: User, conv: str | None) -> None:
         """Oznacz jedną albo wszystkie rozmowy jako przeczytane."""
@@ -561,8 +584,14 @@ class Chat:
 
     async def async_set_settings(self, change: dict[str, Any]) -> None:
         """Zapisz ustawienia wspólne."""
+        before = self.settings["relay_map"], self.settings["relay_km"]
         self.settings = logic.clean_settings(self.settings, change)
         await self._save_config()
+        if before != (self.settings["relay_map"], self.settings["relay_km"]):
+            if self.settings["relay_map"]:
+                self.async_download_relays()
+            else:
+                self.book.forget_map()
         self._trim()
         self.async_reset()
 

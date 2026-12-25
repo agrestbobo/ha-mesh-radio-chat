@@ -19,6 +19,7 @@ jobs:
       - run: python tests/test_logic.py
       - run: python tests/test_chat.py
       - run: python tests/test_reguly.py
+      - run: python tests/test_przekazniki.py
       - run: python tests/test_pliki.py
       - run: pip install playwright
       - run: playwright install --with-deps chromium

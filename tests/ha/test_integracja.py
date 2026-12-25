@@ -271,3 +271,32 @@ async def test_looking_inside(hass):
     assert contents(hass, "light.salon") == ({"light.salon"}, True)
     # Encji wyliczanej szablonem nie widać, więc bot ma o tym uprzedzić
     assert contents(hass, "script.szablon")[1] is False
+
+
+async def test_relay_map(hass, chat, hass_ws_client, aioclient_mock):
+    """Lista z mapy: tylko wybrany zakres, wyłączenie ją usuwa, a awaria nie szkodzi."""
+    from custom_components.mesh_radio_chat.przekazniki import MAP_URL
+
+    hass.config.country = "PL"
+    admin = await hass_ws_client(hass)
+    near = {"public_key": "AB12" + "0" * 60, "type": 2, "adv_name": "Góra", "adv_lat": 50.0, "adv_lon": 20.0}
+    far = {**near, "public_key": "CD34" + "0" * 60, "adv_lat": 1.0}
+    aioclient_mock.get(MAP_URL, json=[near, far])
+    assert (await ask(admin, "relay_book"))["result"]["map"] == 0
+    assert aioclient_mock.call_count == 0
+    await ask(admin, "settings", settings={"relay_map": "country"})
+    await hass.async_block_till_done(wait_background_tasks=True)
+    status = (await ask(admin, "relay_book"))["result"]
+    assert (status["map"], status["busy"], status["error"]) == (1, False, "")
+    who = (await ask(admin, "relay_who", code="ab12"))["result"]
+    assert who["found"] == [{"name": "Góra", "key": "ab1200000000", "heard": False}]
+    # Do serwera mapy nie trafia nic o domu
+    assert "lat" not in str(aioclient_mock.mock_calls)
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(MAP_URL, status=500)
+    await ask(admin, "relay_book", download=True)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    status = (await ask(admin, "relay_book"))["result"]
+    assert (status["map"], status["error"]) == (1, "download")
+    await ask(admin, "settings", settings={"relay_map": ""})
+    assert (await ask(admin, "relay_book"))["result"]["map"] == 0

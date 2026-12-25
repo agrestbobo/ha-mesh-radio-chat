@@ -2,9 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any
-
-from .logic import names_for
 
 KEEP_HOURS = 7 * 24
 
@@ -41,7 +40,7 @@ class Radio:
             if (kept := {hour: cell for hour, cell in hours.items() if int(hour) > oldest})
         }
 
-    def top(self, relays: dict[str, str], now: float, hours: int, count: int = 5) -> list[dict[str, Any]]:
+    def top(self, name_of: Callable[[str], str], now: float, hours: int, count: int = 5) -> list[dict[str, Any]]:
         """Najczęściej słyszane: nazwa, średnia i punkty [godzina, SNR]."""
         first = now // 3600 - hours
         rows = []
@@ -51,7 +50,7 @@ class Radio:
             if packets:
                 rows.append(
                     {
-                        "name": names_for(relay, relays),
+                        "name": name_of(relay),
                         "packets": packets,
                         "snr": round(sum(cell[0] for cell in chosen.values()) / packets, 1),
                         "points": [[hour * 3600, round(c[0] / c[1], 1)] for hour, c in sorted(chosen.items())],

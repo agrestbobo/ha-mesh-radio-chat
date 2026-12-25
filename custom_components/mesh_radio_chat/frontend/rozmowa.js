@@ -19,6 +19,7 @@ const CSS = `${W.CSS}
 .person{--grey:color-mix(in srgb,#8a8a8a 42%,var(--card-background-color,#fff));width:min(340px,100%);margin:6px 0 8px;overflow:hidden;background:var(--grey);border:1px solid color-mix(in srgb,#8a8a8a 75%,var(--card-background-color,#fff));border-radius:10px;box-shadow:0 6px 18px rgba(0,0,0,.35)}
 .person>*{display:block;padding:10px 14px}.person>*+*{border-top:1px solid color-mix(in srgb,currentColor 18%,transparent)}.person>.error:empty{display:none}
 .person .b{width:100%;text-align:left;background:none;border-width:0;border-radius:0}.person>.b+.b,.person>.muted+.b{border-top-width:1px}.person .b:hover:enabled{background:color-mix(in srgb,currentColor 12%,transparent);border-color:color-mix(in srgb,currentColor 18%,transparent)}
+.relay{background:none;border:0;padding:4px 0;color:inherit;text-decoration:underline;text-underline-offset:3px;text-align:left;overflow-wrap:anywhere}.relay[aria-expanded=true]{color:var(--primary-color)}.relay-info:not(:empty){background:var(--card-background-color);border:1px solid var(--divider-color);border-radius:10px;padding:8px 12px;margin:4px 0;color:var(--primary-text-color)}
 .person .muted{font-size:13px;color:var(--primary-text-color);opacity:.85}.person .error{background:var(--card-background-color)}
 .bubble a{color:inherit}
 .meta{display:flex;flex-wrap:wrap;align-items:center;gap:0 12px;font-size:13px;color:var(--secondary-text-color);padding:0 4px;min-height:28px}.mine .meta{justify-content:flex-end}
@@ -81,6 +82,7 @@ class Conversation extends HTMLElement {
     this._via = el("select", { class: "via", "aria-label": t("via"), onchange: (ev) => this._client.setPrefs({ via: { ...this._client.state.prefs.via, [this._id]: ev.target.value } }).catch(() => {}) });
     this._warn = el("span", { class: "warn muted" });
     this._error = el("span", { class: "error", role: "alert" });
+    this.shadowRoot.onclick = (ev) => { if (this._info && !ev.target.closest(".relay,.relay-info")) this._closeRelay(); };
     this._iconsButton = el("button", { class: "chip", type: "button", "aria-pressed": "false", onclick: () => this._toggleIcons() }, `😊 ${t("icons")}`);
     this._icons = el("div", { class: "icons", hidden: true });
     // Kursor zostaje w polu, więc ikonka trafia tam, gdzie się pisze
@@ -194,14 +196,14 @@ class Conversation extends HTMLElement {
     } else {
       if (details && msg.h !== undefined) meta.append(toggle(msg.h ? W.hopCount(msg.h) : t(this.conv.private ? "known" : "direct")));
       if (this._canWrite()) meta.append(el("button", { class: "link", type: "button", onclick: () => this._reply(msg) }, t("reply")));
-      if (msg.r?.length) more.push(`${t("route")}: ${[...msg.r, t("you")].join(" → ")}`);
+      if (msg.r?.length) more.push([`${t("route")}: `, ...msg.r.flatMap((name, index) => [this._relay(name, msg.p?.[index]), " → "]), t("you")]);
       if (msg.d !== undefined) more.push(`SNR ${W.decimal(msg.d)} dB`);
     }
     if (state.nodes.length > 1 && msg.w) more = [...more, `${t(msg.o ? "via" : "heardBy")}: ${W.nodeName(state, msg.w)}`];
     // Usuwanie musi być dostępne także bez hopów i stanu
     if (state.user.admin && !meta.querySelector("[aria-expanded]")) meta.append(toggle(t("details")));
     const parts = [el("div", { class: "bubble", style: `font-size:${state.prefs.size}px` }, this._author(node, msg, me), ...W.linkify(W.body(msg))), meta];
-    if (open) parts.push(el("div", { class: "more" }, more.map((line) => el("div", {}, line)), state.user.admin && this._remove(msg)));
+    if (open) parts.push(el("div", { class: "more" }, more.map((line) => (Array.isArray(line) ? el("div", {}, el("div", {}, line), el("div", { class: "relay-info", role: "status" })) : el("div", {}, line))), state.user.admin && this._remove(msg)));
     if (this._person?.node === node) parts.push(this._person.box);
     node.replaceChildren(...parts);
   }
@@ -259,11 +261,36 @@ class Conversation extends HTMLElement {
   _status(msg) {
     const state = msg.x || {};
     if (state.ack !== undefined) return state.ack ? [t("delivered")] : [t("noAck"), true];
-    if (state.by?.length) return [W.repeatCount(state.by.length), false, state.by.map(([name, snr]) => (snr === null ? name : `${name}, SNR ${W.decimal(snr)} dB`))];
+    if (state.by?.length) return [W.repeatCount(state.by.length), false, state.by.map(([name, snr, code]) => [this._relay(name, code), snr === null ? "" : `, SNR ${W.decimal(snr)} dB`])];
     if (state.old) return [""];
     if (!state.end) return [t(this.conv.private ? "waitingAck" : "waiting")];
     if (state.blind) return [t("blind")];
     return state.by ? [t("nobody"), true] : [""];
+  }
+
+  // Podkreślona nazwa albo kod. Kliknięcie mówi, kto to i skąd to wiadomo
+  _relay(name, code = name) {
+    return el("button", { class: "relay", type: "button", "aria-expanded": "false", onclick: async (ev) => {
+      const button = ev.currentTarget, box = button.parentElement.nextElementSibling, open = button.getAttribute("aria-expanded") === "true";
+      this._closeRelay();
+      if (open) return;
+      button.setAttribute("aria-expanded", "true");
+      this._info = { button, box };
+      let who;
+      try { who = await this._client.call("relay_who", { code }); } catch (err) { box.textContent = W.problem(err); return; }
+      if (this._info?.button !== button) return;
+      const source = (item) => t(item.heard ? "rwKnown" : "rwMap"), short = /^([0-9a-f]{2}){1,4}$/.test(code) ? `${t("rwCode")} ${code}, ` : "";
+      box.replaceChildren(...(who.count === 1 ? [el("b", {}, who.found[0].name), el("div", {}, `${short}${t("rwKey")} ${who.found[0].key}`), el("div", {}, source(who.found[0]))]
+        : who.count ? [el("b", {}, code), el("div", {}, `${t("rwMany")}: ${who.found.map((item) => item.name).join(", ")}${who.count > who.found.length ? ` ${t("rwMore")} ${who.count - who.found.length}` : ""}.`)]
+          : [el("b", {}, code), el("div", {}, t("rwNone"))]));
+      box.scrollIntoView({ block: "nearest" });
+    } }, name);
+  }
+
+  _closeRelay() {
+    this._info?.button.setAttribute("aria-expanded", "false");
+    this._info?.box.replaceChildren();
+    this._info = null;
   }
 
   _again(msg) {

@@ -6,6 +6,7 @@ const { t, el } = W;
 const CSS = `${W.CSS}${W.PAGE}
 .channel{display:grid;grid-template-columns:minmax(0,1fr) 120px auto;align-items:center;gap:12px;min-height:52px}.channel span{overflow-wrap:anywhere}
 .channel label{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--secondary-text-color)}
+.who{max-width:1240px;margin:0 auto;padding:16px 16px 0;display:flex;flex-direction:column;gap:8px}main.one{grid-template-columns:minmax(0,620px);justify-content:start}
 .add{display:flex;gap:8px}@media(max-width:480px){.channel{grid-template-columns:minmax(0,1fr) 110px}.channel label{grid-column:1/-1}}`;
 
 // Jeden wspólny wykres: linie przekaźników na tle progów, pod spodem legenda od najsilniejszego
@@ -78,6 +79,7 @@ class Settings extends HTMLElement {
 
   _start() {
     this._stop ||= this._client.listen((event) => {
+      if (event.type === "relay_book") { this._book = event.status; if (!this._account) this._draw(); }
       // Nie przerysowujemy pod palcami osoby, która właśnie coś wpisuje
       if (event.type === "state" && !this.shadowRoot.activeElement?.matches("input:not([type=checkbox]),select")) this._load();
     });
@@ -92,7 +94,9 @@ class Settings extends HTMLElement {
       this.shadowRoot.replaceChildren(el("style", {}, CSS), el("main", {}, el("p", { class: "error" }, W.problem(err))));
       return;
     }
-    this._account = this._accounts.find((item) => item.id === this._account?.id) || this._accounts.find((item) => !item.admin && item.channels.length && !this.settings.hidden_accounts.includes(item.id)) || this._accounts.find((item) => !item.admin) || this._accounts[0];
+    // Bez wybranego konta widać ustawienia wspólne
+    this._account = this._accounts.find((item) => item.id === this._account?.id) || null;
+    if (!this._book) this._book = await this._client.call("relay_book").catch(() => null);
     this._draw();
   }
 
@@ -110,9 +114,32 @@ class Settings extends HTMLElement {
   _draw() {
     if (!this._client.state?.settings) return;
     this._note = el("p", { class: "error", role: "alert" });
-    this.shadowRoot.replaceChildren(el("style", {}, CSS), el("main", {},
-      el("div", { class: "col" }, this._access(), this._alarm(), this._history()),
-      el("div", { class: "col" }, this._channels(), this._note)));
+    this.shadowRoot.replaceChildren(el("style", {}, CSS), this._who(), this._account ? el("main", { class: "one" }, el("div", { class: "col" }, this._access(), this._note)) : el("main", {},
+      el("div", { class: "col" }, this._alarm(), this._history()),
+      el("div", { class: "col" }, this._channels(), this._relays(), this._note)));
+  }
+
+  // Ustawienia wspólne osobno od ustawień kont, żeby nie wyglądały na czyjeś
+  _who() {
+    const hidden = this.settings.hidden_accounts, count = this._accounts.filter((item) => hidden.includes(item.id)).length;
+    const shown = this._accounts.filter((item) => this._all || item === this._account || !hidden.includes(item.id));
+    const chip = (item, name) => el("button", { class: "chip", type: "button", "aria-pressed": String(item === this._account), onclick: () => { this._account = item; this._draw(); } }, name);
+    return el("div", { class: "who" }, el("div", { class: "pills" }, chip(null, t("shared")), shown.map((item) => chip(item, item.name)),
+      count > 0 && el("button", { class: "link", type: "button", onclick: () => { this._all = !this._all; this._draw(); } }, this._all ? t("lessAccounts") : `${t("moreAccounts")} (${count})`)),
+    !this._account && el("p", { class: "muted" }, t("sharedHelp")));
+  }
+
+  _relays() {
+    const { settings, _book: book } = this;
+    if (!book) return null;
+    const save = async (change) => { this._book = { ...this._book, error: "", busy: !!(change.relay_map ?? settings.relay_map), ...(change.relay_map === "" && { map: 0, at: null }) }; await this._save(change); this._draw(); };
+    return el("section", { class: "card" }, el("h2", {}, t("rbTitle")), el("p", { class: "muted" }, t("rbHelp")),
+      el("p", {}, `${t("rbHeard")}: ${book.heard}${settings.relay_map ? `, ${t("rbMap").toLowerCase()}: ${book.map}` : ""}`),
+      W.part(t("rbRange"), el("select", { class: "field", "aria-label": t("rbRange"), onchange: (ev) => save({ relay_map: ev.target.value }) }, ["", "near", "country", "neighbours"].map((id) => el("option", { value: id, selected: id === settings.relay_map }, t(`rb_${id}`)))),
+        settings.relay_map === "near" && this._slider("relay_km", t("rbKm"), "km", 50, 500, 50, 200),
+        el("p", { class: "muted" }, t("rbMapHelp")),
+        settings.relay_map && el("div", { class: "row" }, el("span", { class: book.error ? "error" : "muted", role: "status" }, book.busy ? t("rbBusy") : book.error ? t("rbError") : book.at ? `${t("rbAt")}: ${W.when(book.at)}` : ""),
+          el("button", { class: "b", type: "button", disabled: book.busy, onclick: async () => { try { this._book = await this._client.call("relay_book", { download: true }); } catch (err) { this._message(W.problem(err)); } this._draw(); } }, t("rbNow")))));
   }
 
   _access() {
@@ -128,16 +155,12 @@ class Settings extends HTMLElement {
     show(account.signature);
     // Tylko porządek na liście. Uprawnienia ukrytego konta się nie zmieniają
     const hidden = settings.hidden_accounts, isHidden = hidden.includes(account.id);
-    const count = this._accounts.filter((item) => hidden.includes(item.id)).length;
-    const shown = this._accounts.filter((item) => this._all || item === account || !hidden.includes(item.id));
     const hide = async () => {
       await this._save({ hidden_accounts: isHidden ? hidden.filter((id) => id !== account.id) : [...hidden, account.id] });
-      if (!isHidden && !this._all) this._account = this._accounts.find((item) => item !== account && !hidden.includes(item.id)) || account;
+      if (!isHidden && !this._all) this._account = null;
       this._draw();
     };
-    return el("section", { class: "card" }, el("h2", {}, t("access")),
-      el("div", { class: "pills" }, shown.map((item) => el("button", { class: "chip", type: "button", "aria-pressed": String(item === account), onclick: () => { this._account = item; this._draw(); } }, item.name))),
-      count > 0 && el("button", { class: "link", type: "button", style: "align-self:flex-start", onclick: () => { this._all = !this._all; this._draw(); } }, this._all ? t("lessAccounts") : `${t("moreAccounts")} (${count})`),
+    return el("section", { class: "card" }, el("h2", {}, account.name),
       W.part(t("sPermissions"), account.admin ? el("p", { class: "muted" }, t("adminAll")) : el("div", { class: "lines" }, channels.map((conv) => {
         const on = account.channels.includes(conv.name);
         return el("label", { class: "row" }, el("span", {}, conv.name, conv.public && el("span", { class: "muted" }, el("br"), t("everyone"))),

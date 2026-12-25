@@ -209,8 +209,13 @@ class BrowserTest(unittest.TestCase):
     def test_settings(self):
         self.open()
         self.page.get_by_role("tab", name="Ustawienia").click()
-        self.page.locator("text=Kto co widzi").wait_for()
+        # Najpierw wspólne. Przy koncie nie ma niczego, co dotyczy wszystkich
+        self.page.locator("text=Dotyczy wszystkich kont.").wait_for()
+        self.assertTrue(self.page.locator("h2", has_text="Historia").is_visible())
         self.shot("ustawienia")
+        self.page.get_by_role("button", name="Ala", exact=True).click()
+        self.assertEqual(self.page.locator("h2").all_text_contents(), ["Ala"])
+        self.shot("ustawienia-konto")
         self.page.locator("label.row", has_text="#okolica").locator("input").check()
         self.page.wait_for_timeout(100)
         saved = self.calls("settings")[-1]["settings"]["accounts"]
@@ -219,10 +224,37 @@ class BrowserTest(unittest.TestCase):
         self.page.get_by_label("Telefon do powiadomień").select_option("mobile_app_telefon_ali")
         self.page.wait_for_timeout(100)
         self.assertEqual(self.calls("settings")[-1]["settings"]["accounts"]["ala"]["phone"], "mobile_app_telefon_ali")
+        self.page.get_by_role("button", name="Wspólne", exact=True).click()
         self.page.locator("input[placeholder*='#krakow']").fill("Nowy")
         self.page.get_by_role("button", name="Dodaj", exact=True).click()
         self.page.locator("text=W węźle nie ma miejsca").wait_for()
         self.assertEqual(self.calls("node"), [{"action": "add_channel", "name": "#nowy"}])
+
+    def test_relay_names(self):
+        self.open()
+        self.page.get_by_role("tab", name="Ustawienia").click()
+        self.page.locator("text=Usłyszane: 412").wait_for()
+        self.assertEqual(self.page.get_by_role("button", name="Pobierz teraz").count(), 0)
+        self.page.get_by_label("Pobieraj też z oficjalnej mapy").select_option("near")
+        self.page.locator("text=Odległość od domu: 200 km").wait_for()
+        self.assertEqual(self.calls("settings")[-1]["settings"], {"relay_map": "near"})
+        self.page.locator("text=Pobieram…").wait_for()
+
+    def test_click_on_relay(self):
+        self.open()
+        self.page.locator(".item", has_text="Kolega").click()
+        self.page.get_by_role("button", name="3 hopy").last.click()
+        info = self.page.locator(".relay-info")
+        self.page.get_by_role("button", name="Las", exact=True).click()
+        info.locator("text=Usłyszany przez Twój węzeł").wait_for()
+        self.shot("przekaznik")
+        self.page.get_by_role("button", name="7c", exact=True).click()
+        info.locator("text=Szczyt 8 i kolejnych 3.").wait_for()
+        self.page.get_by_role("button", name="a41357", exact=True).click()
+        info.locator("text=Nieznany.").wait_for()
+        # Kliknięcie obok zamyka
+        self.page.locator(".bubble", has_text="Spokojnie łapię").click()
+        self.assertEqual(info.text_content(), "")
 
     def test_person_menu(self):
         self.open()
@@ -303,6 +335,7 @@ class BrowserTest(unittest.TestCase):
         self.assertTrue(page.locator("button[type=submit]").is_disabled())
         self.shot("dwa_wezly")
         page.get_by_role("tab", name="Ustawienia").click()
+        page.get_by_role("button", name="Ala", exact=True).click()
         page.get_by_label("Nadaje przez węzeł").select_option("bbbbbb")
         page.wait_for_timeout(100)
         self.assertEqual(self.calls("settings")[-1]["settings"]["accounts"]["ala"]["node"], "bbbbbb")
@@ -610,7 +643,7 @@ class BrowserTest(unittest.TestCase):
         self.page.locator("text=Zapisano ✓").wait_for()
         rule = self.calls("bot_set")[-1]["settings"]["rules"][0]
         self.assertEqual(rule["action"], {"entity": "light.salon", "service": "turn_on"})
-        self.assertEqual(rule["check"], {"entity": "binary_sensor.brama", "state": "on", "wait": 30})
+        self.assertEqual(rule["check"], {"entity": "binary_sensor.brama", "state": "on", "wait": 30, "skip": True})
         self.assertEqual((rule["people"], rule["code"], rule["match"]), (["abcdefabcdef"], "1234", "whole"))
         self.assertEqual(self.page.get_by_label("Kod (4–8 cyfr").input_value(), "")
         self.assertEqual(self.page.get_by_label("Rodzaj").input_value(), "light")
@@ -703,7 +736,7 @@ class BrowserTest(unittest.TestCase):
         self.page.get_by_role("button", name="Wróć do listy").click()
         self.assertTrue(self.item("Rodzina").is_visible())
         self.page.get_by_role("tab", name="Ustawienia").click()
-        self.page.locator("text=Kto co widzi").wait_for()
+        self.page.locator("text=Dotyczy wszystkich kont.").wait_for()
         self.shot("telefon_ustawienia")
 
     def test_empty_and_english(self):

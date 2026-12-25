@@ -125,7 +125,7 @@ class Bot:
         problem = problem or self._control_problem(rule)
         touches = self._touches(rule["action"]["entity"]) if rule["action"] else {}
         touches.pop("domains", None)
-        names = list(self._chat.relays().values())[:2] or ["Wieża Północ", "Komin"]
+        names = self._chat.book.examples() or ["Wieża Północ", "Komin"]
         conv = rule["chats"][0] if rule["chats"] else ""
         facts = {"sender": "Wędrowiec", "hops": 3, "snr": 5.5, "route": [names[0], "Las", names[-1]]}
         if rule["action"]:

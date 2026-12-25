@@ -100,7 +100,7 @@ class RulesTest(unittest.TestCase):
             return rule(chats=["mc:c:Rodzina"], action={"entity": "button.x", "service": "press"}, check=check)
 
         good = {"entity": "binary_sensor.x", "state": " on ", "wait": 500}
-        self.assertEqual(one(good)["check"], {"entity": "binary_sensor.x", "state": "on", "wait": 120})
+        self.assertEqual(one(good)["check"], {"entity": "binary_sensor.x", "state": "on", "wait": 120, "skip": True})
         self.assertIsNone(R.problem(one(good), None))
         self.assertEqual(R.problem(one({"entity": "binary_sensor.x"}), None), "check")
         self.assertEqual(R.problem(one({}), None), "check")
@@ -166,6 +166,11 @@ class RulesTest(unittest.TestCase):
         self.assertIsNone(check([900], "Jan"))
         self.assertEqual(check([510, 520, 530]), "day")
         self.assertIsNone(check([400, 520, 530]))
+
+    def test_no_pause_means_no_pause(self):
+        """Czas w dzienniku jest zaokrąglony, więc bywa minimalnie z przyszłości."""
+        one = rule(limits={"gap": 0, "person": 0})
+        self.assertIsNone(R.allowed_now(one, [{"r": "a", "c": "k", "s": "Ola", "t": 1000.04}], "k", "Ola", 1000, 500))
 
     def test_refused_rows_do_not_push_out_answers(self):
         log = [{"t": 1}] + [{"t": i + 2, "x": "gap"} for i in range(500)]

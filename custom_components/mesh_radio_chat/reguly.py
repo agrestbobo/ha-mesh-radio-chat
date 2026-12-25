@@ -132,6 +132,7 @@ def clean_check(check: Any) -> dict[str, Any] | None:
     return {
         "entity": str(check.get("entity") or "")[:255],
         "state": str(check.get("state") or "").strip()[:100],
+        "skip": check.get("skip") is not False,
         "wait": max(low, min(high, int(wait))) if isinstance(wait, int | float) else normal,
     }
 
@@ -286,9 +287,9 @@ def allowed_now(
     """Limity reguły. Zwraca nazwę limitu, który zatrzymał odpowiedź."""
     limits = rule["limits"]
     mine = [row for row in log if row["r"] == rule["id"] and row["c"] == conv and not row.get("x")]
-    if any(now - row["t"] < limits["gap"] for row in mine):
+    if any(max(0, now - row["t"]) < limits["gap"] for row in mine):
         return "gap"
-    if any(now - row["t"] < limits["person"] * 60 for row in mine if row["s"] == sender):
+    if any(max(0, now - row["t"]) < limits["person"] * 60 for row in mine if row["s"] == sender):
         return "person"
     if sum(row["t"] >= midnight for row in mine) >= limits["day"]:
         return "day"

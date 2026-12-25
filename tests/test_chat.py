@@ -47,6 +47,7 @@ for name in (
     "homeassistant.core",
     "homeassistant.exceptions",
     "homeassistant.helpers",
+    "homeassistant.helpers.aiohttp_client",
     "homeassistant.helpers.entity_registry",
     "homeassistant.helpers.event",
     "homeassistant.helpers.storage",
@@ -166,6 +167,16 @@ class ChatTest(unittest.IsolatedAsyncioTestCase):
 
     def convs(self, who):
         return {conv["name"] for conv in self.chat.async_state(who)["convs"]}
+
+    async def test_names_come_with_time(self):
+        """Nieznany przekaźnik dostaje nazwę także w starej wiadomości."""
+        log = [{"path_len": 2, "path": "aa11cc33", "path_hash_size": 2}]
+        self.receive("Rodzina", "hej", hop_count=2, rx_log_data=log)
+        page = self.chat.async_messages(ALA, "mc:c:Rodzina", None)["messages"]
+        self.assertEqual((page[-1]["r"], page[-1]["p"]), (["Wieża", "cc33"], ["aa11", "cc33"]))
+        self.chat.book.learn({"cc33" + "0" * 60: "Las"})
+        page = self.chat.async_messages(ALA, "mc:c:Rodzina", None)["messages"]
+        self.assertEqual(page[-1]["r"], ["Wieża", "Las"])
 
     async def test_admin_hears_about_failed_messages(self):
         told = []
@@ -368,7 +379,7 @@ class ChatTest(unittest.IsolatedAsyncioTestCase):
 
         await self.chat.async_set_bot({"mode": "careful"})
         self.hass.services.async_call = call
-        check = {"entity": "binary_sensor.brama", "state": "on", "wait": 5}
+        check = {"entity": "binary_sensor.brama", "state": "on", "wait": 5, "skip": False}
         await self.bot(
             chats=["mc:c:Rodzina"],
             words=["włącz światło"],
@@ -387,12 +398,18 @@ class ChatTest(unittest.IsolatedAsyncioTestCase):
         await self.command(sent=time.time() + 1)
         self.assertEqual(self.out()[1], "Ktoś: brak potwierdzenia: zamknięte")
         self.assertEqual(self.chat.bot.log[-1]["a"], "unconfirmed")
+        # Z włączonym „nic nie rób” impuls na otwartą bramę w ogóle nie wychodzi
+        gate["binary_sensor.brama"] = "on"
+        self.chat.bot.settings["rules"][0]["check"]["skip"] = True
+        await self.command(sent=time.time() + 3)
+        self.assertEqual((self.out()[2], gate["binary_sensor.brama"]), ("Ktoś: bez zmian: otwarte", "on"))
+        gate["binary_sensor.brama"] = "off"
         works = False
         module = sys.modules["mrc.sterowanie"]
         self.chat.bot.settings["rules"][0]["check"]["wait"] = 0.1
         await self.command(sent=time.time() + 2)
         await asyncio.sleep(0.4)
-        self.assertEqual(self.out()[2], "Ktoś: brak potwierdzenia: zamknięte")
+        self.assertEqual(self.out()[3], "Ktoś: brak potwierdzenia: zamknięte")
         self.assertEqual(module.word("done", True), "uruchomione")
 
     async def test_long_automation_is_not_stopped(self):
@@ -534,7 +551,7 @@ class ChatTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([(m["m"], m["u"]) for m in messages], [("Ala: hej", "ala")])
         log = {"path": "aa11", "path_len": 1, "path_hash_size": 2, "snr": 4.5}
         self.node.on["delivery_update"]({**update, "send_id": "s2", "rx_log_data": [log]})
-        self.assertEqual(self.got["ala"][-1]["x"], {"by": [["Wieża", 4.5]], "end": True})
+        self.assertEqual(self.got["ala"][-1]["x"], {"by": [["Wieża", 4.5, "aa11"]], "end": True})
 
     async def test_only_own_message_can_be_sent_again(self):
         await self.chat.async_send(ADMIN, "mc:c:Rodzina", "hej")

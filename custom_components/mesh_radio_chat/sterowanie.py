@@ -199,6 +199,9 @@ async def _checked(hass: HomeAssistant, action: dict[str, str], check: dict[str,
         return state is not None and str(state.state).lower() == check["state"].lower()
 
     before = reached()
+    if before and check["skip"]:
+        # Impuls na otwartą bramę by ją zamknął
+        return "same", f"{_CHECK['same'][0 if polish else 1]}: {state_word(hass.states.get(check['entity']), polish)}"
     if not await _call(hass, action):
         return "failed", word("failed", polish)
     if before:
