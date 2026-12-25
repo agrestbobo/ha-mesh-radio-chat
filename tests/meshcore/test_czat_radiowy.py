@@ -181,11 +181,7 @@ async def test_direct_message(hass, world, hass_admin_user, monkeypatch):
     await chat.async_send(hass_admin_user, conv, "drugi raz")
     await asyncio.sleep(1.5)
     assert [call[0] for call in radio.calls] == ["send_msg", "send_msg", "reset_path", "send_msg"]
-    assert [call[4:] for call in radio.calls if call[0] == "send_msg"] == [
-        (),
-        ((("attempt", 1),),),
-        ((("attempt", 2),),),
-    ]
+    assert [call[4:] for call in radio.calls if call[0] == "send_msg"] == [(), (1,), (2,)]
     assert last(chat, hass_admin_user, conv)["x"] == {"n": 3, "of": 3, "all": True, "ack": False, "end": True}
     heard("03020304")
     await asyncio.sleep(0.1)

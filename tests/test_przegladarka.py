@@ -82,7 +82,7 @@ class BrowserTest(unittest.TestCase):
         self.page.get_by_role("button", name="przyszła 3×").click()
         self.page.locator(".more", has_text="3 hopy").locator("text=4 hopy").wait_for()
         self.shot("powtorki")
-        self.page.get_by_role("button", name="Ustawienia", exact=True).click()
+        self.page.get_by_role("tab", name="Ustawienia").click()
         card = self.page.locator("section.card", has=self.page.locator("h2:text-is('Rozmowy prywatne')"))
         card.locator("input[type=range]").fill("1")
         card.locator("input.sw").click()

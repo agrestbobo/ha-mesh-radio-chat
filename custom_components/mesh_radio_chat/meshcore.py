@@ -192,7 +192,7 @@ class MeshCore:
     async def async_send_direct(self, key: str, text: str, stamp: int, attempt: int = 0) -> dict[str, Any]:
         """Jedna próba wysłania wiadomości prywatnej. Zwraca kod, którym odbiorca ją potwierdzi."""
         # Numer próby zmienia pakiet, inaczej przekaźniki pominęłyby go jako już słyszany
-        more = f", attempt={attempt}" if attempt else ""
+        more = f", {attempt}" if attempt else ""
         return await self.async_command(f'send_msg("{key}", {json.dumps(text, ensure_ascii=False)}, {stamp}{more})')
 
     async def async_forget_route(self, key: str) -> None:
