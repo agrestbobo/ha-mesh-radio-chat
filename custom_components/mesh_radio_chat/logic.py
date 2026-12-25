@@ -53,7 +53,7 @@ DEFAULT_PREFS: dict[str, Any] = {
     "sort": {},
     "closed": ["test"],
     "via": {},
-    "notify": {"direct": True, "mention": True, "alarm": True, "offline": True, "convs": {}},
+    "notify": {"direct": True, "mention": True, "alarm": True, "offline": True, "failed": True, "convs": {}},
 }
 COLORS = ("mine", "other", "new", "alarm")
 MODES = ("normal", "muted", "hidden")
@@ -181,6 +181,11 @@ def unread(messages: list[dict[str, Any]], user_id: str, since: float) -> int:
     return sum(1 for msg in messages if msg["t"] > since and (not msg.get("o") or msg.get("u") not in (None, user_id)))
 
 
+def _named(node: str, text: str) -> bool:
+    """Czy w treści jest nazwa węzła jako osobne słowo, także bez @[ ]."""
+    return len(node) > 2 and re.search(rf"(?<!\w){re.escape(node)}(?!\w)", text, re.IGNORECASE) is not None
+
+
 def notify_reason(
     prefs: dict[str, Any], conv: str, msg: dict[str, Any], nodes: tuple[str, ...], alarm: str
 ) -> str | None:
@@ -192,7 +197,7 @@ def notify_reason(
         return None  # nadane z automatyzacji
     if name == alarm and choice["alarm"]:
         return "alarm"
-    if choice["mention"] and not msg.get("o") and any(f"@[{node}]".lower() in msg["m"].lower() for node in nodes):
+    if choice["mention"] and not msg.get("o") and any(_named(node, msg["m"]) for node in nodes):
         return "mention"
     # Kanał prywatny powiadamia od razu, publiczny dopiero po włączeniu
     return "channel" if choice["convs"].get(conv, not is_public(name)) else None
@@ -248,13 +253,24 @@ def clean_settings(old: dict[str, Any], change: dict[str, Any]) -> dict[str, Any
     return new
 
 
-ANTENNA = {"boost": (0, 30), "gain": (-10, 20), "metres": (0, 100), "loss": (0, 30)}
+DEVICES = ("plain", "heltec4", "tracker2", "t096", "tower2", "station2", "w12", "other")
+ANTENNA = {
+    "amp": (0, 40),
+    "amp_max": (0, 50),
+    "filter": (0, 20),
+    "plugs": (0, 20),
+    "boost": (0, 30),
+    "gain": (-10, 20),
+    "metres": (0, 100),
+    "loss": (0, 30),
+}
 
 
 def clean_antenna(item: dict[str, Any]) -> dict[str, Any]:
     """Antena i kabel przy węźle albo przekaźniku. Puste pole znaczy: jeszcze nie podano."""
     result: dict[str, Any] = {
-        "device": item["device"] if item.get("device") in ("plain", "heltec4", "other") else "",
+        "device": item["device"] if item.get("device") in DEVICES else "",
+        "unit": "dbd" if item.get("unit") == "dbd" else "dbi",
         "cable": item["cable"] if item.get("cable") in ("rg174", "rg58", "lmr200", "lmr400", "own") else "",
     }
     for key, (low, high) in ANTENNA.items():
@@ -328,7 +344,9 @@ def clean_prefs(old: dict[str, Any], change: dict[str, Any]) -> dict[str, Any]:
         given = change["notify"]
         notify = dict(DEFAULT_PREFS["notify"])
         notify |= {
-            key: given[key] for key in ("direct", "mention", "alarm", "offline") if isinstance(given.get(key), bool)
+            key: given[key]
+            for key in ("direct", "mention", "alarm", "offline", "failed")
+            if isinstance(given.get(key), bool)
         }
         if isinstance(given.get("convs"), dict):
             chosen = list(given["convs"].items())[:300]

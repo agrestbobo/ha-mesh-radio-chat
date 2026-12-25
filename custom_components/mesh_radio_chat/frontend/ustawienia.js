@@ -138,20 +138,19 @@ class Settings extends HTMLElement {
     return el("section", { class: "card" }, el("h2", {}, t("access")),
       el("div", { class: "pills" }, shown.map((item) => el("button", { class: "chip", type: "button", "aria-pressed": String(item === account), onclick: () => { this._account = item; this._draw(); } }, item.name))),
       count > 0 && el("button", { class: "link", type: "button", style: "align-self:flex-start", onclick: () => { this._all = !this._all; this._draw(); } }, this._all ? t("lessAccounts") : `${t("moreAccounts")} (${count})`),
-      account.admin ? el("p", { class: "muted" }, t("adminAll")) : el("div", { class: "lines" }, channels.map((conv) => {
+      W.part(t("sPermissions"), account.admin ? el("p", { class: "muted" }, t("adminAll")) : el("div", { class: "lines" }, channels.map((conv) => {
         const on = account.channels.includes(conv.name);
         return el("label", { class: "row" }, el("span", {}, conv.name, conv.public && el("span", { class: "muted" }, el("br"), t("everyone"))),
           el("input", { type: "checkbox", class: "sw", checked: on, onchange: (ev) => change({ channels: ev.target.checked ? [...account.channels, conv.name] : account.channels.filter((name) => name !== conv.name) }) }));
       })),
-      !account.admin && el("p", { class: "muted" }, t("accessHelp")),
-      el("label", { class: "stack" }, el("span", {}, t("sign")), el("input", { class: "field", value: account.signature, maxLength: 30, placeholder: t("noSign"), oninput: (ev) => show(ev.target.value.trim()), onchange: (ev) => change({ signature: ev.target.value.trim() }) })),
+      !account.admin && el("p", { class: "muted" }, t("accessHelp"))),
+      W.part(t("sign"), el("input", { class: "field", "aria-label": t("sign"), value: account.signature, maxLength: 30, placeholder: t("noSign"), oninput: (ev) => show(ev.target.value.trim()), onchange: (ev) => change({ signature: ev.target.value.trim() }) }), el("p", { class: "muted" }, `${t("signHelp")} ${t("receiver")}: `, preview)),
       // Dopiero przy kilku węzłach jest co wybierać
-      this._client.state.nodes.length > 1 && el("label", { class: "stack" }, el("span", {}, t("accountNode")), el("select", { class: "field", onchange: (ev) => change({ node: ev.target.value }) },
+      this._client.state.nodes.length > 1 && W.part(t("accountNode"), el("select", { class: "field", "aria-label": t("accountNode"), onchange: (ev) => change({ node: ev.target.value }) },
         [["", t("anyNode")], ...this._client.state.nodes.map((node) => [node.tag, node.name])].map(([tag, name]) => el("option", { value: tag, selected: tag === (account.node || "") }, name))), el("span", { class: "muted" }, t("accountNodeHelp"))),
-      el("label", { class: "stack" }, el("span", {}, t("phone")), el("select", { class: "field", onchange: (ev) => change({ phone: ev.target.value }) },
+      W.part(t("sPhone"), el("select", { class: "field", "aria-label": t("phone"), onchange: (ev) => change({ phone: ev.target.value }) },
         [...new Set(["", ...this._phones, account.phone || ""])].map((name) => el("option", { value: name, selected: name === (account.phone || "") }, name.replace("mobile_app_", "").replaceAll("_", " ") || t("noPhone")))), el("span", { class: "muted" }, t("phoneHelp"))),
-      el("p", { class: "muted" }, `${t("signHelp")} ${t("receiver")}: `, preview),
-      this._accounts.length > 1 && el("div", {}, el("button", { class: "link", type: "button", onclick: hide }, t(isHidden ? "unhideAccount" : "hideAccount")), el("p", { class: "muted" }, t("hideHelp"))));
+      this._accounts.length > 1 && W.part(null, el("button", { class: "link", type: "button", style: "align-self:flex-start", onclick: hide }, t(isHidden ? "unhideAccount" : "hideAccount")), el("p", { class: "muted" }, t("hideHelp"))));
   }
 
   _region(value, label, save) {
@@ -166,12 +165,12 @@ class Settings extends HTMLElement {
       el("div", { class: "lines" }, channels.map((conv) => el("div", { class: "channel" }, el("span", {}, conv.name),
         this._region(conv.region, `${t("region")}: ${conv.name}`, (region) => this._save({ regions: { ...settings.regions, [conv.name]: region } })),
         el("label", { title: t("smallHelp") }, el("input", { type: "checkbox", checked: conv.small, onchange: (ev) => this._save({ small: ev.target.checked ? [...settings.small, conv.name] : settings.small.filter((item) => item !== conv.name) }) }), t("small"))))),
-      el("label", { class: "stack" }, el("span", {}, t("defaultRegion")), this._region(settings.default_region, t("defaultRegion"), (region) => this._save({ default_region: region }))),
-      el("div", { class: "add" }, name, this._action(t("add"), () => {
+      W.part(t("defaultRegion"), this._region(settings.default_region, t("defaultRegion"), (region) => this._save({ default_region: region }))),
+      W.part(t("sNewChannel"), el("div", { class: "add" }, name, this._action(t("add"), () => {
         const value = name.value.trim().toLowerCase();
         return { action: "add_channel", name: value.startsWith("#") ? value : `#${value}` };
       })),
-      el("p", { class: "muted" }, t("channelsHelp")));
+      el("p", { class: "muted" }, t("channelsHelp"))));
   }
 
   _alarm() {
@@ -202,7 +201,7 @@ class Settings extends HTMLElement {
     return el("section", { class: "card" }, el("h2", {}, t("history")),
       this._slider("months", t("months"), t("monthsUnit"), 1, 24, 1, 6),
       // Jedna skala, żeby różnice było widać po samym położeniu suwaków
-      el("p", {}, t("limits")), ...[["limit", "limit", 200], ["limit_small", "limitSmall", 100], ["limit_direct", "limitDirect", 1000]].map(([key, label, normal]) => this._slider(key, t(label), "", 50, 1000, 50, normal)),
+      W.part(t("limits"), el("div", { class: "split" }, [["limit", "limit", 200], ["limit_small", "limitSmall", 100], ["limit_direct", "limitDirect", 1000]].map(([key, label, normal]) => this._slider(key, t(label), "", 50, 1000, 50, normal)))),
       el("p", { class: "muted" }, t("historyHelp")));
   }
 

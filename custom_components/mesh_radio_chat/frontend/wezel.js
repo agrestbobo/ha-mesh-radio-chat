@@ -13,7 +13,7 @@ const CSS = `${W.CSS}${W.PAGE}
 .people input{width:18px;height:18px;margin:3px 0 0;accent-color:var(--primary-color)}.people span{overflow-wrap:anywhere}
 h3{margin:8px 0 0;font-size:15px;font-weight:500;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;border-top:1px solid var(--divider-color);padding-top:12px}h3 .muted{font-weight:400}h3:first-child{border:0;padding:0;margin:0}
 table{width:100%;border-collapse:collapse;font-size:14px}td{padding:6px 0;border-top:1px solid var(--divider-color)}td:not(:first-child){text-align:right;white-space:nowrap;padding-left:12px}
-.erp b{font-weight:500}.over{color:var(--error-color,#c62828)}summary{cursor:pointer;padding:10px 0;color:var(--primary-color)}
+.brief{display:flex;align-items:center;gap:4px 12px;flex-wrap:wrap}.erp b{font-weight:500}.over{color:var(--error-color,#c62828)}summary{cursor:pointer;padding:10px 0;color:var(--primary-color)}
 .which{max-width:1240px;margin:0 auto;padding:16px 16px 0}
 .tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,230px),1fr));gap:10px}.tile{text-align:left;display:flex;flex-direction:column;gap:2px;padding:12px 14px;border-radius:12px;border:2px solid var(--divider-color);background:var(--ha-card-background,var(--card-background-color));overflow-wrap:anywhere}
 .tile[aria-pressed=true]{border-color:var(--primary-color)}.tile b{display:flex;align-items:center;gap:8px;font-weight:500}.dot{flex:none;width:10px;height:10px;border-radius:50%;background:var(--error-color,#c62828)}.dot.on{background:var(--success-color,#43a047)}
@@ -77,8 +77,9 @@ export class Page extends HTMLElement {
   }
 
   _text(label, value, save, help) {
+    // Nazwą pola jest nagłówek części
     const field = el("input", { class: "field", value: value ?? "", maxLength: 31, "aria-label": label });
-    return el("div", { class: "stack" }, el("span", {}, label), el("div", { class: "save" }, field, el("button", { class: "b", type: "button", onclick: () => save(field.value.trim()) }, t("save"))), help && el("span", { class: "muted" }, help));
+    return el("div", { class: "stack" }, el("div", { class: "save" }, field, el("button", { class: "b", type: "button", onclick: () => save(field.value.trim()) }, t("save"))), help && el("span", { class: "muted" }, help));
   }
 
   _place(lat, lon, save) {
@@ -100,7 +101,7 @@ export class Page extends HTMLElement {
       map.replaceChildren(el("p", { class: "muted" }, t("mapHelp")), picker);
       map.hidden = false;
     };
-    return el("div", { class: "stack" }, el("span", {}, t("position")), el("div", { class: "pair" }, a, b),
+    return el("div", { class: "stack" }, el("div", { class: "pair" }, a, b),
       el("div", { class: "pills" }, el("button", { class: "b", type: "button", onclick: () => save({ lat: read(a), lon: read(b) }) }, t("savePosition")),
         el("button", { class: "b", type: "button", onclick: open }, t("fromMap")),
         latitude !== undefined && el("button", { class: "b", type: "button", onclick: () => fill({ latitude, longitude }) }, t("fromHa"))), trouble, map);
@@ -178,16 +179,16 @@ class Node extends Page {
       el("h2", {}, t("myNode")),
       el("div", { class: "facts" }, [[t("model"), info.model || "–"], [t("version"), info.version || "–"], [t("key"), info.key], [t("radioSet"), `${num(freq, "MHz")}, ${num(bw, "kHz")}, SF${sf}, CR 4/${cr}`]].map(([name, value]) => el("span", {}, el("span", { class: "muted" }, name), el("b", {}, value)))),
       el("p", { class: "muted" }, t("radioHelp")),
-      this._text(t("nodeName"), info.name, (value) => save("name", value), t("nodeNameHelp")),
-      this._slide(t("tx"), info.tx, "dBm", 1, info.tx_max || 22, (value) => save("tx", value), t("txHelp"), power.update), power.box,
-      this._place(info.lat, info.lon, (value) => save("position", value)),
-      el("label", { class: "row" }, el("span", {}, t("share"), el("span", { class: "muted" }, el("br"), t("shareHelp"))), el("input", { type: "checkbox", class: "sw", checked: info.share, onchange: (ev) => save("share", ev.target.checked) })),
-      this._pick(t("auto"), info.auto, [["all", t("autoAll")], ["people", t("autoPeople")], ["none", t("autoNone")], ...(info.auto === "other" ? [["other", t("autoOther")]] : [])], (value) => value !== "other" && save("auto", value), t("autoHelp")),
-      el("div", { class: "row" }, el("span", {}, `${t("clock")}: ${info.drift === null ? "–" : offBy < 5 ? t("clockOk") : `${t("clockOff")} ${offBy < 60 ? `${offBy} s` : span(offBy)}`}`), el("button", { class: "b", type: "button", onclick: () => save("clock") }, t("setClock"))),
+      W.part(t("nodeName"), this._text(t("nodeName"), info.name, (value) => save("name", value), t("nodeNameHelp"))),
+      W.part(t("sPower"), this._slide(t("tx"), info.tx, "dBm", 1, info.tx_max || 22, (value) => save("tx", value), t("txHelp"), power.update), power.box),
+      W.part(t("sPosition"), this._place(info.lat, info.lon, (value) => save("position", value)),
+      el("label", { class: "row" }, el("span", {}, t("share"), el("span", { class: "muted" }, el("br"), t("shareHelp"))), el("input", { type: "checkbox", class: "sw", checked: info.share, onchange: (ev) => save("share", ev.target.checked) }))),
+      W.part(t("contacts"), this._pick(t("auto"), info.auto, [["all", t("autoAll")], ["people", t("autoPeople")], ["none", t("autoNone")], ...(info.auto === "other" ? [["other", t("autoOther")]] : [])], (value) => value !== "other" && save("auto", value), t("autoHelp"))),
+      W.part(t("sClock"), el("div", { class: "row" }, el("span", {}, `${t("clock")}: ${info.drift === null ? "–" : offBy < 5 ? t("clockOk") : `${t("clockOff")} ${offBy < 60 ? `${offBy} s` : span(offBy)}`}`), el("button", { class: "b", type: "button", onclick: () => save("clock") }, t("setClock"))),
       el("div", { class: "pills" }, W.advertButton(this._client, (text) => { note.textContent = text; }, this._tag), this._ask(t("reboot"), () => order("reboot"), t("rebootSure"))),
-      el("p", { class: "muted" }, t("advertHelp")),
-      settings && this._slide(t("offlineAfter"), settings.offline, "min", 1, 60, (value) => send(() => this._client.call("settings", { settings: { offline: value } }))),
-      el("p", { class: "muted" }, t("nodeHelp")), done, note].filter(Boolean));
+      el("p", { class: "muted" }, t("advertHelp"))),
+      settings && W.part(t("sMissing"), this._slide(t("offlineAfter"), settings.offline, "min", 1, 60, (value) => send(() => this._client.call("settings", { settings: { offline: value } })))),
+      W.part(null, el("p", { class: "muted" }, t("nodeHelp"))), done, note].filter(Boolean));
   }
 
   _drawSignal() {
@@ -321,16 +322,20 @@ class Relays extends Page {
     const intervals = (list, unit) => [[0, t("off")], ...list.map((value) => [value, `${value} ${t(unit)}`])];
     const has = (name) => values[name] !== undefined;
     add(...[
-      has("name") && this._text(t("nodeName"), values.name, set("name"), t("relayNameHelp")),
-      has("tx") && this._slide(t("tx"), Number(values.tx), "dBm", 1, 22, set("tx"), t("txHelp"), power.update), power?.box,
-      has("repeat") && el("div", { class: "row" }, el("span", {}, `${t("repeat")}: ${t(values.repeat === "on" ? "on" : "off")}`, el("span", { class: "muted" }, el("br"), t("repeatHelp"))), values.repeat === "on" ? this._ask(t("turnOff"), () => run("set", { name: "repeat", value: "off" }), t("repeatSure")) : el("button", { class: "b", type: "button", onclick: () => run("set", { name: "repeat", value: "on" }) }, t("turnOn"))),
-      has("flood.advert.interval") && this._pick(t("floodAdvert"), values["flood.advert.interval"], intervals([12, 24, 47, 72, 168], "u_h"), set("flood.advert.interval"), t("floodAdvertHelp")),
-      has("advert.interval") && this._pick(t("nearAdvert"), values["advert.interval"], intervals([60, 120, 180, 240], "u_min"), set("advert.interval")),
-      has("flood.max") && this._slide(t("floodMax"), Number(values["flood.max"]), "", 0, 64, set("flood.max"), t("floodMaxHelp")),
-      has("flood.max.unscoped") && this._slide(t("floodUnscoped"), Number(values["flood.max.unscoped"]), "", 0, 64, set("flood.max.unscoped"), t("floodUnscopedHelp")),
-      has("path.hash.mode") && this._pick(t("hash"), values["path.hash.mode"], [[0, t("hash1")], [1, t("hash2")], [2, t("hash3")]], set("path.hash.mode"), t("hashHelp")),
-      has("loop.detect") && this._pick(t("loop"), values["loop.detect"], [["off", t("off")], ["minimal", t("loop1")], ["moderate", t("loop2")], ["strict", t("loop3")]], set("loop.detect"), t("loopHelp")),
-      has("lat") && has("lon") && this._place(values.lat, values.lon, async (value) => { if (await run("set", { name: "lat", value: value.lat })) await run("set", { name: "lon", value: value.lon }); }),
+      has("name") && W.part(t("nodeName"), this._text(t("nodeName"), values.name, set("name"), t("relayNameHelp"))),
+      has("tx") && W.part(t("sPower"), this._slide(t("tx"), Number(values.tx), "dBm", 1, 22, set("tx"), t("txHelp"), power.update), power.box),
+      has("repeat") || has("flood.max") || has("flood.max.unscoped") || has("path.hash.mode") || has("loop.detect") ? W.part(t("sForward"),
+        has("repeat") && el("div", { class: "row" }, el("span", {}, `${t("repeat")}: ${t(values.repeat === "on" ? "on" : "off")}`, el("span", { class: "muted" }, el("br"), t("repeatHelp"))), values.repeat === "on" ? this._ask(t("turnOff"), () => run("set", { name: "repeat", value: "off" }), t("repeatSure")) : el("button", { class: "b", type: "button", onclick: () => run("set", { name: "repeat", value: "on" }) }, t("turnOn"))),
+        has("flood.max") && this._slide(t("floodMax"), Number(values["flood.max"]), "", 0, 64, set("flood.max"), t("floodMaxHelp")),
+        has("flood.max.unscoped") && this._slide(t("floodUnscoped"), Number(values["flood.max.unscoped"]), "", 0, 64, set("flood.max.unscoped"), t("floodUnscopedHelp")),
+        has("path.hash.mode") && this._pick(t("hash"), values["path.hash.mode"], [[0, t("hash1")], [1, t("hash2")], [2, t("hash3")]], set("path.hash.mode"), t("hashHelp")),
+        has("loop.detect") && this._pick(t("loop"), values["loop.detect"], [["off", t("off")], ["minimal", t("loop1")], ["moderate", t("loop2")], ["strict", t("loop3")]], set("loop.detect"), t("loopHelp")),
+      ) : null,
+      has("flood.advert.interval") || has("advert.interval") ? W.part(t("sAdverts"),
+        has("flood.advert.interval") && this._pick(t("floodAdvert"), values["flood.advert.interval"], intervals([12, 24, 47, 72, 168], "u_h"), set("flood.advert.interval"), t("floodAdvertHelp")),
+        has("advert.interval") && this._pick(t("nearAdvert"), values["advert.interval"], intervals([60, 120, 180, 240], "u_min"), set("advert.interval")),
+      ) : null,
+      has("lat") && has("lon") && W.part(t("sPosition"), this._place(values.lat, values.lon, async (value) => { if (await run("set", { name: "lat", value: value.lat })) await run("set", { name: "lon", value: value.lon }); })),
     ].filter(Boolean));
 
     if (regions) {

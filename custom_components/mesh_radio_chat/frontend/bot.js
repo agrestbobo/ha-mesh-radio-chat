@@ -63,9 +63,9 @@ class Bot extends Page {
     this._main.replaceChildren(el("h2", {}, t("bot")),
       el("label", { class: "row" }, el("span", {}, t("botOn")), el("input", { class: "sw", type: "checkbox", checked: bot.on, onchange: (ev) => this._save({ on: ev.target.checked }) })),
       el("p", { class: "muted" }, t("botHelp")), el("p", { class: "muted" }, t("botOther")), this._error,
-      el("h2", {}, t("rules")), rules.length ? el("div", { class: "lines" }, rules) : el("p", { class: "muted" }, t("noRules")),
-      el("div", { class: "pills" }, el("button", { class: rules.length ? "b" : "go", type: "button", onclick: () => this._open(ready()) }, t("addReady")), el("button", { class: "b", type: "button", onclick: () => this._open(blank()) }, t("addRule"))),
-      el("label", { class: "stack" }, t("skipBots"), el("input", { class: "field", type: "text", value: bot.skip.join(", "), onchange: (ev) => this._save({ skip: list(ev.target.value) }) })), el("p", { class: "muted" }, t("skipHelp")));
+      W.part(t("rules"), rules.length ? el("div", { class: "lines" }, rules) : el("p", { class: "muted" }, t("noRules")),
+      el("div", { class: "pills" }, el("button", { class: rules.length ? "b" : "go", type: "button", onclick: () => this._open(ready()) }, t("addReady")), el("button", { class: "b", type: "button", onclick: () => this._open(blank()) }, t("addRule")))),
+      W.part(t("skipBots"), el("input", { class: "field", "aria-label": t("skipBots"), type: "text", value: bot.skip.join(", "), onchange: (ev) => this._save({ skip: list(ev.target.value) }) }), el("p", { class: "muted" }, t("skipHelp"))));
   }
 
   _drawLog(log) {
@@ -145,8 +145,8 @@ class Bot extends Page {
         el("label", { class: "stack" }, t("wordsComma"), el("input", { class: "field", type: "text", value: rule.words.join(", "), oninput: (ev) => set("words", list(ev.target.value)) }))),
       el("section", { class: "card" }, el("h2", {}, t("answerText")), this._answer,
         el("div", { class: "pills" }, Object.keys(INSERTS).map((name) => el("button", { class: "chip", type: "button", onclick: () => this._insert(token(name)) }, `+ ${t(`ins_${name}`)}`)), el("button", { class: "chip", type: "button", onclick: () => this._entity(picker) }, `+ ${t("insState")}`)), picker,
-        el("div", { class: "row" }, el("span", {}, t("preview")), this._size), this._out, this._why, el("p", { class: "muted" }, t("tooLongCut"))),
-      el("section", { class: "card" }, el("h2", {}, t("ruleLimits")), limits),
+        W.part(null, el("div", { class: "row" }, el("span", {}, t("preview")), this._size), this._out, this._why, el("p", { class: "muted" }, t("tooLongCut")))),
+      el("section", { class: "card" }, el("h2", {}, t("ruleLimits")), el("div", { class: "split" }, limits)),
       el("section", { class: "card foot" }, this._note, el("div", { class: "pills" }, el("button", { class: "go", type: "button", onclick: () => this._store() }, t("saveRule")), rule.id && this._ask(t("deleteRule"), () => this._drop(), t("deleteRuleSure")))));
     this._preview();
   }

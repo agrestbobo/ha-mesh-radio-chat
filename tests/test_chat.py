@@ -166,6 +166,28 @@ class ChatTest(unittest.IsolatedAsyncioTestCase):
     def convs(self, who):
         return {conv["name"] for conv in self.chat.async_state(who)["convs"]}
 
+    async def test_admin_hears_about_failed_messages(self):
+        told = []
+
+        async def failed(reason, channel):
+            told.append((reason, channel))
+
+        self.chat._notifier.async_failed = failed
+        self.hass.async_create_task = lambda coro: asyncio.ensure_future(coro)
+        # Cudza wysyłka, np. alert z automatyzacji
+        self.node.on["message_send_failed"]({"message_type": "channel", "channel_idx": 2, "reason": "rejected"})
+        await asyncio.sleep(0)
+        self.assertEqual(told, [("rejected", "#wlkp")])
+        self.node.answer = "event"
+        await self.refused("not_connected", ALA, "mc:c:Rodzina", "hej")
+        await asyncio.sleep(0)
+        self.assertEqual(told[1:], [("not_connected", "Rodzina")])
+        # O nieudanej odpowiedzi z telefonu mówi już inne powiadomienie
+        self.chat._notifier.replying = True
+        await self.refused("not_connected", ALA, "mc:c:Rodzina", "hej")
+        await asyncio.sleep(0)
+        self.assertEqual(len(told), 2)
+
     async def bot(self, **change):
         """Włączony bot z jedną regułą, bez czekania przed odpowiedzią."""
         self.hass.config.language = "pl"

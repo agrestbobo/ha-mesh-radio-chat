@@ -29,7 +29,7 @@ class LogicTest(unittest.TestCase):
         saved = logic.clean_settings(logic.DEFAULT_SETTINGS, {"antennas": {"aaaaaa": given, "zly": "tekst"}})[
             "antennas"
         ]
-        self.assertEqual(saved, {"aaaaaa": {"device": "heltec4", "cable": "rg58", "metres": 6.0}})
+        self.assertEqual(saved, {"aaaaaa": {"device": "heltec4", "unit": "dbi", "cable": "rg58", "metres": 6.0}})
         self.assertEqual(logic.clean_antenna({"gain": "nan"}).get("gain"), None)
 
     def test_access(self):
@@ -96,6 +96,8 @@ class LogicTest(unittest.TestCase):
         self.assertEqual(why("mc:c:Rodzina", {"o": True, "u": "ala"}), "channel")
         self.assertIsNone(why("mc:c:#wlkp", {}))
         self.assertEqual(why("mc:c:#wlkp", {"m": "@[wezel] hej"}), "mention")
+        self.assertEqual(why("mc:c:#wlkp", {"m": "Halo Wezel, słychać?"}), "mention")
+        self.assertIsNone(why("mc:c:#wlkp", {"m": "stary wezelek"}))
         self.assertEqual(why("mc:c:#emergency", {}), "alarm")
         self.assertNotIn("phone", logic.clean_account({"phone": "persistent_notification"}))
 

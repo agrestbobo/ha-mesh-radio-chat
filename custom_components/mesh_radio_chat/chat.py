@@ -269,7 +269,12 @@ class Chat:
         pending = self._pending
         # W tym samym czasie mogła się nie udać cudza wysyłka, np. z automatyzacji
         target = (station.tag, data.get("message_type"), data.get("channel_idx"))
-        if pending and pending["target"] == target:
+        mine = pending is not None and pending["target"] == target
+        if self._notifier and not (mine and self._notifier.replying):
+            index = data.get("channel_idx")
+            name = next((name for name, number in station.node.channels.items() if number == index), "")
+            self.hass.async_create_task(self._notifier.async_failed(str(data.get("reason") or ""), name))
+        if pending and mine:
             self._pending = None
             pending["done"].set_exception(
                 NetworkError(str(data.get("reason") or "failed"), str(data.get("detail") or ""))

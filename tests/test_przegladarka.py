@@ -216,9 +216,7 @@ class BrowserTest(unittest.TestCase):
         saved = self.calls("settings")[-1]["settings"]["accounts"]
         self.assertEqual(saved["ala"]["channels"], ["Rodzina", "#okolica"])
         self.assertEqual(saved["tablet"], {"channels": ["Rodzina"], "signature": "Kuchnia:"})
-        self.page.locator("label", has_text="Telefon do powiadomień").locator("select").select_option(
-            "mobile_app_telefon_ali"
-        )
+        self.page.get_by_label("Telefon do powiadomień").select_option("mobile_app_telefon_ali")
         self.page.wait_for_timeout(100)
         self.assertEqual(self.calls("settings")[-1]["settings"]["accounts"]["ala"]["phone"], "mobile_app_telefon_ali")
         self.page.locator("input[placeholder*='#krakow']").fill("Nowy")
@@ -453,38 +451,61 @@ class BrowserTest(unittest.TestCase):
         self.open("", 1280, 1100)
         found = self.page.evaluate("""async () => {
           const m = await import("/custom_components/mesh_radio_chat/frontend/moc.js?v=t");
-          const v4 = { device: "heltec4", gain: 5, cable: "", metres: "" }, plain = { device: "plain", gain: 2.15, cable: "lmr400", metres: 10 };
-          const cz = [869.618, 62.5];
+          const v4 = { device: "heltec4", gain: 5 }, plain = { device: "plain", gain: 2.15, cable: "lmr400", metres: 10 };
+          const cz = [869.618, 62.5], out = (device, tx) => m.power({ device, gain: 0 }, tx).out;
           return {
-            v4: m.power(v4, 16), plain: m.power(plain, 22), between: m.power(v4, 17).out, ends: [m.power(v4, 1).out, m.power(v4, 22).out],
+            v4: m.power(v4, 16).erp, plain: m.power(plain, 22).erp, between: out("heltec4", 17), ends: [out("heltec4", 1), out("heltec4", 22), out("tracker2", 9), out("tracker2", 22), out("station2", 19), out("w12", 5), out("w12", 13)],
+            dbd: m.power({ device: "plain", gain: 3, unit: "dbd" }, 10).erp, boost: m.power({ device: "other", gain: 2.15, boost: 6 }, 10).erp,
+            all: m.power({ device: "plain", gain: 2.15, amp: 15, amp_max: 30, filter: 1.5, plugs: 5, cable: "own", loss: 2 }, 20),
+            weak: m.power({ device: "heltec4", gain: 2.15, amp: 10, amp_max: 20 }, 22).erp,
             missing: [m.power({ device: "plain", gain: "" }, 10), m.power({ device: "", gain: 2 }, 10), m.power({ device: "other", gain: 2, boost: "" }, 10)],
             bands: [cz, [869.525, 250], [868.1, 125], [869.64, 62.5], [915, 250]].map((r) => m.bandFor(r)?.mw ?? null), us: m.bandFor(cz, "US"),
             top: [m.highest(v4, m.bandFor(cz), 22), m.highest(plain, m.bandFor(cz), 22), m.highest({ ...v4, gain: 20 }, { mw: 10 }, 22)],
-            guess: ["Heltec V4.3 OLED", "RAK 4631", "Station G2", undefined].map(m.guessDevice),
+            guess: ["Heltec V4.3 OLED", "Heltec Tracker V2", "Heltec Tracker", "RAK 4631", "Station G2", "Station G3 ESP32", undefined].map(m.guessDevice),
           };
         }""")
-        self.assertAlmostEqual(found["v4"]["erp"], 26.6 + 5 - 2.15)
-        self.assertAlmostEqual(found["plain"]["erp"], 22 - 1.3)
+        self.assertAlmostEqual(found["v4"], 26.6 + 5 - 2.15)
+        self.assertAlmostEqual(found["plain"], 22 - 1.3)
         self.assertAlmostEqual(found["between"], 27.25)
-        self.assertEqual(found["ends"], [12.2, 29])
+        self.assertEqual(found["ends"], [12.2, 29, 22, 28, 36.5, 22, 28])
+        self.assertAlmostEqual(found["dbd"], 13)
+        self.assertAlmostEqual(found["boost"], 16)
+        # Wzmacniacz daje najwyżej 30 dBm, dalej filtr 1,5, kabel 2 i pięć złączy po 0,2
+        self.assertAlmostEqual(found["all"]["erp"], 30 - 1.5 - 2 - 1)
+        self.assertEqual(
+            [step[0] for step in found["all"]["steps"]],
+            ["stepAmp", "stepFilter", "erpCableShort", "stepPlugs", "erpAntenna", "stepErp"],
+        )
+        self.assertAlmostEqual(found["weak"], 29)
         self.assertEqual(found["missing"], [None, None, None])
         self.assertEqual((found["bands"], found["us"]), ([500, 500, 25, None, None], None))
         self.assertEqual(found["top"], [13, 22, None])
-        self.assertEqual(found["guess"], ["heltec4", "plain", "", ""])
+        self.assertEqual(found["guess"], ["heltec4", "tracker2", "plain", "plain", "station2", "", ""])
 
         self.page.get_by_role("tab", name="Węzły").click()
         self.page.locator("text=Wpisz zysk anteny, a policzę").wait_for()
+        self.assertFalse(self.page.get_by_label("Zysk anteny").is_visible())
+        self.page.get_by_role("button", name="Podaj antenę i kabel").click()
         self.page.get_by_label("Zysk anteny").fill("5")
         self.page.locator("b.over", has_text="Limit przekroczony o 2,5 dB. Ustaw moc najwyżej na 13 dBm.").wait_for()
         self.page.get_by_label("Kabel do anteny").select_option("rg58")
         self.page.get_by_label("Długość kabla").fill("6")
         self.page.locator("text=Mieści się w limicie, zapas 0,5 dB.").wait_for()
-        self.page.get_by_label("Długość kabla").blur()
+        self.assertFalse(self.page.get_by_label("Filtr").is_visible())
+        self.page.locator("summary").click()
+        self.page.get_by_label("Złącza").fill("2")
+        self.page.locator(
+            "text=26,6 dBm − 3 kabel − 0,4 złącza + 5 antena − 2,15 przeliczenie na ERP = 26,1 dBm ERP"
+        ).wait_for()
+        self.shot("moc-edycja")
+        self.page.get_by_label("Złącza").blur()
         self.page.wait_for_timeout(100)
         saved = self.calls("settings")[-1]["settings"]["antennas"]["aaaaaa"]
         self.assertEqual(
-            (saved["device"], saved["cable"], saved["gain"], saved["metres"]), ("heltec4", "rg58", "5", "6")
+            (saved["device"], saved["cable"], saved["gain"], saved["plugs"]), ("heltec4", "rg58", "5", "2")
         )
+        self.page.get_by_role("button", name="Gotowe").click()
+        self.page.locator(".brief", has_text="Heltec V4, antena 5 dBi, kabel 6 mZmień").wait_for()
         self.page.locator("input[type=range]").first.evaluate(
             "x => { x.value = 22; x.dispatchEvent(new Event('input')); }"
         )
@@ -496,11 +517,11 @@ class BrowserTest(unittest.TestCase):
         self.page.get_by_role("tab", name="Przekaźniki").click()
         self.page.locator("h3", has_text="Ustawienia przekaźnika").get_by_role("button").click()
         self.page.locator("text=Wybierz urządzenie i wpisz zysk anteny").wait_for()
-        self.page.get_by_label("Urządzenie").select_option("plain")
+        self.page.get_by_role("button", name="Podaj antenę i kabel").click()
+        self.page.get_by_label("Urządzenie").select_option("station2")
         self.page.get_by_label("Zysk anteny").fill("8")
-        self.page.locator("b.over", has_text="Limit przekroczony").or_(
-            self.page.locator("text=Mieści się w limicie")
-        ).first.wait_for()
+        self.page.locator("b.over", has_text="Limit przekroczony").wait_for()
+        self.page.locator("text=wynik jest przybliżony").wait_for()
 
     def test_bot(self):
         self.open()

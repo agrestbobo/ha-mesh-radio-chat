@@ -30,6 +30,14 @@ _TEXTS = {
         "failed": "Nie wysłano odpowiedzi",
         "old": "Ta odpowiedź przyszła za późno. Otwórz czat i wyślij ją jeszcze raz.",
         "too_long": "Wiadomość jest za długa.",
+        "not_sent": "Wiadomość nie wyszła",
+        "why": "Powód",
+        "not_connected": "brak połączenia z węzłem",
+        "contact_not_found": "nie ma takiego kontaktu",
+        "rejected": "węzeł odrzucił wiadomość",
+        "traffic_policy": "limit nadawania w integracji MeshCore",
+        "long": "za długa wiadomość",
+        "other": "błąd wysyłania",
         "offline": "Węzeł {} nie odpowiada od {} min.",
         "online": "Węzeł {} znów działa.",
     },
@@ -42,6 +50,14 @@ _TEXTS = {
         "failed": "Reply not sent",
         "old": "This reply came too late. Open the chat and send it again.",
         "too_long": "The message is too long.",
+        "not_sent": "Message not sent",
+        "why": "Reason",
+        "not_connected": "no connection to the node",
+        "contact_not_found": "no such contact",
+        "rejected": "the node rejected the message",
+        "traffic_policy": "sending limit in the MeshCore integration",
+        "long": "the message is too long",
+        "other": "sending error",
         "offline": "Node {} has not responded for {} min.",
         "online": "Node {} is back.",
     },
@@ -64,6 +80,7 @@ class Notifier:
         self._shown: set[tuple[str, str]] = set()
         self._timers: dict[str, CALLBACK_TYPE] = {}
         self._offline: set[str] = set()
+        self.replying = False  # o nieudanej odpowiedzi z telefonu mówi osobne powiadomienie
         self._unsub = hass.bus.async_listen("mobile_app_notification_action", self._on_action)
 
     @callback
@@ -155,16 +172,26 @@ class Notifier:
         if conv and self._chat.allowed(user, conv):
             text = str(event.data.get("reply_text") or "").strip()
             if kind == "REPLY" and text:
+                self.replying = True
                 try:
                     await self._chat.async_send(user, conv, tag + text)
                 except NetworkError as err:
                     problem = "too_long" if err.code == "too_long" else "failed"
+                finally:
+                    self.replying = False
             if not problem:
                 await self._chat.async_read(user, conv)
         if problem and (phone := self._phone(user.id)):
             detail = "" if problem == "failed" else self._text(problem)
             text = str(event.data.get("reply_text") or "")
             await self._notify(phone, f"{detail} „{text}”".strip(), self._text("failed"), {"group": "mesh_radio_chat"})
+
+    async def async_failed(self, reason: str, channel: str) -> None:
+        """Węzeł nie wysłał wiadomości, także tej z bota, alertów albo automatyzacji."""
+        known = ("not_connected", "contact_not_found", "rejected", "traffic_policy")
+        why = self._text("long" if reason == "too_long" else reason if reason in known else "other")
+        head = f"{self._text('not_sent')}{f': {channel}' if channel else ''}"
+        await self._async_admins(f"{self._text('why')}: {why}.", "failed", "failed", head)
 
     # ---- węzeł ----
 
@@ -191,10 +218,10 @@ class Notifier:
         if tag not in self._offline:
             self._timers[tag] = async_call_later(self._hass, minutes * 60, check)
 
-    async def _async_admins(self, message: str, tag: str) -> None:
+    async def _async_admins(self, message: str, tag: str, kind: str = "offline", title: str | None = None) -> None:
         for user_id in list(self._chat.settings["accounts"]):
             user = await self._hass.auth.async_get_user(user_id)
-            if not user or not user.is_admin or not self._chat.prefs(user)["notify"]["offline"]:
+            if not user or not user.is_admin or not self._chat.prefs(user)["notify"].get(kind, True):
                 continue
             if phone := self._phone(user_id):
-                await self._notify(phone, message, self._text("title"), {"tag": f"mesh_radio_chat_node_{tag}"})
+                await self._notify(phone, message, title or self._text("title"), {"tag": f"mesh_radio_chat_node_{tag}"})
