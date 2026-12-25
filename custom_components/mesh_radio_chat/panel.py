@@ -23,6 +23,7 @@ from .wezel import RELAY_ACTIONS
 _FILES = f"/{DOMAIN}_files"
 _CONV = vol.All(str, vol.Match(r"^mc:[cd]:."), vol.Length(max=90))
 _ID = vol.All(str, vol.Length(max=20))
+_NODE = {vol.Optional("node"): vol.All(str, vol.Length(max=12))}
 _KEY = vol.All(str, vol.Match(r"^[0-9a-f]{12}$"))
 
 
@@ -136,10 +137,11 @@ async def _search(chat: Chat, connection: websocket_api.ActiveConnection, msg: d
         vol.Required("conv"): _CONV,
         vol.Optional("text", default=""): vol.All(str, vol.Length(max=1000)),
         vol.Optional("again"): _ID,
+        **_NODE,
     },
 )
 async def _send(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
-    await chat.async_send(connection.user, msg["conv"], msg["text"], msg.get("again"))
+    await chat.async_send(connection.user, msg["conv"], msg["text"], msg.get("again"), msg.get("node"))
 
 
 @_command("read", {vol.Optional("conv"): _CONV})
@@ -154,9 +156,10 @@ async def _prefs(chat: Chat, connection: websocket_api.ActiveConnection, msg: di
     await chat.async_set_prefs(connection.user, msg["prefs"])
 
 
-@_command("radio", {vol.Optional("hours", default=24): vol.In((24, 72, 168))})
+@_command("radio", {vol.Optional("hours", default=24): vol.In((24, 72, 168)), **_NODE})
 async def _radio(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
-    return chat.radio.top(chat.node.relays, time.time(), msg["hours"])
+    station = chat.station(msg.get("node"))
+    return station.radio.top(station.node.relays, time.time(), msg["hours"])
 
 
 @_command("accounts", admin=True)
@@ -166,8 +169,9 @@ async def _accounts(chat: Chat, connection: websocket_api.ActiveConnection, msg:
 
 @_command("people", admin=True)
 async def _people(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
-    await chat.node.async_refresh(True)
-    return chat.node.people()
+    for station in chat.stations.values():
+        await station.node.async_refresh(True)
+    return chat.people()
 
 
 @_command("phones", admin=True)
@@ -190,57 +194,61 @@ async def _delete(chat: Chat, connection: websocket_api.ActiveConnection, msg: d
     {
         vol.Required("action"): vol.In(("advert", "reboot", "add_channel", "add_contact")),
         vol.Optional("name"): vol.All(str, vol.Match(r"^#[a-z0-9-]{1,30}$")),
-        vol.Optional("key"): vol.All(str, vol.Match(r"^[0-9a-f]{12}$")),
+        vol.Optional("key"): _KEY,
+        **_NODE,
     },
     admin=True,
 )
 async def _node(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
-    action = msg["action"]
+    action, node = msg["action"], chat.station(msg.get("node")).node
     if action == "advert":
-        await chat.node.async_advert()
+        await node.async_advert()
     elif action == "reboot":
-        await chat.node.async_reboot()
+        await node.async_reboot()
     elif action == "add_channel" and "name" in msg:
-        if msg["name"] in chat.node.channels:
+        if msg["name"] in node.channels:
             raise NetworkError("channel_exists")
-        await chat.node.async_add_channel(msg["name"])
+        await node.async_add_channel(msg["name"])
     elif action == "add_contact" and "key" in msg:
-        await chat.node.async_add_contact(msg["key"])
+        await node.async_add_contact(msg["key"])
     else:
         raise NetworkError("failed")
     chat.async_reset()
 
 
-@_command("node_info", admin=True)
+@_command("node_info", _NODE, admin=True)
 async def _node_info(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
-    return await chat.nodes.async_info()
+    return await chat.station(msg.get("node")).manager.async_info()
 
 
 @_command(
-    "node_set", {vol.Required("name"): vol.All(str, vol.Length(max=20)), vol.Optional("value"): object}, admin=True
+    "node_set",
+    {vol.Required("name"): vol.All(str, vol.Length(max=20)), vol.Optional("value"): object, **_NODE},
+    admin=True,
 )
 async def _node_set(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
-    await chat.nodes.async_set(msg["name"], msg.get("value"))
+    await chat.station(msg.get("node")).manager.async_set(msg["name"], msg.get("value"))
     chat.async_reset()
-    return await chat.nodes.async_info()
+    return await chat.station(msg.get("node")).manager.async_info()
 
 
-@_command("contacts", admin=True)
+@_command("contacts", _NODE, admin=True)
 async def _contacts(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
-    await chat.node.async_refresh(True)
-    return chat.nodes.contacts()
+    station = chat.station(msg.get("node"))
+    await station.node.async_refresh(True)
+    return station.manager.contacts()
 
 
-@_command("contacts_remove", {vol.Required("keys"): vol.All([_KEY], vol.Length(min=1, max=20))}, admin=True)
+@_command("contacts_remove", {vol.Required("keys"): vol.All([_KEY], vol.Length(min=1, max=20)), **_NODE}, admin=True)
 async def _contacts_remove(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
-    done = await chat.nodes.async_remove(msg["keys"])
+    done = await chat.station(msg.get("node")).manager.async_remove(msg["keys"])
     chat.async_reset()
     return done
 
 
-@_command("relays", admin=True)
+@_command("relays", _NODE, admin=True)
 async def _relays(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
-    return chat.nodes.relays()
+    return chat.station(msg.get("node")).manager.relays()
 
 
 @_command(
@@ -250,17 +258,19 @@ async def _relays(chat: Chat, connection: websocket_api.ActiveConnection, msg: d
         vol.Required("action"): vol.In(("status", "neighbours", "read", "set", "region", "login", *RELAY_ACTIONS)),
         vol.Optional("name"): vol.All(str, vol.Length(max=40)),
         vol.Optional("value"): vol.Any(str, int, float),
+        **_NODE,
     },
     admin=True,
 )
 async def _relay(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
-    nodes, key, action = chat.nodes, msg["key"], msg["action"]
+    station = chat.station(msg.get("node"))
+    nodes, key, action = station.manager, msg["key"], msg["action"]
     if action == "status":
         await nodes.async_relay_status(key)
     elif action == "neighbours":
         await nodes.async_relay_neighbours(key)
     elif action == "read":
-        await nodes.async_relay_read(key, lambda: chat.async_relay_changed(connection.user))
+        await nodes.async_relay_read(key, lambda: chat.async_relay_changed(connection.user, station))
     elif action == "set":
         await nodes.async_relay_set(key, msg.get("name", ""), msg.get("value"))
     elif action == "region":

@@ -2,15 +2,26 @@
   "config": {
     "step": {
       "user": {
-        "title": "Węzeł radiowy",
-        "description": "Czat korzysta z węzła dodanego w integracji MeshCore. Projekt nieoficjalny.",
+        "title": "Węzły radiowe",
+        "description": "Czat korzysta z węzłów z integracji MeshCore. Domyślnie nadaje pierwszy. Projekt nieoficjalny.",
         "data": {
-          "node": "Węzeł"
+          "nodes": "Węzły"
+        }
+      },
+      "reconfigure": {
+        "title": "Węzły radiowe",
+        "description": "Czat korzysta z węzłów z integracji MeshCore. Domyślnie nadaje pierwszy. Projekt nieoficjalny.",
+        "data": {
+          "nodes": "Węzły"
         }
       }
     },
     "abort": {
-      "no_meshcore": "Najpierw dodaj integrację MeshCore i połącz węzeł."
+      "no_meshcore": "Najpierw dodaj integrację MeshCore i połącz węzeł.",
+      "reconfigure_successful": "Zapisano. Historia zostaje."
+    },
+    "error": {
+      "no_choice": "Wybierz co najmniej jeden węzeł."
     }
   },
   "services": {

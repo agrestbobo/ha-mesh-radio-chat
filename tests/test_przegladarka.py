@@ -67,7 +67,7 @@ class BrowserTest(unittest.TestCase):
         self.open()
         names = self.page.locator("aside .item .top b").all_text_contents()
         self.assertEqual(names[0], "#emergency")
-        self.assertEqual(names[-1], "#test")
+        self.assertNotIn("#test", names)  # grupa testowa jest na start zwinięta
         self.assertIn("Kolega", names)
         self.assertEqual(self.page.locator("h2").first.text_content(), "Rodzina")
         chip = self.page.get_by_role("button", name="Wszystkie", exact=True)
@@ -250,12 +250,65 @@ class BrowserTest(unittest.TestCase):
         self.assertEqual(page.locator(".item", has_text="Kominiarz:").count(), 0)
         # Osoba, której węzeł jeszcze nie słyszał
         page.locator("input[type=search]").first.fill("")
+        page.locator(".group", has_text="Testowe").locator(".fold").click()
         page.locator(".item", has_text="#test").click()
         page.get_by_role("button", name="Wędrowiec", exact=True).last.click()
         menu.get_by_role("button", name="Wyślij advert").wait_for()
         self.shot("osoba_nieslyszana")
         page.get_by_role("button", name="Wędrowiec", exact=True).last.click()
         self.assertEqual(menu.count(), 0)
+
+    def names(self):
+        return self.page.locator(".items .item .top b").all_text_contents()
+
+    def test_groups(self):
+        self.open()
+        page = self.page
+        heads = page.locator(".group .fold")
+        self.assertEqual([text[1:] for text in heads.all_text_contents()], ["Prywatne", "Publiczne", "Testowe"])
+        self.assertEqual(self.names(), ["#emergency", "Rodzina", "Kolega", "#okolica", "Public"])
+        self.shot("grupy")
+        heads.nth(2).click()
+        self.assertIn("#test", self.names())
+        heads.nth(0).click()
+        self.assertNotIn("Rodzina", self.names())
+        heads.nth(0).click()
+        # Własna kolejność: przeciąganie i strzałki
+        page.locator(".group", has_text="Publiczne").get_by_role("button", name="najnowsze").click()
+        self.item("Public").drag_to(self.item("#okolica"))
+        page.wait_for_timeout(100)
+        self.assertEqual(self.names()[3:5], ["Public", "#okolica"])
+        self.item("Rodzina").click()
+        page.get_by_role("button", name="Mój czat").click()
+        row = page.locator(".prefs .row", has_text="Rodzina: miejsce")
+        row.get_by_role("button", name="niżej").click()
+        page.wait_for_timeout(100)
+        self.assertEqual(self.names()[1:3], ["Kolega", "Rodzina"])
+        page.locator(".prefs .row", has_text="Testowe").get_by_role("button", name="wyżej").click()
+        page.wait_for_timeout(100)
+        self.assertEqual(self.calls("prefs")[-1]["prefs"], {"groups": ["private", "test", "public"]})
+
+    def test_one_group_has_no_heading(self):
+        self.open("domownik")
+        self.assertEqual(self.page.locator(".group").count(), 0)
+
+    def test_two_nodes(self):
+        self.open("dwa")
+        page = self.page
+        page.locator("text=Połączone węzły: 1 / 2").wait_for()
+        self.item("Rodzina").click()
+        page.get_by_label("Nadaje").select_option("bbbbbb")
+        page.wait_for_timeout(100)
+        self.assertEqual(self.calls("prefs")[-1]["prefs"], {"via": {"mc:c:Rodzina": "bbbbbb"}})
+        self.shot("dwa_wezly")
+        self.item("#okolica").click()
+        page.wait_for_timeout(100)
+        self.assertFalse(page.get_by_label("Nadaje").is_visible())
+        page.get_by_role("tab", name="Węzeł").click()
+        page.get_by_role("button", name="DZIALKA").click()
+        page.locator(".people").wait_for()
+        self.assertEqual({call["node"] for call in self.calls("node_info")}, {"aaaaaa", "bbbbbb"})
+        self.assertEqual(self.calls("contacts")[-1]["node"], "bbbbbb")
 
     def test_history_scale(self):
         self.open()
@@ -304,7 +357,7 @@ class BrowserTest(unittest.TestCase):
         page.get_by_label("Dodawaj usłyszane kontakty same").select_option("people")
         page.wait_for_timeout(150)
         self.assertEqual(
-            self.calls("node_set"),
+            [{key: call[key] for key in ("name", "value")} for call in self.calls("node_set")],
             [
                 {"name": "name", "value": "NOWY"},
                 {"name": "position", "value": {"lat": 50.1, "lon": 20}},

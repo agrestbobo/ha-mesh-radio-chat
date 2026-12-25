@@ -12,7 +12,7 @@ from homeassistant.helpers.event import async_call_later
 
 from . import logic
 from .const import PANEL_URL
-from .meshcore import NetworkError
+from .meshcore import MeshCore, NetworkError
 
 if TYPE_CHECKING:
     from .chat import Chat
@@ -30,8 +30,8 @@ _TEXTS = {
         "failed": "Nie wysłano odpowiedzi",
         "old": "Ta odpowiedź przyszła za późno. Otwórz czat i wyślij ją jeszcze raz.",
         "too_long": "Wiadomość jest za długa.",
-        "offline": "Węzeł radiowy nie odpowiada od {} min.",
-        "online": "Węzeł radiowy znów działa.",
+        "offline": "Węzeł {} nie odpowiada od {} min.",
+        "online": "Węzeł {} znów działa.",
     },
     "en": {
         "title": "Radio chat",
@@ -42,8 +42,8 @@ _TEXTS = {
         "failed": "Reply not sent",
         "old": "This reply came too late. Open the chat and send it again.",
         "too_long": "The message is too long.",
-        "offline": "The radio node has not responded for {} min.",
-        "online": "The radio node is back.",
+        "offline": "Node {} has not responded for {} min.",
+        "online": "Node {} is back.",
     },
 }
 
@@ -62,16 +62,17 @@ class Notifier:
         self._chat = chat
         self._replies: OrderedDict[str, tuple[str, str]] = OrderedDict()
         self._shown: set[tuple[str, str]] = set()
-        self._timer: CALLBACK_TYPE | None = None
-        self._offline = False
+        self._timers: dict[str, CALLBACK_TYPE] = {}
+        self._offline: set[str] = set()
         self._unsub = hass.bus.async_listen("mobile_app_notification_action", self._on_action)
 
     @callback
     def async_close(self) -> None:
         """Przestań słuchać."""
         self._unsub()
-        if self._timer:
-            self._timer()
+        for cancel in self._timers.values():
+            cancel()
+        self._timers.clear()
 
     def _text(self, key: str) -> str:
         return _TEXTS["pl" if self._hass.config.language == "pl" else "en"][key]
@@ -97,7 +98,7 @@ class Notifier:
             if user is None or not user.is_active or not self._chat.allowed(user, conv):
                 continue
             reason = logic.notify_reason(
-                self._chat.prefs(user), conv, msg, self._chat.node.node_name, self._chat.settings["alarm"]
+                self._chat.prefs(user), conv, msg, self._chat.names, self._chat.settings["alarm"]
             )
             if reason:
                 await self._send(user_id, phone, conv, name, msg, reason)
@@ -168,31 +169,32 @@ class Notifier:
     # ---- węzeł ----
 
     @callback
-    def async_link(self, online: bool) -> None:
+    def async_link(self, node: MeshCore) -> None:
         """Węzeł połączył się albo zniknął. Krótkie przerwy pomijamy."""
-        if self._timer:
-            self._timer()
-            self._timer = None
-        if online:
-            if self._offline:
-                self._offline = False
-                self._hass.async_create_task(self._async_admins(self._text("online")))
+        tag = node.tag
+        if cancel := self._timers.pop(tag, None):
+            cancel()
+        if node.online:
+            if tag in self._offline:
+                self._offline.discard(tag)
+                message = self._text("online").format(node.node_name)
+                self._hass.async_create_task(self._async_admins(message, tag))
             return
         minutes = self._chat.settings["offline"]
 
         async def check(_now: Any) -> None:
-            self._timer = None
-            if not self._chat.node.online:
-                self._offline = True
-                await self._async_admins(self._text("offline").format(minutes))
+            self._timers.pop(tag, None)
+            if not node.online:
+                self._offline.add(tag)
+                await self._async_admins(self._text("offline").format(node.node_name, minutes), tag)
 
-        if not self._offline:
-            self._timer = async_call_later(self._hass, minutes * 60, check)
+        if tag not in self._offline:
+            self._timers[tag] = async_call_later(self._hass, minutes * 60, check)
 
-    async def _async_admins(self, message: str) -> None:
+    async def _async_admins(self, message: str, tag: str) -> None:
         for user_id in list(self._chat.settings["accounts"]):
             user = await self._hass.auth.async_get_user(user_id)
             if not user or not user.is_admin or not self._chat.prefs(user)["notify"]["offline"]:
                 continue
             if phone := self._phone(user_id):
-                await self._notify(phone, message, self._text("title"), {"tag": "mesh_radio_chat_node"})
+                await self._notify(phone, message, self._text("title"), {"tag": f"mesh_radio_chat_node_{tag}"})

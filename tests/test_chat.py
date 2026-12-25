@@ -5,6 +5,7 @@ from datetime import datetime
 import importlib
 from pathlib import Path
 import sys
+import time
 import types
 import unittest
 from unittest.mock import MagicMock
@@ -67,10 +68,12 @@ KEY = "abcdefabcdef"
 class Node:
     """Węzeł na niby: zapamiętuje, co poszłoby w radio."""
 
-    node_name = "WEZEL"
     online = True
+    entry_id = "wpis"
 
-    def __init__(self):
+    def __init__(self, tag="aaaaaa", name="WEZEL"):
+        self.tag, self.node_name = tag, name
+        self.ids = "s" if tag == "aaaaaa" else tag
         self.channels = {"Public": 0, "Rodzina": 1, "#wlkp": 2}
         self.relays = {"aa11" + "0" * 60: "Wieża"}
         self.sent = []
@@ -110,7 +113,7 @@ class Node:
         await asyncio.sleep(0)
         if self.answer == "ok":
             self.sent.append((data, text))
-            self.on["message_sent"]({**data, "message": text, "send_id": f"s{len(self.sent)}"})
+            self.on["message_sent"]({**data, "message": text, "send_id": f"{self.ids}{len(self.sent)}"})
         elif self.answer == "event":
             self.on["message_send_failed"]({**data, "reason": "not_connected"})
         elif self.answer == "raise":
@@ -130,7 +133,7 @@ class ChatTest(unittest.IsolatedAsyncioTestCase):
         self.node = Node()
         self.hass = MagicMock()
         self.hass.loop = asyncio.get_running_loop()
-        self.chat = chat_module.Chat(self.hass, self.node)
+        self.chat = chat_module.Chat(self.hass, [self.node])
         await self.chat.async_start()
         await self.chat.async_set_settings(
             {"accounts": {"ala": {"channels": ["Rodzina"]}}, "regions": {"#wlkp": "wlkp"}}
@@ -300,12 +303,51 @@ class ChatTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_restart_and_delete(self):
         await self.chat.async_send(ADMIN, "mc:c:Rodzina", "hej")
-        again = chat_module.Chat(self.hass, Node())
+        again = chat_module.Chat(self.hass, [Node()])
         await again.async_start()
         msg = again.async_messages(ALA, "mc:c:Rodzina", None)["messages"][0]
         self.assertEqual(msg["x"], {"end": True, "old": True})
         await again.async_delete([msg["i"]])
         self.assertEqual(again.async_messages(ADMIN, "mc:c:Rodzina", None)["messages"], [])
+
+    async def test_two_nodes(self):
+        first, second = Node(), Node("bbbbbb", "DRUGI")
+        second.channels = {"Rodzina": 4, "#daleko": 5}
+        chat = chat_module.Chat(self.hass, [first, second])
+        await chat.async_start()
+        find = lambda conv: chat.async_messages(ADMIN, conv, None)["messages"]  # noqa: E731
+        heard = {"message_type": "channel", "channel": "Rodzina", "message": "hej", "sender_name": "Ktoś"}
+        for node in (first, second):
+            node.on["message"](heard)
+        self.assertEqual([msg["w"] for msg in find("mc:c:Rodzina")], ["aaaaaa"])
+        # Ten sam tekst jeszcze raz to nowa wiadomość, a drugi węzeł znów ją tylko powtarza
+        for node in (second, first):
+            node.on["message"](heard)
+        self.assertEqual([msg["w"] for msg in find("mc:c:Rodzina")], ["aaaaaa", "bbbbbb"])
+        # Własnej wiadomości usłyszanej drugim węzłem też nie powtarzamy
+        await chat.async_send(ADMIN, "mc:c:Rodzina", "moja")
+        second.on["message"]({**heard, "message": "moja", "sender_name": "WEZEL"})
+        self.assertEqual([msg["m"] for msg in find("mc:c:Rodzina")], ["hej", "hej", "moja"])
+
+        convs = {conv["name"]: conv for conv in chat.async_state(ADMIN)["convs"]}
+        self.assertEqual((convs["Rodzina"]["nodes"], convs["Rodzina"]["via"]), (["aaaaaa", "bbbbbb"], "aaaaaa"))
+        self.assertEqual((convs["#daleko"]["via"], convs["#daleko"]["limit"]), ("bbbbbb", 160 - len("DRUGI: ")))
+        await chat.async_send(ADMIN, "mc:c:#daleko", "hej")
+        await chat.async_send(ADMIN, "mc:c:Rodzina", "przez drugi", None, "bbbbbb")
+        await chat.async_set_prefs(ADMIN, {"via": {"mc:c:Rodzina": "bbbbbb"}})
+        await chat.async_send(ADMIN, "mc:c:Rodzina", "zapamiętany")
+        self.assertEqual([text for _, text in second.sent], ["hej", "przez drugi", "zapamiętany"])
+        self.assertEqual(second.sent[1][0]["channel_idx"], 4)
+        # Wybrany węzeł bez tego kanału: nadaje ten, który go ma
+        await chat.async_send(ADMIN, "mc:c:Public", "hej", None, "bbbbbb")
+        self.assertEqual(first.sent[-1][1], "hej")
+
+    async def test_old_history_goes_to_the_first_node(self):
+        hour = str(int(time.time() // 3600))
+        saved["mesh_radio_chat.history"] = {"messages": {}, "radio": {"aa11": {hour: [2.0, 1]}}}
+        chat = chat_module.Chat(self.hass, [Node(), Node("bbbbbb", "DRUGI")])
+        await chat.async_start()
+        self.assertEqual([len(item.radio.data) for item in chat.stations.values()], [1, 0])
 
     async def test_import_twice(self):
         now = datetime.now().astimezone().isoformat(timespec="seconds")

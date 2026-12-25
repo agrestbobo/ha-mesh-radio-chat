@@ -18,6 +18,7 @@ section.talk{flex:1;min-width:0;display:flex;flex-direction:column;min-height:0}
 .head{display:flex;align-items:center;gap:10px;padding:10px 16px;border-bottom:1px solid var(--divider-color)}.head div{flex:1;min-width:0}h2{margin:0;font-size:18px;font-weight:500;overflow-wrap:anywhere}
 .filters{display:flex;gap:6px}.filters .chip{flex:1;min-height:44px;padding:0 6px;font-weight:500}
 .items{display:flex;flex-direction:column;gap:6px}
+.group{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:40px}.group:not(:first-child){margin-top:4px}.fold{display:flex;align-items:center;gap:8px;background:none;border:0;padding:8px 0;font-size:14px;font-weight:500;color:var(--secondary-text-color)}.fold:disabled{opacity:1}.item[draggable=true]{cursor:grab}.item.over{border-color:var(--primary-color);border-style:dashed}
 .item{text-align:left;background:var(--ha-card-background,var(--card-background-color));border:1px solid var(--divider-color);border-radius:12px;padding:10px 14px;display:flex;flex-direction:column;gap:4px;width:100%;min-height:44px;justify-content:center}
 .item[aria-current=true]{border-color:var(--primary-color)}.item.alarm{background:var(--c-alarm);color:var(--c-alarm-text)}.item.alarm .muted{color:inherit}
 .top{display:flex;align-items:center;gap:8px;width:100%}.top b{font-weight:500;overflow-wrap:anywhere}.unread .top b{font-weight:700}.top time{margin-left:auto;font-size:13px;color:var(--secondary-text-color);flex:none}.alarm .top time{color:inherit}
@@ -131,8 +132,15 @@ class Panel extends HTMLElement {
     this._header1.replaceChildren(
       el("button", { class: "menu", type: "button", "aria-label": t("menu"), onclick: () => this.dispatchEvent(new Event("hass-toggle-menu", { bubbles: true, composed: true })) }, icon("M4 6h16M4 12h16M4 18h16")),
       el("h1", {}, t("title")), ...(state.user.admin ? [el("nav", { role: "tablist" }, tab("chat"), tab("node", "nodeTab"), tab("settings"))] : [el("span", { style: "flex:1" })]),
-      el("span", { class: "node" }, el("span", { class: `dot${state.node.online ? " on" : ""}` }), t(state.node.online ? "online" : "offline")),
+      this._nodes(),
     );
+  }
+
+  _nodes() {
+    const { nodes } = this._client.state;
+    const on = nodes.filter((node) => node.online).length;
+    return el("span", { class: "node", title: nodes.map((node) => `${node.name}: ${t(node.online ? "online" : "offline")}`).join("\n") }, el("span", { class: `dot${on === nodes.length ? " on" : ""}` }),
+      nodes.length > 1 ? `${t("nodesOn")}: ${on} / ${nodes.length}` : t(on ? "online" : "offline"));
   }
 
   _switch(tab) {
@@ -187,16 +195,63 @@ class Panel extends HTMLElement {
   }
 
   _items() {
-    if (!this._built || this._tab !== "chat") return;
+    // Nowa wiadomość w trakcie przeciągania nie może zabrać rozmowy spod kursora
+    if (!this._built || this._tab !== "chat" || this._drag) return;
     const { state } = this._client;
     this._filters.replaceChildren(...["all", "new", "private"].map((id) => el("button", { class: "chip", type: "button", "aria-pressed": String(this._filter === id), onclick: () => { this._filter = id; this._items(); } }, t(id))));
     const query = this._searchField.value.trim();
     if (query.length > 1 && this._found) { this._list.replaceChildren(...this._results()); return; }
-    const convs = W.sortConvs(state, W.filterConvs(state, this._filter)).filter((conv) => conv.name.toLowerCase().includes(query.toLowerCase()));
-    this._list.replaceChildren(...(convs.length ? convs.map((conv) => this._item(conv)) : [el("p", { class: "muted" }, t(state.convs.length ? "empty" : "noAccess"))]));
+    const convs = W.filterConvs(state, this._filter).filter((conv) => conv.name.toLowerCase().includes(query.toLowerCase()));
+    this._list.replaceChildren(...(convs.length ? this._grouped(convs, !query && this._filter === "all") : [el("p", { class: "muted" }, t(state.convs.length ? "empty" : "noAccess"))]));
   }
 
-  _item(conv) {
+  // Nagłówki tylko wtedy, gdy jest co dzielić. Przy filtrze i szukaniu nic nie jest zwinięte
+  _grouped(convs, folding) {
+    const { state } = this._client, { prefs } = state;
+    const { alarm, groups } = W.groupConvs(state, convs);
+    const save = (change) => this._client.setPrefs(change).catch(() => {});
+    return [...alarm.map((conv) => this._item(conv)), ...groups.flatMap(({ id, own, convs: items }) => {
+      const closed = folding && prefs.closed.includes(id) && groups.length > 1;
+      const unread = items.filter((conv) => W.modeOf(prefs, conv) !== "muted").reduce((sum, conv) => sum + conv.unread, 0);
+      const quiet = items.reduce((sum, conv) => sum + conv.unread, 0) - unread;
+      const head = groups.length > 1 && el("div", { class: "group" },
+        el("button", { class: "fold", type: "button", disabled: !folding, "aria-expanded": String(!closed), onclick: () => save({ closed: closed ? prefs.closed.filter((item) => item !== id) : [...prefs.closed, id] }) },
+          el("span", { "aria-hidden": "true" }, closed ? "▸" : "▾"), t(`g_${id}`), closed && unread > 0 && el("span", { class: "badge" }, String(unread)), closed && !unread && quiet > 0 && el("span", { class: "badge quiet" }, String(quiet))),
+        !closed && items.length > 1 && el("button", { class: "link", type: "button", title: t("sortTitle"), onclick: () => save(own ? { sort: { ...prefs.sort, [id]: "new" } } : { sort: { ...prefs.sort, [id]: "own" }, order: this._order(id, items) }) }, t(own ? "byOwn" : "byNew")));
+      return [head, ...(closed ? [] : items.map((conv) => this._item(conv, own && folding && { id, items })))].filter(Boolean);
+    })];
+  }
+
+  // Kolejność całej listy: ta grupa na nowo, pozostałe bez zmian
+  _order(id, items) {
+    const { state } = this._client, ids = items.map((conv) => conv.id);
+    return [...state.prefs.order.filter((conv) => !ids.includes(conv)), ...ids];
+  }
+
+  _dragging(node, conv, { id, items }) {
+    node.draggable = true;
+    node.addEventListener("dragstart", (ev) => { this._drag = { id, conv }; ev.dataTransfer.effectAllowed = "move"; ev.dataTransfer.setData("text/plain", conv.name); });
+    node.addEventListener("dragend", () => { this._drag = null; this._items(); });
+    node.addEventListener("dragover", (ev) => { if (this._drag?.id === id) { ev.preventDefault(); node.classList.add("over"); } });
+    node.addEventListener("dragleave", () => node.classList.remove("over"));
+    node.addEventListener("drop", (ev) => {
+      ev.preventDefault();
+      const moved = this._drag?.conv;
+      if (!moved || moved.id === conv.id) return;
+      const from = items.findIndex((item) => item.id === moved.id), to = items.findIndex((item) => item.id === conv.id);
+      const list = items.filter((item) => item.id !== moved.id);
+      list.splice(list.findIndex((item) => item.id === conv.id) + (from < to ? 1 : 0), 0, items[from]);
+      this._client.setPrefs({ order: this._order(id, list) }).catch(() => {});
+    });
+    return node;
+  }
+
+  _item(conv, own) {
+    const node = this._entry(conv);
+    return own ? this._dragging(node, conv, own) : node;
+  }
+
+  _entry(conv) {
     const { state } = this._client;
     const muted = W.modeOf(state.prefs, conv) === "muted", alarm = W.alarmFresh(state, conv);
     const preview = conv.last && !muted && (conv.unread || alarm || !state.prefs.collapse);
@@ -252,7 +307,7 @@ class Panel extends HTMLElement {
     const field = el("input", { class: "field", type: "search", placeholder: t("findPerson"), "aria-label": t("findPerson"), oninput: () => draw() });
     const draw = () => list.replaceChildren(...people.filter((person) => person.name.toLowerCase().includes(field.value.trim().toLowerCase())).slice(0, 30).map((person) => el("button", { class: "item", type: "button", onclick: async () => {
       if (!person.added) {
-        try { await this._client.call("node", { action: "add_contact", key: person.key }); } catch (err) { error.textContent = W.problem(err); return; }
+        try { await this._client.call("node", { action: "add_contact", key: person.key, node: person.node }); } catch (err) { error.textContent = W.problem(err); return; }
         person.added = true;
         draw();
         return;
@@ -284,13 +339,21 @@ class Panel extends HTMLElement {
     const toggle = (key, label, help) => el("label", { class: "row" }, el("span", {}, t(label), help && el("span", { class: "muted" }, el("br"), t(help))), el("input", { type: "checkbox", class: "sw", checked: prefs[key], onchange: (ev) => save({ [key]: ev.target.checked }) }));
     const choice = (label, value, options, change) => el("label", { class: "row" }, el("span", {}, label), el("select", { class: "field", onchange: (ev) => change(ev.target.value) }, options.map(([id, name]) => el("option", { value: id, selected: id === value }, name))));
     const size = el("span", {}, `${t("size")}: ${prefs.size} px`);
+    const group = conv && W.groupOf(state, conv);
     const move = (step) => {
-      const order = W.sortConvs(state, state.convs).map((item) => item.id);
-      const from = order.indexOf(conv.id), to = from + step;
-      if (to < 0 || to >= order.length) return;
-      [order[from], order[to]] = [order[to], order[from]];
-      save({ order });
+      const items = W.sortConvs(state, state.convs.filter((item) => W.groupOf(state, item) === group && !this._client.extra.has(item.id)), prefs.sort[group] === "own");
+      const from = items.findIndex((item) => item.id === conv.id), to = from + step;
+      if (to < 0 || to >= items.length) return;
+      [items[from], items[to]] = [items[to], items[from]];
+      save({ order: this._order(group, items), sort: { ...prefs.sort, [group]: "own" } });
     };
+    const moveGroup = (id, step) => {
+      const groups = [...prefs.groups], from = groups.indexOf(id), to = from + step;
+      if (to < 0 || to >= groups.length) return;
+      [groups[from], groups[to]] = [groups[to], groups[from]];
+      save({ groups });
+    };
+    const arrows = (run) => el("span", { class: "pair" }, el("button", { class: "chip", type: "button", onclick: () => run(-1) }, t("up")), el("button", { class: "chip", type: "button", onclick: () => run(1) }, t("down")));
     // Kolor startowy w okienku wyboru: to, co widać teraz
     const shown = (key) => {
       const probe = el("span", { style: `color:var(--c-${key})` });
@@ -305,7 +368,9 @@ class Panel extends HTMLElement {
       toggle("details", "showDetails"), toggle("collapse", "collapse", "collapseHelp"),
       choice(t("startFilter"), prefs.filter, ["all", "new", "private"].map((id) => [id, t(id)]), (filter) => save({ filter })),
       conv && !this._client.extra.has(conv.id) && el("div", { class: "stack" }, choice(`${conv.name}: ${t("thisChat")}`, W.modeOf(prefs, conv), ["normal", "muted", "hidden"].map((id) => [id, t(id)]), (mode) => save({ modes: { ...prefs.modes, [conv.id]: mode } })), el("span", { class: "muted" }, t("modeHelp"))),
-      conv && !this._client.extra.has(conv.id) && el("div", { class: "row" }, el("span", {}, `${conv.name}: ${t("place")}`), el("span", { class: "pair" }, el("button", { class: "chip", type: "button", onclick: () => move(-1) }, t("up")), el("button", { class: "chip", type: "button", onclick: () => move(1) }, t("down")))),
+      conv && !this._client.extra.has(conv.id) && el("div", { class: "row" }, el("span", {}, `${conv.name}: ${t("place")}`), arrows(move)),
+      conv?.public && el("label", { class: "row" }, el("span", {}, `${conv.name}: ${t("inTest")}`), el("input", { type: "checkbox", class: "sw", checked: group === "test", onchange: (ev) => save({ test: ev.target.checked ? [...prefs.test, conv.id] : prefs.test.filter((id) => id !== conv.id) }) })),
+      el("div", { class: "stack" }, el("span", {}, t("groups")), prefs.groups.map((id) => el("div", { class: "row" }, el("span", {}, t(`g_${id}`)), arrows((step) => moveGroup(id, step)))), el("span", { class: "muted" }, t("dragHelp"))),
       ...(state.phone ? [["direct", "nDirect", state.user.admin], ["mention", "nMention", true], ["alarm", "nAlarm", state.convs.some((item) => item.name === state.alarm.channel)], ["offline", "nOffline", state.user.admin]]
         .filter(([, , on]) => on).map(([key, label]) => el("label", { class: "row" }, el("span", {}, t(label)), el("input", { type: "checkbox", class: "sw", checked: prefs.notify[key], onchange: (ev) => save({ notify: { ...prefs.notify, [key]: ev.target.checked } }) }))) : [el("p", { class: "muted stack" }, t("nNone"))]),
       state.phone && conv && !conv.private && el("label", { class: "row" }, el("span", {}, `${t("nChannel")}: ${conv.name}`), el("input", { type: "checkbox", class: "sw", checked: prefs.notify.convs[conv.id] ?? !conv.public, onchange: (ev) => save({ notify: { ...prefs.notify, convs: { ...prefs.notify.convs, [conv.id]: ev.target.checked } } }) })),

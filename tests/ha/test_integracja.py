@@ -2,7 +2,7 @@
 
 from datetime import timedelta
 
-from pytest_homeassistant_custom_component.common import async_fire_time_changed
+from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed
 
 from homeassistant import config_entries
 from homeassistant.core import Context
@@ -19,10 +19,28 @@ async def ask(client, command, **data):
 async def test_adding(hass, radio):
     flow = await hass.config_entries.flow.async_init("mesh_radio_chat", context={"source": config_entries.SOURCE_USER})
     assert flow["type"] == "form"
-    done = await hass.config_entries.flow.async_configure(flow["flow_id"], {"node": radio[0].entry_id})
+    done = await hass.config_entries.flow.async_configure(flow["flow_id"], {"nodes": []})
+    assert done["errors"] == {"nodes": "no_choice"}
+    done = await hass.config_entries.flow.async_configure(flow["flow_id"], {"nodes": [radio[0].entry_id]})
     await hass.async_block_till_done()
     assert done["type"] == "create_entry"
     assert "mesh-radio-chat" in hass.data["frontend_panels"]
+
+
+async def test_changing_nodes(hass, chat, radio):
+    """Wpis z wersji 0.1.2 ma jeszcze jeden węzeł w polu „node”."""
+    second = MockConfigEntry(domain="meshcore", title="DRUGI", data={"name": "DRUGI", "pubkey": "D" * 64})
+    second.mock_state(hass, config_entries.ConfigEntryState.LOADED)
+    second.add_to_hass(hass)
+    flow = await chat.start_reconfigure_flow(hass)
+    done = await hass.config_entries.flow.async_configure(
+        flow["flow_id"], {"nodes": [radio[0].entry_id, second.entry_id]}
+    )
+    await hass.async_block_till_done()
+    assert (done["type"], done["reason"]) == ("abort", "reconfigure_successful")
+    assert chat.title == "WEZEL, DRUGI"
+    assert [item.node.node_name for item in hass.data["mesh_radio_chat"].stations.values()] == ["WEZEL", "DRUGI"]
+    assert list(hass.data["mesh_radio_chat"].stations)[1] == "dddddd"
 
 
 async def test_adding_without_meshcore(hass):
@@ -83,7 +101,7 @@ async def test_channels_arriving_late(hass, chat, radio, hass_ws_client):
     names.append("#pozny")
     async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=6))
     await hass.async_block_till_done()
-    assert data.node.channels["#pozny"] == 3
+    assert data.station().node.channels["#pozny"] == 3
     # Kanał, którego jeszcze nie było: wysyłka sprawdza go od razu
     names.append("#nowszy")
     admin = await hass_ws_client(hass)
@@ -169,7 +187,7 @@ async def test_node(hass, chat, hass_ws_client):
     assert (info["name"], info["tx"], info["tx_max"], info["auto"]) == ("NOWY WEZEL", 16, 22, "all")
     # PIN Bluetooth nie może trafić do przeglądarki
     assert "123456" not in str(answer)
-    assert hass.data["mesh_radio_chat"].node.node_name == "NOWY WEZEL"
+    assert hass.data["mesh_radio_chat"].station().node.node_name == "NOWY WEZEL"
     commands = hass.data["test_commands"]
     commands.clear()
     assert (await ask(admin, "node_set", name="tx", value=20))["success"]

@@ -2,15 +2,26 @@
   "config": {
     "step": {
       "user": {
-        "title": "Radio node",
-        "description": "The chat uses the node from the MeshCore integration. Unofficial project.",
+        "title": "Radio nodes",
+        "description": "The chat uses nodes from the MeshCore integration. The first one sends by default. Unofficial project.",
         "data": {
-          "node": "Node"
+          "nodes": "Nodes"
+        }
+      },
+      "reconfigure": {
+        "title": "Radio nodes",
+        "description": "The chat uses nodes from the MeshCore integration. The first one sends by default. Unofficial project.",
+        "data": {
+          "nodes": "Nodes"
         }
       }
     },
     "abort": {
-      "no_meshcore": "Add the MeshCore integration first and connect a node."
+      "no_meshcore": "Add the MeshCore integration first and connect a node.",
+      "reconfigure_successful": "Saved. The history stays."
+    },
+    "error": {
+      "no_choice": "Select at least one node."
     }
   },
   "services": {

@@ -14,7 +14,7 @@
     last: ["Ile ostatnich wiadomości", "How many recent messages"], quiet: ["Pokazuj wyciszone osobno", "Show muted separately"],
     empty: ["Gdy nie ma nowych", "When there is nothing new"], tap: ["Dotknięcie otwiera czat", "Tap opens the chat"],
     conv: ["Kanał lub kontakt", "Channel or contact"], count: ["Ile wiadomości", "How many messages"], write: ["Pisanie", "Writing"], height: ["Wysokość", "Height"],
-    show: ["Co pokazać", "What to show"], chart: ["Wykres przekaźników", "Repeater chart"], hours: ["Zakres wykresu", "Chart range"],
+    show: ["Co pokazać", "What to show"], node: ["Węzeł", "Node"], chart: ["Wykres przekaźników", "Repeater chart"], hours: ["Zakres wykresu", "Chart range"],
   };
   const list = (options, multiple = false) => ({ select: { options: options.map(([value, a, b]) => ({ value, label: say(a, b) })), mode: "dropdown", multiple } });
   const slider = (min, max, unit) => ({ number: { min, max, mode: "slider", unit_of_measurement: unit } });
@@ -176,6 +176,7 @@ mesh-radio-chat-conversation{flex:1;margin:0 -16px -14px}`;
     static getConfigForm() {
       return form([
         { name: "show", selector: list([["battery_percentage", "Bateria", "Battery"], ["noise_floor", "Szum tła", "Noise floor"], ["last_snr", "Ostatni SNR", "Last SNR"], ["last_rssi", "Ostatni RSSI", "Last RSSI"], ["nb_recv", "Odebrane", "Received"], ["nb_sent", "Nadane", "Sent"]], true) },
+        ...((window.meshRadioChat?.state?.nodes || []).length > 1 ? [{ name: "node", selector: list(window.meshRadioChat.state.nodes.map((node) => [node.tag, node.name, node.name])) }] : []),
         { name: "chart", selector: { boolean: {} } }, { name: "hours", selector: list([["24", "24 godziny", "24 hours"], ["72", "3 dni", "3 days"], ["168", "7 dni", "7 days"]]) },
       ]);
     }
@@ -186,9 +187,11 @@ mesh-radio-chat-conversation{flex:1;margin:0 -16px -14px}`;
     connectedCallback() { super.connectedCallback(); this._timer = setInterval(() => this._relays(), 300000); }
     disconnectedCallback() { super.disconnectedCallback(); clearInterval(this._timer); }
 
+    get _node() { const nodes = this._client.state?.nodes; return nodes?.find((node) => node.tag === this._config.node) || nodes?.[0]; }
+
     // Stany encji zmieniają się często, więc rysujemy tylko, gdy zmieniła się pokazywana wartość
     _states() {
-      const ids = this._client.state?.node.entities;
+      const ids = this._node?.entities;
       const stamp = ids && JSON.stringify(Object.values(ids).map((id) => this._hass.states[id]?.state));
       if (stamp && stamp !== this._last) { this._last = stamp; this._draw(); }
     }
@@ -201,7 +204,7 @@ mesh-radio-chat-conversation{flex:1;margin:0 -16px -14px}`;
 
     async _relays() {
       if (!this._client?.state || !this._config.chart) return;
-      try { this._rows = await this._client.call("radio", { hours: Number(this._config.hours) }); } catch (err) { this._rows = null; }
+      try { this._rows = await this._client.call("radio", { hours: Number(this._config.hours), node: this._node.tag }); } catch (err) { this._rows = null; }
       this._draw();
     }
 
@@ -210,13 +213,13 @@ mesh-radio-chat-conversation{flex:1;margin:0 -16px -14px}`;
       const { state } = this._client;
       const { el } = W;
       if (!state) { this._trouble(); return; }
-      const values = VALUES.filter(([key]) => config.show.includes(key) && this._hass.states[state.node.entities[key]]).map(([key, label]) => {
-        const entity = this._hass.states[state.node.entities[key]];
+      const values = VALUES.filter(([key]) => config.show.includes(key) && this._hass.states[this._node.entities[key]]).map(([key, label]) => {
+        const entity = this._hass.states[this._node.entities[key]];
         return el("button", { type: "button", onclick: () => this.dispatchEvent(new CustomEvent("hass-more-info", { bubbles: true, composed: true, detail: { entityId: entity.entity_id } })) },
           el("span", { class: "muted" }, W.t(label)), el("b", {}, this._hass.formatEntityState?.(entity) ?? entity.state));
       });
       this._card(
-        el("div", { class: "title" }, el("span", {}, `${state.node.name || W.t("radio")}`), el("span", { class: "muted", style: "display:flex;align-items:center;gap:8px" }, el("span", { class: `dot${state.node.online ? " on" : ""}` }), W.t(state.node.online ? "online" : "offline"))),
+        el("div", { class: "title" }, el("span", {}, `${this._node.name || W.t("radio")}`), el("span", { class: "muted", style: "display:flex;align-items:center;gap:8px" }, el("span", { class: `dot${this._node.online ? " on" : ""}` }), W.t(this._node.online ? "online" : "offline"))),
         values.length > 0 && el("div", { class: "values" }, values),
         config.chart && this._rows && el("div", { style: "margin-top:12px" }, el("p", { class: "muted" }, W.t("snr")), this._S.relayRows(this._rows, Number(config.hours))),
       );

@@ -12,7 +12,7 @@ from homeassistant.helpers.service import async_register_admin_service
 from homeassistant.helpers.typing import ConfigType
 
 from .chat import Chat
-from .const import CONF_NODE, DOMAIN
+from .const import CONF_NODE, CONF_NODES, DOMAIN
 from .meshcore import MeshCore
 from .panel import async_hide_panel, async_setup_panel, async_show_panel
 
@@ -41,8 +41,10 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    """Uruchom czat dla wybranego węzła."""
-    chat = Chat(hass, MeshCore(hass, entry.data[CONF_NODE]))
+    """Uruchom czat dla wybranych węzłów."""
+    # Do wersji 0.1.2 był tylko jeden węzeł
+    nodes = entry.data.get(CONF_NODES) or [entry.data[CONF_NODE]]
+    chat = Chat(hass, [MeshCore(hass, node) for node in nodes])
     await chat.async_start()
     hass.data[DOMAIN] = chat
     await async_show_panel(hass)

@@ -78,7 +78,7 @@ class LogicTest(unittest.TestCase):
     def test_notifications(self):
         def why(conv, msg, **choice):
             prefs = {"notify": {**logic.DEFAULT_PREFS["notify"], **choice}}
-            return logic.notify_reason(prefs, conv, {"m": "hej", "s": "x", **msg}, "WEZEL", "#emergency")
+            return logic.notify_reason(prefs, conv, {"m": "hej", "s": "x", **msg}, ("WEZEL",), "#emergency")
 
         self.assertEqual(why("mc:d:abc", {}), "direct")
         self.assertIsNone(why("mc:d:abc", {}, direct=False))

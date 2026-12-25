@@ -107,7 +107,7 @@ class Nodes:
         """Przygotuj pamięć."""
         self._hass = hass
         self._node = node
-        self._store: Store[dict[str, Any]] = Store(hass, 1, f"{DOMAIN}.nodes", private=True)
+        self._store: Store[dict[str, Any]] = Store(hass, 1, f"{DOMAIN}.nodes.{node.tag}", private=True)
         self._saved: dict[str, dict[str, Any]] = {}
         self._lock = asyncio.Lock()
         self._pending: tuple[str, asyncio.Future[str]] | None = None

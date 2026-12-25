@@ -75,6 +75,13 @@ class MeshCore:
             self._unsubs.pop()()
 
     @property
+    def tag(self) -> str:
+        """Krótki, stały znacznik węzła w historii. Z klucza, bo wpis MeshCore można dodać od nowa."""
+        entry = self._hass.config_entries.async_get_entry(self.entry_id)
+        key = str(entry.data.get("pubkey") or "").lower() if entry else ""
+        return key[:6] or self.entry_id[-6:].lower()
+
+    @property
     def node_name(self) -> str:
         """Nazwa węzła w sieci."""
         if self._name:

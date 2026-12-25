@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Callable
 from datetime import timedelta
+from functools import partial
 import logging
 import time
 from typing import Any
@@ -33,14 +34,26 @@ _SEARCH = 60
 SETTLE = (5, 10, 15, 30, 60, 120)  # sekundy między sprawdzeniami kanałów po starcie
 
 
-class Chat:
-    """Czat jednego węzła, wspólny dla wszystkich kont."""
+class Station:
+    """Jeden węzeł razem z jego pomiarami i zarządzaniem."""
 
     def __init__(self, hass: HomeAssistant, node: MeshCore) -> None:
-        """Przygotuj pamięć."""
-        self.hass = hass
+        """Połącz to, co dotyczy jednego węzła."""
+        self.tag = node.tag
         self.node = node
         self.radio = Radio()
+        self.manager = Nodes(hass, node)
+
+
+class Chat:
+    """Czat wspólny dla wszystkich węzłów i kont."""
+
+    def __init__(self, hass: HomeAssistant, nodes: list[MeshCore]) -> None:
+        """Przygotuj pamięć."""
+        self.hass = hass
+        self.stations = {station.tag: station for station in (Station(hass, node) for node in nodes)}
+        self._first = next(iter(self.stations.values()))
+        self._heard: dict[str, set[str]] = {}
         self.settings: dict[str, Any] = dict(logic.DEFAULT_SETTINGS)
         self._users: dict[str, dict[str, Any]] = {}
         self._messages: dict[str, list[dict[str, Any]]] = {}
@@ -54,13 +67,74 @@ class Chat:
         self._notifier: Notifier | None = None
         self._settling: CALLBACK_TYPE | None = None
         self._stopped = False
-        self.nodes = Nodes(hass, node)
+
+    # ---- węzły ----
+
+    def station(self, tag: str | None = None) -> Station:
+        """Węzeł o podanym znaczniku, a bez niego pierwszy."""
+        if tag is None:
+            return self._first
+        if tag not in self.stations:
+            raise NetworkError("no_node")
+        return self.stations[tag]
+
+    @property
+    def names(self) -> tuple[str, ...]:
+        """Nazwy własnych węzłów."""
+        return tuple(station.node.node_name for station in self.stations.values() if station.node.node_name)
+
+    def _relays(self) -> dict[str, str]:
+        found: dict[str, str] = {}
+        for station in self.stations.values():
+            found |= station.node.relays
+        return found
+
+    def contact(self, key: str) -> dict[str, Any] | None:
+        """Kontakt znany któremukolwiek węzłowi."""
+        return next((found for item in self.stations.values() if (found := item.node.contact(key))), None)
+
+    def people(self) -> list[dict[str, Any]]:
+        """Osoby ze wszystkich węzłów. node = gdzie dodać albo skąd pisać."""
+        found: dict[str, dict[str, Any]] = {}
+        for tag, station in self.stations.items():
+            for person in station.node.people():
+                if person["key"] not in found or (person["added"] and not found[person["key"]]["added"]):
+                    found[person["key"]] = {**person, "node": tag}
+        return sorted(found.values(), key=lambda item: (not item["added"], item["name"].lower()))
+
+    def _able(self, conv: str) -> list[Station]:
+        """Węzły, które mają ten kanał albo kontakt."""
+        name = logic.channel_name(conv)
+        return [
+            station
+            for station in self.stations.values()
+            if (station.node.contact(conv[5:]) is not None if name is None else name in station.node.channels)
+        ]
+
+    def _pick(self, user: User, conv: str, wanted: str | None = None) -> Station:
+        """Przez który węzeł nadać: wybrany, w prywatnej ten z ostatniej wiadomości, potem pierwszy działający."""
+        able = self._able(conv) or [self._first]
+        last = None
+        if logic.channel_name(conv) is None:
+            last = next((msg["w"] for msg in reversed(self._messages.get(conv, [])) if msg.get("w")), None)
+        for tag in (wanted, self.prefs(user)["via"].get(conv), last):
+            if found := next((station for station in able if station.tag == tag), None):
+                return found
+        return next((station for station in able if station.node.online), able[0])
+
+    async def _refresh(self, force: bool = False) -> bool:
+        changed = False
+        for station in self.stations.values():
+            changed = await station.node.async_refresh(force) or changed
+        return changed
 
     async def async_start(self) -> None:
         """Wczytaj dane i zacznij słuchać."""
         history = await self._history.async_load() or {}
         self._messages = history.get("messages", {})
-        self.radio.data = history.get("radio", {})
+        radios = history.get("radios") or {self._first.tag: history.get("radio", {})}
+        for tag, station in self.stations.items():
+            station.radio.data = radios.get(tag, {})
         config = await self._config.async_load() or {}
         self.settings = {**logic.DEFAULT_SETTINGS, **config.get("settings", {})}
         self._users = config.get("users", {})
@@ -69,20 +143,21 @@ class Chat:
                 # Po restarcie nikt już nie dośle stanu tej wiadomości
                 if "x" in msg and not msg["x"].get("end"):
                     msg["x"] |= {"end": True, "old": True}
-        await self.nodes.async_start()
-        self.node.async_listen(
-            {
-                "message": self._on_message,
-                "message_sent": self._on_sent,
-                "message_send_failed": self._on_failed,
-                "delivery_update": self._on_delivery,
-                "raw_event": self._on_raw,
-                "connected": self._on_link,
-                "disconnected": self._on_link,
-            }
-        )
+        for station in self.stations.values():
+            await station.manager.async_start()
+            station.node.async_listen(
+                {
+                    "message": partial(self._on_message, station),
+                    "message_sent": partial(self._on_sent, station),
+                    "message_send_failed": partial(self._on_failed, station),
+                    "delivery_update": self._on_delivery,
+                    "raw_event": partial(self._on_raw, station),
+                    "connected": partial(self._on_link, station),
+                    "disconnected": partial(self._on_link, station),
+                }
+            )
         self._unsubs.append(async_track_time_interval(self.hass, self._async_tick, timedelta(minutes=10)))
-        await self.node.async_refresh(True)
+        await self._refresh(True)
         self._settle()
         self._trim()
         self._notifier = Notifier(self.hass, self)
@@ -90,7 +165,8 @@ class Chat:
     async def async_stop(self) -> None:
         """Zapisz i odłącz."""
         self._stopped = True
-        self.node.async_close()
+        for station in self.stations.values():
+            station.node.async_close()
         if self._settling:
             self._settling()
             self._settling = None
@@ -105,7 +181,7 @@ class Chat:
     # ---- zdarzenia z sieci ----
 
     @callback
-    def _on_message(self, data: dict[str, Any]) -> None:
+    def _on_message(self, station: Station, data: dict[str, Any]) -> None:
         if data.get("outgoing"):
             self._on_delivery(data)
             return
@@ -113,11 +189,11 @@ class Chat:
         key = str(data.get("pubkey_prefix") or "")
         if direct and not key or not direct and not data.get("channel"):
             return
-        if direct and self.nodes.on_direct(key, str(data.get("message") or "")):
+        if direct and station.manager.on_direct(key, str(data.get("message") or "")):
             return
         conv = logic.direct_id(key) if direct else logic.channel_id(str(data["channel"]))
         hops = data.get("hop_count")
-        contact = self.node.contact(key) if direct else None
+        contact = self.contact(key) if direct else None
         msg = {
             "s": str(data.get("author") or data.get("sender_name") or (contact or {}).get("adv_name") or key),
             "m": str(data.get("message") or "")[:1000],
@@ -128,12 +204,26 @@ class Chat:
             msg["h"] = hops
         if isinstance(data.get("snr"), int | float):
             msg["d"] = data["snr"]
-        if path := logic.route(data.get("rx_log_data"), hops, self.node.relays):
+        if path := logic.route(data.get("rx_log_data"), hops, self._relays()):
             msg["r"] = path
-        self._add(conv, msg)
+        if not direct and self._again(station, conv, msg):
+            return
+        self._add(conv, msg, station.tag)
+
+    def _again(self, station: Station, conv: str, msg: dict[str, Any]) -> bool:
+        """Czy tę wiadomość podał już inny nasz węzeł."""
+        if len(self.stations) < 2:
+            return False
+        now = time.time()
+        for old in reversed(self._messages.get(conv, [])[-30:]):
+            heard = self._heard.setdefault(old["i"], {old.get("w", self._first.tag)})
+            if logic.same_message(old, {**msg, "t": now}, heard, station.tag):
+                heard.add(station.tag)
+                return True
+        return False
 
     @callback
-    def _on_sent(self, data: dict[str, Any]) -> None:
+    def _on_sent(self, station: Station, data: dict[str, Any]) -> None:
         """Węzeł przyjął wiadomość: naszą, z automatyzacji albo ze starego czatu."""
         send_id = data.get("send_id")
         if not send_id:
@@ -147,27 +237,28 @@ class Chat:
             conv = logic.direct_id(str(data.get("contact_public_key") or ""))
         else:
             index = data.get("channel_idx")
-            name = next((name for name, idx in self.node.channels.items() if idx == index), None)
+            name = next((name for name, idx in station.node.channels.items() if idx == index), None)
             if name is None:
                 return
             conv = logic.channel_id(name)
-        msg: dict[str, Any] = {"o": True, "s": self.node.node_name, "m": text, "q": send_id, "x": {}}
+        msg: dict[str, Any] = {"o": True, "s": station.node.node_name, "m": text, "q": send_id, "x": {}}
         if direct:
             msg["to"] = str(data.get("receiver") or "")
         pending = self._pending
-        if pending and pending["conv"] == conv and pending["text"] == text:
+        if pending and pending["tag"] == station.tag and pending["conv"] == conv and pending["text"] == text:
             msg |= pending["author"]
             self._pending = None
             pending["done"].set_result(None)
         else:
             msg |= self._author_by_signature(text)
-        self._add(conv, msg)
+        self._add(conv, msg, station.tag)
 
     @callback
-    def _on_failed(self, data: dict[str, Any]) -> None:
+    def _on_failed(self, station: Station, data: dict[str, Any]) -> None:
         pending = self._pending
         # W tym samym czasie mogła się nie udać cudza wysyłka, np. z automatyzacji
-        if pending and pending["target"] == (data.get("message_type"), data.get("channel_idx")):
+        target = (station.tag, data.get("message_type"), data.get("channel_idx"))
+        if pending and pending["target"] == target:
             self._pending = None
             pending["done"].set_exception(
                 NetworkError(str(data.get("reason") or "failed"), str(data.get("detail") or ""))
@@ -178,20 +269,20 @@ class Chat:
         if not data.get("send_id") or not (found := self._find(data["send_id"])):
             return
         conv, msg = found
-        state = logic.delivery(msg.get("x", {}), data, self.node.relays)
+        state = logic.delivery(msg.get("x", {}), data, self._relays())
         if state != msg.get("x"):
             msg["x"] = state
             self._save()
             self._send(conv, {"type": "update", "conv": conv, "id": msg["i"], "x": state})
 
     @callback
-    def _on_raw(self, data: dict[str, Any]) -> None:
+    def _on_raw(self, station: Station, data: dict[str, Any]) -> None:
         # Bez zapisu: częste pakiety odkładałyby go w nieskończoność. Zapisuje _async_tick
-        self.radio.add(data, time.time())
+        station.radio.add(data, time.time())
 
     @callback
-    def _on_link(self, _data: dict[str, Any]) -> None:
-        self.hass.async_create_task(self._async_link())
+    def _on_link(self, station: Station, _data: dict[str, Any]) -> None:
+        self.hass.async_create_task(self._async_link(station))
 
     @callback
     def _settle(self, step: int = 0) -> None:
@@ -204,25 +295,25 @@ class Chat:
 
         async def check(_now: Any) -> None:
             self._settling = None
-            if await self.node.async_refresh(True):
+            if await self._refresh(True):
                 self.async_reset()
             if not self._settling:
                 self._settle(step + 1)
 
         self._settling = async_call_later(self.hass, SETTLE[step], check)
 
-    async def _async_link(self) -> None:
+    async def _async_link(self, station: Station) -> None:
         # Czujnik stanu węzła zmienia się chwilę po zdarzeniu
         await asyncio.sleep(3)
-        await self.node.async_refresh(True)
+        await station.node.async_refresh(True)
         self._settle()
         if self._notifier:
-            self._notifier.async_link(self.node.online)
+            self._notifier.async_link(station.node)
         self.async_reset()
 
     async def _async_tick(self, _now: Any) -> None:
         self._trim()
-        if await self.node.async_refresh():
+        if await self._refresh():
             self.async_reset()
 
     # ---- historia ----
@@ -235,8 +326,8 @@ class Chat:
         return None
 
     @callback
-    def _add(self, conv: str, msg: dict[str, Any]) -> None:
-        msg = {"i": uuid.uuid4().hex[:12], "t": round(time.time(), 3), **msg}
+    def _add(self, conv: str, msg: dict[str, Any], tag: str) -> None:
+        msg = {"i": uuid.uuid4().hex[:12], "t": round(time.time(), 3), "w": tag, **msg}
         new = conv not in self._messages
         messages = self._messages.setdefault(conv, [])
         messages.append(msg)
@@ -251,7 +342,7 @@ class Chat:
 
     def _name(self, conv: str) -> str:
         name = logic.channel_name(conv)
-        return name or str((self.node.contact(conv[5:]) or {}).get("adv_name") or conv[5:])
+        return name or str((self.contact(conv[5:]) or {}).get("adv_name") or conv[5:])
 
     def _author_by_signature(self, text: str) -> dict[str, Any]:
         for user_id, account in self.settings["accounts"].items():
@@ -262,11 +353,15 @@ class Chat:
 
     def _trim(self) -> None:
         now = time.time()
-        self.radio.trim(now)
+        for station in self.stations.values():
+            station.radio.trim(now)
         for conv in list(self._messages):
             self._messages[conv] = logic.trim(conv, self._messages[conv], self.settings, now)
             if not self._messages[conv]:
                 del self._messages[conv]
+        if self._heard:
+            kept = {msg["i"] for messages in self._messages.values() for msg in messages[-30:]}
+            self._heard = {ident: tags for ident, tags in self._heard.items() if ident in kept}
         self._save()
 
     @callback
@@ -274,7 +369,7 @@ class Chat:
         self._history.async_delay_save(self._history_data, _SAVE_DELAY)
 
     def _history_data(self) -> dict[str, Any]:
-        return {"messages": self._messages, "radio": self.radio.data}
+        return {"messages": self._messages, "radios": {tag: item.radio.data for tag, item in self.stations.items()}}
 
     async def _save_config(self) -> None:
         await self._config.async_save(self._config_data())
@@ -319,9 +414,9 @@ class Chat:
                 send(event)
 
     @callback
-    def async_relay_changed(self, user: User) -> None:
+    def async_relay_changed(self, user: User, station: Station) -> None:
         """Postęp odczytu przekaźnika, tylko dla tego, kto go zaczął."""
-        self._send_user(user.id, {"type": "relay", "relays": self.nodes.relays()})
+        self._send_user(user.id, {"type": "relay", "node": station.tag, "relays": station.manager.relays()})
 
     @callback
     def async_reset(self, user_id: str | None = None) -> None:
@@ -333,17 +428,21 @@ class Chat:
     @callback
     def async_state(self, user: User) -> dict[str, Any]:
         """Wszystko, co konto może zobaczyć, bez treści starszych wiadomości."""
-        convs = {logic.channel_id(name): True for name in self.node.channels}
+        convs = {logic.channel_id(name): True for item in self.stations.values() for name in item.node.channels}
         convs |= {conv: convs.get(conv, False) for conv in self._messages}
         state: dict[str, Any] = {
             "type": "state",
             "user": {"id": user.id, "name": user.name, "admin": user.is_admin},
             "signature": logic.signature(self.settings, user.id, user.name or "", user.is_admin),
-            "node": {
-                "name": self.node.node_name,
-                "online": self.node.online,
-                "entities": self.node.async_entities(),
-            },
+            "nodes": [
+                {
+                    "tag": tag,
+                    "name": station.node.node_name,
+                    "online": station.node.online,
+                    "entities": station.node.async_entities(),
+                }
+                for tag, station in self.stations.items()
+            ],
             "alarm": {"channel": self.settings["alarm"], "hours": self.settings["alarm_hours"]},
             "prefs": self.prefs(user),
             "phone": bool((self.settings["accounts"].get(user.id) or {}).get("phone")),
@@ -356,15 +455,18 @@ class Chat:
     def _conv(self, user: User, conv: str, exists: bool) -> dict[str, Any]:
         messages = self._messages.get(conv, [])
         name = logic.channel_name(conv)
+        station = self._pick(user, conv)
         data = {
             "id": conv,
-            "limit": logic.limit_for(conv, self.node.node_name),
+            "limit": logic.limit_for(conv, station.node.node_name),
+            "via": station.tag,
+            "nodes": [item.tag for item in self._able(conv)],
             "unread": logic.unread(messages, user.id, self._since(user, conv)),
             "since": self._since(user, conv),
             "last": messages[-1] if messages else None,
         }
         if name is None:
-            contact = self.node.contact(conv[5:])
+            contact = self.contact(conv[5:])
             old = next((m.get("to") or m["s"] for m in reversed(messages) if m.get("to") or not m.get("o")), "")
             return data | {
                 "name": str((contact or {}).get("adv_name") or old or conv[5:]),
@@ -433,6 +535,8 @@ class Chat:
         data = self._user(user)
         data["prefs"] = logic.clean_prefs(data["prefs"], change)
         await self._save_config()
+        if "via" in change:
+            self.async_reset(user.id)  # inny węzeł to inny limit znaków
         self._send_user(user.id, {"type": "prefs", "prefs": self.prefs(user)})
 
     async def async_set_settings(self, change: dict[str, Any]) -> None:
@@ -474,8 +578,10 @@ class Chat:
 
     # ---- wysyłka ----
 
-    async def async_send(self, user: User, conv: str, text: str, again: str | None = None) -> None:
-        """Wyślij wiadomość. again = identyfikator tej, którą zastępuje ponowna wysyłka."""
+    async def async_send(
+        self, user: User, conv: str, text: str, again: str | None = None, wanted: str | None = None
+    ) -> None:
+        """Wyślij wiadomość. again = ta, którą zastępuje ponowna wysyłka, wanted = węzeł."""
         if not self.allowed(user, conv):
             raise NetworkError("not_allowed")
         author = {"u": user.id, "n": user.name or ""}
@@ -494,28 +600,29 @@ class Chat:
             content = logic.compose(sign, text)
             if sign:
                 author["g"] = sign
-        if logic.size(content) > logic.limit_for(conv, self.node.node_name):
-            raise NetworkError("too_long")
-        name = logic.channel_name(conv)
-        if name is not None and name not in self.node.channels and await self.node.async_refresh(True):
+        if not self._able(conv) and await self._refresh(True):
             self.async_reset()
-        if name is not None and name not in self.node.channels:
-            raise NetworkError("no_channel")
-        if name is None and self.node.contact(conv[5:]) is None:
-            raise NetworkError("no_contact")
+        name = logic.channel_name(conv)
+        if not self._able(conv):
+            raise NetworkError("no_contact" if name is None else "no_channel")
+        station = self._pick(user, conv, wanted)
+        node = station.node
+        if logic.size(content) > logic.limit_for(conv, node.node_name):
+            raise NetworkError("too_long")
 
         # Po kolei, żeby stan jednej wiadomości nie trafił do drugiej
         async with self._lock:
             done = self.hass.loop.create_future()
-            self._pending = {"conv": conv, "text": content, "author": author, "done": done}
-            self._pending["target"] = ("direct", None) if name is None else ("channel", self.node.channels[name])
+            self._pending = {"conv": conv, "text": content, "author": author, "done": done, "tag": station.tag}
+            kind = ("direct", None) if name is None else ("channel", node.channels[name])
+            self._pending["target"] = (station.tag, *kind)
             context = Context(user_id=user.id)
             try:
                 if name is None:
-                    await self.node.async_send_direct(conv[5:], content, context)
+                    await node.async_send_direct(conv[5:], content, context)
                 else:
                     region = logic.region_for(self.settings, name)
-                    await self.node.async_send_channel(name, content, region, context)
+                    await node.async_send_channel(name, content, region, context)
             except HomeAssistantError as err:
                 # Powód bywa już w zdarzeniu, wtedy jest dokładniejszy
                 if not (done.done() and done.exception()):

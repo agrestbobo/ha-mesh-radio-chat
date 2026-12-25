@@ -98,10 +98,10 @@ def last(chat, user, conv):
 
 async def test_channels_and_contacts(world):
     chat, _, _ = world
-    assert chat.node.channels == {"Public": 0, "Rodzina": 1}
-    assert chat.node.relays == {TOWER: "Wieża"}
-    assert [person["name"] for person in chat.node.people()] == ["Kolega"]
-    assert chat.node.node_name == "WEZEL"
+    assert chat.station().node.channels == {"Public": 0, "Rodzina": 1}
+    assert chat.station().node.relays == {TOWER: "Wieża"}
+    assert [person["name"] for person in chat.station().node.people()] == ["Kolega"]
+    assert chat.station().node.node_name == "WEZEL"
 
 
 async def test_receiving(hass, world, hass_admin_user):
@@ -186,9 +186,9 @@ async def test_failure_is_reported(world, hass_admin_user):
 async def test_node_commands(world):
     """Te polecenia MeshCore może zmienić bez zapowiedzi."""
     chat, _, radio = world
-    await chat.node.async_advert()
+    await chat.station().node.async_advert()
     assert radio.calls[-1][:2] == ("send_advert", True)
-    await chat.node.async_add_channel("#nowy")
+    await chat.station().node.async_add_channel("#nowy")
     assert ("get_channel", 2) in radio.calls
     assert any(call[:3] == ("set_channel", 2, "#nowy") for call in radio.calls)
     assert str(EventType.RX_LOG_DATA).endswith("RX_LOG_DATA")
@@ -207,11 +207,11 @@ async def test_own_node(world):
         radio.script[name] = Event(EventType.OK, {})
     for name in ("set_autoadd_config", "set_manual_add_contacts", "remove_contact"):
         radio.script[name] = Event(EventType.OK, {})
-    data = await chat.nodes.async_info()
+    data = await chat.station().manager.async_info()
     assert (data["name"], data["tx"], data["max_contacts"], data["auto"]) == ("INNY", 16, 350, "all")
     for name, value in (("name", "Żuk 1"), ("tx", 20), ("share", True), ("clock", None), ("auto", "people")):
-        await chat.nodes.async_set(name, value)
-    await chat.nodes.async_set("position", {"lat": 50.06, "lon": 19.94})
+        await chat.station().manager.async_set(name, value)
+    await chat.station().manager.async_set("position", {"lat": 50.06, "lon": 19.94})
     calls = radio.calls
     assert ("set_name", "Żuk 1") in calls
     assert ("set_tx_power", 20) in calls
@@ -219,7 +219,7 @@ async def test_own_node(world):
     assert ("set_advert_loc_policy", 1) in calls
     assert ("set_autoadd_config", 3) in calls
     assert ("set_manual_add_contacts", True) in calls
-    assert await chat.nodes.async_remove([FRIEND[:12]]) == 1
+    assert await chat.station().manager.async_remove([FRIEND[:12]]) == 1
     assert calls[-1][0] == "remove_contact"
 
 
@@ -239,10 +239,10 @@ async def test_relay(hass, world, hass_admin_user):
     radio.script["req_status_sync"] = {"bat": 4100, "uptime": 60, "last_snr": 5.5}
     near = [{"pubkey": FRIEND[:8], "snr": 3.5, "secs_ago": 10}]
     radio.script["fetch_all_neighbours"] = {"neighbours_count": 1, "neighbours": near}
-    await chat.nodes.async_relay_set(key, "tx", 20)
-    await chat.nodes.async_relay_status(key)
-    await chat.nodes.async_relay_neighbours(key)
-    row = chat.nodes.relays()[0]
+    await chat.station().manager.async_relay_set(key, "tx", 20)
+    await chat.station().manager.async_relay_status(key)
+    await chat.station().manager.async_relay_neighbours(key)
+    row = chat.station().manager.relays()[0]
     assert row["settings"]["v"] == {"tx": "20"}
     assert row["status"]["v"]["bat"] == 4100
     assert row["neighbours"]["v"] == [{"name": "Kolega", "snr": 3.5, "ago": 10}]

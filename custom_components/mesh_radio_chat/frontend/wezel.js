@@ -12,7 +12,7 @@ const CSS = `${W.CSS}${W.PAGE}
 .people input{width:18px;height:18px;margin:3px 0 0;accent-color:var(--primary-color)}.people span{overflow-wrap:anywhere}
 h3{margin:8px 0 0;font-size:15px;font-weight:500;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;border-top:1px solid var(--divider-color);padding-top:12px}h3 .muted{font-weight:400}
 table{width:100%;border-collapse:collapse;font-size:14px}td{padding:6px 0;border-top:1px solid var(--divider-color)}td:not(:first-child){text-align:right;white-space:nowrap;padding-left:12px}
-.danger{color:var(--error-color,#c62828)}.busy{opacity:.55;pointer-events:none}.parts{display:flex;flex-direction:column;gap:14px}.note{position:sticky;top:0;z-index:1;margin:0 -16px;padding:8px 16px;background:var(--ha-card-background,var(--card-background-color))}.note:empty{display:none}.facts .muted::first-letter{text-transform:uppercase}`;
+.which{max-width:1240px;margin:0 auto;padding:16px 16px 0}.danger{color:var(--error-color,#c62828)}.busy{opacity:.55;pointer-events:none}.parts{display:flex;flex-direction:column;gap:14px}.note{position:sticky;top:0;z-index:1;margin:0 -16px;padding:8px 16px;background:var(--ha-card-background,var(--card-background-color))}.note:empty{display:none}.facts .muted::first-letter{text-transform:uppercase}`;
 
 const num = (value, unit = "") => (value === null || value === undefined ? "–" : `${W.decimal(value)}${unit && ` ${unit}`}`);
 const span = (sec) => {
@@ -46,15 +46,30 @@ class Node extends HTMLElement {
 
   _start() {
     if (this._stop) return;
-    this._stop = this._client.listen((event) => { if (event.type === "relay") { this._relays = event.relays; this._drawRelays(); } });
+    this._tag = this._client.state.nodes[0].tag;
+    this._stop = this._client.listen((event) => { if (event.type === "relay" && event.node === this._tag) { this._relays = event.relays; this._drawRelays(); } });
+    this._load();
+  }
+
+  _load() {
+    const { nodes } = this._client.state;
+    [this._info, this._relays, this._relay, this._problem, this._done] = [null, null, null, "", ""];
+    this._busy = false;
+    this._chosen.clear();
     const card = () => el("section", { class: "card" }, el("p", { class: "muted" }, t("loading")));
     [this._mine, this._signal, this._relayCard, this._contactCard] = [card(), card(), card(), card()];
-    this.shadowRoot.replaceChildren(el("style", {}, CSS), el("main", {}, el("div", { class: "col" }, this._mine, this._contactCard), el("div", { class: "col" }, this._relayCard, this._signal)));
+    this.shadowRoot.replaceChildren(...[el("style", {}, CSS), nodes.length > 1 && el("div", { class: "pills which" }, nodes.map((node) => el("button", { class: "chip", type: "button", "aria-pressed": String(node.tag === this._tag), onclick: () => { this._tag = node.tag; this._load(); } }, node.name))), el("main", {}, el("div", { class: "col" }, this._mine, this._contactCard), el("div", { class: "col" }, this._relayCard, this._signal))].filter(Boolean));
     // Osobno, żeby brak odpowiedzi na jedno pytanie nie zabrał reszty strony
-    this._part(this._mine, t("myNode"), async () => { this._info = await this._client.call("node_info"); this._drawMine(); });
-    this._part(this._signal, t("signal"), async () => { this._rows = await this._client.call("radio", { hours: this._hours }); this._drawSignal(); });
-    this._part(this._relayCard, t("relays"), async () => { this._relays = await this._client.call("relays"); this._drawRelays(); });
-    this._part(this._contactCard, t("contacts"), async () => { this._contacts = await this._client.call("contacts"); this._drawContacts(); });
+    this._part(this._mine, t("myNode"), async () => { this._info = await this._call("node_info"); this._drawMine(); });
+    this._part(this._signal, t("signal"), async () => { this._rows = await this._call("radio", { hours: this._hours }); this._drawSignal(); });
+    this._part(this._relayCard, t("relays"), async () => { this._relays = await this._call("relays"); this._drawRelays(); });
+    this._part(this._contactCard, t("contacts"), async () => { this._contacts = await this._call("contacts"); this._drawContacts(); });
+  }
+
+  // Odpowiedź na pytanie o węzeł, z którego już przełączono, przepada
+  async _call(name, data = {}) {
+    const tag = this._tag, keep = (run) => (value) => (tag === this._tag ? run(value) : new Promise(() => {}));
+    return this._client.call(name, { ...data, node: tag }).then(keep((value) => value), keep((err) => { throw err; }));
   }
 
   async _part(card, title, load) {
@@ -114,8 +129,8 @@ class Node extends HTMLElement {
       try { await run(); this._drawMine(); this._mine.querySelector("[role=status]").textContent = `${t("saved")} ✓`; } catch (err) { note.textContent = W.problem(err); }
       this._mine.classList.remove("busy");
     };
-    const save = (name, value) => send(async () => { this._info = await this._client.call("node_set", { name, value }); });
-    const order = (action) => send(() => this._client.call("node", { action }));
+    const save = (name, value) => send(async () => { this._info = await this._call("node_set", { name, value }); });
+    const order = (action) => send(() => this._call("node", { action }));
     const [freq, bw, sf, cr] = info.radio;
     const offBy = Math.abs(info.drift ?? 0);
     this._mine.replaceChildren(...[
@@ -128,17 +143,17 @@ class Node extends HTMLElement {
       el("label", { class: "row" }, el("span", {}, t("share"), el("span", { class: "muted" }, el("br"), t("shareHelp"))), el("input", { type: "checkbox", class: "sw", checked: info.share, onchange: (ev) => save("share", ev.target.checked) })),
       this._pick(t("auto"), info.auto, [["all", t("autoAll")], ["people", t("autoPeople")], ["none", t("autoNone")], ...(info.auto === "other" ? [["other", t("autoOther")]] : [])], (value) => value !== "other" && save("auto", value), t("autoHelp")),
       el("div", { class: "row" }, el("span", {}, `${t("clock")}: ${info.drift === null ? "–" : offBy < 5 ? t("clockOk") : `${t("clockOff")} ${offBy < 60 ? `${offBy} s` : span(offBy)}`}`), el("button", { class: "b", type: "button", onclick: () => save("clock") }, t("setClock"))),
-      el("div", { class: "pills" }, W.advertButton(this._client, (text) => { note.textContent = text; }), this._ask(t("reboot"), () => order("reboot"), t("rebootSure"))),
+      el("div", { class: "pills" }, W.advertButton(this._client, (text) => { note.textContent = text; }, this._tag), this._ask(t("reboot"), () => order("reboot"), t("rebootSure"))),
       el("p", { class: "muted" }, t("advertHelp")),
       settings && this._slide(t("offlineAfter"), settings.offline, "min", 1, 60, (value) => send(() => this._client.call("settings", { settings: { offline: value } }))),
-      done, note].filter(Boolean));
+      el("p", { class: "muted" }, t("nodeHelp")), done, note].filter(Boolean));
   }
 
   _drawSignal() {
     this._signal.replaceChildren(el("h2", {}, t("signal")), el("p", { class: "muted" }, t("snr")),
       el("div", { class: "pills" }, [[24, "h24"], [72, "days3"], [168, "days7"]].map(([hours, key]) => el("button", { class: "chip", type: "button", "aria-pressed": String(hours === this._hours), onclick: () => {
         this._hours = hours;
-        this._part(this._signal, t("signal"), async () => { this._rows = await this._client.call("radio", { hours }); this._drawSignal(); });
+        this._part(this._signal, t("signal"), async () => { this._rows = await this._call("radio", { hours }); this._drawSignal(); });
       } }, t(key)))), el("div", {}, relayRows(this._rows, this._hours)));
   }
 
@@ -182,10 +197,10 @@ class Node extends HTMLElement {
     try {
       while (keys.length) {
         status.textContent = `${t("removing")} ${total - keys.length} / ${total}`;
-        done += await this._client.call("contacts_remove", { keys: keys.splice(0, 20) });
+        done += await this._call("contacts_remove", { keys: keys.splice(0, 20) });
       }
       this._chosen.clear();
-      this._contacts = await this._client.call("contacts");
+      this._contacts = await this._call("contacts");
       this._drawContacts();
       this._contactCard.querySelector("[role=alert]").textContent = `${t("removed")}: ${done} / ${total}`;
     } catch (err) { status.textContent = W.problem(err); }
@@ -261,11 +276,11 @@ class Node extends HTMLElement {
     this.shadowRoot.activeElement?.blur();
     this._drawRelays();
     try {
-      this._relays = await this._client.call("relay", { key, action, ...data });
+      this._relays = await this._call("relay", { key, action, ...data });
       this._done = `${t(action === "reboot" ? "rebooting" : "doneOk")} ✓`;
     } catch (err) {
       this._problem = err?.code === "refused" ? `${t("e_refused")} ${err.message || ""}` : W.problem(err);
-      this._relays = await this._client.call("relays").catch(() => this._relays);
+      this._relays = await this._call("relays").catch(() => this._relays);
     }
     this._busy = false;
     this._drawRelays();

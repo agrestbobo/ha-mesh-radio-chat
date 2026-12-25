@@ -2,6 +2,7 @@
 export const hass = ({ admin = true, empty = false, language = "pl" } = {}) => {
   const now = Date.now() / 1000, me = admin ? "robert" : "ala";
   let id = 0;
+  const two = location.search.includes("dwa");
   const m = (ago, s, text, more = {}) => ({ i: `m${++id}`, t: now - ago * 60, s, m: text, ...more });
   const data = {
     "mc:c:Rodzina": [m(1500, "WEZEL", "Jadę po chleb, coś jeszcze?", { o: true, u: "robert", n: "Robert", x: { by: [["Wieża Północ", 7.5], ["Komin", 3]], end: true } }), m(47, "WEZEL", "Ala: Masło i mleko", { o: true, u: "ala", n: "Ala", g: "Ala:", x: { by: [], end: true } }), m(5, "WEZEL", "Kuchnia: Śniadanie za 10 minut!", { o: true, u: "tablet", n: "Tablet", g: "Kuchnia:", x: { by: [["Komin", 2]], end: true } })],
@@ -13,7 +14,7 @@ export const hass = ({ admin = true, empty = false, language = "pl" } = {}) => {
   };
   const settings = { accounts: { ala: { channels: ["Rodzina"] }, tablet: { channels: ["Rodzina"], signature: "Kuchnia:" } }, hidden_accounts: [], regions: { "#okolica": "okolica" }, default_region: "", small: ["#test"], alarm: "#emergency", alarm_hours: 24, months: 6, limit: 200, limit_small: 100, limit_direct: 1000, offline: 10 };
   const users = [{ id: "robert", name: "Robert", admin: true }, { id: "ala", name: "Ala" }, { id: "tablet", name: "Tablet" }];
-  const prefs = { size: 16, details: true, collapse: true, filter: "all", modes: {}, order: [], colors: {}, icons: "📻 🏡", notify: { direct: true, mention: true, alarm: true, offline: true, convs: {} } };
+  const prefs = { size: 16, details: true, collapse: true, filter: "all", modes: {}, order: [], test: ["mc:c:#test"], groups: ["private", "public", "test"], sort: {}, closed: ["test"], via: {}, colors: {}, icons: "📻 🏡", notify: { direct: true, mention: true, alarm: true, offline: true, convs: {} } };
   const read = Object.fromEntries(Object.keys(data).map((conv) => [conv, now - 30 * 60]));
   const allowed = (conv) => admin || (settings.accounts[me].channels || []).some((name) => conv === `mc:c:${name}`);
   const sign = admin ? "" : "Ala:";
@@ -21,10 +22,10 @@ export const hass = ({ admin = true, empty = false, language = "pl" } = {}) => {
   const listeners = new Set(), calls = [];
   const state = () => JSON.parse(JSON.stringify({
     type: "state", phone: admin, user: { id: me, name: admin ? "Robert" : "Ala", admin }, signature: sign,
-    node: { name: "WEZEL", online: true, entities: { battery_percentage: "sensor.b", noise_floor: "sensor.n", last_snr: "sensor.s", nb_recv: "sensor.r" } },
+    nodes: [{ tag: "aaaaaa", name: "WEZEL", online: true, entities: { battery_percentage: "sensor.b", noise_floor: "sensor.n", last_snr: "sensor.s", nb_recv: "sensor.r" } }, ...(two ? [{ tag: "bbbbbb", name: "DZIALKA", online: false, entities: {} }] : [])],
     alarm: { channel: settings.alarm, hours: settings.alarm_hours }, prefs, ...(admin ? { settings } : {}),
     convs: empty ? [] : Object.keys(data).filter(allowed).map((conv) => {
-      const common = { id: conv, unread: unread(conv), since: read[conv], last: data[conv].at(-1) || null };
+      const common = { nodes: two && conv === "mc:c:Rodzina" ? ["aaaaaa", "bbbbbb"] : ["aaaaaa"], via: prefs.via[conv] || "aaaaaa", id: conv, unread: unread(conv), since: read[conv], last: data[conv].at(-1) || null };
       if (conv.startsWith("mc:d:")) return { ...common, name: "Kolega", private: true, writable: true, limit: 160 };
       const name = conv.slice(5);
       return { ...common, name, public: name.startsWith("#") || name === "Public", region: settings.regions[name] || "", small: settings.small.includes(name), writable: true, limit: 153 };

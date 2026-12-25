@@ -19,7 +19,7 @@ const pl = {
   startFilter: "Na start pokazuj", thisChat: "ta rozmowa", modeHelp: "Wyciszona nie liczy się do nowych i jest na końcu listy.", place: "miejsce na liście", up: "wyżej", down: "niżej",
   color: "Kolor", c_mine: "moje wiadomości", c_other: "cudze wiadomości", c_new: "nowe", c_alarm: "alarm", themeColors: "Przywróć kolory z motywu",
   myIcons: "Moje ikonki, rozdzielone spacją", hiddenChats: "Ukryte rozmowy", show: "Pokaż", close: "Zamknij",
-  newChat: "Nowa rozmowa lub osoba", addContact: "Dodaj kontakt", writeTo: "Napisz prywatnie", herMessages: "Pokaż wiadomości tej osoby", key: "klucz", samePerson: "Tak nazywa się kilka osób. Wybierz według klucza.", notHeard: "Nie można dodać, dopóki ta osoba nie wyśle swojego advertu. Wyślij swój, żeby mogła dodać Ciebie.", findPerson: "Szukaj osoby", addToNode: "Dodaj do węzła", notAdded: "usłyszana, jeszcze niedodana",
+  newChat: "Nowa rozmowa lub osoba", g_private: "Prywatne", g_public: "Publiczne", g_test: "Testowe", byNew: "najnowsze", byOwn: "własna kolejność", sortTitle: "Zmień kolejność w tej grupie", groups: "Grupy na liście", dragHelp: "Przy własnej kolejności przeciągnij rozmowę myszą albo użyj „wyżej” i „niżej” w „Mój czat”.", inTest: "w grupie testowych", via: "Nadaje", nodesOn: "Połączone węzły", heardBy: "Odebrał", nodeHelp: "Kolejny węzeł dodasz tak: Ustawienia → Urządzenia oraz usługi → Mesh Radio Chat + Bot → menu z trzema kropkami → Zmień konfigurację. Węzeł musi być najpierw w integracji MeshCore.", addContact: "Dodaj kontakt", writeTo: "Napisz prywatnie", herMessages: "Pokaż wiadomości tej osoby", key: "klucz", samePerson: "Tak nazywa się kilka osób. Wybierz według klucza.", notHeard: "Nie można dodać, dopóki ta osoba nie wyśle swojego advertu. Wyślij swój, żeby mogła dodać Ciebie.", findPerson: "Szukaj osoby", addToNode: "Dodaj do węzła", notAdded: "usłyszana, jeszcze niedodana",
   access: "Kto co widzi", accessHelp: "Nowy kanał widzi najpierw tylko administrator.", adminAll: "Administrator widzi wszystkie rozmowy i ustawienia.",
   everyone: "Czyta to każdy w sieci", signHelp: "Wszyscy nadają przez jeden węzeł, więc podpis mówi, kto pisze.", receiver: "Odbiorca zobaczy", example: "Będę o 17:00", noSign: "bez podpisu",
   channels: "Kanały i regiony", channelsHelp: "Kanały i kontakty pojawiają się same, prosto z węzła. Kanał z tajnym kluczem dodaj w aplikacji MeshCore.",
@@ -67,7 +67,7 @@ const en = {
   startFilter: "Show at start", thisChat: "this conversation", modeHelp: "Muted ones are not counted as new and stay at the end.", place: "position", up: "up", down: "down",
   color: "Colour", c_mine: "my messages", c_other: "other messages", c_new: "new", c_alarm: "emergency", themeColors: "Restore theme colours",
   myIcons: "My emoji, separated by spaces", hiddenChats: "Hidden conversations", show: "Show", close: "Close",
-  newChat: "New conversation or person", addContact: "Add contact", writeTo: "Write privately", herMessages: "Show messages from this person", key: "key", samePerson: "Several people use this name. Choose by key.", notHeard: "This person cannot be added until they send an advert. Send yours so they can add you.", findPerson: "Find a person", addToNode: "Add to node", notAdded: "heard, not added yet",
+  newChat: "New conversation or person", g_private: "Private", g_public: "Public", g_test: "Test", byNew: "newest", byOwn: "own order", sortTitle: "Change the order in this group", groups: "Groups in the list", dragHelp: "With own order drag a conversation with the mouse or use “up” and “down” in “My chat”.", inTest: "in the test group", via: "Sends", nodesOn: "Connected nodes", heardBy: "Received by", nodeHelp: "To add another node: Settings → Devices & services → Mesh Radio Chat + Bot → three-dot menu → Reconfigure. The node must be in the MeshCore integration first.", addContact: "Add contact", writeTo: "Write privately", herMessages: "Show messages from this person", key: "key", samePerson: "Several people use this name. Choose by key.", notHeard: "This person cannot be added until they send an advert. Send yours so they can add you.", findPerson: "Find a person", addToNode: "Add to node", notAdded: "heard, not added yet",
   access: "Who sees what", accessHelp: "A new channel is visible only to administrators at first.", adminAll: "An administrator sees all conversations and settings.",
   everyone: "Everyone on the network can read it", signHelp: "Everyone sends through one node, so the signature says who is writing.", receiver: "The receiver sees", example: "Home at 5 pm", noSign: "no signature",
   channels: "Channels and regions", channelsHelp: "Channels and contacts come straight from the node. Add a channel with a secret key in the MeshCore app.",
@@ -124,12 +124,12 @@ export const when = (sec) => (sameDay(sec, Date.now() / 1000) ? clock(sec)
   : new Date(sec * 1000).toLocaleDateString(language, { day: "2-digit", month: "2-digit" }));
 
 // Długa przerwa między advertami, bo każdy idzie przez całą sieć
-export const advertButton = (client, report) => {
+export const advertButton = (client, report, node) => {
   const button = el("button", { class: "b", type: "button", onclick: async () => {
     button.disabled = true;
     report("");
     try {
-      await client.call("node", { action: "advert" });
+      await client.call("node", { action: "advert", ...(node && { node }) });
       button.textContent = `${t("advert")} ✓`;
       setTimeout(() => { button.disabled = false; button.textContent = t("advert"); }, 60000);
     } catch (err) { report(problem(err)); button.disabled = false; }
@@ -164,12 +164,18 @@ export const alarmFresh = (state, conv, now = Date.now() / 1000) => conv.name ==
   && !!conv.last && !conv.last.o && now - conv.last.t < state.alarm.hours * 3600;
 
 // Kolejność listy: świeży alarm, nowe, reszta, wyciszone. W grupie własna kolejność, potem czas.
-export const sortConvs = (state, convs) => {
-  const place = (conv) => { const i = state.prefs.order.indexOf(conv.id); return i < 0 ? 1e6 : i; };
-  const group = (conv) => (alarmFresh(state, conv) ? 0 : modeOf(state.prefs, conv) === "muted" ? 3 : conv.unread ? 1 : 2);
-  return [...convs].sort((a, b) => group(a) - group(b) || place(a) - place(b)
-    || (b.last?.t || 0) - (a.last?.t || 0) || a.name.localeCompare(b.name));
+export const groupOf = (state, conv) => (conv.private || !conv.public ? "private" : state.prefs.test.includes(conv.id) ? "test" : "public");
+const place = (state, conv) => { const i = state.prefs.order.indexOf(conv.id); return i < 0 ? 1e6 : i; };
+const newest = (a, b) => (b.last?.t || 0) - (a.last?.t || 0) || a.name.localeCompare(b.name);
+// Własna kolejność jest stała: nowa wiadomość tylko zapala licznik
+export const sortConvs = (state, convs, own = false) => [...convs].sort((a, b) => (own ? place(state, a) - place(state, b)
+  : (modeOf(state.prefs, a) === "muted") - (modeOf(state.prefs, b) === "muted")) || newest(a, b));
+// Świeży alarm zawsze na samej górze, poza grupami
+export const groupConvs = (state, convs) => {
+  const alarm = convs.filter((conv) => alarmFresh(state, conv));
+  return { alarm, groups: state.prefs.groups.map((id) => ({ id, own: state.prefs.sort[id] === "own", convs: sortConvs(state, convs.filter((conv) => !alarm.includes(conv) && groupOf(state, conv) === id), state.prefs.sort[id] === "own") })).filter((group) => group.convs.length) };
 };
+export const nodeName = (state, tag) => state.nodes.find((node) => node.tag === tag)?.name || tag;
 export const filterConvs = (state, filter) => state.convs.filter((conv) => {
   const mode = modeOf(state.prefs, conv);
   if (mode === "hidden" && !alarmFresh(state, conv)) return false;

@@ -37,6 +37,7 @@ RANGES = {
     "offline": (1, 60),
 }
 
+GROUPS = ("private", "public", "test")  # grupy na liście rozmów
 DEFAULT_PREFS: dict[str, Any] = {
     "size": 16,
     "details": True,
@@ -46,6 +47,11 @@ DEFAULT_PREFS: dict[str, Any] = {
     "order": [],
     "colors": {},
     "icons": "",
+    "test": ["mc:c:#test", "mc:c:#bot"],
+    "groups": list(GROUPS),
+    "sort": {},
+    "closed": ["test"],
+    "via": {},
     "notify": {"direct": True, "mention": True, "alarm": True, "offline": True, "convs": {}},
 }
 COLORS = ("mine", "other", "new", "alarm")
@@ -164,12 +170,19 @@ def delivery(old: dict[str, Any], data: dict[str, Any], relays: dict[str, str]) 
     return new
 
 
+def same_message(old: dict[str, Any], msg: dict[str, Any], heard: set[str], tag: str) -> bool:
+    """Ta sama wiadomość usłyszana drugim węzłem. Powtórzona przez ten sam węzeł jest nową."""
+    return tag not in heard and old["m"] == msg["m"] and old["s"] == msg["s"] and abs(msg["t"] - old["t"]) < 120
+
+
 def unread(messages: list[dict[str, Any]], user_id: str, since: float) -> int:
     """Nieprzeczytane: cudze oraz pisane przez innych domowników."""
     return sum(1 for msg in messages if msg["t"] > since and (not msg.get("o") or msg.get("u") not in (None, user_id)))
 
 
-def notify_reason(prefs: dict[str, Any], conv: str, msg: dict[str, Any], node: str, alarm: str) -> str | None:
+def notify_reason(
+    prefs: dict[str, Any], conv: str, msg: dict[str, Any], nodes: tuple[str, ...], alarm: str
+) -> str | None:
     """Dlaczego powiadomić o wiadomości. None = nie powiadamiać."""
     choice, name = prefs["notify"], channel_name(conv)
     if name is None:
@@ -178,7 +191,7 @@ def notify_reason(prefs: dict[str, Any], conv: str, msg: dict[str, Any], node: s
         return None  # nadane z automatyzacji
     if name == alarm and choice["alarm"]:
         return "alarm"
-    if choice["mention"] and node and not msg.get("o") and f"@[{node}]".lower() in msg["m"].lower():
+    if choice["mention"] and not msg.get("o") and any(f"@[{node}]".lower() in msg["m"].lower() for node in nodes):
         return "mention"
     # Kanał prywatny powiadamia od razu, publiczny dopiero po włączeniu
     return "channel" if choice["convs"].get(conv, not is_public(name)) else None
@@ -266,6 +279,17 @@ def clean_prefs(old: dict[str, Any], change: dict[str, Any]) -> dict[str, Any]:
         new["modes"] = {str(conv)[:90]: mode for conv, mode in list(change["modes"].items())[:300] if mode in MODES}
     if "order" in change:
         new["order"] = _names(change["order"], 300)
+    if "test" in change:
+        new["test"] = _names(change["test"], 300)
+    if isinstance(change.get("groups"), list):
+        chosen = [name for name in _names(change["groups"]) if name in GROUPS]
+        new["groups"] = chosen + [name for name in GROUPS if name not in chosen]
+    if isinstance(change.get("sort"), dict):
+        new["sort"] = {name: "own" for name, how in change["sort"].items() if name in GROUPS and how == "own"}
+    if "closed" in change:
+        new["closed"] = [name for name in _names(change["closed"]) if name in GROUPS]
+    if isinstance(change.get("via"), dict):
+        new["via"] = {str(conv)[:90]: str(tag)[:12] for conv, tag in list(change["via"].items())[:300]}
     if isinstance(change.get("colors"), dict):
         new["colors"] = {
             key: value.lower()

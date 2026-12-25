@@ -27,6 +27,7 @@ const CSS = `${W.CSS}
 form{border-top:1px solid var(--divider-color);padding:12px 16px;display:flex;flex-direction:column;gap:8px}
 .line{display:flex;gap:10px;align-items:flex-end}textarea.field{flex:1;padding:10px 12px;resize:none;line-height:1.35;max-height:160px}
 .under{display:flex;align-items:center;gap:6px 12px;flex-wrap:wrap;font-size:13px;color:var(--secondary-text-color)}.under .count{margin-left:auto}.over{color:var(--error-color,#c62828);font-weight:700}
+.via{background:var(--secondary-background-color);border:1px solid var(--divider-color);border-radius:18px;padding:0 10px;min-height:36px;font-size:14px;max-width:100%}
 .icons{border:1px solid var(--divider-color);border-radius:12px;padding:8px;display:flex;flex-direction:column;gap:6px}
 .tabs{display:flex;flex-wrap:wrap;gap:4px}.tabs button{font-size:19px;padding:0 9px}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(44px,1fr));max-height:180px;overflow-y:auto;overscroll-behavior:contain}.grid button{background:none;border:0;min-height:44px;font-size:22px;padding:0}
@@ -77,6 +78,7 @@ class Conversation extends HTMLElement {
     this._go = el("button", { class: "go", type: "submit" }, t("send"));
     this._count = el("span", { class: "count" });
     this._info = el("span");
+    this._via = el("select", { class: "via", "aria-label": t("via"), onchange: (ev) => this._client.setPrefs({ via: { ...this._client.state.prefs.via, [this._id]: ev.target.value } }).catch(() => {}) });
     this._warn = el("span", { class: "warn muted" });
     this._error = el("span", { class: "error", role: "alert" });
     this._iconsButton = el("button", { class: "chip", type: "button", "aria-pressed": "false", onclick: () => this._toggleIcons() }, `😊 ${t("icons")}`);
@@ -85,7 +87,7 @@ class Conversation extends HTMLElement {
     for (const type of ["pointerdown", "mousedown"]) this._icons.addEventListener(type, (ev) => ev.preventDefault());
     this._form = el("form", { onsubmit: (ev) => { ev.preventDefault(); this._send(); } },
       this._warn, el("div", { class: "line" }, this._text, this._go), this._icons,
-      el("div", { class: "under" }, this._iconsButton, this._info, this._count), this._error);
+      el("div", { class: "under" }, this._iconsButton, this._via, this._info, this._count), this._error);
     this.shadowRoot.append(el("style", {}, CSS), this._list, this._form);
   }
 
@@ -195,6 +197,7 @@ class Conversation extends HTMLElement {
       if (msg.r?.length) more.push(`${t("route")}: ${[...msg.r, t("you")].join(" → ")}`);
       if (msg.d !== undefined) more.push(`SNR ${W.decimal(msg.d)} dB`);
     }
+    if (state.nodes.length > 1 && msg.w) more = [...more, `${t(msg.o ? "via" : "heardBy")}: ${W.nodeName(state, msg.w)}`];
     // Usuwanie musi być dostępne także bez hopów i stanu
     if (state.user.admin && !meta.querySelector("[aria-expanded]")) meta.append(toggle(t("details")));
     const parts = [el("div", { class: "bubble", style: `font-size:${state.prefs.size}px` }, this._author(node, msg, me), ...W.linkify(W.body(msg))), meta];
@@ -243,7 +246,7 @@ class Conversation extends HTMLElement {
       const button = el("button", { class: "b", type: "button", onclick: async () => {
         button.disabled = true;
         report("");
-        try { await this._client.call("node", { action: "add_contact", key: item.key }); } catch (err) { report(W.problem(err)); button.disabled = false; return; }
+        try { await this._client.call("node", { action: "add_contact", key: item.key, node: item.node }); } catch (err) { report(W.problem(err)); button.disabled = false; return; }
         item.added = true;
         draw();
       } }, t("addContact"), el("span", { class: "muted" }, ` (${t("key")} ${item.key.slice(0, 8)})`));
@@ -313,6 +316,9 @@ class Conversation extends HTMLElement {
       !conv.private && (conv.region ? `${t("region")}: ${conv.region}` : t("noRegion")),
       state.signature && `${t("sign")}: ${state.signature}`,
     ].filter(Boolean).join(" · ");
+    const nodes = conv.nodes || [];
+    this._via.hidden = nodes.length < 2;
+    this._via.replaceChildren(...nodes.map((tag) => el("option", { value: tag, selected: tag === conv.via }, `${t("via")}: ${W.nodeName(state, tag)}`)));
     this._typed();
   }
 
