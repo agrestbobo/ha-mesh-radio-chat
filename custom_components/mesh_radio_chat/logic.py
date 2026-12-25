@@ -251,6 +251,8 @@ def clean_account(account: dict[str, Any]) -> dict[str, Any]:
         result["signature"] = sign
     if re.fullmatch(r"mobile_app_[a-z0-9_]{1,80}", str(account.get("phone") or "")):
         result["phone"] = account["phone"]
+    if re.fullmatch(r"[0-9a-z]{1,12}", str(account.get("node") or "")):
+        result["node"] = account["node"]
     return result
 
 

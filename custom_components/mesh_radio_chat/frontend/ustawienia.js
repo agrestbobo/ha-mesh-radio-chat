@@ -145,6 +145,9 @@ class Settings extends HTMLElement {
       })),
       !account.admin && el("p", { class: "muted" }, t("accessHelp")),
       el("label", { class: "stack" }, el("span", {}, t("sign")), el("input", { class: "field", value: account.signature, maxLength: 30, placeholder: t("noSign"), oninput: (ev) => show(ev.target.value.trim()), onchange: (ev) => change({ signature: ev.target.value.trim() }) })),
+      // Dopiero przy kilku węzłach jest co wybierać
+      this._client.state.nodes.length > 1 && el("label", { class: "stack" }, el("span", {}, t("accountNode")), el("select", { class: "field", onchange: (ev) => change({ node: ev.target.value }) },
+        [["", t("anyNode")], ...this._client.state.nodes.map((node) => [node.tag, node.name])].map(([tag, name]) => el("option", { value: tag, selected: tag === (account.node || "") }, name))), el("span", { class: "muted" }, t("accountNodeHelp"))),
       el("label", { class: "stack" }, el("span", {}, t("phone")), el("select", { class: "field", onchange: (ev) => change({ phone: ev.target.value }) },
         [...new Set(["", ...this._phones, account.phone || ""])].map((name) => el("option", { value: name, selected: name === (account.phone || "") }, name.replace("mobile_app_", "").replaceAll("_", " ") || t("noPhone")))), el("span", { class: "muted" }, t("phoneHelp"))),
       el("p", { class: "muted" }, `${t("signHelp")} ${t("receiver")}: `, preview),

@@ -102,18 +102,22 @@ class Chat:
                     found[person["key"]] = {**person, "node": tag}
         return sorted(found.values(), key=lambda item: (not item["added"], item["name"].lower()))
 
-    def _able(self, conv: str) -> list[Station]:
-        """Węzły, które mają ten kanał albo kontakt."""
+    def _able(self, user: User, conv: str) -> list[Station]:
+        """Węzły, które mają ten kanał albo kontakt i przez które to konto może nadawać."""
         name = logic.channel_name(conv)
+        # Odłączony węzeł przestaje obowiązywać, inaczej konto nie mogłoby pisać wcale
+        only = (self.settings["accounts"].get(user.id) or {}).get("node")
+        only = only if only in self.stations else None
         return [
             station
             for station in self.stations.values()
-            if (station.node.contact(conv[5:]) is not None if name is None else name in station.node.channels)
+            if only in (None, station.tag)
+            and (station.node.contact(conv[5:]) is not None if name is None else name in station.node.channels)
         ]
 
     def _pick(self, user: User, conv: str, wanted: str | None = None) -> Station:
         """Przez który węzeł nadać: wybrany, w prywatnej ten z ostatniej wiadomości, potem pierwszy działający."""
-        able = self._able(conv) or [self._first]
+        able = self._able(user, conv) or [self._first]
         last = None
         if logic.channel_name(conv) is None:
             last = next((msg["w"] for msg in reversed(self._messages.get(conv, [])) if msg.get("w")), None)
@@ -428,8 +432,8 @@ class Chat:
     @callback
     def async_state(self, user: User) -> dict[str, Any]:
         """Wszystko, co konto może zobaczyć, bez treści starszych wiadomości."""
-        convs = {logic.channel_id(name): True for item in self.stations.values() for name in item.node.channels}
-        convs |= {conv: convs.get(conv, False) for conv in self._messages}
+        channels = [logic.channel_id(name) for item in self.stations.values() for name in item.node.channels]
+        convs = list(dict.fromkeys([*channels, *self._messages]))
         state: dict[str, Any] = {
             "type": "state",
             "user": {"id": user.id, "name": user.name, "admin": user.is_admin},
@@ -446,21 +450,21 @@ class Chat:
             "alarm": {"channel": self.settings["alarm"], "hours": self.settings["alarm_hours"]},
             "prefs": self.prefs(user),
             "phone": bool((self.settings["accounts"].get(user.id) or {}).get("phone")),
-            "convs": [self._conv(user, conv, exists) for conv, exists in convs.items() if self.allowed(user, conv)],
+            "convs": [self._conv(user, conv) for conv in convs if self.allowed(user, conv)],
         }
         if user.is_admin:
             state["settings"] = self.settings
         return state
 
-    def _conv(self, user: User, conv: str, exists: bool) -> dict[str, Any]:
+    def _conv(self, user: User, conv: str) -> dict[str, Any]:
         messages = self._messages.get(conv, [])
         name = logic.channel_name(conv)
-        station = self._pick(user, conv)
+        station, able = self._pick(user, conv), self._able(user, conv)
         data = {
             "id": conv,
             "limit": logic.limit_for(conv, station.node.node_name),
             "via": station.tag,
-            "nodes": [item.tag for item in self._able(conv)],
+            "nodes": [item.tag for item in able],
             "unread": logic.unread(messages, user.id, self._since(user, conv)),
             "since": self._since(user, conv),
             "last": messages[-1] if messages else None,
@@ -471,14 +475,14 @@ class Chat:
             return data | {
                 "name": str((contact or {}).get("adv_name") or old or conv[5:]),
                 "private": True,
-                "writable": contact is not None,
+                "writable": bool(able),
             }
         return data | {
             "name": name,
             "public": logic.is_public(name),
             "region": (logic.region_for(self.settings, name) or "")[1:],
             "small": name in self.settings["small"],
-            "writable": exists,
+            "writable": bool(able),
         }
 
     @callback
@@ -556,6 +560,7 @@ class Chat:
                 "channels": (self.settings["accounts"].get(user.id) or {}).get("channels", []),
                 "signature": logic.signature(self.settings, user.id, user.name or "", user.is_admin),
                 "phone": (self.settings["accounts"].get(user.id) or {}).get("phone", ""),
+                "node": (self.settings["accounts"].get(user.id) or {}).get("node", ""),
             }
             for user in await self.hass.auth.async_get_users()
             if user.is_active and not user.system_generated
@@ -600,10 +605,10 @@ class Chat:
             content = logic.compose(sign, text)
             if sign:
                 author["g"] = sign
-        if not self._able(conv) and await self._refresh(True):
+        if not self._able(user, conv) and await self._refresh(True):
             self.async_reset()
         name = logic.channel_name(conv)
-        if not self._able(conv):
+        if not self._able(user, conv):
             raise NetworkError("no_contact" if name is None else "no_channel")
         station = self._pick(user, conv, wanted)
         node = station.node

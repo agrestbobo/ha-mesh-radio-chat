@@ -342,6 +342,27 @@ class ChatTest(unittest.IsolatedAsyncioTestCase):
         await chat.async_send(ADMIN, "mc:c:Public", "hej", None, "bbbbbb")
         self.assertEqual(first.sent[-1][1], "hej")
 
+    async def test_account_with_its_own_node(self):
+        first, second = Node(), Node("bbbbbb", "DRUGI")
+        second.channels = {"Rodzina": 4}
+        chat = chat_module.Chat(self.hass, [first, second])
+        await chat.async_start()
+        account = {"channels": ["Rodzina", "Public"], "node": "bbbbbb"}
+        await chat.async_set_settings({"accounts": {"ala": account}})
+        convs = {conv["name"]: conv for conv in chat.async_state(ALA)["convs"]}
+        self.assertEqual((convs["Rodzina"]["nodes"], convs["Rodzina"]["via"]), (["bbbbbb"], "bbbbbb"))
+        self.assertFalse(convs["Public"]["writable"])
+        # Ani wybór w przeglądarce, ani awaria nie przełączą na inny węzeł
+        second.online = False
+        await chat.async_send(ALA, "mc:c:Rodzina", "hej", None, "aaaaaa")
+        self.assertEqual((len(first.sent), len(second.sent)), (0, 1))
+        with self.assertRaises(meshcore.NetworkError):
+            await chat.async_send(ALA, "mc:c:Public", "hej")
+        # Po odłączeniu tego węzła konto pisze przez pozostałe
+        await chat.async_set_settings({"accounts": {"ala": {**account, "node": "cccccc"}}})
+        await chat.async_send(ALA, "mc:c:Public", "hej")
+        self.assertEqual(len(first.sent), 1)
+
     async def test_old_history_goes_to_the_first_node(self):
         hour = str(int(time.time() // 3600))
         saved["mesh_radio_chat.history"] = {"messages": {}, "radio": {"aa11": {hour: [2.0, 1]}}}
