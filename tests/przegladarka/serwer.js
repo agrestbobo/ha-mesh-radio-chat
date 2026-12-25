@@ -45,7 +45,7 @@ export const hass = ({ admin = true, empty = false, language = "pl" } = {}) => {
     region: ({ name, value }) => { relay.regions.v = value === "remove" ? relay.regions.v.filter((x) => x.name !== name) : value === "add" ? [...relay.regions.v, { name, level: 1, on: true }] : relay.regions.v.map((x) => (x.name === name ? { ...x, on: value === "on" } : x)); },
     login: () => { throw { code: "no_login" }; },
   };
-  const bot = { on: false, skip: ["bot"], rules: [] }, log = [{ t: now - 900, r: "r1", c: "mc:c:#test", s: "Wędrowiec", h: 6, m: "🤖 @[Wędrowiec] ACK 12:01, 6 hopów" }, { t: now - 800, r: "r1", c: "mc:c:#test", s: "Wędrowiec", h: 6, x: "person" }];
+  const bot = { on: false, skip: ["bot", "bocik"], rules: [] }, log = [{ t: now - 900, r: "r1", c: "mc:c:#test", s: "Wędrowiec", h: 6, m: "🤖 @[Wędrowiec] ACK 12:01, 6 hopów" }, { t: now - 800, r: "r1", c: "mc:c:#test", s: "Wędrowiec", h: 6, x: "person" }];
   const commands = {
     bot: () => ({ settings: bot, log }),
     bot_set: ({ settings: change }) => { if (change.rules?.some((x) => !x.words.length)) throw { code: "bot_no_words" }; Object.assign(bot, change); bot.rules.forEach((x, i) => { x.id ||= `r${i + 1}`; }); send({ type: "bot" }); return { settings: bot, log }; },

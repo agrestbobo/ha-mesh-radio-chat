@@ -27,6 +27,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "limit_small": 100,
     "limit_direct": 1000,
     "offline": 10,
+    "antennas": {},
 }
 RANGES = {
     "alarm_hours": (1, 72),
@@ -238,7 +239,32 @@ def clean_settings(old: dict[str, Any], change: dict[str, Any]) -> dict[str, Any
             for user, account in list(change["accounts"].items())[:200]
             if isinstance(account, dict)
         }
+    if isinstance(change.get("antennas"), dict):
+        new["antennas"] = {
+            str(key)[:12]: clean_antenna(item)
+            for key, item in list(change["antennas"].items())[:100]
+            if isinstance(item, dict)
+        }
     return new
+
+
+ANTENNA = {"boost": (0, 30), "gain": (-10, 20), "metres": (0, 100), "loss": (0, 30)}
+
+
+def clean_antenna(item: dict[str, Any]) -> dict[str, Any]:
+    """Antena i kabel przy węźle albo przekaźniku. Puste pole znaczy: jeszcze nie podano."""
+    result: dict[str, Any] = {
+        "device": item["device"] if item.get("device") in ("plain", "heltec4", "other") else "",
+        "cable": item["cable"] if item.get("cable") in ("rg174", "rg58", "lmr200", "lmr400", "own") else "",
+    }
+    for key, (low, high) in ANTENNA.items():
+        try:
+            number = float(item.get(key))  # type: ignore[arg-type]
+        except (TypeError, ValueError):
+            continue
+        if low <= number <= high:
+            result[key] = round(number, 2)
+    return result
 
 
 def clean_account(account: dict[str, Any]) -> dict[str, Any]:

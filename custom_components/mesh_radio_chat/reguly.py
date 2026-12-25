@@ -20,7 +20,7 @@ LIMITS = {
     "day": (1, 300, 60),
     "length": (60, 160, 130),
 }
-DEFAULT_BOT: dict[str, Any] = {"on": False, "skip": ["bot"], "rules": []}
+DEFAULT_BOT: dict[str, Any] = {"on": False, "skip": ["bot", "bocik"], "rules": []}
 # Polskie i angielskie nazwy wstawek znaczą to samo
 INSERTS = {
     "nadawca": "sender",

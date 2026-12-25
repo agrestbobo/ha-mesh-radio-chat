@@ -24,6 +24,14 @@ class LogicTest(unittest.TestCase):
         self.assertEqual(logic.limit_for(logic.channel_id("Rodzina"), "WEZEL-PL"), 150)
         self.assertEqual(logic.limit_for(logic.direct_id("ab" * 32), "WEZEL-PL"), 160)
 
+    def test_antenna(self):
+        given = {"device": "heltec4", "gain": "5,5", "cable": "rg58", "metres": "6", "loss": "", "boost": 99, "x": 1}
+        saved = logic.clean_settings(logic.DEFAULT_SETTINGS, {"antennas": {"aaaaaa": given, "zly": "tekst"}})[
+            "antennas"
+        ]
+        self.assertEqual(saved, {"aaaaaa": {"device": "heltec4", "cable": "rg58", "metres": 6.0}})
+        self.assertEqual(logic.clean_antenna({"gain": "nan"}).get("gain"), None)
+
     def test_access(self):
         settings = {**logic.DEFAULT_SETTINGS, "accounts": {"a": {"channels": ["Rodzina"]}}}
         self.assertTrue(logic.allowed(settings, "a", False, "mc:c:Rodzina"))

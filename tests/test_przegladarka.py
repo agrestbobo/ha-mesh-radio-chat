@@ -449,6 +449,59 @@ class BrowserTest(unittest.TestCase):
         self.tab_relays("bezprzekaznika")
         self.page.locator("text=Nie masz jeszcze przekaźnika").wait_for()
 
+    def test_power(self):
+        self.open("", 1280, 1100)
+        found = self.page.evaluate("""async () => {
+          const m = await import("/custom_components/mesh_radio_chat/frontend/moc.js?v=t");
+          const v4 = { device: "heltec4", gain: 5, cable: "", metres: "" }, plain = { device: "plain", gain: 2.15, cable: "lmr400", metres: 10 };
+          const cz = [869.618, 62.5];
+          return {
+            v4: m.power(v4, 16), plain: m.power(plain, 22), between: m.power(v4, 17).out, ends: [m.power(v4, 1).out, m.power(v4, 22).out],
+            missing: [m.power({ device: "plain", gain: "" }, 10), m.power({ device: "", gain: 2 }, 10), m.power({ device: "other", gain: 2, boost: "" }, 10)],
+            bands: [cz, [869.525, 250], [868.1, 125], [869.64, 62.5], [915, 250]].map((r) => m.bandFor(r)?.mw ?? null), us: m.bandFor(cz, "US"),
+            top: [m.highest(v4, m.bandFor(cz), 22), m.highest(plain, m.bandFor(cz), 22), m.highest({ ...v4, gain: 20 }, { mw: 10 }, 22)],
+            guess: ["Heltec V4.3 OLED", "RAK 4631", "Station G2", undefined].map(m.guessDevice),
+          };
+        }""")
+        self.assertAlmostEqual(found["v4"]["erp"], 26.6 + 5 - 2.15)
+        self.assertAlmostEqual(found["plain"]["erp"], 22 - 1.3)
+        self.assertAlmostEqual(found["between"], 27.25)
+        self.assertEqual(found["ends"], [12.2, 29])
+        self.assertEqual(found["missing"], [None, None, None])
+        self.assertEqual((found["bands"], found["us"]), ([500, 500, 25, None, None], None))
+        self.assertEqual(found["top"], [13, 22, None])
+        self.assertEqual(found["guess"], ["heltec4", "plain", "", ""])
+
+        self.page.get_by_role("tab", name="Węzły").click()
+        self.page.locator("text=Wpisz zysk anteny, a policzę").wait_for()
+        self.page.get_by_label("Zysk anteny").fill("5")
+        self.page.locator("b.over", has_text="Limit przekroczony o 2,5 dB. Ustaw moc najwyżej na 13 dBm.").wait_for()
+        self.page.get_by_label("Kabel do anteny").select_option("rg58")
+        self.page.get_by_label("Długość kabla").fill("6")
+        self.page.locator("text=Mieści się w limicie, zapas 0,5 dB.").wait_for()
+        self.page.get_by_label("Długość kabla").blur()
+        self.page.wait_for_timeout(100)
+        saved = self.calls("settings")[-1]["settings"]["antennas"]["aaaaaa"]
+        self.assertEqual(
+            (saved["device"], saved["cable"], saved["gain"], saved["metres"]), ("heltec4", "rg58", "5", "6")
+        )
+        self.page.locator("input[type=range]").first.evaluate(
+            "x => { x.value = 22; x.dispatchEvent(new Event('input')); }"
+        )
+        self.page.locator("b.over", has_text="Limit przekroczony").wait_for()
+        self.shot("moc")
+
+    def test_power_of_relay(self):
+        self.open()
+        self.page.get_by_role("tab", name="Przekaźniki").click()
+        self.page.locator("h3", has_text="Ustawienia przekaźnika").get_by_role("button").click()
+        self.page.locator("text=Wybierz urządzenie i wpisz zysk anteny").wait_for()
+        self.page.get_by_label("Urządzenie").select_option("plain")
+        self.page.get_by_label("Zysk anteny").fill("8")
+        self.page.locator("b.over", has_text="Limit przekroczony").or_(
+            self.page.locator("text=Mieści się w limicie")
+        ).first.wait_for()
+
     def test_bot(self):
         self.open()
         self.page.get_by_role("tab", name="Bot").click()
