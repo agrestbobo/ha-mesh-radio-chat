@@ -90,6 +90,7 @@ Węzeł MeshCore nie prowadzi historii. Trzyma tylko wiadomości, których nikt 
 | Sytuacja | Co się stanie |
 | --- | --- |
 | Home Assistant działa | Odbiera wiadomości od razu i zapisuje je w swojej historii. |
+| Długa wiadomość przyszła przez wiele przekaźników | Czat pokaże treść i liczbę hopów, ale bez trasy. Oprogramowanie węzła nie przekazuje trasy bardzo długich pakietów. |
 | Home Assistant był wyłączony | Po starcie pobiera wszystko, co czeka w węźle. Takie wiadomości mają godzinę nadania, ale nie mają trasy. |
 | W czasie przerwy z tym samym węzłem połączyła się aplikacja w telefonie | Wiadomości, które odebrała, zostają tylko w telefonie. W czacie ich nie będzie. |
 | Telefon ma własny węzeł | Nic nie ginie. Oba węzły odbierają kanały niezależnie, a wiadomość prywatna trafia do tego, do którego ją wysłano. |
