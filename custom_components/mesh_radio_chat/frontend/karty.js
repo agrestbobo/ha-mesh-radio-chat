@@ -91,6 +91,7 @@ ha-card{display:flex;flex-direction:column;padding:14px 16px;height:100%;overflo
 .title{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:17px;font-weight:500;background:none;border:0;padding:0;min-height:32px;width:100%;text-align:left}
 .line{display:flex;justify-content:space-between;gap:12px;width:100%;background:none;border:0;border-top:1px solid var(--divider-color);padding:9px 0;text-align:left;min-height:40px}.line b{color:var(--c-new)}
 .note{border-top:1px solid var(--divider-color);padding-top:9px}.last{display:block;line-height:1.4}
+.title+.line,.title+.note{border-top-width:2px;margin-top:6px}
 .values{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:12px;margin-top:10px}.values b{display:block;font-size:21px;font-weight:500}.values button{background:none;border:0;padding:0;text-align:left}
 .relay{display:grid;grid-template-columns:minmax(0,1fr) 110px 70px;align-items:center;gap:12px;min-height:34px}.relay b{text-align:right;font-weight:500}
 .dot{width:12px;height:12px;border-radius:50%;background:var(--error-color,#c62828)}.dot.on{background:var(--success-color,#43a047)}
