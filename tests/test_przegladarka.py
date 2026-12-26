@@ -971,7 +971,7 @@ class BrowserTest(unittest.TestCase):
         page.locator("nav button", has_text="Węzły").click()
         text = page.locator("p.state")
         text.wait_for()
-        self.assertIn("nie ma kanału #krakow. Od tego dnia zmieniły się: moc. Zrób nową.", text.text_content())
+        self.assertIn("nie ma kanału #krakow. Zmiany od tego dnia: moc. Zrób nową.", text.text_content())
         self.assertIn("error", text.get_attribute("class"))
         page.locator("text=Osoby dodane po kopii: Kolega, Wędrowiec").wait_for()
         page.locator("summary", has_text="Jak zrobić kopię").click()
