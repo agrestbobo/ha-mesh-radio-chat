@@ -604,7 +604,7 @@ class BrowserTest(unittest.TestCase):
         self.page.get_by_label("Długość kabla").fill("6")
         self.page.locator("text=Mieści się w limicie, zapas 0,5 dB.").wait_for()
         self.assertFalse(self.page.get_by_label("Filtr").is_visible())
-        self.page.locator("summary").click()
+        self.page.locator("summary", has_text="Więcej: wzmacniacz, filtr, złącza").click()
         self.page.get_by_label("Złącza").fill("2")
         self.page.locator(
             "text=26,6 dBm − 3 kabel − 0,4 złącza + 5 antena − 2,15 przeliczenie na ERP = 26,1 dBm ERP"
@@ -1118,7 +1118,7 @@ class BrowserTest(unittest.TestCase):
         self.page.get_by_role("button", name="Nie pilnuj").click()
         self.page.locator("text=Nic jeszcze nie pilnujesz").wait_for()
         self.page.locator("nav button", has_text="Węzły").click()
-        self.page.locator("text=Nie łącz się z tym węzłem aplikacją MeshCore").wait_for()
+        self.page.locator("text=Aplikacja MeshCore może działać obok czatu").wait_for()
         self.page.get_by_label("Nazwa ustawienia").fill("maszt 7 m")
         self.assertEqual(self.page.locator("mesh-radio-chat-trial option", has_text="Public").count(), 0)
         self.page.get_by_role("button", name="Zacznij próbę").click()
