@@ -245,8 +245,10 @@ mesh-radio-chat-conversation{flex:1;margin:0 -16px -14px}`;
   function draw() {
     const root = document.querySelector("home-assistant")?.shadowRoot?.querySelector("home-assistant-main")?.shadowRoot?.querySelector("ha-sidebar")?.shadowRoot;
     if (!root || !client?.state) return;
-    if (watched !== root) { watcher.disconnect(); watcher.observe(root, { childList: true, subtree: true }); watched = root; }
+    if (watched !== root) { watcher.disconnect(); watcher.observe(root, { childList: true, subtree: true, attributeFilter: ["id", "href", "data-panel"] }); watched = root; }
     const item = root.querySelector(`#sidebar-panel-${PANEL}, [data-panel="${PANEL}"], a[href="/${PANEL}"]`);
+    // Podczas startu Home Assistant potrafi oddać naszą pozycję innemu widokowi, razem z liczbą
+    for (const mark of root.querySelectorAll(".badge.mrc")) if (mark.parentElement !== item) mark.remove();
     if (!item) return;
     const count = W.badgeCount(client.state), text = count > 99 ? "99+" : count ? String(count) : "";
     badge(item, "start", text);

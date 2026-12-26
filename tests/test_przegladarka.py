@@ -1020,6 +1020,11 @@ class BrowserTest(unittest.TestCase):
         want(sum(total.values()))
         self.page.evaluate("rysuj()")
         want(sum(total.values()))
+        # Podczas startu Home Assistant oddaje naszą pozycję innemu widokowi, razem z tym, co w niej jest
+        self.page.evaluate("menu.firstChild.id = 'sidebar-panel-tablet'")
+        want(0)
+        self.page.evaluate("menu.firstChild.id = 'sidebar-panel-mesh-radio-chat'")
+        want(sum(total.values()))
         self.page.evaluate(prefs, {"badge": "important"})
         want(total["Rodzina"] + total["Kolega"] + total["#emergency"])
         self.page.evaluate(prefs, {"badge": "private"})
