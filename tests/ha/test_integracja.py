@@ -371,6 +371,11 @@ async def test_watch(hass, chat, hass_ws_client):
     assert main.settings["watch"] == {key[:12]: 12}
     assert (await ask(admin, "watch"))["result"][0]["name"] == "Góra"
     assert (await ask(admin, "version"))["result"]["version"]
+    usage = (await ask(admin, "usage"))["result"]
+    assert usage["files"] > 300000
+    assert usage["work"] > 0
+    assert usage["messages"] >= 0
+    assert usage["boot"] is None  # Home Assistant już działał, gdy dodano czat
 
     def run(hours, step=0.25):
         """Sprawdzaj co kwadrans, tak jak w pracy."""

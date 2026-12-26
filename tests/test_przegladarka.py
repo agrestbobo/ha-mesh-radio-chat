@@ -1129,6 +1129,32 @@ class BrowserTest(unittest.TestCase):
             self.page.close()
         self.open()
 
+    def test_usage(self):
+        """Stan integracji liczy się dopiero po rozwinięciu i daje się skopiować."""
+        for size in ((1280, 900), (400, 800)):
+            self.open("", *size)
+            if size[0] == 1280:
+                self.page.locator("nav button", has_text="Ustawienia").click()
+            else:
+                self.page.locator("nav button", has_text="Ustawienia").last.click()
+            head = self.page.locator("summary", has_text="Stan integracji")
+            head.wait_for()
+            self.assertEqual(self.calls("usage"), [])
+            head.click()
+            self.page.locator("dd", has_text="12 s w ciągu 5 godz. (0,07% jednego rdzenia)").wait_for()
+            self.page.locator("dd", has_text="742 (18 rozmów)").wait_for()
+            self.page.locator("dd", has_text="1880 na godzinę").wait_for()
+            self.page.locator("dd", has_text="61,2 MB").wait_for()
+            head.scroll_into_view_if_needed()
+            self.shot(f"stan_{size[0]}")
+            self.page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+            self.page.get_by_role("button", name="Kopiuj", exact=True).click()
+            self.page.get_by_role("button", name="Skopiowane").wait_for()
+            text = self.page.evaluate("navigator.clipboard.readText()")
+            self.assertIn("- Zapisane dane: 1,1 MB", text)
+            self.page.close()
+        self.open()
+
     def test_light_theme(self):
         self.open("jasny")
         self.shot("jasny")

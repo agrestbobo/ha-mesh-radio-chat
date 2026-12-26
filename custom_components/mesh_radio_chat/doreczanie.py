@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING, Any
 from homeassistant.core import HomeAssistant, callback
 
 from .meshcore import NetworkError
+from .stan import METER
 
 if TYPE_CHECKING:
     from .chat import Chat, Station
@@ -66,6 +67,7 @@ class Deliveries:
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
 
+    @METER.task
     async def _follow(
         self, station: Station, conv: str, msg: dict[str, Any], stamp: int, answer: dict[str, Any], flood: bool
     ) -> None:

@@ -796,6 +796,40 @@ class ChatTest(unittest.IsolatedAsyncioTestCase):
         raw("CHANNEL", "Ola: później", now - 1500, channel_idx=2)
         self.assertNotIn("st", channel("później"))
 
+    async def test_meter(self):
+        """Czas pracy liczy się bez czekania i tylko raz, a błędy przechodzą dalej."""
+        meter = importlib.import_module("mrc.stan").Meter()
+
+        def busy(seconds):
+            end = time.perf_counter() + seconds
+            while time.perf_counter() < end:
+                pass
+
+        inner = meter.step(busy)
+
+        @meter.task
+        async def work(fail=False):
+            inner(0.02)
+            await asyncio.sleep(0.1)
+            if fail:
+                raise ValueError("celowo")
+            busy(0.02)
+            return "gotowe"
+
+        self.assertEqual(await work(), "gotowe")
+        self.assertTrue(0.04 <= meter.work < 0.08, meter.work)
+        with self.assertRaises(ValueError):
+            await work(True)
+        waiting = asyncio.ensure_future(work())
+        await asyncio.sleep(0.05)
+        waiting.cancel()
+        with self.assertRaises(asyncio.CancelledError):
+            await waiting
+        self.assertFalse(meter._inside)
+        with self.assertRaises(TimeoutError):
+            async with asyncio.timeout(0.05):
+                await work()
+
     async def test_pace(self):
         module = importlib.import_module("mrc.doreczanie")
         answer = {"suggested_timeout": 10000}

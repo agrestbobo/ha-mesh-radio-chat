@@ -13,6 +13,7 @@ from homeassistant.helpers.event import async_call_later
 from . import logic
 from .const import PANEL_URL
 from .meshcore import MeshCore, NetworkError
+from .stan import METER
 
 if TYPE_CHECKING:
     from .chat import Chat
@@ -116,6 +117,7 @@ class Notifier:
         except Exception as err:  # noqa: BLE001 - brak telefonu nie może zatrzymać czatu
             _LOGGER.warning("Nie wysłano powiadomienia na %s: %s", phone, err)
 
+    @METER.task
     async def async_message(self, conv: str, name: str, msg: dict[str, Any]) -> None:
         """Nowa cudza wiadomość albo wiadomość innego domownika."""
         for user_id in list(self._chat.settings["accounts"]):

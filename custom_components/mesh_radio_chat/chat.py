@@ -30,6 +30,7 @@ from .powiadomienia import Notifier
 from .proba import Trials
 from .przekazniki import Book
 from .radio import Radio
+from .stan import METER
 from .wezel import Nodes
 from .zasieg import Ranges
 
@@ -76,6 +77,7 @@ class Chat:
         self.stations = {station.tag: station for station in (Station(hass, node) for node in nodes)}
         self._first = next(iter(self.stations.values()))
         self._heard: dict[str, set[str]] = {}
+        self.packets = 0  # odebrane z radia od uruchomienia
         self.bot = Bot(hass, self)
         self.deliveries = Deliveries(hass, self)
         self.book = Book(hass)
@@ -201,13 +203,13 @@ class Chat:
             await station.manager.async_start()
             station.node.async_listen(
                 {
-                    "message": partial(self._on_message, station),
-                    "message_sent": partial(self._on_sent, station),
-                    "message_send_failed": partial(self._on_failed, station),
-                    "delivery_update": self._on_delivery,
-                    "raw_event": partial(self._on_raw, station),
-                    "connected": partial(self._on_link, station),
-                    "disconnected": partial(self._on_link, station),
+                    "message": METER.step(partial(self._on_message, station)),
+                    "message_sent": METER.step(partial(self._on_sent, station)),
+                    "message_send_failed": METER.step(partial(self._on_failed, station)),
+                    "delivery_update": METER.step(self._on_delivery),
+                    "raw_event": METER.step(partial(self._on_raw, station)),
+                    "connected": METER.step(partial(self._on_link, station)),
+                    "disconnected": METER.step(partial(self._on_link, station)),
                 }
             )
         self._unsubs.append(async_track_time_interval(self.hass, self._async_tick, timedelta(seconds=_TICK)))
@@ -419,6 +421,16 @@ class Chat:
         self.ranges.clear()
         self._save()
 
+    def counts(self) -> dict[str, Any]:
+        """Liczby do karty „Stan integracji”."""
+        return {
+            "messages": sum(map(len, self._messages.values())),
+            "chats": len(self._messages),
+            "packets": self.packets,
+            **self.book.status(),
+            "map_size": self.book.size,
+        }
+
     @callback
     def async_exists(self, conv: str, ident: str) -> dict[str, Any] | None:
         """Wiadomość, o ile nikt jej nie usunął."""
@@ -431,6 +443,7 @@ class Chat:
 
     @callback
     def _on_raw(self, station: Station, data: dict[str, Any]) -> None:
+        self.packets += str(data.get("event_type")).endswith("RX_LOG_DATA")
         # Bez zapisu: częste pakiety odkładałyby go w nieskończoność. Zapisuje _async_tick
         station.radio.add(data, time.time())
         station.overheard.add(data, time.time())
@@ -465,6 +478,7 @@ class Chat:
 
         self._settling = async_call_later(self.hass, SETTLE[step], check)
 
+    @METER.task
     async def _async_link(self, station: Station) -> None:
         # Czujnik stanu węzła zmienia się chwilę po zdarzeniu
         await asyncio.sleep(3)
@@ -476,6 +490,7 @@ class Chat:
             self._notifier.async_link(station.node)
         self.async_reset()
 
+    @METER.task
     async def _async_tick(self, _now: Any) -> None:
         self._trim()
         if await self._refresh():

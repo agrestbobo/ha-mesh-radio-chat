@@ -18,6 +18,7 @@ from .chat import Chat
 from .const import DOMAIN, PANEL_URL, VERSION
 from .meshcore import NetworkError
 from .powiadomienia import phones
+from .stan import METER, async_usage
 from .wezel import RELAY_ACTIONS
 
 _FILES = f"/{DOMAIN}_files"
@@ -35,6 +36,7 @@ async def async_setup_panel(hass: HomeAssistant) -> None:
         frontend.add_extra_js_url(hass, f"{_FILES}/{script}.js?v={VERSION}")
     for command in (
         _version,
+        _usage,
         _subscribe,
         _messages,
         _search,
@@ -108,7 +110,7 @@ def _command(name: str, schema: dict[Any, Any] | None = None, admin: bool = Fals
                 connection.send_error(msg["id"], "no_node", "")
                 return
             try:
-                result = await handler(chat, connection, msg)
+                result = await METER.run(handler(chat, connection, msg))
             except NetworkError as err:
                 connection.send_error(msg["id"], err.code, err.detail)
                 return
@@ -424,6 +426,11 @@ async def _bot_log(chat: Chat, connection: websocket_api.ActiveConnection, msg: 
 async def _bot_clear(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
     await chat.async_clear_bot_log()
     return chat.bot.public()
+
+
+@_command("usage", admin=True)
+async def _usage(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
+    return {**await async_usage(chat.hass), **chat.counts()}
 
 
 @_command("copies", admin=True)

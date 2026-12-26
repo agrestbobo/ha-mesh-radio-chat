@@ -114,7 +114,22 @@ class Settings extends HTMLElement {
     this._note = el("p", { class: "error", role: "alert" });
     this.shadowRoot.replaceChildren(el("style", {}, CSS), this._who(), this._account ? el("main", { class: "one" }, el("div", { class: "col" }, this._access(), this._note)) : el("main", {},
       el("div", { class: "col" }, this._alarm(), this._direct(), this._history()),
-      el("div", { class: "col" }, this._channels(), this._copiesCard(), this._note)));
+      el("div", { class: "col" }, this._channels(), this._copiesCard(), this._usageCard(), this._note)));
+  }
+
+  // Liczy się dopiero po rozwinięciu
+  _usageCard() {
+    const pl = W.locale() === "pl", box = el("div");
+    import(`./stan.js${V}`).then(({ card, tools }) => {
+      const { number, at, size, unit } = tools(pl);
+      box.replaceChildren(card({ pl, ha: this._client.hass.config?.version || "?", open: this._usageOpen, onopen: (open) => { this._usageOpen = open; }, load: () => this._client.call("usage"), extra: (state) => [
+        [t("usMessages"), `${number(state.messages)} (${number(state.chats)} ${unit(state.chats, t("usChat"), t("usChats"), t("usChatsMany"))})`],
+        [t("usPackets"), `${number(state.packets / Math.max(1 / 60, state.uptime / 3600))} ${t("usHour")}`],
+        [t("usRelays"), `${t("usHeard")} ${number(state.heard)}, ${t("usFromMap")} ${number(state.map)}`],
+        [t("usMap"), `${at(state.at)}${state.at && state.map_size ? `, ${size(state.map_size)}` : ""}`],
+      ] }));
+    }, () => {});
+    return box;
   }
 
   // Ustawienia wspólne osobno od ustawień kont, żeby nie wyglądały na czyjeś

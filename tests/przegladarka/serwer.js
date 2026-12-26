@@ -54,6 +54,7 @@ export const hass = ({ admin = true, empty = false, language = "pl" } = {}) => {
   const commands = {
     relay_who: ({ code }) => ({ code, ...(code === "Las" ? { count: 1, found: [{ name: "Las", key: "bb3300000000", heard: true, km: 23.4 }] } : code === "7c" ? { count: 11, found: Array.from({ length: 8 }, (_, i) => ({ name: `Szczyt ${i + 1}`, key: `7c${i}`, heard: false })) } : { count: 0, found: [] }) }),
     route: () => route,
+    usage: () => ({ version: "0.11.0", files: 562345, data: 1123456, uptime: 18000, work: 12.3, boot: 3.21, messages: 742, chats: 18, packets: 9400, heard: 398, map: 4754, at: now - 9000, map_size: 61234567, busy: false }),
     watch: () => Object.entries(settings.watch).map(([key, hours]) => ({ key, hours, name: key === "bb2200000000" ? "Komin" : "Wieża Północ", heard: now - 100000, quiet: key === "bb2200000000", ...(key === "bb2200000000" ? { usual: 9.4, longest: 31.2, fit: 40 } : {}) })),
     trials: ({ action, conv, label, count, trial }) => {
       if (action === "start") {

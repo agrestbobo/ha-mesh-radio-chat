@@ -57,6 +57,7 @@ Meshtastic i MeshCom w tym samym czacie. Dziś działa MeshCore.
 - **Próba zasięgu** (tylko administrator, zakładka Węzły): kilka krótkich wiadomości i porównanie, które przekaźniki je powtórzyły, np. przed i po zmianie anteny. Nigdy na Public.
 - **Rekordy zasięgu** (tylko administrator, Przekaźniki → Baza): najdłuższa droga dnia, miesiąca i wszech czasów. Liczą się tylko trasy ze wszystkimi znanymi przekaźnikami.
 - **Bot** (tylko administrator, po instalacji wyłączony): własne reguły „słowo → odpowiedź” na wybranych kanałach i w wiadomościach prywatnych. W odpowiedzi mogą być nadawca, hopy, trasa, przybliżona odległość, SNR i stan z Home Assistanta. Każda reguła ma limity i podgląd, a dziennik pokazuje, co bot zrobił i czego nie wysłał.
+- **Stan integracji** (tylko administrator, Ustawienia): ile zajmuje miejsca, ile pracuje procesor, jak długo się uruchamia, ile ma wiadomości i przekaźników. Przycisk **Kopiuj** przygotuje dane do zgłoszenia, bez nazw, treści i położeń.
 - **Kopia ustawień:** przed każdą nową wersją czat sam zachowuje ustawienia, konta i reguły bota. Dwie ostatnie kopie przywrócisz w Ustawieniach.
 - **Trzy karty na dashboard:** nowe wiadomości, rozmowa, węzeł i radio.
 

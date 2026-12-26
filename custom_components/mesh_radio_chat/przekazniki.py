@@ -15,6 +15,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.storage import Store
 
 from .const import DOMAIN, VERSION
+from .stan import METER
 
 _LOGGER = logging.getLogger(__name__)
 MAP_URL = "https://map.meshcore.io/api/v1/nodes"
@@ -166,6 +167,7 @@ class Book:
         """Pusta, dopóki nie wczyta się plik."""
         self._hass = hass
         self._store: Store[dict[str, Any]] = Store(hass, 1, f"{DOMAIN}.relays", private=True)
+        self.size = 0  # ile bajtów miała ostatnio pobrana mapa
         self._memory: dict[str, list[Any]] = {}  # klucz: [nazwa, kiedy ostatnio słyszany, ew. położenie z advertu]
         self._now: dict[str, list[Any]] = {}  # to, co teraz zna integracja MeshCore
         self.heard: dict[str, list[Any]] = {}
@@ -181,12 +183,20 @@ class Book:
     async def async_load(self, settings: dict[str, Any]) -> None:
         """Wczytaj zapamiętane."""
         data = await self._store.async_load() or {}
+        self.size = data.get("size") or 0
         self._memory, self.map = data.get("heard") or {}, data.get("map") or {}
         self.at, self._area, self.spots = data.get("at"), data.get("area") or [], data.get("spots") or {}
         self._rebuild(settings["relay_keep"])
 
     def _data(self) -> dict[str, Any]:
-        return {"heard": self._memory, "map": self.map, "spots": self.spots, "at": self.at, "area": self._area}
+        return {
+            "heard": self._memory,
+            "map": self.map,
+            "spots": self.spots,
+            "at": self.at,
+            "area": self._area,
+            "size": self.size,
+        }
 
     def _save(self) -> None:
         self._store.async_delay_save(self._data, 30)
@@ -378,7 +388,7 @@ class Book:
                     size += len(chunk)
                     if size > _BIGGEST:
                         raise ValueError("za duża odpowiedź")
-                    await self._hass.async_add_executor_job(reader.feed, chunk)
+                    await self._hass.async_add_executor_job(METER.aside, reader.feed, chunk)
             if not reader.seen:
                 raise ValueError("pusta lista")
         except Exception as err:  # noqa: BLE001 - brak mapy nie może zatrzymać czatu
@@ -388,6 +398,7 @@ class Book:
             if self._stopped:
                 return
             self.map, self.spots, self.at, self._area = reader.found, reader.spots, time.time(), wanted
+            self.size = size
             self._rebuild(settings["relay_keep"])
             self._save()
         finally:

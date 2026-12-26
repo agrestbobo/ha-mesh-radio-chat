@@ -15,6 +15,7 @@ from homeassistant.util import dt as dt_util
 
 from . import logic, reguly, sterowanie
 from .meshcore import NetworkError
+from .stan import METER
 
 if TYPE_CHECKING:
     from .chat import Chat, Station
@@ -277,6 +278,7 @@ class Bot:
         self.log = reguly.trim_log([*self.log, row], self.settings["keep"], time.time())
         self._chat.async_bot_changed()
 
+    @METER.task
     async def _reply(
         self, station: Station, rule: dict[str, Any], conv: str, facts: dict[str, Any], row: dict[str, Any]
     ) -> None:
