@@ -1109,6 +1109,20 @@ class BrowserTest(unittest.TestCase):
         page.locator("#nowa-wersja button").click()
         page.wait_for_function(f"{visits} === 5", timeout=8000)
 
+    def test_public_channel(self):
+        """Kanał publiczny ma pomarańczowy napis i ramkę pola, prywatny nie."""
+        for theme in ("", "jasny"):
+            self.open(theme)
+            self.item("#okolica").click()
+            self.page.locator(".warn.public", has_text="Kanał publiczny: czyta go każdy").wait_for()
+            self.assertEqual(self.page.locator("textarea.public").count(), 1)
+            self.shot(f"publiczny_{theme}")
+            self.item("Rodzina").click()
+            self.page.locator("textarea:not(.public)").wait_for()
+            self.assertEqual(self.page.locator(".public").count(), 0)
+            self.page.close()
+        self.open()
+
     def test_light_theme(self):
         self.open("jasny")
         self.shot("jasny")

@@ -8,7 +8,7 @@ const pl = {
   loading: "Wczytuję…", pick: "Wybierz rozmowę z listy.", nothing: "Nie ma tu jeszcze wiadomości.",
   online: "Węzeł połączony", offline: "Węzeł niepołączony", back: "Wróć do listy", menu: "Menu",
   publicChannel: "Kanał publiczny", privateChannel: "Kanał prywatny", directChat: "Rozmowa prywatna", alarmChannel: "Kanał alarmowy",
-  publicWarn: "Ten kanał czyta każdy w sieci.", region: "Region", noRegion: "Bez regionu", muted: "wyciszony", hidden: "ukryty", normal: "zwykły",
+  publicWarn: "Kanał publiczny: czyta go każdy w sieci", region: "Region", noRegion: "Bez regionu", muted: "wyciszony", hidden: "ukryty", normal: "zwykły",
   write: "Napisz", send: "Wyślij", sending: "Wysyłam…", icons: "Ikonki", recent: "Ostatnie", own: "Moje", insert: "Wstaw",
   sign: "Podpis", noChannel: "Tego kanału nie ma już w węźle.", noContact: "Tego kontaktu nie ma już w węźle.",
   reply: "Odpowiedz", again: "Wyślij ponownie", delete: "Usuń z historii", sure: "Na pewno usunąć?", older: "Wcześniejsze wiadomości",
@@ -70,7 +70,7 @@ const en = {
   loading: "Loading…", pick: "Pick a conversation.", nothing: "No messages yet.",
   online: "Node connected", offline: "Node disconnected", back: "Back to the list", menu: "Menu",
   publicChannel: "Public channel", privateChannel: "Private channel", directChat: "Direct messages", alarmChannel: "Emergency channel",
-  publicWarn: "Everyone on the network can read this channel.", region: "Region", noRegion: "No region", muted: "muted", hidden: "hidden", normal: "normal",
+  publicWarn: "Public channel: everyone in the network can read it", region: "Region", noRegion: "No region", muted: "muted", hidden: "hidden", normal: "normal",
   write: "Message", send: "Send", sending: "Sending…", icons: "Emoji", recent: "Recent", own: "Mine", insert: "Insert",
   sign: "Signature", noChannel: "This channel is no longer on the node.", noContact: "This contact is no longer on the node.",
   reply: "Reply", again: "Send again", delete: "Delete from history", sure: "Really delete?", older: "Earlier messages",
@@ -422,3 +422,13 @@ export class Client {
 
   setPrefs(prefs) { return this.call("prefs", { prefs }); }
 }
+
+// Megafon przy kanale publicznym
+export const horn = () => {
+  const node = document.createElementNS("http://www.w3.org/2000/svg", "svg"), path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  node.setAttribute("viewBox", "0 0 24 24");
+  node.setAttribute("aria-hidden", "true");
+  path.setAttribute("d", "M12 8H4a2 2 0 0 0-2 2v4a2 2 0 0 0 2 2h1v4a1 1 0 0 0 1 1h2a1 1 0 0 0 1-1v-4h3l5 4V4l-5 4m9.5 4c0 1.71-.96 3.26-2.5 4V8c1.53.75 2.5 2.3 2.5 4z");
+  node.append(path);
+  return node;
+};
