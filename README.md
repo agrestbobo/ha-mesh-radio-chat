@@ -80,6 +80,21 @@ Integracja niczego nie nadaje sama, dopóki nie włączysz bota. Wiadomość, ad
 
 Bot nigdy nie pisze na Public. Na kanałach publicznych i w wiadomościach prywatnych nie poda osób, lokalizacji, zamków, drzwi, okien, ruchu ani alarmu.
 
+## Węzeł, Home Assistant i aplikacja w telefonie
+
+Węzeł MeshCore nie prowadzi historii. Trzyma tylko wiadomości, których nikt jeszcze nie odebrał, i każdą oddaje raz, temu, kto połączy się pierwszy.
+
+| Sytuacja | Co się stanie |
+| --- | --- |
+| Home Assistant działa | Odbiera wiadomości od razu i zapisuje je w swojej historii. |
+| Home Assistant był wyłączony | Po starcie pobiera wszystko, co czeka w węźle. Takie wiadomości mają godzinę nadania, ale nie mają trasy. |
+| W czasie przerwy z tym samym węzłem połączyła się aplikacja w telefonie | Wiadomości, które odebrała, zostają tylko w telefonie. W czacie ich nie będzie. |
+| Telefon ma własny węzeł | Nic nie ginie. Oba węzły odbierają kanały niezależnie, a wiadomość prywatna trafia do tego, do którego ją wysłano. |
+
+**Bufor węzła ma ograniczone miejsce:** zależnie od urządzenia i oprogramowania od 16 do 256 wiadomości. Gdy się zapełni, przepadają najstarsze z kanałów, a prywatne zostają. Restart węzła lub zanik prądu czyści bufor.
+
+**Nasza rada:** z węzłem podłączonym do Home Assistanta nie łącz się aplikacją MeshCore. Na telefonie używaj czatu w aplikacji Home Assistant albo osobnego węzła.
+
 ## Sterowanie przez radio
 
 Bot nigdy nie wykona polecenia z Public ani z kanału z `#`. Prywatnie sterują tylko zaznaczone osoby, a nagranie polecenia z kanału nie zadziała drugi raz. Tryby, kod, poziomy ryzyka i ograniczenia: **[Zasady i bezpieczeństwo](docs/bot.md)** ([English](docs/bot.en.md)).
@@ -106,6 +121,8 @@ Pomysły, decyzje i próby w prawdziwym domu są moje, a kod powstaje we współ
 - **Planned:** Meshtastic and MeshCom in the same chat. Only MeshCore works today.
 
 Unofficial and young project. After installation the bot is off and the chat transmits nothing by itself. Repeater management has not been tested on real hardware yet. The interface is in Polish and English.
+
+**Node, Home Assistant and the phone app.** A MeshCore node keeps no history. It only holds messages nobody has collected yet (16 to 256, depending on the device) and hands each one out once. After an outage Home Assistant collects whatever is waiting. If the MeshCore phone app connects to the same node first, those messages stay in the phone only. Use the chat in the Home Assistant app or a separate node for your phone.
 
 The ideas, decisions and real-home testing are mine; the code is written together with AI (Claude). Every change runs automated tests, also inside a real Home Assistant, but there has been no independent security audit. Ideas and bug reports are welcome in [Issues](https://github.com/agrestbobo/ha-mesh-radio-chat/issues).
 
