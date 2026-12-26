@@ -264,8 +264,9 @@ class Conversation extends HTMLElement {
     try { people = await this._client.call("people"); } catch (err) { show(); report(W.problem(err)); return; }
     // Na kanale jest tylko nazwa, w rozmowie prywatnej także klucz
     const found = people.filter((item) => (msg.k ? msg.k.startsWith(item.key) || item.key.startsWith(msg.k) : item.name.trim() === msg.s.trim()));
-    const advert = W.advertButton(this._client, report);
-    if (found.length) advert.append(el("span", { class: "muted" }, ` (${t("advertWhy")})`));
+    // Kto napisał prywatnie, ten ma już nasz klucz
+    const advert = !(found.length && found.every((item) => item.knows)) && W.advertButton(this._client, report);
+    if (advert && found.length) advert.append(el("span", { class: "muted" }, ` (${t("advertWhy")})`));
     const draw = () => show(found.length > 1 && el("span", { class: "muted" }, t("samePerson")), ...found.map((item) => {
       if (item.added) return !this.conv.private && this._options.onWrite && el("button", { class: "b", type: "button", onclick: () => { this._closePerson(); this._options.onWrite(item); } }, t("writeTo"), found.length > 1 && el("span", { class: "muted" }, ` (${t("key")} ${item.key.slice(0, 8)})`));
       const button = el("button", { class: "b", type: "button", onclick: async () => {

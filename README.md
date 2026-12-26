@@ -117,6 +117,27 @@ Pomysły, decyzje i próby w prawdziwym domu są moje, a kod powstaje we współ
 
 **Pomysły mile widziane.** Czegoś brakuje albo coś działa inaczej, niż się spodziewasz? Napisz w [Issues](https://github.com/agrestbobo/ha-mesh-radio-chat/issues), nawet jednym zdaniem.
 
+## Awaria i wymiana węzła
+
+Historia, ustawienia i reguły bota są w Home Assistancie, więc awaria węzła ich nie usuwa. Administrator dostanie powiadomienie, że węzeł nie odpowiada. Do czasu naprawy nie da się pisać, a wiadomości nadane w tym czasie przepadają.
+
+**Przygotuj kopię, póki węzeł działa.** Najważniejszy jest klucz prywatny, bo to po nim inni rozpoznają Twój węzeł.
+
+1. Wyłącz na chwilę wpis MeshCore w Home Assistancie, żeby aplikacja nie zabrała wiadomości z czatu.
+2. Połącz się z węzłem aplikacją MeshCore, wyeksportuj ustawienia i zapisz klucz prywatny oraz klucze kanałów prywatnych.
+3. Rozłącz aplikację i włącz wpis z powrotem.
+
+Kopię trzymaj w menedżerze haseł. Kto ma klucz prywatny, może podszyć się pod Twój węzeł i czytać wiadomości prywatne do niego.
+
+| | Masz kopię klucza | Nie masz kopii |
+| --- | --- | --- |
+| **Nowy węzeł** | Wgraj to samo oprogramowanie, ustawienia i stary klucz. | Wgraj to samo oprogramowanie i ustaw radio. |
+| **Home Assistant** | Ten sam adres węzła wystarczy. Gdy jest inny, we wpisie MeshCore wybierz „Zmień konfigurację”. | We wpisie MeshCore wybierz „Zmień konfigurację”. **Nie usuwaj wpisu.** Potem dodaj kanały i uruchom Home Assistanta ponownie. |
+| **Inni w sieci** | Nic nie zauważą. | Wyślij advert i poproś, żeby dodali Cię jeszcze raz. |
+| **Czat** | Wszystko zostaje. | Rozmowy zostają, a wykres sygnału i mapa sieci zbierają się od nowa. |
+
+Dwa węzły z tym samym kluczem nie mogą działać jednocześnie. Procedura wynika z kodu i dokumentacji MeshCore, na prawdziwej wymianie jeszcze jej nie sprawdziliśmy.
+
 ## English
 
 **MeshCore chat and bot for Home Assistant: write from your phone or computer, see on a map which way a message came, and control your home over the radio, even without internet.**
@@ -129,6 +150,8 @@ Pomysły, decyzje i próby w prawdziwym domu są moje, a kod powstaje we współ
 Unofficial and young project. After installation the bot is off and the chat transmits nothing by itself. Repeater management has not been tested on real hardware yet. The interface is in Polish and English.
 
 **Node, Home Assistant and the phone app.** A MeshCore node keeps no history. It only holds messages nobody has collected yet (16 to 256, depending on the device) and hands each one out once. After an outage Home Assistant collects whatever is waiting. If the MeshCore phone app connects to the same node first, those messages stay in the phone only. Use the chat in the Home Assistant app or a separate node for your phone.
+
+**Replacing a node.** History, settings and bot rules stay in Home Assistant. While the node still works, use the MeshCore app to save its private key and the keys of private channels in a password manager (disable the MeshCore entry in Home Assistant for that time). With the same key on new hardware nothing changes for you or others. Without it, use “Reconfigure” on the MeshCore entry instead of deleting it, add the channels again, restart Home Assistant, send an advert and ask people to add you again. Never run two nodes with the same key at once. We have not tested this on a real replacement yet.
 
 The ideas, decisions and real-home testing are mine; the code is written together with AI (Claude). Every change runs automated tests, also inside a real Home Assistant, but there has been no independent security audit. Ideas and bug reports are welcome in [Issues](https://github.com/agrestbobo/ha-mesh-radio-chat/issues).
 

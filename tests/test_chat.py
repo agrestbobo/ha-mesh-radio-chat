@@ -787,6 +787,18 @@ class ChatTest(unittest.IsolatedAsyncioTestCase):
         payload = {"payload_type": 5, "decrypted": {"channel_hash": "aa"}}
         self.node.on["raw_event"]({"event_type": "EventType.RX_LOG_DATA", "payload": payload})
 
+    async def test_who_already_has_our_node(self):
+        """Advert jest zbędny tylko przy kimś, kto pisał prywatnie do obecnego węzła."""
+        self.node.people = lambda: [{"key": KEY, "name": "Kolega", "added": True}]
+        await self.chat.async_send(ADMIN, f"mc:d:{KEY}", "hej")
+        self.assertFalse(self.chat.people()[0]["knows"])
+        self.direct("cześć")
+        self.assertTrue(self.chat.people()[0]["knows"])
+        # Pisał do poprzedniego węzła, z innym kluczem
+        for msg in self.chat._messages[f"mc:d:{KEY}"]:
+            msg["w"] = "ffffff"
+        self.assertFalse(self.chat.people()[0]["knows"])
+
     async def test_network_map(self):
         """Mapa sieci: słyszane wprost, z tras, milczące, bez położenia i niemożliwie dalekie."""
         now, station = time.time(), self.chat.station()

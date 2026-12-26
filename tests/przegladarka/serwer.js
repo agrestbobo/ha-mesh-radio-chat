@@ -94,7 +94,7 @@ export const hass = ({ admin = true, empty = false, language = "pl" } = {}) => {
     accounts: () => users.map((user) => ({ admin: false, ...user, node: settings.accounts[user.id]?.node || "", channels: settings.accounts[user.id]?.channels || [], signature: settings.accounts[user.id]?.signature ?? (user.admin ? "" : `${user.name}:`) })),
     radio: ({ hours }) => [["Wieża Północ", 7], ["Komin", 2.5], ["Las", -4]].map(([name, snr], n) => ({ name, packets: 90 - n, snr, points: Array.from({ length: 12 }, (_, i) => [now - (12 - i) * hours * 300, snr + Math.sin(i + n) * 3]) })),
     phones: () => ["mobile_app_telefon_ali"],
-    people: () => [{ key: "abcdefabcdef", name: "Kolega", added: true }, { key: "111111111111", name: "Nowy znajomy", added: false }, { key: "222222222222", name: "Kominiarz", added: false }, { key: "333333333333", name: "Rowerzysta", added: true }, { key: "444444444444", name: "Rowerzysta", added: false }],
+    people: () => [{ key: "abcdefabcdef", name: "Kolega", added: true, knows: true }, { key: "111111111111", name: "Nowy znajomy", added: false }, { key: "222222222222", name: "Kominiarz", added: false }, { key: "333333333333", name: "Rowerzysta", added: true }, { key: "444444444444", name: "Rowerzysta", added: false }],
     delete: ({ ids }) => { for (const key of Object.keys(data)) data[key] = data[key].filter((x) => !ids.includes(x.i)); send({ type: "delete", ids }); },
     node: ({ action }) => { if (action === "add_channel") throw { code: "no_slot" }; },
     send: async ({ conv, text, again }) => {

@@ -128,8 +128,15 @@ class Chat:
         for tag, station in self.stations.items():
             for person in station.node.people():
                 if person["key"] not in found or (person["added"] and not found[person["key"]]["added"]):
-                    found[person["key"]] = {**person, "node": tag}
+                    found[person["key"]] = {**person, "node": tag, "knows": self._knows(person["key"])}
         return sorted(found.values(), key=lambda item: (not item["added"], item["name"].lower()))
+
+    def _knows(self, key: str) -> bool:
+        """Czy ta osoba ma już nasz obecny węzeł, bo napisała do niego prywatnie."""
+        return any(
+            not msg.get("o") and msg.get("w", self._first.tag) in self.stations
+            for msg in self._messages.get(logic.direct_id(key), [])
+        )
 
     def _able(self, user: User, conv: str) -> list[Station]:
         """Węzły, które mają ten kanał albo kontakt i przez które to konto może nadawać."""

@@ -349,6 +349,14 @@ class BrowserTest(unittest.TestCase):
         menu.get_by_role("button", name="Pokaż wiadomości tej osoby").click()
         page.locator(".item", has_text="Rowerzysta: Wiadomość 60").wait_for()
         self.assertEqual(page.locator(".item", has_text="Kominiarz:").count(), 0)
+        # Kto napisał prywatnie, ten ma już nasz węzeł i advert jest zbędny
+        page.locator("input[type=search]").first.fill("")
+        self.item("Kolega").click()
+        page.get_by_role("button", name="Kolega", exact=True).last.click()
+        menu.get_by_role("button", name="Pokaż wiadomości tej osoby").wait_for()
+        page.locator(".person >> text=Wczytuję").wait_for(state="detached")
+        self.assertEqual(menu.get_by_role("button").count(), 1)
+        page.keyboard.press("Escape")
         # Osoba, której węzeł jeszcze nie słyszał
         page.locator("input[type=search]").first.fill("")
         page.locator(".group", has_text="Testowe").locator(".fold").click()
