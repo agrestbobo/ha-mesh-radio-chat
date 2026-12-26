@@ -180,7 +180,7 @@ class Node extends Page {
     const offBy = Math.abs(info.drift ?? 0);
     const power = powerBox({ client: this._client, id: this._tag, model: info.model, radio: info.radio, tx: info.tx, max: info.tx_max || 22 });
     this._mine.replaceChildren(...[
-      el("h2", {}, t("myNode")),
+      el("h2", {}, t("myNode")), el("p", { class: "muted" }, t("oneClient")),
       el("div", { class: "facts" }, [[t("model"), info.model || "–"], [t("version"), info.version || "–"], [t("key"), info.key], [t("radioSet"), `${num(freq, "MHz")}, ${num(bw, "kHz")}, SF${sf}, CR 4/${cr}`]].map(([name, value]) => el("span", {}, el("span", { class: "muted" }, name), el("b", {}, value)))),
       el("p", { class: "muted" }, t("radioHelp")),
       W.part(t("nodeName"), this._text(t("nodeName"), info.name, (value) => save("name", value), t("nodeNameHelp"))),

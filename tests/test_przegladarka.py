@@ -1017,6 +1017,7 @@ class BrowserTest(unittest.TestCase):
         self.page.get_by_role("button", name="Nie pilnuj").click()
         self.page.locator("text=Nic jeszcze nie pilnujesz").wait_for()
         self.page.locator("nav button", has_text="Węzły").click()
+        self.page.locator("text=Nie łącz się z tym węzłem aplikacją MeshCore").wait_for()
         self.page.get_by_label("Nazwa ustawienia").fill("maszt 7 m")
         self.assertEqual(self.page.locator("mesh-radio-chat-trial option", has_text="Public").count(), 0)
         self.page.get_by_role("button", name="Zacznij próbę").click()
