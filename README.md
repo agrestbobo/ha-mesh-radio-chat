@@ -41,6 +41,7 @@ Meshtastic i MeshCom w tym samym czacie. Dziś działa MeshCore.
 - **Liczba nowych przy nazwie w menu bocznym:** każdy wybiera, czy liczyć wszystkie, prywatne i alarmowe, tylko prywatne, czy nic.
 - **Menu osoby:** kliknij nazwę nad wiadomością, żeby dodać kontakt, wysłać swój advert, napisać prywatnie albo zobaczyć jej wiadomości.
 - **Kilka węzłów** w jednym czacie, bez powtórzonych wiadomości. Administrator może przypisać kontu konkretny węzeł.
+- **Jeden węzeł, cała rodzina:** każdy pisze ze swojego konta, a pozostali widzą to jako nową wiadomość, nawet gdy nadajecie z tego samego węzła.
 - **Osobny czat dla każdego konta Home Assistanta:** administrator wybiera, które kanały widzi dana osoba, i ustawia jej podpis. Nowy kanał widzi najpierw tylko administrator. To wygoda, a nie zabezpieczenie przed domownikami: konto w Home Assistancie ma też inne drogi do MeshCore, np. jego akcje i dziennik.
 - **Pisanie:** ikonki, licznik znaków z podpisem i blokada za długiej wiadomości.
 - **Co stało się z wiadomością:** które przekaźniki ją powtórzyły albo czy odbiorca potwierdził. Jeśli nie, „Wyślij ponownie”.
