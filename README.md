@@ -1,10 +1,10 @@
 # Mesh Radio Chat + Bot (nieoficjalna integracja Home Assistant)
 
-Czat i bot dla radiowych sieci mesh opartych na LoRa® w Home Assistancie. Pierwsza wersja będzie działać z siecią MeshCore.
+Czat i bot dla radiowych sieci mesh opartych na LoRa® w Home Assistancie. Działa z siecią MeshCore.
 
-> **Wersja próbna.** Działa czat, zarządzanie węzłem, ustawienia, powiadomienia na telefon i trzy karty. Bot jest w przygotowaniu.
+> **Młody projekt.** Czat, węzeł, powiadomienia, karty i bot działają, ale sprawdziło je dotąd niewiele osób. Błędy i pomysły zgłaszaj w [Issues](https://github.com/agrestbobo/ha-mesh-radio-chat/issues).
 
-*English: unofficial Home Assistant chat and bot for LoRa®-based mesh radio networks. Early version, MeshCore only for now. The interface is in Polish and English.*
+*English: unofficial Home Assistant chat and bot for LoRa®-based mesh radio networks. Young project, MeshCore only for now. The interface is in Polish and English.*
 
 ## Co potrafi
 

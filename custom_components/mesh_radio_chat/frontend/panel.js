@@ -9,7 +9,7 @@ const { t, el } = W;
 const LOADED = new URLSearchParams(V).get("v");
 
 const CSS = `${W.CSS}
-:host{display:flex;flex-direction:column;height:100vh;height:100dvh;background:var(--primary-background-color)}
+:host{display:flex;flex-direction:column;height:100vh;height:calc(100dvh - var(--safe-area-inset-top,0px) - var(--safe-area-inset-bottom,0px));background:var(--primary-background-color)}
 header{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:0 12px;min-height:56px;padding:0 12px;background:var(--app-header-background-color,var(--primary-color));color:var(--app-header-text-color,#fff)}
 h1{font-size:20px;font-weight:400;margin:0 8px 0 4px}.menu{background:none;border:0;padding:8px;min-width:44px;min-height:44px}
 nav{display:flex;flex:1;align-self:stretch}nav button{background:none;border:0;border-bottom:3px solid transparent;border-top:3px solid transparent;padding:0 16px;font-size:14px;font-weight:500;opacity:.8;min-height:48px}nav button[aria-selected=true]{opacity:1;border-bottom-color:currentColor}
