@@ -309,7 +309,7 @@ class Conversation extends HTMLElement {
   async _route(msg) {
     this._error.textContent = "";
     try {
-      const route = await this._client.call("route", { conv: this._id, id: msg.i });
+      const route = await this._client.call("route", { conv: this._id, message: msg.i });
       const { openRoute } = await import(`./trasa.js${V}`);
       openRoute(this.shadowRoot, this._client, route, `${msg.s}, ${W.when(msg.t)}`);
     } catch (err) { this._error.textContent = W.problem(err); }

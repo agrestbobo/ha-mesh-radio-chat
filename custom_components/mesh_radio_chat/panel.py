@@ -322,9 +322,9 @@ async def _relay_who(chat: Chat, connection: websocket_api.ActiveConnection, msg
     return chat.async_who(msg["code"])
 
 
-@_command("route", {vol.Required("conv"): _CONV, vol.Required("id"): _ID})
+@_command("route", {vol.Required("conv"): _CONV, vol.Required("message"): _ID})
 async def _route(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
-    found = chat.async_exists(msg["conv"], msg["id"]) if chat.allowed(connection.user, msg["conv"]) else None
+    found = chat.async_exists(msg["conv"], msg["message"]) if chat.allowed(connection.user, msg["conv"]) else None
     if found is None or found.get("o"):
         raise NetworkError("not_allowed")
     return chat.ranges.route(found)

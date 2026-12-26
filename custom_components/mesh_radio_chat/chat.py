@@ -143,6 +143,8 @@ class Chat:
         changed = False
         for station in self.stations.values():
             changed = await station.node.async_refresh(force) or changed
+            if not station.node.online:
+                continue
             try:
                 await station.node.async_place()
             except NetworkError as err:

@@ -52,11 +52,20 @@ async def world(hass, enable_custom_integrations):
     await radio.start()
     contacts = {
         FRIEND: {"adv_name": "Kolega", "public_key": FRIEND, "type": 1, "out_path_len": -1},
-        TOWER: {"adv_name": "Wieża", "public_key": TOWER, "type": 2, "out_path_len": -1},
+        TOWER: {
+            "adv_name": "Wieża",
+            "public_key": TOWER,
+            "type": 2,
+            "out_path_len": -1,
+            "adv_lat": 50.0,
+            "adv_lon": 20.0,
+        },
     }
     radio.contacts = contacts
     ok = Event(EventType.OK, {})
+    me = {"name": "WEZEL", "public_key": "cc" * 32, "adv_lat": 50.0, "adv_lon": 20.5, "adv_loc_policy": 1}
     radio.script = Script(
+        send_appstart=Event(EventType.SELF_INFO, me),
         send_chan_msg=ok,
         set_flood_scope=ok,
         send_advert=ok,
@@ -85,6 +94,7 @@ async def world(hass, enable_custom_integrations):
     chat = MockConfigEntry(domain="mesh_radio_chat", title="WEZEL", data={"node": entry.entry_id})
     chat.add_to_hass(hass)
     assert await hass.config_entries.async_setup(chat.entry_id)
+    radio.calls.clear()
     try:
         yield hass.data["mesh_radio_chat"], coordinator, radio
     finally:
@@ -116,6 +126,8 @@ async def test_receiving(hass, world, hass_admin_user):
     await hass.async_block_till_done()
     got = last(chat, hass_admin_user, "mc:c:Rodzina")
     assert (got["s"], got["m"], got["h"], got["d"], got["r"]) == ("Ktoś", "hej: tam", 1, 4.5, ["Wieża"])
+    assert got["km"] == ["route", 35.7]
+    assert chat.ranges.listed()["best"]["km"] == 35.7
 
     message = {"text": "prywatnie", "pubkey_prefix": FRIEND[:12], "path_len": 255, "SNR": 2.0}
     handle_contact_message(Event(EventType.CONTACT_MSG_RECV, message), coordinator)

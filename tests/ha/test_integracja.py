@@ -343,7 +343,7 @@ async def test_distance(hass, chat, hass_ws_client, monkeypatch):
     main._add(conv, {"s": "Ktoś", "m": "daleko", "h": 2, "p": ["cc44", "dd55"], "r": ["x", "y"]}, station.tag)
     row = (await ask(admin, "messages", conv=conv))["result"]["messages"][-1]
     assert row["km"] == ["route", 71.5]
-    route = (await ask(admin, "route", conv=conv, id=row["i"]))["result"]
+    route = (await ask(admin, "route", conv=conv, message=row["i"]))["result"]
     assert [item["name"] for item in route["relays"]] == ["Góra", "Las"]
     assert route["relays"][0]["place"] == [50.0, 20.0]
     records = (await ask(admin, "records"))["result"]
@@ -373,7 +373,7 @@ async def test_relay_map(hass, chat, hass_ws_client, aioclient_mock):
     status = (await ask(admin, "relay_book"))["result"]
     assert (status["map"], status["busy"], status["error"]) == (1, False, "")
     who = (await ask(admin, "relay_who", code="ab12"))["result"]
-    assert who["found"] == [{"name": "Góra", "key": "ab1200000000", "heard": False}]
+    assert who["found"] == [{"name": "Góra", "key": "ab1200000000", "heard": False, "km": None}]
     book = hass.data["mesh_radio_chat"].book
     assert list(book.spots.values()) == [[50.0, 20.0]]
     now = book.at + 2 * 86400
