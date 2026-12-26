@@ -1,0 +1,21 @@
+<!doctype html><meta charset="utf-8"><title>Odświeżanie po aktualizacji</title><input id="pole">
+<script>
+  // Wersja na „serwerze” jest w localStorage, strona wczytała 1
+  const count = Number(sessionStorage.getItem("wejscia") || 0) + 1;
+  sessionStorage.setItem("wejscia", count);
+  const ready = [];
+  window.conn = {
+    addEventListener: (name, run) => ready.push(run),
+    sendMessagePromise: async ({ type }) => {
+      if (type === "get_config") return { state: localStorage.getItem("stan") || "RUNNING" };
+      if (type !== "mesh_radio_chat/version") throw new Error(type);
+      return { version: localStorage.getItem("wersja") || "1" };
+    },
+  };
+  window.polacz = () => ready.forEach((run) => run());
+  window.hassConnection = Promise.resolve({ conn });
+  const ha = document.createElement("home-assistant");
+  ha.hass = { language: "pl", panels: { tests: { component_name: new URLSearchParams(location.search).get("widok") } } };
+  document.body.append(ha);
+</script>
+<script type="module" src="/custom_components/mesh_radio_chat/frontend/odswiez.js?v=1"></script>

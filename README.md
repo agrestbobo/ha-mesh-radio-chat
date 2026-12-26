@@ -76,6 +76,8 @@ Zakres i kolejność prac: [docs/zakres.md](docs/zakres.md).
 3. **Ustawienia → Urządzenia oraz usługi → Dodaj integrację → Mesh Radio Chat + Bot** i wybierz węzeł.
 4. W menu bocznym otwórz **Czat radiowy**, a w nim **Ustawienia**, wybierz konto domownika i zaznacz mu kanały.
 
+**Aktualizacja:** po nowej wersji uruchom ponownie Home Assistanta. Otwarte strony odświeżą się same. Gdy ktoś coś pisze albo jest w ustawieniach, zobaczy pasek z przyciskiem „Odśwież”.
+
 Integracja niczego nie nadaje sama, dopóki nie włączysz bota. Wiadomość, advert, polecenie do przekaźnika i próba zasięgu wychodzą dopiero po kliknięciu. Niepotwierdzoną wiadomość prywatną czat ponawia najwyżej dwa razy (można to wyłączyć).
 
 Bot nigdy nie pisze na Public. Na kanałach publicznych i w wiadomościach prywatnych nie poda osób, lokalizacji, zamków, drzwi, okien, ruchu ani alarmu.

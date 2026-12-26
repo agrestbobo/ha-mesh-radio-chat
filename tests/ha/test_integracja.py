@@ -370,6 +370,7 @@ async def test_watch(hass, chat, hass_ws_client):
     assert saved["success"]
     assert main.settings["watch"] == {key[:12]: 12}
     assert (await ask(admin, "watch"))["result"][0]["name"] == "Góra"
+    assert (await ask(admin, "version"))["result"]["version"]
 
     def run(hours, step=0.25):
         """Sprawdzaj co kwadrans, tak jak w pracy."""

@@ -1072,6 +1072,43 @@ class BrowserTest(unittest.TestCase):
         )
         want("99+")
 
+    def test_refresh_after_update(self):
+        """Po aktualizacji strona odświeża się raz, a gdy ktoś coś robi, tylko pyta."""
+        self.open()
+        page = self.page
+        address = f"http://127.0.0.1:{self.server.server_port}/tests/przegladarka/odswiez.html"
+        visits = "Number(sessionStorage.getItem('wejscia'))"
+        update = "v => { localStorage.setItem('wersja', v); window.polacz(); }"
+        page.goto(f"{address}?widok=lovelace")
+        page.wait_for_timeout(200)
+        self.assertEqual(page.evaluate(visits), 1)
+        # Dopóki Home Assistant wstaje, strona czeka
+        page.evaluate("localStorage.setItem('stan', 'STARTING')")
+        page.evaluate(update, "2")
+        page.wait_for_timeout(300)
+        self.assertEqual((page.evaluate(visits), page.locator("#nowa-wersja").count()), (1, 0))
+        page.evaluate(
+            "async () => { await (await caches.open('navigation-cache')).put('/', new Response('stara')); localStorage.setItem('stan', 'RUNNING'); }"
+        )
+        page.wait_for_function(f"{visits} === 2", timeout=8000)
+        # Skrypt nadal jest stary, więc zamiast pętli jest pasek
+        page.locator("#nowa-wersja", has_text="Jest nowa wersja").wait_for()
+        self.assertEqual(page.evaluate(visits), 2)
+        self.assertFalse(page.evaluate("caches.has('navigation-cache')"))
+        # Zaczęty tekst: najpierw pasek, a po jego usunięciu odświeżenie
+        page.locator("#pole").fill("piszę")
+        page.evaluate("document.querySelector('#nowa-wersja').remove()")
+        page.evaluate(update, "3")
+        page.locator("#nowa-wersja").wait_for()
+        self.assertEqual(page.evaluate(visits), 2)
+        page.locator("#pole").fill("")
+        page.wait_for_function(f"{visits} === 3", timeout=8000)
+        # W ustawieniach tylko pasek z przyciskiem
+        page.goto(f"{address}?widok=config")
+        page.evaluate(update, "4")
+        page.locator("#nowa-wersja button").click()
+        page.wait_for_function(f"{visits} === 5", timeout=8000)
+
     def test_light_theme(self):
         self.open("jasny")
         self.shot("jasny")

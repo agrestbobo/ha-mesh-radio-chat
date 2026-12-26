@@ -85,9 +85,10 @@ class Panel extends HTMLElement {
     const { state } = this._client;
     if (!state) return;
     // Strona otwarta przed aktualizacją ma stary skrypt, a serwer mówi już po nowemu
-    if (state.version && LOADED && state.version !== LOADED) {
+    const unsent = [...this._client.drafts.values()].some((text) => text.trim()); // niedokończona wiadomość by przepadła
+    if (state.version && LOADED && state.version !== LOADED && !unsent) {
       this._message(t("stale"));
-      this.shadowRoot.lastChild.append(el("button", { class: "b", type: "button", style: "margin-top:16px", onclick: () => location.reload() }, t("reload")));
+      this.shadowRoot.lastChild.append(el("button", { class: "b", type: "button", style: "margin-top:16px", onclick: () => (window.swiezaStrona || (() => location.reload()))() }, t("reload")));
       return;
     }
     W.applyColors(this, state.prefs);

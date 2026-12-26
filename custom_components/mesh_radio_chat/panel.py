@@ -31,8 +31,10 @@ async def async_setup_panel(hass: HomeAssistant) -> None:
     """Pliki, karty i polecenia. Raz na uruchomienie Home Assistanta."""
     path = Path(__file__).parent / "frontend"
     await hass.http.async_register_static_paths([StaticPathConfig(_FILES, str(path), False)])
-    frontend.add_extra_js_url(hass, f"{_FILES}/karty.js?v={VERSION}")
+    for script in ("karty", "odswiez"):
+        frontend.add_extra_js_url(hass, f"{_FILES}/{script}.js?v={VERSION}")
     for command in (
+        _version,
         _subscribe,
         _messages,
         _search,
@@ -118,6 +120,13 @@ def _command(name: str, schema: dict[Any, Any] | None = None, admin: bool = Fals
         return websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/{name}", **(schema or {})})(wrapped)
 
     return decorate
+
+
+@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/version"})
+@callback
+def _version(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """Strona otwarta przed aktualizacją pozna po tym, że trzeba ją odświeżyć."""
+    connection.send_result(msg["id"], {"version": VERSION})
 
 
 @websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/subscribe"})

@@ -77,7 +77,7 @@ class Conversation extends HTMLElement {
     // Ikonki, klawiatura telefonu i dłuższe pole zmniejszają listę. Najnowsza wiadomość ma zostać widoczna
     this._size = new ResizeObserver(() => { if (this._bottom) this._list.scrollTop = this._list.scrollHeight; });
     this._size.observe(this._list);
-    this._text = el("textarea", { class: "field", rows: 1, oninput: () => this._typed(), "aria-label": t("write") });
+    this._text = el("textarea", { class: "field", rows: 1, oninput: () => { this._typed(); this._saveDraft(); }, "aria-label": t("write") });
     this._go = el("button", { class: "go", type: "submit" }, t("send"));
     this._count = el("span", { class: "count" });
     this._info = el("span");
