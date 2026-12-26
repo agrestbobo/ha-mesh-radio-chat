@@ -21,10 +21,12 @@ from homeassistant.util import dt as dt_util
 from . import logic, odleglosc
 from .bot import Bot
 from .const import DOMAIN, VERSION
+from .czujka import Watch
 from .doreczanie import Deliveries
 from .kopie import Copies
 from .meshcore import MeshCore, NetworkError
 from .powiadomienia import Notifier
+from .proba import Trials
 from .przekazniki import Book
 from .radio import Radio
 from .wezel import Nodes
@@ -72,6 +74,8 @@ class Chat:
         self.deliveries = Deliveries(hass, self)
         self.book = Book(hass)
         self.ranges = Ranges(self)
+        self.watch = Watch(self)
+        self.trials = Trials(self)
         self.copies = Copies(hass)
         self.settings: dict[str, Any] = dict(logic.DEFAULT_SETTINGS)
         self._users: dict[str, dict[str, Any]] = {}
@@ -171,6 +175,8 @@ class Chat:
         history = await self._history.async_load() or {}
         self._messages = history.get("messages", {})
         self.ranges.records = history.get("records") or {}
+        self.watch.data = history.get("watch") or self.watch.data
+        self.trials.load(history.get("trials") or [])
         radios = history.get("radios") or {self._first.tag: history.get("radio", {})}
         for tag, station in self.stations.items():
             station.radio.data = radios.get(tag, {})
@@ -211,6 +217,7 @@ class Chat:
         self._stopped = True
         self.bot.async_close()
         self.deliveries.async_close()
+        self.trials.close()
         for station in self.stations.values():
             station.node.async_close()
         if self._settling:
@@ -257,6 +264,7 @@ class Chat:
             msg["d"] = data["snr"]
         if path := logic.route(data.get("rx_log_data"), hops):
             msg |= {"p": path, "r": [self.book.name_of(code) for code in path]}
+            self.watch.heard(path, time.time())
         if not direct and self._again(station, conv, msg):
             return
         if not (direct and self._repeated(conv, msg)):
@@ -343,6 +351,7 @@ class Chat:
         state = logic.delivery(msg.get("x", {}), data, self.book.name_of)
         if state != msg.get("x"):
             msg["x"] = state
+            self.watch.heard([row[2] for row in state.get("by") or []], time.time())
             self.async_changed(conv, msg)
 
     @callback
@@ -361,6 +370,20 @@ class Chat:
             place = row.pop("place")
             row["km"] = round(odleglosc.km(place, me), 1) if place and me else None
         return found
+
+    def pick(self, user: User, conv: str, wanted: str | None) -> Station:
+        """Węzeł do nadania na tym kanale."""
+        return self._pick(user, conv, wanted)
+
+    def trial_messages(self, conv: str, ident: str) -> list[dict[str, Any]]:
+        """Wiadomości jednej próby zasięgu."""
+        return [msg for msg in self._messages.get(conv, []) if msg.get("tr") == ident]
+
+    @callback
+    def async_trials_changed(self) -> None:
+        """Zapisz i pokaż postęp próby."""
+        self._save()
+        self._send_admins({"type": "trials", "trials": self.trials.listed()})
 
     @callback
     def async_clear_records(self) -> None:
@@ -422,6 +445,9 @@ class Chat:
         self._trim()
         if await self._refresh():
             self.async_reset()
+        for name, quiet in self.watch.check(time.time()):
+            if self._notifier:
+                await self._notifier.async_watch(name, self.settings["watch_hours"] if quiet else None)
         if self.book.due(self.settings, time.time()):
             self.async_download_relays()
 
@@ -514,6 +540,8 @@ class Chat:
             "messages": self._messages,
             "radios": {tag: item.radio.data for tag, item in self.stations.items()},
             "records": self.ranges.records,
+            "watch": self.watch.data,
+            "trials": self.trials.rows,
         }
 
     async def _save_config(self) -> None:
@@ -605,6 +633,7 @@ class Chat:
                     "tag": tag,
                     "name": station.node.node_name,
                     "online": station.node.online,
+                    "sf": station.node.spreading,
                     "entities": station.node.async_entities(),
                 }
                 for tag, station in self.stations.items()

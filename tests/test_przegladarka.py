@@ -277,7 +277,7 @@ class BrowserTest(unittest.TestCase):
         self.page.get_by_label("Szukaj nazwy lub klucza").fill("komin")
         self.page.locator("text=1 / 1").wait_for()
         self.page.get_by_role("button", name="Usuń", exact=True).click()
-        self.page.locator(".entry:not(.best) button").click()
+        self.page.locator(".entry:not(.best) button").last.click()
         self.page.locator("text=Nic nie znaleziono.").wait_for()
         # Wyłączenie pamięci pyta o to, co już zebrano
         self.page.get_by_label("Pamiętaj usłyszane przekaźniki").uncheck()
@@ -449,7 +449,7 @@ class BrowserTest(unittest.TestCase):
             self.shot("wykres-" + days.replace(" ", ""))
         names = self.page.locator(".relays b").all_text_contents()
         self.assertEqual(names, ["Wieża Północ", "Komin", "Las"])
-        self.page.locator("text=wiadomości giną").wait_for()
+        self.page.locator("text=część wiadomości nie dojdzie").wait_for()
 
     def tab_node(self, *flags):
         self.open(*flags)
@@ -944,6 +944,58 @@ class BrowserTest(unittest.TestCase):
         self.shot("rekordy")
         self.page.locator(".chip", has_text="#test").click()
         self.assertEqual(self.calls("settings")[-1], {"settings": {"records_skip": ["mc:c:#test"]}})
+
+    def test_signal_colour(self):
+        """Progi z SF węzła, wyłącznik i słowo po dotknięciu."""
+        self.open()
+        level = "async ([v, sf]) => (await import('/custom_components/mesh_radio_chat/frontend/wspolne.js?v=t')).signal(v, { nodes: [{ tag: 'a', sf }] })"
+        for value, sf, want in (
+            (0, 8, 0),
+            (-0.5, 8, 1),
+            (-5, 8, 1),
+            (-6, 8, 2),
+            (-8, 8, 2),
+            (-8.25, 8, 3),
+            (-5, 10, 0),
+            (-6, 10, 1),
+            (-9, None, 3),
+        ):
+            self.assertEqual(self.page.evaluate(level, [value, sf]), want, (value, sf))
+        self.item("Rodzina").click()
+        self.page.locator("button.link", has_text="powtórzył 1 przekaźnik").click()
+        self.assertEqual(self.page.locator(".more .sig").get_attribute("aria-label"), "mocny")
+        self.page.locator(".more .sig").click()
+        self.page.locator("text=SNR 2 dB, mocny").wait_for()
+        self.page.evaluate("hass.callWS({ type: 'x/prefs', prefs: { signal: false } })")
+        self.page.wait_for_function(
+            "() => !document.querySelector('mesh-radio-chat-panel').shadowRoot.querySelector('mesh-radio-chat-conversation').shadowRoot.querySelector('.sig')"
+        )
+
+    def test_watch_and_trial(self):
+        """Pilnowanie przekaźnika i próba zasięgu."""
+        self.open()
+        self.page.locator("nav button", has_text="Przekaźniki").click()
+        self.page.locator("button", has_text="Baza").first.click()
+        self.page.locator("text=Nic jeszcze nie pilnujesz").wait_for()
+        self.page.locator(".entry:not(.best)", has_text="Komin").get_by_role("button", name="Pilnuj").click()
+        self.page.locator(".entry.best .error", has_text="milczy").wait_for()
+        self.assertEqual(self.calls("settings")[-1], {"settings": {"watch": ["bb2200000000"]}})
+        self.shot("czujka")
+        self.page.get_by_role("button", name="Nie pilnuj").click()
+        self.page.locator("text=Nic jeszcze nie pilnujesz").wait_for()
+        self.page.locator("nav button", has_text="Węzły").click()
+        self.page.get_by_label("Nazwa ustawienia").fill("maszt 7 m")
+        self.assertEqual(self.page.locator("mesh-radio-chat-trial option", has_text="Public").count(), 0)
+        self.page.get_by_role("button", name="Zacznij próbę").click()
+        self.assertEqual([c for c in self.calls("trials") if c.get("action")], [])
+        self.page.get_by_role("button", name="Nada w radio. Na pewno?").click()
+        self.page.locator("text=Wysłane: 1 / 5").wait_for()
+        self.page.locator("text=Powtórzone wiadomości: 5 / 5").wait_for()
+        self.shot("proba")
+        self.assertEqual(
+            self.calls("trials")[-1],
+            {"action": "start", "conv": "mc:c:#test", "label": "maszt 7 m", "count": 5, "gap": 60},
+        )
 
     def test_sidebar_badge(self):
         """Liczba przy nazwie w menu, wybór tego, co liczyć, i odświeżone menu."""

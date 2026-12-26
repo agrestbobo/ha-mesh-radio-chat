@@ -55,6 +55,8 @@ async def async_setup_panel(hass: HomeAssistant) -> None:
         _relay_who,
         _route,
         _records,
+        _watch,
+        _trials,
         _relay_book,
         _relay_list,
         _relay_forget,
@@ -328,6 +330,36 @@ async def _route(chat: Chat, connection: websocket_api.ActiveConnection, msg: di
     if found is None or found.get("o"):
         raise NetworkError("not_allowed")
     return chat.ranges.route(found)
+
+
+@_command("watch", admin=True)
+async def _watch(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
+    return chat.watch.listed()
+
+
+@_command(
+    "trials",
+    {
+        vol.Optional("action", default="list"): vol.In(("list", "start", "stop", "remove")),
+        vol.Optional("conv", default="mc:c:#test"): _CONV,
+        vol.Optional("label", default=""): vol.All(str, vol.Length(max=60)),
+        vol.Optional("count", default=5): vol.All(int, vol.Range(min=3, max=10)),
+        vol.Optional("gap", default=60): vol.All(int, vol.Range(min=30, max=120)),
+        vol.Optional("trial", default=""): _ID,
+        **_NODE,
+    },
+    admin=True,
+)
+async def _trials(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
+    """Próba zasięgu. Nadaje w radio, więc rusza tylko po kliknięciu administratora."""
+    if msg["action"] == "start":
+        chat.trials.start(connection.user, msg["conv"], msg["label"], msg["count"], msg["gap"], msg.get("node"))
+    elif msg["action"] == "stop":
+        chat.trials.stop()
+    elif msg["action"] == "remove":
+        chat.trials.remove(msg["trial"])
+        chat.async_trials_changed()
+    return chat.trials.listed()
 
 
 @_command("records", {vol.Optional("clear", default=False): bool}, admin=True)

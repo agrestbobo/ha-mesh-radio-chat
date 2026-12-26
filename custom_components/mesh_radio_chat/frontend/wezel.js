@@ -3,6 +3,7 @@ const V = new URL(import.meta.url).search;
 const W = await import(`./wspolne.js${V}`);
 const { powerBox } = await import(`./moc.js${V}`);
 await import(`./baza.js${V}`);
+await import(`./proba.js${V}`);
 const { relayRows } = await import(`./ustawienia.js${V}`);
 const { t, el } = W;
 
@@ -148,7 +149,8 @@ class Node extends Page {
     const card = () => el("section", { class: "card" }, el("p", { class: "muted" }, t("loading")));
     this._which = el("div", { class: "which" });
     [this._mine, this._signal, this._contactCard] = [card(), card(), card()];
-    this.shadowRoot.replaceChildren(el("style", {}, CSS), this._which, el("main", {}, el("div", { class: "col" }, this._mine), el("div", { class: "col" }, this._signal, this._contactCard)));
+    this.shadowRoot.replaceChildren(el("style", {}, CSS), this._which, el("main", {}, el("div", { class: "col" }, this._mine, this._trial = document.createElement("mesh-radio-chat-trial")), el("div", { class: "col" }, this._signal, this._contactCard)));
+    this._trial.setup(this._client, this._client.state.nodes.length > 1 ? this._tag : undefined);
     this._choice();
     // Osobno, żeby brak odpowiedzi na jedno pytanie nie zabrał reszty strony
     this._part(this._mine, t("myNode"), async () => { this._info = await this._call("node_info"); this._drawMine(); });
@@ -320,7 +322,7 @@ class Relays extends Page {
       add(el("div", { class: "facts" }, [[t("battery"), num(s.bat && Math.round(s.bat / 10) / 100, "V")], [t("uptime"), s.uptime ? span(s.uptime) : "–"], [t("noise"), num(s.noise_floor, "dBm")], [t("lastSnr"), num(s.last_snr, "dB")], [t("received"), num(s.nb_recv)], [t("sentCount"), num(s.nb_sent)], [t("airtime"), s.uptime ? `${W.decimal(Math.round((s.airtime / s.uptime) * 1000) / 10)} %` : "–"]].map(([name, value]) => el("span", {}, el("span", { class: "muted" }, name), el("b", {}, value)))));
     }
     add(title("neighbours", neighbours, "neighbours"));
-    if (neighbours) add(neighbours.v.length ? el("table", {}, neighbours.v.map((row) => el("tr", {}, el("td", {}, row.name), el("td", {}, num(row.snr, "dB")), el("td", { class: "muted" }, ago(row.ago))))) : el("p", { class: "muted" }, t("noNeighbours")));
+    if (neighbours) add(neighbours.v.length ? el("table", {}, neighbours.v.map((row) => el("tr", {}, el("td", {}, row.name), el("td", {}, typeof row.snr === "number" ? W.snr(row.snr, this._client.state, null, "") : "–"), el("td", { class: "muted" }, ago(row.ago))))) : el("p", { class: "muted" }, t("noNeighbours")));
 
     body = second;
     add(title("relaySettings", settings, "read"), el("p", { class: "muted" }, t("readHelp")));

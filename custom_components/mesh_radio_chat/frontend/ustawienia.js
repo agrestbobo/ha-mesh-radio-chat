@@ -11,10 +11,9 @@ const CSS = `${W.CSS}${W.PAGE}
 
 // Jeden wspólny wykres: linie przekaźników na tle progów, pod spodem legenda od najsilniejszego
 const COLORS = ["#2196f3", "#ba68c8", "#ff7043", "#00bcd4", "#90a4ae"];
-const LEVELS = [[0, "#43a047", "snrGood"], [-5, "#fbc02d", "snrWeak"], [-10, "#e53935", "snrLost"]];
 const signed = (value) => `${value > 0 ? "+" : ""}${W.decimal(Math.round(value * 10) / 10)} dB`;
 
-const chart = (rows, hours) => {
+const chart = (rows, hours, levels) => {
   const NS = "http://www.w3.org/2000/svg", [left, right, top, bottom] = [34, 392, 10, 170];
   const now = Math.floor(Date.now() / 3600000) * 3600, first = now - (hours - 1) * 3600;
   const svg = document.createElementNS(NS, "svg");
@@ -29,10 +28,10 @@ const chart = (rows, hours) => {
   svg.setAttribute("aria-label", t("snr"));
   const x = (sec) => Math.max(left, Math.min(right, left + ((sec - first) / (now - first)) * (right - left)));
   const y = (snr) => top + ((12 - Math.max(-17, Math.min(12, snr))) / 29) * (bottom - top);
-  for (const value of [10, 5, 0, -5, -10, -15]) {
-    const color = LEVELS.find(([level]) => level === value)?.[1];
+  for (const value of [...new Set([10, 5, 0, -5, -10, -15, ...levels])]) {
+    const index = levels.indexOf(value), color = W.SIGNAL[index];
     add("line", { x1: left, x2: right, y1: y(value), y2: y(value), stroke: color || "currentColor", "stroke-opacity": color ? 0.9 : 0.2, ...(color && { "stroke-dasharray": "5 4" }) });
-    add("text", { x: left - 6, y: y(value) + 4, "text-anchor": "end" }, String(value).replace("-", "−"));
+    if (value % 5 === 0) add("text", { x: left - 6, y: y(value) + 4, "text-anchor": "end" }, String(value).replace("-", "−"));
   }
   const label = (sec, text) => add("text", { x: x(sec), y: 186, "text-anchor": x(sec) > right - 18 ? "end" : x(sec) < left + 14 ? "start" : "middle" }, text);
   if (hours <= 24) for (const ago of [23, 18, 12, 6, 0]) label(now - ago * 3600, W.clock(now - ago * 3600));
@@ -51,16 +50,17 @@ const chart = (rows, hours) => {
   return svg;
 };
 
-export const relayRows = (found, hours) => {
+export const relayRows = (found, hours, state = window.meshRadioChat?.state, tag) => {
+  const levels = W.signalLevels(state, tag), minus = (value) => W.decimal(value);
   if (!found.length) return [el("p", { class: "muted" }, t("noRelays"))];
   const rows = [...found].sort((a, b) => b.snr - a.snr);
-  return [chart(rows, hours),
+  return [chart(rows, hours, levels),
     el("div", { class: "relays" }, rows.map((row, n) => {
       const [sec, last] = row.points.at(-1);
       return el("div", {}, el("i", { style: `background:${COLORS[n]}` }), el("span", {}, el("b", {}, row.name), el("br"),
         el("span", { class: "muted" }, `${W.when(sec)}${W.when(sec) === W.clock(sec) ? "" : ` ${W.clock(sec)}`}: ${signed(last)} · ${t("average")} ${signed(row.snr)} · ${t("packets")}: ${row.packets}`)));
     })),
-    el("div", { class: "relays muted" }, el("span", {}, t("snrHourly")), LEVELS.map(([, color, key]) => el("div", {}, el("i", { class: "dash", style: `background:${color}` }), el("span", {}, t(key)))))];
+    el("div", { class: "relays muted" }, el("span", {}, t("snrHourly")), W.SIGNAL.map((color, index) => el("div", {}, el("i", { class: "dash", style: `background:${color}` }), el("span", {}, `${index < 3 ? `${t("sigUp")} ${minus(levels[index])}` : `${t("sigDown")} ${minus(levels[2])}`} dB: ${t(`sig${index}`)}${index === 3 ? `, ${t("sigLoss")}` : ""}`))))];
 };
 
 class Settings extends HTMLElement {

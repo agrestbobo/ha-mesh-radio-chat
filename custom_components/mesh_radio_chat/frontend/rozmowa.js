@@ -178,7 +178,7 @@ class Conversation extends HTMLElement {
   _row(node, msg, me) {
     const { state } = this._client;
     const details = state.prefs.details, open = this._open.has(msg.i), mine = W.isMine(msg, me);
-    const stamp = JSON.stringify([msg.x, msg.c, details, open, W.locale(), W.day(msg.t), state.prefs.size, state.prefs.distance, msg.km, msg.t > this._since]);
+    const stamp = JSON.stringify([msg.x, msg.c, details, open, W.locale(), W.day(msg.t), state.prefs.size, state.prefs.distance, state.prefs.signal, state.nodes[0]?.sf, msg.km, msg.t > this._since]);
     if (node.stamp === stamp) return;
     node.stamp = stamp;
     const alarm = this.conv.name === state.alarm.channel && !msg.o && Date.now() / 1000 - msg.t < state.alarm.hours * 3600;
@@ -208,7 +208,7 @@ class Conversation extends HTMLElement {
       if (msg.r?.length) more.push([`${t("route")}: `, ...msg.r.flatMap((name, index) => [this._relay(name, msg.p?.[index]), " → "]), t("you")]);
       if (msg.km) more.push(W.distance(msg.km, true));
       if (msg.r?.length || msg.p?.length) more.push(el("button", { class: "link", type: "button", onclick: () => this._route(msg) }, t("rtShow")));
-      if (msg.d !== undefined) more.push(`SNR ${W.decimal(msg.d)} dB`);
+      if (msg.d !== undefined) more.push(el("div", {}, W.snr(msg.d, state, msg.w)));
     }
     if (msg.w && (msg.o || state.nodes.length > 1)) more = [...more, `${t(msg.o ? "sentBy" : "heardBy")}: ${W.nodeName(state, msg.w)}`];
     if (msg.rn) more = [...more, `${t("ruleOf")}: ${msg.rn}`];
@@ -279,7 +279,7 @@ class Conversation extends HTMLElement {
     const state = msg.x || {};
     const tries = state.of > 1 && `${state.n} ${t("tryOf")} ${state.of}`;
     if (state.ack !== undefined) return [t(state.ack ? "delivered" : "noAck"), !state.ack, tries && [`${t(state.ack ? "confirmedTry" : "triesMade")}: ${tries}`]];
-    if (state.by?.length) return [W.repeatCount(state.by.length), false, state.by.map(([name, snr, code]) => [this._relay(name, code), snr === null ? "" : `, SNR ${W.decimal(snr)} dB`])];
+    if (state.by?.length) return [W.repeatCount(state.by.length), false, state.by.map(([name, snr, code]) => [this._relay(name, code), ...(snr === null ? [] : [", ", W.snr(snr, this._client.state, msg.w)])])];
     if (state.old) return [""];
     if (!state.end && state.n > 1) return [`${t("attempt")} ${tries}, ${state.all ? `${t("allWays")}, ` : ""}${t("waitingAck")}`];
     if (!state.end) return [t(this.conv.private ? "waitingAck" : "waiting")];

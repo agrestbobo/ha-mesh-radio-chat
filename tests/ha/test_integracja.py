@@ -1,6 +1,8 @@
 """Uruchomienie, uprawnienia i wysyłka przez prawdziwe połączenie przeglądarki."""
 
+import asyncio
 from datetime import timedelta
+import time
 
 from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed
 
@@ -355,6 +357,68 @@ async def test_distance(hass, chat, hass_ws_client, monkeypatch):
     assert main.ranges.listed() == {}
     who = (await ask(admin, "relay_who", code="dd55"))["result"]["found"][0]
     assert (who["name"], who["km"]) == ("Las", 35.7)
+
+
+async def test_watch(hass, chat, hass_ws_client):
+    """Czujka: cisza, powrót i przerwa w pracy Home Assistanta."""
+    main = hass.data["mesh_radio_chat"]
+    admin = await hass_ws_client(hass)
+    key = "cc44" + "0" * 60
+    now = time.time()
+    main.book.heard[key] = ["Góra", now]
+    saved = await ask(admin, "settings", settings={"watch": [key[:12], "zły"], "watch_hours": 12})
+    assert saved["success"]
+    assert main.settings["watch"] == [key[:12]]
+    assert (await ask(admin, "watch"))["result"][0]["name"] == "Góra"
+
+    def run(hours, step=0.25):
+        """Sprawdzaj co kwadrans, tak jak w pracy."""
+        nonlocal now
+        changes = []
+        for _ in range(int(hours / step)):
+            now += step * 3600
+            changes += main.watch.check(now)
+        return changes
+
+    assert main.watch.check(now) == []
+    assert run(11.5) == []
+    assert run(1) == [("Góra", True)]
+    assert run(5) == []
+    main.watch.data["rows"][key[:12]]["t"] = now
+    assert run(0.5) == [("Góra", False)]
+    now += 40 * 3600  # Home Assistant był wyłączony, więc nie wiadomo, czy milczał
+    assert main.watch.check(now) == []
+    assert run(11) == []
+    assert run(2) == [("Góra", True)]
+
+
+async def test_trial(hass, chat, radio, hass_ws_client, hass_read_only_access_token, monkeypatch):
+    """Próba zasięgu: nigdy na Public, tylko administrator, wynik z powtórzeń."""
+    main = hass.data["mesh_radio_chat"]
+    admin = await hass_ws_client(hass)
+    user = await hass_ws_client(hass, hass_read_only_access_token)
+    start = {"action": "start", "conv": "mc:c:#okolica", "label": "maszt", "count": 3}
+    assert (await ask(user, "trials", **start))["error"]["code"] == "unauthorized"
+    public = await ask(admin, "trials", **{**start, "conv": "mc:c:Public"})
+    assert public["error"]["code"] == "trial_public"
+    wait = asyncio.sleep
+
+    async def fast(_seconds):
+        await wait(0)
+
+    monkeypatch.setattr("custom_components.mesh_radio_chat.proba.asyncio.sleep", fast)
+    monkeypatch.setattr("custom_components.mesh_radio_chat.proba._LISTEN", 2)
+    assert (await ask(admin, "trials", **start))["result"][0]["state"] == "running"
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert [item["message"] for item in radio[1]] == [f"Range test {i}/3" for i in (1, 2, 3)]
+    row = main.trials.rows[0]
+    assert (row["state"], row["sent"], row["heard"]) == ("done", 3, 0)
+    for msg, by in zip(
+        main.trial_messages(row["conv"], row["id"]), ([["Góra", -4, "cc44"]], [["Góra", -7, "cc44"]], []), strict=True
+    ):
+        msg["x"] = {"by": by, "end": True}
+    assert main.trials.result(row) == {"heard": 2, "relays": [{"name": "Góra", "count": 2, "snr": -5.5}]}
+    assert (await ask(admin, "trials", action="remove", trial=row["id"]))["result"] == []
 
 
 async def test_relay_map(hass, chat, hass_ws_client, aioclient_mock):

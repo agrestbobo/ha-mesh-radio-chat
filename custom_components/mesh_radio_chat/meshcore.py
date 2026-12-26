@@ -56,6 +56,7 @@ class MeshCore:
         self.seen: dict[str, float] = {}  # kiedy ostatnio słyszany
         self._read_at = 0.0
         self._name = ""
+        self.spreading: int | None = None  # SF, od niego zależy najsłabszy możliwy odbiór
         self._place: tuple[float, odleglosc.Place | None] | None = None
         self._unsubs: list[CALLBACK_TYPE] = []
 
@@ -247,7 +248,8 @@ class MeshCore:
 
     @callback
     def set_place(self, me: dict[str, Any]) -> None:
-        """Położenie z odpowiedzi węzła."""
+        """Położenie i SF z odpowiedzi węzła."""
+        self.spreading = me.get("radio_sf") if isinstance(me.get("radio_sf"), int) else self.spreading
         self._place = (time.monotonic(), odleglosc.place(me) if me.get("adv_loc_policy") else None)
 
     async def async_advert(self) -> None:

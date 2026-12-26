@@ -4,7 +4,7 @@ const W = await import(`./wspolne.js${V}`);
 const { t, el } = W;
 
 const CSS = `${W.CSS}${W.PAGE}
-.entry{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;padding:8px 0}.entry b{font-weight:500;overflow-wrap:anywhere}.entry span{display:block}`;
+.entry{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;padding:8px 0}.entry b{font-weight:500;overflow-wrap:anywhere}.entry span{display:block}.acts{display:flex;gap:14px}`;
 
 class Base extends HTMLElement {
   constructor() {
@@ -27,14 +27,30 @@ class Base extends HTMLElement {
     this._stop = this._client.listen((event) => { if (event.type === "relay_book") { this._book = event.status; this._drawSetup(); this._find(); } });
     this._setup = el("section", { class: "card" });
     this._best = el("section", { class: "card" });
+    this._guard = el("section", { class: "card" });
     this._error = el("p", { class: "error", role: "alert" });
     this._rows = [];
     this._list = el("div", { class: "lines" });
     this._count = el("p", { class: "muted", role: "status" });
     this._more = el("button", { class: "b", type: "button", hidden: true, onclick: () => this._find(this._rows.length) }, t("rbMore"));
     this._text = el("input", { class: "field", type: "search", placeholder: t("rbFind"), "aria-label": t("rbFind"), oninput: () => { clearTimeout(this._timer); this._timer = setTimeout(() => this._find(), 250); } });
-    this.shadowRoot.replaceChildren(el("style", {}, CSS), el("main", {}, el("div", { class: "col" }, this._best, this._setup, this._error), el("div", { class: "col" }, el("section", { class: "card" }, el("h2", {}, t("rbBase")), this._text, this._count, this._list, this._more))));
-    this._run(async () => { this._book = await this._client.call("relay_book"); this._drawSetup(); await this._records(); await this._find(); });
+    this.shadowRoot.replaceChildren(el("style", {}, CSS), el("main", {}, el("div", { class: "col" }, this._guard, this._best, this._setup, this._error), el("div", { class: "col" }, el("section", { class: "card" }, el("h2", {}, t("rbBase")), this._text, this._count, this._list, this._more))));
+    this._run(async () => { this._book = await this._client.call("relay_book"); this._drawSetup(); await this._watch(); await this._records(); await this._find(); });
+  }
+
+  // Pilnowane przekaźniki. Dodaje się je z listy obok
+  async _watch() {
+    const found = await this._client.call("watch"), { watch_hours: hours } = this._settings;
+    const text = (value) => `${t("cuHours")} ${value} ${t("hoursShort")}`, title = el("span", {}, text(hours));
+    this._guard.replaceChildren(...[el("h2", {}, t("cuTitle")), el("p", { class: "muted" }, t("cuHelp")),
+      found.length ? el("div", { class: "lines" }, found.map((row) => el("div", { class: "entry best" }, el("div", {}, el("b", {}, row.name), el("span", { class: row.quiet ? "error" : "muted" }, `${row.quiet ? `${t("cuQuiet")}, ` : ""}${row.heard ? `${t("rbHeardAt")} ${W.when(row.heard)}` : t("cuNever")}`)), el("button", { class: "link", type: "button", onclick: () => this._guarded(row.key, false) }, t("cuOff"))))) : el("p", {}, t("cuNone")),
+      found.length > 0 && el("label", { class: "stack" }, title, el("input", { type: "range", min: 6, max: 72, step: 2, value: hours, oninput: (ev) => { title.textContent = text(ev.target.value); }, onchange: (ev) => this._run(() => this._client.call("settings", { settings: { watch_hours: Number(ev.target.value) } })) })),
+      found.length > 0 && el("p", { class: "muted" }, t("cuHoursHelp"))].filter(Boolean));
+  }
+
+  _guarded(key, on) {
+    const watch = this._settings.watch.filter((item) => item !== key);
+    return this._run(async () => { await this._client.call("settings", { settings: { watch: on ? [...watch, key] : watch } }); await this._watch(); this._drawRows(); });
   }
 
   // Najdalsze wiadomości. Kliknięcie pokazuje drogę na mapie
@@ -103,7 +119,12 @@ class Base extends HTMLElement {
     this._rows = start ? [...this._rows, ...found.rows] : found.rows;
     this._count.textContent = found.count ? `${this._rows.length} / ${found.count}` : t("rbEmpty");
     this._more.hidden = this._rows.length >= found.count;
-    this._list.replaceChildren(...this._rows.map((row) => el("div", { class: "entry" }, el("div", {}, el("b", {}, row.name), el("span", { class: "muted" }, `${row.key} · ${row.heard ? `${t("rbHeardAt")} ${W.when(row.heard)}` : t("rbOnlyMap")}`)), this._sure(t("rbDrop"), t("sure"), () => this._forget(row.key), "link"))));
+    this._drawRows();
+  }
+
+  _drawRows() {
+    const { watch } = this._settings;
+    this._list.replaceChildren(...this._rows.map((row) => el("div", { class: "entry" }, el("div", {}, el("b", {}, row.name), el("span", { class: "muted" }, `${row.key} · ${row.heard ? `${t("rbHeardAt")} ${W.when(row.heard)}` : t("rbOnlyMap")}`)), el("div", { class: "acts" }, !watch.includes(row.key) && el("button", { class: "link", type: "button", onclick: () => this._guarded(row.key, true) }, t("cuOn")), this._sure(t("rbDrop"), t("sure"), () => this._forget(row.key), "link")))));
   }
 }
 if (!customElements.get("mesh-radio-chat-relay-base")) customElements.define("mesh-radio-chat-relay-base", Base);

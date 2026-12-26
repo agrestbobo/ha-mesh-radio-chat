@@ -39,6 +39,8 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "records": True,
     "records_skip": [],
     "records_notify": False,
+    "watch": [],
+    "watch_hours": 26,
 }
 RANGES = {
     "alarm_hours": (1, 72),
@@ -49,6 +51,7 @@ RANGES = {
     "offline": (1, 60),
     "relay_km": (50, 500),
     "tries": (1, 3),
+    "watch_hours": (6, 72),
 }
 
 GROUPS = ("private", "public", "test")  # grupy na liście rozmów
@@ -57,6 +60,7 @@ DEFAULT_PREFS: dict[str, Any] = {
     "details": True,
     "collapse": True,
     "distance": True,
+    "signal": True,
     "map_tiles": True,
     "filter": "all",
     "badge": "all",
@@ -296,6 +300,8 @@ def clean_settings(old: dict[str, Any], change: dict[str, Any]) -> dict[str, Any
             for user, account in list(change["accounts"].items())[:200]
             if isinstance(account, dict)
         }
+    if "watch" in change:
+        new["watch"] = [key for key in _names(change["watch"], 20) if re.fullmatch(r"[0-9a-f]{12}", key)]
     if "records_skip" in change:
         new["records_skip"] = _names(change["records_skip"], 300)
     if isinstance(change.get("antennas"), dict):
@@ -368,7 +374,7 @@ def clean_prefs(old: dict[str, Any], change: dict[str, Any]) -> dict[str, Any]:
     new = dict(old)
     if isinstance(change.get("size"), int | float):
         new["size"] = max(12, min(28, int(change["size"])))
-    for key in ("details", "collapse", "distance", "map_tiles"):
+    for key in ("details", "collapse", "distance", "map_tiles", "signal"):
         if isinstance(change.get(key), bool):
             new[key] = change[key]
     if change.get("filter") in FILTERS:

@@ -93,6 +93,7 @@ class Node:
         self.flood = False
         self.contacts = {}
         self.place = None
+        self.spreading = 8
 
     def async_listen(self, handlers):
         self.on = handlers

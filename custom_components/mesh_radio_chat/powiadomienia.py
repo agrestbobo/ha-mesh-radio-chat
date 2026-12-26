@@ -41,6 +41,9 @@ _TEXTS = {
         "offline": "Węzeł {} nie odpowiada od {} min.",
         "online": "Węzeł {} znów działa.",
         "record": "Nowy rekord zasięgu",
+        "watch": "Przekaźnik ucichł",
+        "watch_text": "{} nie był słyszany od {} godz.",
+        "watch_back": "Przekaźnik znów działa",
         "record_text": "{} km: {}, {}",
     },
     "en": {
@@ -63,6 +66,9 @@ _TEXTS = {
         "offline": "Node {} has not responded for {} min.",
         "online": "Node {} is back.",
         "record": "New range record",
+        "watch": "Repeater went quiet",
+        "watch_text": "{} has not been heard for {} h.",
+        "watch_back": "Repeater is back",
         "record_text": "{} km: {}, {}",
     },
 }
@@ -201,6 +207,11 @@ class Notifier:
         """Najdalsza wiadomość od początku."""
         text = self._text("record_text").format(round(distance), sender, name)
         await self._async_admins(text, "record", "record", self._text("record"))
+
+    async def async_watch(self, name: str, hours: int | None) -> None:
+        """Pilnowany przekaźnik ucichł, a bez hours: znów go słychać."""
+        text = self._text("watch_text").format(name, hours) if hours else f"{name}."
+        await self._async_admins(text, f"watch_{name}", "watch", self._text("watch" if hours else "watch_back"))
 
     # ---- węzeł ----
 

@@ -12,9 +12,9 @@ export const hass = ({ admin = true, empty = false, language = "pl" } = {}) => {
     "mc:c:Public": [],
     "mc:d:abcdefabcdef": [m(90, "WEZEL", "Jaki masz zasięg?", { o: true, u: "robert", n: "Robert", to: "Kolega", x: { ack: false, end: true, n: 3, of: 3, all: true } }), m(12, "Kolega", "Spokojnie łapię miasto.", { h: 3, d: 5.5, km: ["least", 86.4], k: "abcdefabcdef", r: ["Las", "7c", "a41357", "Komin", "Wieża Północ"] })],
   };
-  const settings = { accounts: { ala: { channels: ["Rodzina"] }, tablet: { channels: ["Rodzina"], signature: "Kuchnia:" } }, hidden_accounts: [], regions: { "#okolica": "okolica" }, default_region: "", small: ["#test"], alarm: "#emergency", relay_map: "", relay_km: 200, relay_every: "week", relay_keep: true, relay_days: 180, records: true, records_skip: [], records_notify: false, tries: 3, merge: true, alarm_hours: 24, months: 6, limit: 200, limit_small: 100, limit_direct: 1000, offline: 10 };
+  const settings = { accounts: { ala: { channels: ["Rodzina"] }, tablet: { channels: ["Rodzina"], signature: "Kuchnia:" } }, hidden_accounts: [], regions: { "#okolica": "okolica" }, default_region: "", small: ["#test"], alarm: "#emergency", relay_map: "", relay_km: 200, relay_every: "week", relay_keep: true, relay_days: 180, records: true, records_skip: [], records_notify: false, watch: [], watch_hours: 26, tries: 3, merge: true, alarm_hours: 24, months: 6, limit: 200, limit_small: 100, limit_direct: 1000, offline: 10 };
   const users = [{ id: "robert", name: "Robert", admin: true }, { id: "ala", name: "Ala" }, { id: "tablet", name: "Tablet" }];
-  const prefs = { size: 16, details: true, collapse: true, distance: true, map_tiles: false, filter: "all", badge: "all", modes: {}, order: [], test: ["mc:c:#test"], groups: ["private", "public", "test"], sort: {}, closed: ["test"], via: {}, colors: {}, icons: "📻 🏡", notify: { direct: true, mention: true, alarm: true, offline: true, convs: {} } };
+  const prefs = { size: 16, details: true, collapse: true, distance: true, signal: true, map_tiles: false, filter: "all", badge: "all", modes: {}, order: [], test: ["mc:c:#test"], groups: ["private", "public", "test"], sort: {}, closed: ["test"], via: {}, colors: {}, icons: "📻 🏡", notify: { direct: true, mention: true, alarm: true, offline: true, convs: {} } };
   const read = Object.fromEntries(Object.keys(data).map((conv) => [conv, now - 30 * 60]));
   const allowed = (conv) => admin || (settings.accounts[me].channels || []).some((name) => conv === `mc:c:${name}`);
   const sign = admin ? "" : "Ala:";
@@ -22,7 +22,7 @@ export const hass = ({ admin = true, empty = false, language = "pl" } = {}) => {
   const listeners = new Set(), calls = [];
   const state = () => JSON.parse(JSON.stringify({
     type: "state", phone: admin, user: { id: me, name: admin ? "Robert" : "Ala", admin }, signature: sign,
-    nodes: [{ tag: "aaaaaa", name: "WEZEL", online: true, entities: { battery_percentage: "sensor.b", noise_floor: "sensor.n", last_snr: "sensor.s", nb_recv: "sensor.r" } }, ...(two ? [{ tag: "bbbbbb", name: "DZIALKA", online: false, entities: { battery_percentage: "sensor.b" } }] : [])],
+    nodes: [{ tag: "aaaaaa", name: "WEZEL", online: true, sf: 8, entities: { battery_percentage: "sensor.b", noise_floor: "sensor.n", last_snr: "sensor.s", nb_recv: "sensor.r" } }, ...(two ? [{ tag: "bbbbbb", name: "DZIALKA", online: false, entities: { battery_percentage: "sensor.b" } }] : [])],
     alarm: { channel: settings.alarm, hours: settings.alarm_hours }, prefs, ...(admin ? { settings } : {}),
     convs: empty ? [] : Object.keys(data).filter(allowed).map((conv) => {
       const common = { nodes: two && conv === "mc:c:Rodzina" ? ["aaaaaa", "bbbbbb"] : ["aaaaaa"], via: prefs.via[conv] || "aaaaaa", id: conv, unread: unread(conv), since: read[conv], last: data[conv].at(-1) || null };
@@ -49,10 +49,20 @@ export const hass = ({ admin = true, empty = false, language = "pl" } = {}) => {
   const gone = new Set();
   const book = { heard: 412, map: 0, at: null, error: "", busy: false };
   const bot = { on: false, mode: location.search.includes("tryb") ? "full" : "", skip: ["bot", "bocik"], keep: 200, rules: [] }, log = [{ t: now - 900, r: "r1", c: "mc:c:#test", s: "Wędrowiec", h: 6, m: "🤖 @[Wędrowiec] ACK 12:01, 6 hopów" }, { t: now - 800, r: "r1", c: "mc:c:#test", s: "Wędrowiec", h: 6, x: "person" }, ...Array.from({ length: 30 }, (_, i) => ({ t: now - 90000 - i * 600, r: "r1", c: "mc:c:#test", s: `Wieża ${i}`, h: 14, x: "hops" }))].map((x) => ({ ...x, o: x.x ? "skipped" : "done" }));
-  const route = { sender: { name: "Kolega", place: null }, relays: [{ name: "Las", place: [50.35, 19.1] }, { name: "7c", place: null }, { name: "Komin", place: [50.2, 19.6] }, { name: "Wieża Północ", place: [50.12, 19.9] }], me: { name: "WEZEL", place: [50.06, 19.94] }, km: ["least", 86.4] };
+  const route = { sender: { name: "Kolega", place: null }, relays: [{ name: "Las", place: [50.35, 19.1] }, { name: "7c", place: null }, { name: "Komin", place: [50.2, 19.6] }, { name: "Wieża Północ", place: [50.12, 19.9] }], me: { name: "WEZEL", place: [50.06, 19.94] }, km: ["least", 86.4], snr: -6, node: "aaaaaa" };
+  let trials = [{ id: "t1", label: "przy ścianie", conv: "mc:c:#test", name: "#test", t: now - 7200, count: 5, sent: 5, heard: 2, state: "done", relays: [{ name: "Komin", count: 2, snr: -9 }] }];
   const commands = {
     relay_who: ({ code }) => ({ code, ...(code === "Las" ? { count: 1, found: [{ name: "Las", key: "bb3300000000", heard: true, km: 23.4 }] } : code === "7c" ? { count: 11, found: Array.from({ length: 8 }, (_, i) => ({ name: `Szczyt ${i + 1}`, key: `7c${i}`, heard: false })) } : { count: 0, found: [] }) }),
     route: () => route,
+    watch: () => settings.watch.map((key) => ({ key, name: key === "bb2200000000" ? "Komin" : "Wieża Północ", heard: now - 100000, quiet: key === "bb2200000000" })),
+    trials: ({ action, conv, label, count, trial }) => {
+      if (action === "start") {
+        trials = [{ id: "t2", label, conv, name: conv.slice(5), t: now, count, sent: 1, heard: 0, state: "running", relays: [] }, ...trials];
+        setTimeout(() => { Object.assign(trials[0], { sent: count, heard: count, state: "done", relays: [{ name: "Wieża Północ", count, snr: 6 }, { name: "Komin", count: 3, snr: -3.5 }] }); send({ type: "trials", trials }); }, 400);
+      }
+      if (action === "remove") trials = trials.filter((row) => row.id !== trial);
+      return trials;
+    },
     records: ({ clear }) => (clear ? {} : { best: { km: 143.2, t: now - 90000, s: "Wędrowiec", name: "#okolica", route }, month: { km: 143.2, t: now - 90000, s: "Wędrowiec", name: "#okolica", route } }),
     relay_book: ({ download }) => { if (download) setTimeout(() => { book.at = Date.now() / 1000; send({ type: "relay_book", status: book }); }, 100); return { ...book, busy: !!download }; },
     relay_list: ({ text, start }) => { const all = [{ name: "Wieża Północ", key: "aa1100000000", heard: now - 600, map: true }, { name: "Komin", key: "bb2200000000", heard: now - 3 * 86400, map: false }, ...Array.from({ length: 60 }, (_, i) => ({ name: `Szczyt ${i + 1}`, key: `7c${String(i).padStart(10, "0")}`, heard: null, map: true }))].filter((x) => !gone.has(x.key) && x.name.toLowerCase().includes(text.toLowerCase())); return { rows: all.slice(start, start + 50), count: all.length }; },

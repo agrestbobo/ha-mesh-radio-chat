@@ -77,6 +77,8 @@ class Ranges:
             ],
             "me": {"name": station.node.node_name, "place": station.node.place},
             "km": [found[0], round(found[1], 1)] if found else None,
+            "snr": msg.get("d"),
+            "node": station.tag,
         }
 
     # ---- rekordy ----
@@ -104,7 +106,7 @@ class Ranges:
         row = {
             "km": round(found[1], 1),
             "c": conv,
-            **{key: msg[key] for key in ("t", "s", "p", "h", "k", "w") if key in msg},
+            **{key: msg[key] for key in ("t", "s", "p", "h", "k", "w", "d") if key in msg},
         }
         before = self.records.get("best")
         for period, stamp in self._keys(msg["t"]).items():

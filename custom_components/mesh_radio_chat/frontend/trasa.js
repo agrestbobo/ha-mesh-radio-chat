@@ -56,6 +56,7 @@ class Route extends HTMLElement {
       this._map = el("div", { class: "map" }),
       el("div", { class: "body" }, route.km && el("div", {}, W.distance(route.km, true)),
         el("ol", { class: "stops" }, stops.map((stop) => el("li", {}, label(stop), !stop.place && el("span", { class: "muted" }, t("rtNoPlace"))))),
+        typeof route.snr === "number" && client.state.prefs.signal && el("div", {}, `${t("rtLast")}: `, W.snr(route.snr, client.state, route.node)),
         parts.some((part) => !part.sure) && el("p", { class: "muted" }, t("rtDashed")),
         el("label", { class: "row" }, el("span", {}, t("rtTiles"), el("span", { class: "muted" }, el("br"), t("rtTilesHelp"))), el("input", { type: "checkbox", class: "sw", checked: client.state.prefs.map_tiles, onchange: (ev) => {
           const on = ev.target.checked;
@@ -119,14 +120,17 @@ class Route extends HTMLElement {
       }
     }
     const image = svg("svg", { role: "img", "aria-label": t("rtTitle") });
+    const { state } = this._client, { snr, node } = this._route;
     for (const { from, to, sure } of this._parts) {
+      // SNR znamy tylko dla ostatniego odcinka
+      const paint = to.end === "me" && sure && typeof snr === "number" && state.prefs.signal ? W.SIGNAL[W.signal(snr, state, node)] : "#c2410c";
       const [x1, y1] = at(from.place), [x2, y2] = at(to.place);
       image.append(svg("line", { x1, y1, x2, y2, stroke: "#fff", "stroke-width": 7, "stroke-linecap": "round", opacity: 0.85 }),
-        svg("line", { x1, y1, x2, y2, stroke: "#c2410c", "stroke-width": 3.5, "stroke-linecap": "round", ...(sure ? {} : { "stroke-dasharray": "2 9" }) }));
+        svg("line", { x1, y1, x2, y2, stroke: paint, "stroke-width": 3.5, "stroke-linecap": "round", ...(sure ? {} : { "stroke-dasharray": "2 9" }) }));
       // Kierunek: od nadawcy do nas. Na bardzo krótkim odcinku strzałka zasłoniłaby punkty
       if (Math.hypot(x2 - x1, y2 - y1) > 34) {
         const turn = (Math.atan2(y2 - y1, x2 - x1) * 180) / Math.PI;
-        image.append(svg("path", { class: "arrow", d: "M-7 -8L9 0L-7 8L-3 0z", transform: `translate(${(x1 + x2) / 2} ${(y1 + y2) / 2}) rotate(${turn})`, fill: "#c2410c", stroke: "#fff", "stroke-width": 2, "stroke-linejoin": "round" }));
+        image.append(svg("path", { class: "arrow", d: "M-7 -8L9 0L-7 8L-3 0z", transform: `translate(${(x1 + x2) / 2} ${(y1 + y2) / 2}) rotate(${turn})`, fill: paint, stroke: "#fff", "stroke-width": 2, "stroke-linejoin": "round" }));
       }
     }
     const taken = [];

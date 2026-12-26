@@ -15,6 +15,9 @@
 - Baza przekaźników (Przekaźniki → Baza): wyszukiwanie, usuwanie wpisu lub całości, pamięć 30, 90, 180, 365 dni lub bez końca, nazwy z oficjalnej mapy codziennie, co tydzień, co miesiąc albo ręcznie.
 - Cudza wiadomość: hopy, przybliżona odległość, trasa (także na mapie), SNR i „Odpowiedz”.
 - Położenie przekaźnika: z jego advertu, także zapamiętane, a dopiero potem z oficjalnej mapy.
+- Kolor SNR: zapas do najsłabszego możliwego odbioru przy danym SF. 10 dB i więcej zielony, od 5 żółty, od 2 pomarańczowy, mniej czerwony.
+- Czujka: liczy adverty i podane dalej wiadomości. Po przerwie w pracy Home Assistanta albo węzła cisza liczy się od nowa.
+- Próba zasięgu: 3–10 wiadomości co 30–120 s, 20 ostatnich wyników.
 - Rekordy zasięgu: dzień, miesiąc, wszech czasów. Wybór kanałów, powiadomienie i czyszczenie. Trasa z krótkim, jednobajtowym skrótem się nie liczy, bo mógłby wskazać zły przekaźnik.
 - Klikalne linki, starsze wiadomości pogrupowane dniami, wyszukiwanie, usuwanie z historii.
 - Kanał alarmowy: wyróżnienie przez wybrany czas i osobne powiadomienia.
