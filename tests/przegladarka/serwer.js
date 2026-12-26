@@ -8,7 +8,7 @@ export const hass = ({ admin = true, empty = false, language = "pl" } = {}) => {
     "mc:c:Rodzina": [m(1500, "WEZEL", "Jadę po chleb, coś jeszcze?", { o: true, u: "robert", n: "Robert", x: { by: [["Wieża Północ", 7.5], ["Komin", 3]], end: true } }), m(47, "WEZEL", "Ala: Masło i mleko", { o: true, u: "ala", n: "Ala", g: "Ala:", x: { by: [], end: true } }), m(5, "WEZEL", "Kuchnia: Śniadanie za 10 minut!", { o: true, u: "tablet", n: "Tablet", g: "Kuchnia:", x: { by: [["Komin", 2]], end: true } })],
     "mc:c:#okolica": [...Array.from({ length: 60 }, (_, i) => m(3000 - i * 30, "Rowerzysta", `Wiadomość ${i + 1}`, { h: 2, d: 4.25, r: ["Komin", "Wieża Północ"] })), m(40, "WEZEL", "Dzień dobry!", { o: true, u: "robert", n: "Robert", x: { by: [], end: true } }), m(9, "Kominiarz", "@[WEZEL] Dzień dobry <b>nie html</b>, mapa: https://example.org/a?b=1.", { h: 1, d: -2.5, r: ["Komin"] })],
     "mc:c:#emergency": [m(20, "Kominiarz", "To tylko próba łączności", { h: 0, d: 9 })],
-    "mc:c:#test": Array.from({ length: 12 }, (_, i) => m(60 - i, "Wędrowiec", "test", { h: 6, ...(i === 11 ? { off: 1 } : {}) })),
+    "mc:c:#test": Array.from({ length: 12 }, (_, i) => m(60 - i, "Wędrowiec", "test", { h: 6, ...(i === 11 ? { off: 1, st: now - 49 * 60 - 1080 } : {}) })),
     "mc:c:Public": [],
     "mc:d:abcdefabcdef": [m(90, "WEZEL", "Jaki masz zasięg?", { o: true, u: "robert", n: "Robert", to: "Kolega", x: { ack: false, end: true, n: 3, of: 3, all: true } }), m(12, "Kolega", "Spokojnie łapię miasto.", { h: 3, d: 5.5, km: ["least", 86.4], k: "abcdefabcdef", r: ["Las", "7c", "a41357", "Komin", "Wieża Północ"] })],
   };

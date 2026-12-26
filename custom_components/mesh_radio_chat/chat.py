@@ -50,6 +50,7 @@ def _without_history(config: dict[str, Any]) -> dict[str, Any] | None:
     return {"settings": config.get("settings", {}), "users": config.get("users", {}), "bot": {"settings": bot}}
 
 
+_TICK = 600  # sekund, co tyle czat sprawdza węzeł
 _BACKLOG = 60  # sekund po połączeniu, w których węzeł oddaje zaległe wiadomości
 
 
@@ -209,7 +210,7 @@ class Chat:
                     "disconnected": partial(self._on_link, station),
                 }
             )
-        self._unsubs.append(async_track_time_interval(self.hass, self._async_tick, timedelta(minutes=10)))
+        self._unsubs.append(async_track_time_interval(self.hass, self._async_tick, timedelta(seconds=_TICK)))
         await self._refresh(True)
         if not self.ranges.records:
             self.ranges.recount(self._messages)
@@ -277,6 +278,7 @@ class Chat:
             self.watch.heard(path, time.time())
         elif msg.get("h") and time.time() - station.linked < _BACKLOG:
             msg["off"] = 1  # węzeł oddaje to, co odebrał bez Home Assistanta, a trasy nie przechowuje
+        self._stamp(station, conv, msg)
         if not direct and self._again(station, conv, msg):
             return
         if not (direct and self._repeated(conv, msg)):
@@ -284,6 +286,20 @@ class Chat:
         heard = data.get("rx_log_data") or []
         sent = heard[0].get("timestamp") if heard and isinstance(heard[0], dict) else None
         self.bot.async_message(station, conv, msg, bool(heard), sent)
+
+    def _stamp(self, station: Station, conv: str, msg: dict[str, Any]) -> bool:
+        """Godzina nadania wiadomości, którą węzeł przechował, gdy Home Assistant nie działał."""
+        now = time.time()
+        if "st" in msg or now - station.linked >= _BACKLOG:
+            return False
+        name = logic.channel_name(conv)
+        place = msg.get("k") if name is None else station.node.channels.get(name)
+        sent = station.overheard.sent(place, msg["m"])
+        # Zegar nadawcy bywa zły. Zaległa wiadomość musi być z czasu przerwy
+        if sent is None or not (self.watch.data["alive"] or now) - _TICK <= sent <= now - _BACKLOG:
+            return False
+        msg["st"] = int(sent)
+        return True
 
     def _repeated(self, conv: str, msg: dict[str, Any]) -> bool:
         """Dopisz ponowną wysyłkę do pierwszej wiadomości, bez nowego powiadomienia."""
@@ -371,7 +387,7 @@ class Chat:
         """Zapisz i pokaż nowy stan wiadomości."""
         self._save()
         self._send(
-            conv, {"type": "update", "conv": conv, "id": msg["i"], **{k: msg[k] for k in ("x", "c") if k in msg}}
+            conv, {"type": "update", "conv": conv, "id": msg["i"], **{k: msg[k] for k in ("x", "c", "st") if k in msg}}
         )
 
     @callback
@@ -418,6 +434,12 @@ class Chat:
         # Bez zapisu: częste pakiety odkładałyby go w nieskończoność. Zapisuje _async_tick
         station.radio.add(data, time.time())
         station.overheard.add(data, time.time())
+        # Przy prywatnych godzina nadania bywa znana chwilę po samej wiadomości
+        if str(data.get("event_type")).endswith("CONTACT_MSG_RECV") and isinstance(data.get("payload"), dict):
+            conv = logic.direct_id(str(data["payload"].get("pubkey_prefix") or ""))
+            for msg in self._messages.get(conv, [])[-10:]:
+                if not msg.get("o") and self._stamp(station, conv, msg):
+                    self.async_changed(conv, msg)
         self.deliveries.async_raw(data)
 
     @callback

@@ -963,6 +963,7 @@ class BrowserTest(unittest.TestCase):
         hops = self.page.locator("button.link", has_text="6 hopów")
         hops.last.click()
         self.page.locator("text=Trasa nieznana: węzeł odebrał ją").wait_for()
+        self.page.locator(".meta", has_text="nadano").locator("text=odebrano").wait_for()
         hops.first.click()
         self.page.locator("text=Nie udało się ustalić, przez które").wait_for()
 

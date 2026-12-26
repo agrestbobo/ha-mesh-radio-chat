@@ -178,12 +178,12 @@ class Conversation extends HTMLElement {
   _row(node, msg, me) {
     const { state } = this._client;
     const details = state.prefs.details, open = this._open.has(msg.i), mine = W.isMine(msg, me);
-    const stamp = JSON.stringify([msg.x, msg.c, details, open, W.locale(), W.day(msg.t), state.prefs.size, state.prefs.distance, state.prefs.signal, state.nodes[0]?.sf, msg.km, msg.t > this._since]);
+    const stamp = JSON.stringify([msg.x, msg.c, msg.st, details, open, W.locale(), W.day(msg.t), state.prefs.size, state.prefs.distance, state.prefs.signal, state.nodes[0]?.sf, msg.km, msg.t > this._since]);
     if (node.stamp === stamp) return;
     node.stamp = stamp;
     const alarm = this.conv.name === state.alarm.channel && !msg.o && Date.now() / 1000 - msg.t < state.alarm.hours * 3600;
     node.className = `msg${W.isUnread(msg, me) ? "" : " mine"}${msg.t > this._since && W.isUnread(msg, me) ? " new" : ""}${alarm ? " alarm" : ""}`;
-    const meta = el("div", { class: "meta" }, el("span", {}, W.clock(msg.t)));
+    const meta = el("div", { class: "meta" }, el("span", {}, msg.st ? `${t("sentAt")} ${W.sameDay(msg.st, msg.t) ? "" : `${W.day(msg.st)} `}${W.clock(msg.st)}, ${t("gotAt")} ${W.clock(msg.t)}` : W.clock(msg.t)));
     const toggle = (text) => el("button", { class: "link", type: "button", "aria-expanded": String(open), onclick: () => {
       if (!this._open.delete(msg.i)) this._open.add(msg.i);
       this._row(node, msg, me);

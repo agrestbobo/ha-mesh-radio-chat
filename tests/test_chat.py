@@ -764,6 +764,38 @@ class ChatTest(unittest.IsolatedAsyncioTestCase):
         station.linked -= 120
         self.assertNotIn("off", receive(message="d"))
 
+    async def test_time_of_stored_message(self):
+        """Zaległa wiadomość ma godzinę nadania, o ile zegar nadawcy pasuje do przerwy."""
+        now = time.time()
+        self.chat.watch.data["alive"] = now - 3600
+
+        def raw(kind, text, sent, **place):
+            payload = {"text": text, "sender_timestamp": int(sent), **place}
+            self.node.on["raw_event"]({"event_type": f"EventType.{kind}_MSG_RECV", "payload": payload})
+
+        def channel(text):
+            data = {"message_type": "channel", "channel": "#wlkp", "sender_name": "Ola", "message": text}
+            self.node.on["message"]({**data, "hop_count": 3})
+            return self.chat.async_messages(ADMIN, "mc:c:#wlkp", None)["messages"][-1]
+
+        for text, sent, fits in (
+            ("w przerwie", now - 1500, True),
+            ("na żywo", now - 5, False),
+            ("zły zegar", now - 5 * 86400, False),
+            ("zegar z przyszłości", now + 900, False),
+        ):
+            raw("CHANNEL", f"Ola: {text}", sent, channel_idx=2)
+            self.assertEqual(channel(text).get("st"), int(sent) if fits else None, text)
+        raw("CHANNEL", "Ola: inny kanał", now - 1500, channel_idx=1)
+        self.assertNotIn("st", channel("inny kanał"))
+        # Prywatna: najpierw wiadomość, potem jej surowa wersja z godziną
+        self.direct("hej")
+        raw("CONTACT", "hej", now - 1200, pubkey_prefix=KEY)
+        self.assertEqual(self.private()[-1]["st"], int(now - 1200))
+        self.chat.station(None).linked -= 120
+        raw("CHANNEL", "Ola: później", now - 1500, channel_idx=2)
+        self.assertNotIn("st", channel("później"))
+
     async def test_pace(self):
         module = importlib.import_module("mrc.doreczanie")
         answer = {"suggested_timeout": 10000}

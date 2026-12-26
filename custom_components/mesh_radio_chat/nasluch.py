@@ -20,11 +20,17 @@ class Overheard:
     def __init__(self) -> None:
         """Zacznij od pustej listy."""
         self._packets: deque[dict[str, Any]] = deque(maxlen=60)
+        self._sent: deque[tuple[Any, str, float]] = deque(maxlen=300)  # tyle, ile mieści kolejka węzła
 
     def add(self, event: dict[str, Any], now: float) -> None:
         """Zapamiętaj pakiet, jeśli to wiadomość prywatna."""
-        packet = event.get("payload")
-        if not str(event.get("event_type")).endswith("RX_LOG_DATA") or not isinstance(packet, dict):
+        packet, kind = event.get("payload"), str(event.get("event_type"))
+        if not isinstance(packet, dict):
+            return
+        if kind.endswith(("CHANNEL_MSG_RECV", "CONTACT_MSG_RECV")) and _number(packet.get("sender_timestamp")):
+            place = packet.get("channel_idx") if "CHANNEL" in kind else packet.get("pubkey_prefix")
+            self._sent.append((place, str(packet.get("text") or ""), packet["sender_timestamp"]))
+        if not kind.endswith("RX_LOG_DATA"):
             return
         body = str(packet.get("pkt_payload") or "").lower()
         if packet.get("payload_type") != _TEXT or len(body) < 4:
@@ -41,6 +47,10 @@ class Overheard:
                 "snr": packet.get("snr"),
             }
         )
+
+    def sent(self, place: Any, text: str) -> float | None:
+        """Kiedy nadano wiadomość, według zegara nadawcy. Na kanale tekst zaczyna się od jego nazwy."""
+        return next((at for where, full, at in reversed(self._sent) if where == place and full.endswith(text)), None)
 
     def find(self, sender: str, me: str, hops: Any, snr: Any, now: float) -> tuple[list[str], bool]:
         """Przekaźniki od nadawcy i czy doszła wprost. Bez pewności pusta lista i False."""
