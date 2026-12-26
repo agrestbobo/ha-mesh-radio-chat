@@ -12,15 +12,16 @@
 
 - 📱 Powiadomienie na telefon i odpowiedź wprost z niego, bez otwierania czatu. Sam wybierasz, które kanały i rozmowy mają powiadamiać.
 - ✅ Widać, czy odbiorca dostał wiadomość prywatną i które przekaźniki powtórzyły tę na kanale. Bez potwierdzenia czat próbuje jeszcze raz.
-- 👨‍👩‍👧 Każdy domownik widzi tylko kanały, które mu udostępnisz.
+- 👨‍👩‍👧 Jeden węzeł, cała rodzina: każdy pisze ze swojego konta i widzi tylko kanały, które mu udostępnisz.
 
 ### 📡 Radio
 
-- 🗺️ Droga wiadomości na mapie, przekaźnik po przekaźniku.
+- 🗺️ Droga wiadomości na mapie, przekaźnik po przekaźniku, i mapa całej sieci: kogo słyszysz wprost, jak dobrze i kto zamilkł.
 - 📏 Odległość, np. „co najmniej 260 km trasą”, rekordy zasięgu i kolor siły odbioru.
 - 🧪 Próba zasięgu: porównaj antenę przed zmianą i po.
 - 🔔 Czujka: telefon powie, że wybrany przekaźnik ucichł.
-- 🛠️ Ustawienia węzła i przekaźników bez osobnej aplikacji.
+- 🛠️ Ustawienia węzła i przekaźników bez osobnej aplikacji. Zmianę na przekaźniku integracja sprawdza po zapisie.
+- 🛟 Przypomnienie, gdy kopia węzła jest nieaktualna, i gotowa instrukcja na wypadek awarii.
 
 ### 🤖 Bot
 
@@ -147,7 +148,7 @@ Dwa węzły z tym samym kluczem nie mogą działać jednocześnie. Procedura wyn
 **MeshCore chat and bot for Home Assistant: write from your phone or computer, see on a map which way a message came, and control your home over the radio, even without internet.**
 
 - **Chat:** phone notifications you can reply to, delivery state, automatic retries of private messages, separate channels for each household member.
-- **Radio:** message route on a map, distance and range records, signal colour, range test, a watch that tells you when a repeater goes quiet, node and repeater settings.
+- **Radio:** message route on a map, a map of all repeaters your node knows with signal colours, distance and range records, signal colour, range test, a watch that tells you when a repeater goes quiet, node and repeater settings, a reminder when the node backup is out of date.
 - **Bot:** replies to your own phrases with hops, route, distance, SNR or any Home Assistant state. It can also control lights, heating, gates, scenes and scripts, and reports whether the command really worked. Only chosen people or a channel with a secret key can control anything, never public channels. [Rules and safety](docs/bot.en.md).
 - **Planned:** Meshtastic and MeshCom in the same chat. Only MeshCore works today.
 
