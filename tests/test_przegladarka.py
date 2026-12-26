@@ -926,6 +926,7 @@ class BrowserTest(unittest.TestCase):
         self.page.locator("dialog >> text=położenie nieznane").first.wait_for()
         self.assertEqual(self.page.locator("dialog line[stroke-dasharray]").count(), 1)
         self.assertEqual(self.page.locator("dialog circle").count(), 4)
+        self.assertEqual(self.page.locator("dialog .arrow").count(), 3)
         self.assertEqual(self.page.locator("dialog img").count(), 0)
         self.shot("trasa")
         self.page.locator("dialog button", has_text="+").click()

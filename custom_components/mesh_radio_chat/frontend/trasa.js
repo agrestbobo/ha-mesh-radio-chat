@@ -123,6 +123,11 @@ class Route extends HTMLElement {
       const [x1, y1] = at(from.place), [x2, y2] = at(to.place);
       image.append(svg("line", { x1, y1, x2, y2, stroke: "#fff", "stroke-width": 7, "stroke-linecap": "round", opacity: 0.85 }),
         svg("line", { x1, y1, x2, y2, stroke: "#c2410c", "stroke-width": 3.5, "stroke-linecap": "round", ...(sure ? {} : { "stroke-dasharray": "2 9" }) }));
+      // Kierunek: od nadawcy do nas. Na bardzo krótkim odcinku strzałka zasłoniłaby punkty
+      if (Math.hypot(x2 - x1, y2 - y1) > 34) {
+        const turn = (Math.atan2(y2 - y1, x2 - x1) * 180) / Math.PI;
+        image.append(svg("path", { class: "arrow", d: "M-7 -8L9 0L-7 8L-3 0z", transform: `translate(${(x1 + x2) / 2} ${(y1 + y2) / 2}) rotate(${turn})`, fill: "#c2410c", stroke: "#fff", "stroke-width": 2, "stroke-linejoin": "round" }));
+      }
     }
     const taken = [];
     for (const stop of this._stops) {
