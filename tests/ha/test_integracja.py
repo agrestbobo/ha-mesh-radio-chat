@@ -400,7 +400,7 @@ async def test_watch(hass, chat, hass_ws_client):
         main.watch.check(now)
     listed = main.watch.listed()[0]
     assert (listed["longest"], listed["fit"], listed["hours"]) == (31, 40, 12)
-    assert listed["usual"] == 15.6
+    assert listed["usual"] == 15.9  # razem z 17,5 godz. z pierwszej ciszy
     run(31 * 24, 0.45)
     assert "fit" not in main.watch.listed()[0]
 
