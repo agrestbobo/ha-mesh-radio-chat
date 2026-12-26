@@ -29,7 +29,7 @@ const pl = {
   alarm: "Kanał alarmowy", none: "brak", alarmHours: "Wyróżniaj wiadomość przez", hours: "godz.",
   radio: "Węzeł i radio", snr: "Siła odbioru (SNR) najczęściej słyszanych przekaźników", noRelays: "Brak danych. Zbierają się od uruchomienia czatu.", average: "średnio", packets: "pakiety", snrHourly: "SNR w dB, średnia z każdej godziny. Im wyżej, tym lepiej.", advertChat: "Nie ma kogoś na liście? Pojawi się tu sam, gdy wyśle swój advert. Żeby ta osoba mogła dodać Ciebie, wyślij swój.", reboot: "Restart węzła", rebootSure: "Na pewno uruchomić ponownie?",
   history: "Historia", months: "Trzymaj wiadomości przez", monthsUnit: "mies.", limits: "Najwięcej wiadomości, wspólna skala od 50 do 1000", limit: "Zwykły kanał", limitSmall: "Kanał z małą historią", limitDirect: "Rozmowa prywatna", historyHelp: "Starsze wiadomości usuwają się same, tylko z Home Assistanta.",
-  recommended: "Zalecane", reset: "Przywróć domyślne", saved: "Zapisano", openChat: "Otwórz czat", noNew: "Brak nowych wiadomości", mutedSep: "Wyciszone",
+  recommended: "Zalecane", reset: "Przywróć domyślne", saved: "Zapisano", openChat: "Otwórz czat", noNew: "Brak nowych wiadomości", mutedSep: "Wyciszone", recentMsgs: "Ostatnie wiadomości", privateChats: "rozmowy prywatne",
   hideAccount: "Ukryj to konto na liście", unhideAccount: "Pokazuj to konto na liście", moreAccounts: "Pokaż ukryte", lessAccounts: "Schowaj ukryte", hideHelp: "Ukrycie porządkuje tylko tę listę. Uprawnienia się nie zmieniają.",
   phone: "Telefon do powiadomień", noPhone: "bez powiadomień", phoneHelp: "Powiadomienia włączą się dopiero po wybraniu telefonu. Szczegóły każdy ustawia w „Mój czat”.", offlineAfter: "Powiadom o braku węzła po",
   nDirect: "Powiadom: wiadomości prywatne", nMention: "Powiadom, gdy ktoś napisze nazwę węzła", nAlarm: "Powiadom: kanał alarmowy", nOffline: "Powiadom o braku węzła", nFailed: "Powiadom, gdy wiadomość nie wyszła", nChannel: "Powiadom", nNone: "Powiadomienia na telefon: administrator może przypisać Ci telefon w Ustawieniach czatu.",
@@ -91,7 +91,7 @@ const en = {
   alarm: "Emergency channel", none: "none", alarmHours: "Highlight a message for", hours: "h",
   radio: "Node and radio", snr: "Signal (SNR) of the most often heard repeaters", noRelays: "No data yet. It is collected since the chat started.", average: "average", packets: "packets", snrHourly: "SNR in dB, hourly average. Higher is better.", advertChat: "Someone missing? They appear here once they send an advert. To let them add you, send yours.", reboot: "Restart node", rebootSure: "Really restart?",
   history: "History", months: "Keep messages for", monthsUnit: "months", limits: "Most messages, common scale from 50 to 1000", limit: "Normal channel", limitSmall: "Channel with short history", limitDirect: "Direct conversation", historyHelp: "Older messages are removed automatically, only from Home Assistant.",
-  recommended: "Recommended", reset: "Restore default", saved: "Saved", openChat: "Open chat", noNew: "No new messages", mutedSep: "Muted",
+  recommended: "Recommended", reset: "Restore default", saved: "Saved", openChat: "Open chat", noNew: "No new messages", mutedSep: "Muted", recentMsgs: "Recent messages", privateChats: "private chats",
   hideAccount: "Hide this account from the list", unhideAccount: "Show this account in the list", moreAccounts: "Show hidden", lessAccounts: "Hide again", hideHelp: "Hiding only tidies this list. Permissions stay the same.",
   phone: "Phone for notifications", noPhone: "no notifications", phoneHelp: "Notifications start only after a phone is selected. Everyone sets the details in “My chat”.", offlineAfter: "Notify about a missing node after",
   nDirect: "Notify: direct messages", nMention: "Notify when someone writes the node name", nAlarm: "Notify: emergency channel", nOffline: "Notify about a missing node", nFailed: "Notify when a message was not sent", nChannel: "Notify", nNone: "Phone notifications: an administrator can assign your phone in the chat settings.",
@@ -131,6 +131,7 @@ export const locale = () => language;
 
 // 1 nowa, 2 nowe, 5 nowych, 12 nowych, 22 nowe
 const form = (n, one, few, many) => (n === 1 ? one : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? few : many);
+export const others = (n) => (language === "pl" ? `i ${n} ${form(n, "inny", "inne", "innych")}` : `and ${n} more`);
 export const newCount = (n) => (language === "pl" ? `${n} ${form(n, "nowa", "nowe", "nowych")}` : `${n} new`);
 export const hopCount = (n) => (language === "pl" ? `${n} ${form(n, "hop", "hopy", "hopów")}` : `${n} ${n === 1 ? "hop" : "hops"}`);
 export const repeatCount = (n) => (language === "pl"

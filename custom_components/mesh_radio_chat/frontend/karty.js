@@ -91,7 +91,10 @@ ha-card{display:flex;flex-direction:column;padding:14px 16px;height:100%;overflo
 .title{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:17px;font-weight:500;background:none;border:0;padding:0;min-height:32px;width:100%;text-align:left}
 .line{display:flex;justify-content:space-between;gap:12px;width:100%;background:none;border:0;border-top:1px solid var(--divider-color);padding:9px 0;text-align:left;min-height:40px}.line b{color:var(--c-new)}
 .note{border-top:1px solid var(--divider-color);padding-top:9px}.last{display:block;line-height:1.4}
-.title+.line,.title+.note{border-top-width:2px;margin-top:6px}
+.rule{border-top:2px solid var(--divider-color);margin:6px 0 10px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}.chips b{color:var(--c-new);margin-left:6px}
+.new{background:none;border:0;padding:5px 0;text-align:left;width:100%;min-height:40px;overflow-wrap:anywhere}.alarm{background:var(--c-alarm);color:var(--c-alarm-text);border:0;border-radius:8px;padding:9px 12px;text-align:left;margin-bottom:10px;min-height:40px}
+.small{font-size:13px}
 .values{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:12px;margin-top:10px}.values b{display:block;font-size:21px;font-weight:500}.values button{background:none;border:0;padding:0;text-align:left}
 .relay{display:grid;grid-template-columns:minmax(0,1fr) 110px 70px;align-items:center;gap:12px;min-height:34px}.relay b{text-align:right;font-weight:500}
 .dot{width:12px;height:12px;border-radius:50%;background:var(--error-color,#c62828)}.dot.on{background:var(--success-color,#43a047)}
@@ -110,6 +113,15 @@ mesh-radio-chat-conversation{flex:1;margin:0 -16px -14px}`;
       ]);
     }
 
+    // Co karta śledzi. Bez nazwisk z rozmów prywatnych, bo dashboard bywa na ekranie w domu
+    _watched(convs) {
+      const names = convs.filter((conv) => !conv.private).map((conv) => conv.name);
+      const rest = names.length - 4;
+      const { W } = this;
+      if (names.length < convs.length) names.push(W.t("privateChats"));
+      return rest > 1 ? `${names.slice(0, 4).join(", ")} ${W.others(names.length - 4)}` : names.join(", ");
+    }
+
     getCardSize() { return 3; }
     getGridOptions() { return { columns: 12, min_columns: 6, rows: "auto" }; }
 
@@ -126,14 +138,18 @@ mesh-radio-chat-conversation{flex:1;margin:0 -16px -14px}`;
       const total = fresh.reduce((sum, conv) => sum + conv.unread, 0);
       const go = (id) => (config.tap ? () => this._open(id) : null);
       const small = config.look === "small";
-      const last = fresh.filter((conv) => conv.last).sort((a, b) => b.last.t - a.last.t).slice(0, config.last);
+      const channels = fresh.filter((conv) => !alarms.includes(conv));
+      const last = channels.filter((conv) => conv.last).sort((a, b) => b.last.t - a.last.t).slice(0, config.last);
       const { el } = W;
       this._card(
         el("button", { class: "title", type: "button", onclick: go() }, W.t("title"), total ? el("span", { class: "badge" }, W.newCount(total)) : el("span", { class: "muted" }, W.t("noNew"))),
-        ...alarms.map((conv) => el("button", { class: "line", type: "button", style: "background:var(--c-alarm);color:var(--c-alarm-text);padding:9px 12px;border-radius:8px", onclick: go(conv.id) }, `${conv.name}: ${W.body(conv.last)}`)),
-        ...(small ? [] : fresh.filter((conv) => !alarms.includes(conv)).map((conv) => el("button", { class: "line", type: "button", onclick: go(conv.id) }, el("span", {}, conv.name), el("b", {}, String(conv.unread))))),
-        ...last.map((conv) => el("button", { class: "line", type: "button", onclick: go(conv.id) }, el("span", { class: "last" }, el("span", { class: "muted" }, `${W.when(conv.last.t)}, ${conv.name}`), el("br"), `${W.author(conv.last, state.user.id)}: ${W.body(conv.last)}`))),
-        config.quiet && !small && quiet.length > 0 && el("p", { class: "muted note" }, `${W.t("mutedSep")}: ${quiet.map((conv) => `${conv.name} ${conv.unread}`).join(", ")}`),
+        (!small || alarms.length > 0 || last.length > 0) && el("div", { class: "rule" }),
+        ...alarms.map((conv) => el("button", { class: "alarm", type: "button", onclick: go(conv.id) }, `${conv.name}: ${W.body(conv.last)}`)),
+        !small && channels.length > 0 && el("div", { class: "chips" }, ...channels.map((conv) => el("button", { class: "chip", type: "button", onclick: go(conv.id) }, conv.name, el("b", {}, String(conv.unread))))),
+        last.length > 0 && el("p", { class: "muted small" }, W.t("recentMsgs")),
+        ...last.map((conv) => el("button", { class: "new", type: "button", onclick: go(conv.id) }, el("span", { class: "last" }, el("span", { class: "muted small" }, `${W.when(conv.last.t)}, ${conv.name}`), el("br"), `${W.author(conv.last, state.user.id)}: ${W.body(conv.last)}`))),
+        !small && !total && !alarms.length && el("p", { class: "muted" }, this._watched(counted)),
+        config.quiet && !small && quiet.length > 0 && el("p", { class: "muted small", style: "margin-top:6px" }, `${W.t("mutedSep")}: ${quiet.map((conv) => `${conv.name} ${conv.unread}`).join(", ")}`),
       );
     }
   }

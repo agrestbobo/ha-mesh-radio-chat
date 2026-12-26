@@ -63,7 +63,7 @@ Meshtastic i MeshCom w tym samym czacie. Dziś działa MeshCore.
 - **Bot** (tylko administrator, po instalacji wyłączony): własne reguły „słowo → odpowiedź” na wybranych kanałach i w wiadomościach prywatnych. W odpowiedzi mogą być nadawca, hopy, trasa, przybliżona odległość, SNR i stan z Home Assistanta. Każda reguła ma limity i podgląd, a dziennik pokazuje, co bot zrobił i czego nie wysłał.
 - **Stan integracji** (tylko administrator, Ustawienia): ile zajmuje miejsca, ile pracuje procesor, jak długo się uruchamia, ile ma wiadomości i przekaźników. Przycisk **Kopiuj** przygotuje dane do zgłoszenia, bez nazw, treści i położeń.
 - **Kopia ustawień:** przed każdą nową wersją czat sam zachowuje ustawienia, konta i reguły bota. Dwie ostatnie kopie przywrócisz w Ustawieniach.
-- **Trzy karty na dashboard:** nowe wiadomości, rozmowa, węzeł i radio.
+- **Trzy karty na dashboard:** nowe wiadomości, rozmowa, węzeł i radio. Karta nowych wiadomości pokazuje osobno kanały z liczbą nowych i ostatnie wiadomości. Gdy nic nowego nie ma, może się schować albo zostać z napisem „Brak nowych wiadomości”.
 
 - **Sterowanie domem przez radio:** przy pierwszym otwarciu bota wybierasz tryb: tylko odpowiada, steruje ostrożnie albo bez ograniczeń. Bot odpisuje, czy urządzenie naprawdę zmieniło stan.
 

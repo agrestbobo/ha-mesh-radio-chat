@@ -911,6 +911,9 @@ class BrowserTest(unittest.TestCase):
         self.page.locator("text=Siła odbioru").wait_for()
         self.shot("karty")
         self.assertIn("nowe", self.page.locator("mesh-radio-chat-new-card .badge").text_content())
+        card = self.page.locator("mesh-radio-chat-new-card")
+        self.assertGreater(card.locator(".chips .chip").count(), 0)
+        self.assertEqual(card.locator("text=Ostatnie wiadomości").count(), 1)
         self.assertEqual(self.page.locator("mesh-radio-chat-conversation").count(), 1)
         self.page.locator("mesh-radio-chat-conversation-card textarea").fill("z karty")
         self.page.evaluate("hass.add('mc:c:Rodzina', hass.message(0, 'Ktoś', 'Nowa na karcie'))")
@@ -923,6 +926,14 @@ class BrowserTest(unittest.TestCase):
         )
         self.page.wait_for_timeout(100)
         self.assertFalse(self.page.locator("mesh-radio-chat-new-card").is_visible())
+        # Bez nowych: karta zostaje i mówi, co śledzi, ale nie zdradza prywatnych rozmów
+        card.evaluate("(node) => node.setConfig({ ...node._config, empty: 'text' })")
+        self.assertIn("Brak nowych wiadomości", card.locator(".title").text_content())
+        watched = card.locator("p.muted").first.text_content()
+        self.assertIn("Rodzina", watched)
+        self.assertIn("rozmowy prywatne", watched)
+        self.assertNotIn("Kolega", watched)
+        self.shot("karta_bez_nowych")
 
     def test_route_and_distance(self):
         """Odległość przy wiadomości, mapa trasy, rekordy i przewijanie po rozwinięciu."""
