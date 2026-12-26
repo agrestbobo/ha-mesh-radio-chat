@@ -1,12 +1,41 @@
 # Mesh Radio Chat + Bot (nieoficjalna integracja Home Assistant)
 
-Czat i bot dla radiowych sieci mesh opartych na LoRa® w Home Assistancie. Działa z siecią MeshCore.
+**Czat i bot MeshCore w Home Assistancie: piszesz z telefonu lub komputera, widzisz na mapie, którędy przyszła wiadomość, i sterujesz domem przez radio, także bez internetu.**
 
-> **Młody projekt.** Czat, węzeł, powiadomienia, karty i bot działają, ale sprawdziło je dotąd niewiele osób. Błędy i pomysły zgłaszaj w [Issues](https://github.com/agrestbobo/ha-mesh-radio-chat/issues).
+> **Młody projekt, nieoficjalny.** Czat, węzeł, powiadomienia, karty i bot działają, ale sprawdziło je dotąd niewiele osób. Zarządzanie przekaźnikami nie było jeszcze sprawdzone na prawdziwym sprzęcie. Błędy i pomysły zgłaszaj w [Issues](https://github.com/agrestbobo/ha-mesh-radio-chat/issues).
+>
+> Po instalacji bot jest wyłączony, a czat sam nic nie nadaje.
 
-*English: unofficial Home Assistant chat and bot for LoRa®-based mesh radio networks. Young project, MeshCore only for now. The interface is in Polish and English.*
+[English](#english)
 
-## Co potrafi
+### 💬 Rozmowy
+
+- 📱 Powiadomienie na telefon i odpowiedź wprost z niego, bez otwierania czatu. Sam wybierasz, które kanały i rozmowy mają powiadamiać.
+- ✅ Widać, czy odbiorca dostał wiadomość prywatną i które przekaźniki powtórzyły tę na kanale. Bez potwierdzenia czat próbuje jeszcze raz.
+- 👨‍👩‍👧 Każdy domownik widzi tylko kanały, które mu udostępnisz.
+
+### 📡 Radio
+
+- 🗺️ Droga wiadomości na mapie, przekaźnik po przekaźniku.
+- 📏 Odległość, np. „co najmniej 260 km trasą”, rekordy zasięgu i kolor siły odbioru.
+- 🧪 Próba zasięgu: porównaj antenę przed zmianą i po.
+- 🔔 Czujka: telefon powie, że wybrany przekaźnik ucichł.
+- 🛠️ Ustawienia węzła i przekaźników bez osobnej aplikacji.
+
+### 🤖 Bot
+
+- **Odpowiada** na Twoje słowa: hopy, trasa, odległość, SNR albo stan z domu, np. temperatura w ogrodzie.
+- **Steruje domem przez radio:** światła, ogrzewanie, bramy, sceny i skrypty. Piszesz „włącz światło”, a bot sprawdza i odpisuje, czy naprawdę się zapaliło.
+- **Pilnuje bezpieczeństwa:** działa tylko dla wybranych osób albo na kanale z tajnym kluczem, z dodatkowym kodem do bram. Z kanałów publicznych nikt niczego nie włączy.
+- **Ustawiasz go z list, bez pisania kodu:** trzy tryby, od samych odpowiedzi po pełne sterowanie, limity, podgląd i dziennik.
+
+### 🔭 W planach
+
+Meshtastic i MeshCom w tym samym czacie. Dziś działa MeshCore.
+
+**Co działa bez internetu:** rozmowy i sterowanie przez radio, dopóki działają Home Assistant i węzeł. Powiadomienia na telefon poza domem i podkład mapy potrzebują internetu.
+
+## Wszystkie funkcje
 
 - **Czat w menu bocznym:** kanały i rozmowy prywatne prosto z węzła, wyszukiwanie, licznik nowych, grupy Prywatne, Publiczne i Testowe z wybraną kolejnością.
 - **Liczba nowych przy nazwie w menu bocznym:** każdy wybiera, czy liczyć wszystkie, prywatne i alarmowe, tylko prywatne, czy nic.
@@ -20,7 +49,7 @@ Czat i bot dla radiowych sieci mesh opartych na LoRa® w Home Assistancie. Dzia�
 - **Mój czat:** każdy ustawia sobie wielkość tekstu, kolory, kolejność i wyciszanie kanałów.
 - **Powiadomienia na telefon** z odpowiedzią: wiadomości prywatne, wybrane kanały, nazwa węzła w treści, kanał alarmowy, brak węzła, nieudana wysyłka. Włączają się po przypisaniu telefonu do konta.
 - **Węzły** (tylko administrator): nazwa, moc z obliczeniem mocy promieniowanej (ERP) i ostrzeżeniem o przekroczeniu limitu, pozycja (także z mapy), zegar, porządki w kontaktach, siła odbioru.
-- **Przekaźniki** dodane w integracji MeshCore (tylko administrator): stan, sąsiedzi, ustawienia, regiony i polecenia. Hasło przekaźnika zostaje w MeshCore.
+- **Przekaźniki** dodane w integracji MeshCore (tylko administrator, funkcja próbna): stan, sąsiedzi, ustawienia, regiony i polecenia. Hasło przekaźnika zostaje w MeshCore.
 - **Nazwy przekaźników:** czat zapamiętuje każdy usłyszany przekaźnik i uzupełnia nazwy także w starych wiadomościach. Kliknięcie nazwy lub kodu w trasie mówi, kto to. Bazę można przeszukać, wyłączyć i usunąć. Na życzenie pobiera też nazwy z [oficjalnej mapy MeshCore](https://map.meshcore.io) dla okolicy, kraju albo kraju i sąsiadów.
 - **Odległość i mapa trasy:** przy wiadomości widać, z ilu mniej więcej kilometrów przyszła, a „Pokaż na mapie” rysuje jej drogę przez przekaźniki, także przy wiadomościach prywatnych, które nie przyszły ustaloną trasą.
 - **Kolor siły odbioru:** zielona, żółta, pomarańczowa albo czerwona kropka przy SNR. Progi czat dobiera do ustawień radia (SF), a dotyczą tylko ostatniego odcinka, do Twojego węzła.
@@ -58,6 +87,17 @@ Bot nigdy nie wykona polecenia z Public ani z kanału z `#`. Prywatnie sterują 
 ## Prywatność
 
 Wiadomości są w plikach Home Assistanta (`.storage/mesh_radio_chat.history`) i w jego kopiach zapasowych. Nie trafiają do żadnej usługi w internecie. Z internetem łączą się tylko dwie rzeczy: pobieranie przekaźników z map.meshcore.io (po instalacji wyłączone, położenie domu nie jest wysyłane) i podkład mapy trasy (OpenStreetMap), który pobiera sam Home Assistant 2026.9 lub nowszy, gdy otworzysz mapę. Podkład można wyłączyć i zostawić samą linię. Kanał z `#` w nazwie i Public czyta każdy w sieci radiowej.
+
+## English
+
+**MeshCore chat and bot for Home Assistant: write from your phone or computer, see on a map which way a message came, and control your home over the radio, even without internet.**
+
+- **Chat:** phone notifications you can reply to, delivery state, automatic retries of private messages, separate channels for each household member.
+- **Radio:** message route on a map, distance and range records, signal colour, range test, a watch that tells you when a repeater goes quiet, node and repeater settings.
+- **Bot:** replies to your own phrases with hops, route, distance, SNR or any Home Assistant state. It can also control lights, heating, gates, scenes and scripts, and reports whether the command really worked. Only chosen people or a channel with a secret key can control anything, never public channels. [Rules and safety](docs/bot.en.md).
+- **Planned:** Meshtastic and MeshCom in the same chat. Only MeshCore works today.
+
+Unofficial and young project. After installation the bot is off and the chat transmits nothing by itself. Repeater management has not been tested on real hardware yet. The interface is in Polish and English.
 
 ## Informacje prawne
 
