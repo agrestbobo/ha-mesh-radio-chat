@@ -9,6 +9,7 @@ Czat i bot dla radiowych sieci mesh opartych na LoRa® w Home Assistancie. Dzia�
 ## Co potrafi
 
 - **Czat w menu bocznym:** kanały i rozmowy prywatne prosto z węzła, wyszukiwanie, licznik nowych, grupy Prywatne, Publiczne i Testowe z wybraną kolejnością.
+- **Liczba nowych przy nazwie w menu bocznym:** każdy wybiera, czy liczyć wszystkie, prywatne i alarmowe, tylko prywatne, czy nic.
 - **Menu osoby:** kliknij nazwę nad wiadomością, żeby dodać kontakt, wysłać swój advert, napisać prywatnie albo zobaczyć jej wiadomości.
 - **Kilka węzłów** w jednym czacie, bez powtórzonych wiadomości. Administrator może przypisać kontu konkretny węzeł.
 - **Osobny czat dla każdego konta Home Assistanta:** administrator wybiera, które kanały widzi dana osoba, i ustawia jej podpis. Nowy kanał widzi najpierw tylko administrator. To wygoda, a nie zabezpieczenie przed domownikami: konto w Home Assistancie ma też inne drogi do MeshCore, np. jego akcje i dziennik.
@@ -21,7 +22,7 @@ Czat i bot dla radiowych sieci mesh opartych na LoRa® w Home Assistancie. Dzia�
 - **Węzły** (tylko administrator): nazwa, moc z obliczeniem mocy promieniowanej (ERP) i ostrzeżeniem o przekroczeniu limitu, pozycja (także z mapy), zegar, porządki w kontaktach, siła odbioru.
 - **Przekaźniki** dodane w integracji MeshCore (tylko administrator): stan, sąsiedzi, ustawienia, regiony i polecenia. Hasło przekaźnika zostaje w MeshCore.
 - **Nazwy przekaźników:** czat zapamiętuje każdy usłyszany przekaźnik i uzupełnia nazwy także w starych wiadomościach. Kliknięcie nazwy lub kodu w trasie mówi, kto to. Bazę można przeszukać, wyłączyć i usunąć. Na życzenie pobiera też nazwy z [oficjalnej mapy MeshCore](https://map.meshcore.io) dla okolicy, kraju albo kraju i sąsiadów.
-- **Bot** (tylko administrator, po instalacji wyłączony): własne reguły „słowo → odpowiedź” na wybranych kanałach i w wiadomościach prywatnych. W odpowiedzi mogą być nadawca, hopy, trasa, SNR i stan z Home Assistanta. Każda reguła ma limity i podgląd, a dziennik pokazuje, co bot zrobił i czego nie wysłał.
+- **Bot** (tylko administrator, po instalacji wyłączony): własne reguły „słowo → odpowiedź” na wybranych kanałach i w wiadomościach prywatnych. W odpowiedzi mogą być nadawca, hopy, trasa, przybliżona odległość, SNR i stan z Home Assistanta. Każda reguła ma limity i podgląd, a dziennik pokazuje, co bot zrobił i czego nie wysłał.
 - **Kopia ustawień:** przed każdą nową wersją czat sam zachowuje ustawienia, konta i reguły bota. Dwie ostatnie kopie przywrócisz w Ustawieniach.
 - **Trzy karty na dashboard:** nowe wiadomości, rozmowa, węzeł i radio.
 

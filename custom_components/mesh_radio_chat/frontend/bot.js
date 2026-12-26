@@ -22,7 +22,7 @@ summary{cursor:pointer;padding:10px 0;color:var(--primary-color)}details p{margi
 
 const LIMITS = { hops: [0, 21, 10, "hop"], delay: [5, 60, 15, "s"], gap: [0, 600, 60, "s"], person: [0, 120, 2, "min"], day: [1, 300, 60, ""], length: [60, 160, 130, "B"] };
 // Nazwy wstawek w języku użytkownika, serwer rozumie oba
-const INSERTS = { sender: "nadawca", time: "godzina", channel: "kanal", hops: "hopy", snr: "snr", route: "trasa", relays: "przekazniki", result: "wynik" };
+const INSERTS = { sender: "nadawca", time: "godzina", channel: "kanal", hops: "hopy", snr: "snr", route: "trasa", relays: "przekazniki", distance: "odleglosc", result: "wynik" };
 // To samo co ACTIONS w reguly.py
 const SWITCH = ["turn_on", "turn_off"], PRESS = ["press"];
 const ACTIONS = { light: SWITCH, switch: SWITCH, input_boolean: SWITCH, fan: SWITCH, humidifier: SWITCH, siren: SWITCH, climate: SWITCH, water_heater: SWITCH, media_player: [...SWITCH, "media_play", "media_pause", "media_stop"], vacuum: ["start", "stop", "return_to_base"], lawn_mower: ["start_mowing", "pause", "dock"], scene: ["turn_on"], script: ["turn_on"], automation: ["trigger"], button: PRESS, input_button: PRESS, valve: ["open_valve", "close_valve"], cover: ["open_cover", "close_cover", "stop_cover"], lock: ["lock", "unlock", "open"], alarm_control_panel: ["alarm_arm_home", "alarm_arm_away", "alarm_arm_night", "alarm_disarm"] };
@@ -40,7 +40,7 @@ const serviceName = (entity, service) => t(/^(scene|script)\./.test(entity) ? "s
 const isPublic = (id) => { const name = id.slice(5); return name.startsWith("#") || name.toLowerCase() === "public"; };
 const token = (name) => `{${W.locale() === "pl" ? INSERTS[name] : name}}`;
 const list = (text) => text.split(",").map((word) => word.trim()).filter(Boolean);
-const blank = () => ({ id: "", name: "", on: true, chats: [], direct: false, people: [], node: "", action: null, check: null, code: "", ack: "", match: "whole", words: [], answer: "", limits: Object.fromEntries(Object.entries(LIMITS).map(([key, [, , normal]]) => [key, normal])) });
+const blank = () => ({ id: "", name: "", on: true, chats: [], direct: false, people: [], node: "", action: null, check: null, code: "", ack: "", match: "whole", words: [], answer: "", dist: "auto", limits: Object.fromEntries(Object.entries(LIMITS).map(([key, [, , normal]]) => [key, normal])) });
 const ready = () => ({ ...blank(), name: t("testRule"), words: ["test", "ping"], answer: `🤖 @[${token("sender")}] ACK ${token("time")}, ${token("hops")} ${token("route")}, ${token("snr")}` });
 
 const light = () => ({ ...blank(), name: t("lightRule"), words: [t("lightWords")], action: { entity: "", service: "" }, answer: `🤖 @[${token("sender")}] ${t("lightAnswer")}: ${token("result")}`, limits: { ...blank().limits, hops: 21, delay: 5, gap: 0, person: 0 } });
@@ -254,11 +254,15 @@ class Bot extends Page {
       : level === "notice" ? [el("div", { class: "warn" }, uses, el("span", {}, t(clear ? "noticeText" : "noticeHidden")))] : []));
   }
 
+  // Pytanie o odległość tylko wtedy, gdy jest w odpowiedzi
+  _distance() { this._dist.hidden = !/\{(odleglosc|distance)\}/.test(this._rule.answer); }
+
   _insert(text) {
     const box = this._answer, at = box.selectionStart ?? box.value.length;
     box.setRangeText(text, at, box.selectionEnd ?? at, "end");
     this._rule.answer = box.value;
     box.focus();
+    this._distance();
     this._changed();
   }
 
@@ -278,7 +282,9 @@ class Bot extends Page {
       this._drawRule();
       this._changed();
     } }, [["", "onlyReply"], ["1", "doesControl"]].map(([value, name]) => el("option", { value, selected: !!value === !!rule.action }, t(name))));
-    this._answer = el("textarea", { class: "field", value: rule.answer, maxLength: 400, "aria-label": t("answerText"), oninput: (ev) => set("answer", ev.target.value) });
+    this._answer = el("textarea", { class: "field", value: rule.answer, maxLength: 400, "aria-label": t("answerText"), oninput: (ev) => { set("answer", ev.target.value); this._distance(); } });
+    this._dist = el("div", { class: "stack" }, el("label", { class: "stack" }, t("distHow"), el("select", { class: "field", onchange: (ev) => set("dist", ev.target.value) }, ["auto", "route", "line"].map((id) => el("option", { value: id, selected: id === (rule.dist || "auto") }, t(`d_${id}`))))), el("span", { class: "muted" }, t("distHelp")));
+    this._distance();
     this._out = el("div", { class: "out" });
     this._size = el("span", { class: "muted" });
     this._why = el("p", { class: "error", role: "alert" });
@@ -297,7 +303,7 @@ class Bot extends Page {
         el("label", { class: "stack" }, t("wordsComma"), el("input", { class: "field", type: "text", value: rule.words.join(", "), oninput: (ev) => set("words", list(ev.target.value)) }), el("span", { class: "muted" }, t("wordsHelp")))),
       this._fold("does", t("foldDoes"), () => (rule.action ? `${serviceName(rule.action.entity, rule.action.service)}: ${this._named(rule.action.entity) || "–"}` : t("onlyReply")), kind, rule.action && this._control(rule),
         W.part(t("answerText"), this._answer,
-        el("div", { class: "pills" }, Object.keys(INSERTS).filter((name) => name !== "result" || rule.action).map((name) => el("button", { class: "chip", type: "button", onclick: () => this._insert(token(name)) }, `+ ${t(`ins_${name}`)}`)), el("button", { class: "chip", type: "button", onclick: () => this._entity(picker) }, `+ ${t("insState")}`)), picker,
+        el("div", { class: "pills" }, Object.keys(INSERTS).filter((name) => name !== "result" || rule.action).map((name) => el("button", { class: "chip", type: "button", onclick: () => this._insert(token(name)) }, `+ ${t(`ins_${name}`)}`)), el("button", { class: "chip", type: "button", onclick: () => this._entity(picker) }, `+ ${t("insState")}`)), picker, this._dist,
         W.part(null, el("div", { class: "row" }, el("span", {}, t("preview")), this._size), this._out, this._why, rule.action && el("p", { class: "muted" }, t("resultHelp")), el("p", { class: "muted" }, t("tooLongCut"))))),
       this._fold("limits", t("ruleLimits"), () => [this._limitText("hops", rule.limits.hops), this._limitText("delay", rule.limits.delay), this._limitText("day", rule.limits.day)].join(" · "), el("div", { class: "split" }, limits)),
       this._recent,

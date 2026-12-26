@@ -152,6 +152,44 @@ class RulesTest(unittest.TestCase):
         text = R.compose("{nadawca}", {**FACTS, "sender": "{encja:lock.dom}"}, True, 130)
         self.assertEqual(text, "{encja:lock.dom}")
 
+    def test_distance(self):
+        """Trasa po przekaźnikach, luki, prosta i zaokrąglanie."""
+        D = importlib.import_module("mrc.odleglosc")
+        a, b, c, me = (50.0, 20.0), (50.0, 20.5), (50.0, 21.0), (50.0, 21.5)
+        codes = ["aa11", "bb22", "cc33"]
+
+        def say(mode, sender, codes, places, me):
+            return D.text(D.measure(mode, sender, codes, places, me), True)
+
+        self.assertEqual(say("auto", None, codes, [a, b, c], me), "ok. 107 km trasą")
+        self.assertEqual(say("auto", None, codes, [a, None, c], me), "co najmniej 107 km trasą")
+        self.assertEqual(say("auto", None, codes, [a, b, c], None), "co najmniej 71 km trasą")
+        self.assertEqual(say("line", None, codes, [a, (49.0, 20.5), c], me), "ok. 107 km w linii prostej")
+        self.assertEqual(say("auto", a, codes, [None] * 3, me), "ok. 107 km w linii prostej")
+        self.assertEqual(say("route", a, codes, [None] * 3, me), "")
+        self.assertEqual(say("auto", None, codes, [None] * 3, me), "")
+        self.assertEqual(say("route", a, [], [], me), "ok. 107 km w linii prostej")
+        self.assertEqual(say("auto", me, [], [], me), "poniżej 1 km w linii prostej")
+        self.assertEqual(say("auto", None, [], [], me), "")
+        # Własne położenie jest ukryte: bez prostej, a z jednym przekaźnikiem nie ma czego liczyć
+        self.assertEqual(say("line", a, codes, [a, b, c], None), "")
+        self.assertEqual(say("auto", None, ["aa11"], [a], None), "")
+        # Krótki skrót wskazał przekaźnik na drugim końcu kraju
+        self.assertEqual(say("auto", None, ["aa", "bb", "cc"], [a, (54.0, 18.0), c], me), "co najmniej 107 km trasą")
+        self.assertIsNone(D.place({"adv_lat": 0, "adv_lon": 0}))
+        self.assertIsNone(D.place(None))
+        self.assertEqual(D.text(("route", 12.4), False), "about 12 km along the route")
+
+    def test_distance_in_answer(self):
+        answer = "{nadawca} {hopy}, {odleglosc}, {snr}"
+        far = {**FACTS, "distance": ("route", 86.2)}
+        self.assertEqual(R.compose(answer, far, True, 130), "Ola 3 hopy, ok. 86 km trasą, SNR 5,5 dB")
+        self.assertEqual(R.compose(answer, far, True, 35), "Ola 3 hopy, ok. 86 km trasą")
+        self.assertEqual(R.compose(answer, far, True, 20), "Ola 3 hopy")
+        self.assertEqual(R.compose(answer, FACTS, True, 130), "Ola 3 hopy, SNR 5,5 dB")
+        self.assertIsNone(R.problem(rule(answer=answer), lambda _: None))
+        self.assertEqual([rule(dist=x)["dist"] for x in ("line", "x", None)], ["line", "auto", "auto"])
+
     def test_limits(self):
         one = rule(limits={"gap": 60, "person": 2, "day": 3})
         row = {"r": "a", "c": "k", "s": "Ola"}

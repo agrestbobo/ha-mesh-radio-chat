@@ -15,6 +15,7 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import CALLBACK_TYPE, Context, Event, HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
 
+from . import odleglosc
 from .const import NETWORK_MESHCORE
 
 _LOGGER = logging.getLogger(__name__)
@@ -55,6 +56,7 @@ class MeshCore:
         self.seen: dict[str, float] = {}  # kiedy ostatnio słyszany
         self._read_at = 0.0
         self._name = ""
+        self._place: tuple[float, odleglosc.Place | None] | None = None
         self._unsubs: list[CALLBACK_TYPE] = []
 
     @callback
@@ -230,6 +232,19 @@ class MeshCore:
             detail = result.get("detail") or result.get("error") if result else ""
             raise NetworkError("failed", str(detail or ""))
         return result if isinstance(result, dict) else {}
+
+    async def async_place(self) -> odleglosc.Place | None:
+        """Położenie, które węzeł sam rozgłasza w advertach. Ukrytego nie używamy, bo odległość by je zdradzała."""
+        now = time.monotonic()
+        if self._place is None or now - self._place[0] > _REFRESH:
+            me = await self.async_command("send_appstart")
+            self._place = (now, odleglosc.place(me) if me.get("adv_loc_policy") else None)
+        return self._place[1]
+
+    @callback
+    def forget_place(self) -> None:
+        """Po zmianie położenia albo jego rozgłaszania."""
+        self._place = None
 
     async def async_advert(self) -> None:
         """Ogłoś węzeł w całej sieci."""

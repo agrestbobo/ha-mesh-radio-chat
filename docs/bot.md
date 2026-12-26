@@ -27,6 +27,21 @@ Po zmianie trybu reguły, które przestały pasować, wyłączają się, ale nie
 
 W regule podajesz jedną lub kilka fraz po przecinku, np. „włącz światło, zapal światło”. Wystarczy jedna z nich. Liczy się dokładna fraza, także polskie litery: „wlacz swiatlo” to co innego niż „włącz światło”. Wielkość liter i znak na końcu nie mają znaczenia. Polecenie sterujące musi być całą wiadomością.
 
+## Odległość
+
+Wstawka `{odleglosc}` podaje, z jak daleka przyszła wiadomość, np. „ok. 86 km trasą”. W regule wybierasz, jak liczyć: trasą (a gdy się nie da, w linii prostej), tylko trasą albo tylko w linii prostej.
+
+| Co wiadomo | Co napisze bot |
+| --- | --- |
+| położenie wszystkich przekaźników z trasy | „ok. 86 km trasą”, licząc od przekaźnika do przekaźnika |
+| położenie tylko części z nich | „co najmniej 80 km trasą” |
+| położenie nadawcy albo pierwszego przekaźnika | „ok. 62 km w linii prostej” |
+| nic pewnego | pomija odległość, reszta odpowiedzi zostaje |
+
+- **Liczba jest przybliżona.** Nadawca rzadko podaje swoje położenie, więc zwykle liczy się od pierwszego przekaźnika.
+- **Skąd zna położenie przekaźników:** z ich advertów, a po włączeniu oficjalnej mapy w Ustawieniach także z niej. Gdy skrót w trasie pasuje do kilku przekaźników, bot nie zgaduje.
+- **Twoje położenie** bierze tylko wtedy, gdy Twój węzeł sam je rozgłasza, i zaokrągla do pełnych kilometrów. Gdy je ukrywasz, liczy trasę tylko do ostatniego przekaźnika.
+
 ## Kod
 
 Wymyślasz go przy regule: 4–8 cyfr. Dopisuje się go na końcu polecenia, np. „otwórz bramę 4821”.

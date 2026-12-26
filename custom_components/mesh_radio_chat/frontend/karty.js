@@ -226,6 +226,44 @@ mesh-radio-chat-conversation{flex:1;margin:0 -16px -14px}`;
     }
   }
 
+  // Liczba nowych przy nazwie w menu bocznym. Home Assistant nie ma na to miejsca dla integracji,
+  // więc używamy jego własnego stylu z „Powiadomień”. Gdy menu się zmieni, liczba zniknie i nic więcej
+  const PANEL = "mesh-radio-chat";
+  let W, client, watched;
+  const watcher = new MutationObserver(() => draw());
+  const badge = (item, slot, text) => {
+    let mark = item.querySelector(`:scope > .badge.mrc[slot=${slot}]`);
+    if (!text) { mark?.remove(); return; }
+    if (!mark) {
+      mark = Object.assign(document.createElement("span"), { className: "badge mrc", slot });
+      if (slot === "start") mark.style.cssText = "position:absolute;top:4px;left:26px;font-size:.65em;line-height:2;padding:0 4px;border-radius:8px";
+      else mark.setAttribute("aria-hidden", "true");
+      item.append(mark);
+    }
+    if (mark.textContent !== text) mark.textContent = text;
+  };
+  function draw() {
+    const root = document.querySelector("home-assistant")?.shadowRoot?.querySelector("home-assistant-main")?.shadowRoot?.querySelector("ha-sidebar")?.shadowRoot;
+    if (!root || !client?.state) return;
+    if (watched !== root) { watcher.disconnect(); watcher.observe(root, { childList: true, subtree: true }); watched = root; }
+    const item = root.querySelector(`#sidebar-panel-${PANEL}, [data-panel="${PANEL}"], a[href="/${PANEL}"]`);
+    if (!item) return;
+    const count = W.badgeCount(client.state), text = count > 99 ? "99+" : count ? String(count) : "";
+    badge(item, "start", text);
+    badge(item, "end", text);
+  }
+  const begin = async () => {
+    const hass = document.querySelector("home-assistant")?.hass;
+    if (!hass?.connection || !hass.panels?.[PANEL]) { setTimeout(begin, 3000); return; }
+    W = await import(`./wspolne.js${V}`);
+    client = W.Client.get(hass);
+    client.listen(draw);
+    // Menu bywa rysowane od nowa, np. po obróceniu telefonu
+    setInterval(draw, 5000);
+    draw();
+  };
+  begin().catch(() => {});
+
   window.customCards ||= [];
   for (const [type, card, a, b, helpA, helpB] of [
     ["mesh-radio-chat-new-card", NewCard, "Czat radiowy – nowe wiadomości", "Radio chat – new messages", "Liczba nowych wiadomości na Twoich kanałach.", "New messages on your channels."],

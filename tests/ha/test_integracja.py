@@ -299,6 +299,40 @@ async def test_looking_inside(hass):
     assert contents(hass, "script.szablon")[1] is False
 
 
+async def test_distance(hass, chat, hass_ws_client, monkeypatch):
+    """Odległość w odpowiedzi bota: położenia z mapy, własne tylko wtedy, gdy węzeł je rozgłasza."""
+    main = hass.data["mesh_radio_chat"]
+    admin = await hass_ws_client(hass)
+    station = next(iter(main.stations.values()))
+    main.book.map = {"cc44" + "0" * 60: "Góra", "dd55" + "0" * 60: "Las"}
+    main.book.spots = {"cc44" + "0" * 60: [50.0, 20.0], "dd55" + "0" * 60: [50.0, 20.5]}
+    main.book.use(main.settings)
+    msg = {"s": "Ktoś", "h": 2, "p": ["cc44", "dd55"]}
+    node = hass.data["test_answers"]["send_appstart"]
+    node |= {"adv_lat": 50.0, "adv_lon": 21.0, "adv_loc_policy": 0}
+    kind, value = await main.bot._distance("auto", station, msg)
+    assert (kind, round(value)) == ("least", 36)
+    node["adv_loc_policy"] = 1
+    assert (await ask(admin, "node_set", name="share", value=True))["success"]
+    kind, value = await main.bot._distance("auto", station, msg)
+    assert (kind, round(value)) == ("route", 71)
+    # Nadawca z podanym położeniem, wiadomość bez przekaźników
+    friend = next(item for item in station.node.contacts.values() if item["adv_name"] == "Kolega")
+    friend |= {"adv_lat": 50.0, "adv_lon": 21.5}
+    kind, value = await main.bot._distance("auto", station, {"s": "Kolega", "h": 0})
+    assert (kind, round(value)) == ("line", 36)
+    assert await main.bot._distance("route", station, {"s": "Kolega", "h": 3}) is None
+    # Cała droga od wiadomości do odpowiedzi
+    monkeypatch.setattr("custom_components.mesh_radio_chat.bot.random.uniform", lambda _low, _high: 0)
+    rule = {"id": "a", "on": True, "chats": ["mc:c:#okolica"], "words": ["test"], "answer": "{nadawca}: {odleglosc}"}
+    await main.async_set_bot({"on": True, "rules": [rule]})
+    main.bot.async_message(station, "mc:c:#okolica", {**msg, "m": "test"}, True)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert main.bot.log[-1]["m"] == "Ktoś: ok. 71 km trasą"
+    shown = (await ask(admin, "bot_preview", rule={**rule, "dist": "line"}))["result"]
+    assert shown["text"] == "Wędrowiec: ok. 62 km w linii prostej"
+
+
 async def test_relay_map(hass, chat, hass_ws_client, aioclient_mock):
     """Lista z mapy: tylko wybrany zakres, wyłączenie ją usuwa, a awaria nie szkodzi."""
     from custom_components.mesh_radio_chat.przekazniki import MAP_URL
@@ -316,6 +350,13 @@ async def test_relay_map(hass, chat, hass_ws_client, aioclient_mock):
     assert (status["map"], status["busy"], status["error"]) == (1, False, "")
     who = (await ask(admin, "relay_who", code="ab12"))["result"]
     assert who["found"] == [{"name": "Góra", "key": "ab1200000000", "heard": False}]
+    book = hass.data["mesh_radio_chat"].book
+    assert list(book.spots.values()) == [[50.0, 20.0]]
+    now = book.at + 7200
+    assert not book.due(hass.data["mesh_radio_chat"].settings, now)
+    kept, book.spots = book.spots, {}  # lista pobrana starszą wersją
+    assert book.due(hass.data["mesh_radio_chat"].settings, now)
+    book.spots = kept
     # Do serwera mapy nie trafia nic o domu
     assert "lat" not in str(aioclient_mock.mock_calls)
     aioclient_mock.clear_requests()

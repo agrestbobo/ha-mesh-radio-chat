@@ -27,6 +27,21 @@ After a mode change, rules that no longer fit are turned off, not deleted. Each 
 
 A rule has one or more phrases separated by commas, e.g. “light on, turn on the light”. Any one of them is enough. The exact phrase counts, including accented letters. Letter case and the final punctuation mark do not matter. A control command must be the whole message.
 
+## Distance
+
+The `{distance}` insert tells how far the message came from, e.g. “about 86 km along the route”. In the rule you choose how to count: along the route (or a straight line if that is not possible), along the route only, or a straight line only.
+
+| What is known | What the bot writes |
+| --- | --- |
+| positions of all repeaters on the route | “about 86 km along the route”, from repeater to repeater |
+| positions of only some of them | “at least 80 km along the route” |
+| position of the sender or the first repeater | “about 62 km in a straight line” |
+| nothing certain | leaves the distance out, the rest of the reply stays |
+
+- **The number is approximate.** Senders rarely share their position, so it is usually counted from the first repeater.
+- **Where repeater positions come from:** their adverts, and also the official map when it is on in Settings. When a code on the route matches several repeaters, the bot does not guess.
+- **Your position** is used only if your node broadcasts it itself, rounded to whole kilometres. If you hide it, the route is counted only to the last repeater.
+
 ## Code
 
 You make it up for each rule: 4–8 digits. It is written at the end of the command, e.g. “open gate 4821”.

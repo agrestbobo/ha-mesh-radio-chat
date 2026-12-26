@@ -226,7 +226,7 @@ class BrowserTest(unittest.TestCase):
         self.page.locator(".prefs label", has_text="Powiadom: Rodzina").locator("input").uncheck()
         self.page.wait_for_timeout(100)
         self.assertEqual(self.calls("prefs")[-1]["prefs"]["notify"]["convs"], {"mc:c:Rodzina": False})
-        self.page.locator(".prefs select").nth(1).select_option("hidden")
+        self.page.locator(".prefs select").nth(2).select_option("hidden")
         self.page.wait_for_timeout(100)
         self.assertEqual(self.item("Rodzina").count(), 0)
         self.page.get_by_role("button", name="Pokaż").click()
@@ -642,6 +642,13 @@ class BrowserTest(unittest.TestCase):
         self.page.keyboard.press("End")
         self.page.locator(".chip", has_text="+ kanał").click()
         self.assertTrue(self.page.locator("textarea").input_value().endswith("{snr}{kanal}"))
+        self.assertFalse(self.page.locator("text=Jak liczyć odległość").is_visible())
+        before = self.page.locator("textarea").input_value()
+        self.page.locator(".chip", has_text="+ odległość").click()
+        self.page.locator("label", has_text="Jak liczyć odległość").locator("select").select_option("route")
+        self.shot("bot_odleglosc")
+        self.page.locator("textarea").fill(before)
+        self.assertFalse(self.page.locator("text=Jak liczyć odległość").is_visible())
         self.page.locator(".chip", has_text="+ stan z Home").click()
         self.page.get_by_placeholder("sensor.temperatura").fill("sensor.ogrod")
         self.page.get_by_label("Miejsca po przecinku").select_option("1")
@@ -905,6 +912,42 @@ class BrowserTest(unittest.TestCase):
         )
         self.page.wait_for_timeout(100)
         self.assertFalse(self.page.locator("mesh-radio-chat-new-card").is_visible())
+
+    def test_sidebar_badge(self):
+        """Liczba przy nazwie w menu, wybór tego, co liczyć, i odświeżone menu."""
+        self.open("karty", 1280, 700)
+        self.page.evaluate("""() => {
+            const nest = (host, tag) => host.attachShadow({ mode: "open" }).appendChild(document.createElement(tag));
+            const ha = document.createElement("home-assistant");
+            window.hass.panels = { "mesh-radio-chat": {} };
+            ha.hass = window.hass;
+            window.menu = nest(nest(nest(ha, "home-assistant-main"), "ha-sidebar"), "div");
+            window.rysuj = () => { menu.innerHTML = '<div id="sidebar-panel-mesh-radio-chat"><i slot="start"></i><span>Czat radiowy</span></div>'; };
+            rysuj();
+            document.body.append(ha);
+        }""")
+        read = "() => [...menu.querySelectorAll('.badge')].map((x) => x.slot + x.textContent).join()"
+        want = lambda number: self.page.wait_for_function(  # noqa: E731
+            f"n => ({read})() === (n ? `start${{n}},end${{n}}` : '')", arg=number, timeout=6000
+        )
+        prefs = "p => window.hass.callWS({ type: 'x/prefs', prefs: p })"
+        unread = self.page.evaluate("async () => window.meshRadioChat.state.convs.map((c) => [c.name, c.unread])")
+        total = dict(unread)
+        want(sum(total.values()))
+        self.page.evaluate("rysuj()")
+        want(sum(total.values()))
+        self.page.evaluate(prefs, {"badge": "important"})
+        want(total["Rodzina"] + total["Kolega"] + total["#emergency"])
+        self.page.evaluate(prefs, {"badge": "private"})
+        want(total["Rodzina"] + total["Kolega"])
+        self.page.evaluate(prefs, {"badge": "off"})
+        want(0)
+        self.page.evaluate(prefs, {"badge": "all", "modes": {"mc:c:#okolica": "muted"}})
+        want(sum(total.values()) - total["#okolica"])
+        self.page.evaluate(
+            "for (let i = 0; i < 120; i++) hass.add('mc:d:abcdefabcdef', hass.message(0, 'Kolega', 'x' + i))"
+        )
+        want("99+")
 
     def test_light_theme(self):
         self.open("jasny")

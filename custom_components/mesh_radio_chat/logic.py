@@ -54,6 +54,7 @@ DEFAULT_PREFS: dict[str, Any] = {
     "details": True,
     "collapse": True,
     "filter": "all",
+    "badge": "all",
     "modes": {},
     "order": [],
     "colors": {},
@@ -68,6 +69,7 @@ DEFAULT_PREFS: dict[str, Any] = {
 COLORS = ("mine", "other", "new", "alarm")
 MODES = ("normal", "muted", "hidden")
 FILTERS = ("all", "new", "private")
+BADGES = ("all", "important", "private", "off")  # co liczyć przy nazwie w menu bocznym
 
 
 def size(text: str) -> int:
@@ -364,6 +366,8 @@ def clean_prefs(old: dict[str, Any], change: dict[str, Any]) -> dict[str, Any]:
             new[key] = change[key]
     if change.get("filter") in FILTERS:
         new["filter"] = change["filter"]
+    if change.get("badge") in BADGES:
+        new["badge"] = change["badge"]
     if isinstance(change.get("modes"), dict):
         new["modes"] = {str(conv)[:90]: mode for conv, mode in list(change["modes"].items())[:300] if mode in MODES}
     if "order" in change:

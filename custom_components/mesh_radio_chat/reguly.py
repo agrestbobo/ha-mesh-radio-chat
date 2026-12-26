@@ -7,6 +7,7 @@ import hmac
 import re
 from typing import Any
 
+from . import odleglosc
 from .logic import channel_name, is_public, size
 
 RULES_MAX = 50
@@ -35,6 +36,7 @@ INSERTS = {
     "przekazniki": "relays",
     "pierwszy": "first",
     "ostatni": "last",
+    "odleglosc": "distance",
     "encja": "state",
     "wynik": "result",
 }
@@ -191,6 +193,7 @@ def clean_rule(rule: dict[str, Any]) -> dict[str, Any]:
         # Polecenie musi być całą wiadomością, żeby nie zadziałało przypadkiem w rozmowie
         "match": rule["match"] if rule.get("match") in MATCHES and not action else "whole",
         "words": _words(rule.get("words")),
+        "dist": rule["dist"] if rule.get("dist") in odleglosc.MODES else "auto",
         "answer": str(rule.get("answer") or "").replace("\r", "").strip()[:400],
         "limits": {
             key: max(low, min(high, int(limits[key]))) if isinstance(limits.get(key), int | float) else normal
@@ -375,6 +378,7 @@ def compose(answer: str, facts: dict[str, Any], polish: bool, limit: int) -> str
         "result": facts.get("result", ""),
         "hops": hop_text(facts["hops"], polish) if isinstance(facts.get("hops"), int) else "",
         "snr": f"SNR {number} dB" if number else "",
+        "distance": odleglosc.text(facts.get("distance"), polish),
         "first": route[0] if route else "",
         "last": route[-1] if route else "",
         "relays": " → ".join(route),
@@ -389,6 +393,8 @@ def compose(answer: str, facts: dict[str, Any], polish: bool, limit: int) -> str
         shorter.append({"route": "", "relays": "", "first": "", "last": ""})
     if number:
         shorter.append({**shorter[-1], "snr": ""})
+    if base["distance"]:
+        shorter.append({**shorter[-1], "distance": ""})
     for change in shorter:
         values = base | change
 

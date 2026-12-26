@@ -13,7 +13,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 
-from . import logic, reguly, sterowanie
+from . import logic, odleglosc, reguly, sterowanie
 from .meshcore import NetworkError
 
 if TYPE_CHECKING:
@@ -166,6 +166,7 @@ class Bot:
         names = self._chat.book.examples() or ["Wieża Północ", "Komin"]
         conv = rule["chats"][0] if rule["chats"] else ""
         facts = {"sender": "Wędrowiec", "hops": 3, "snr": 5.5, "route": [names[0], "Las", names[-1]]}
+        facts["distance"] = ("line", 62) if rule["dist"] == "line" else ("route", 86)
         if rule["action"]:
             facts["result"] = sterowanie.example(self._hass, rule["action"], rule["check"], self._polish)
         text = self._answer(rule, conv, facts, self._limit(rule, conv))
@@ -258,6 +259,8 @@ class Bot:
         # Wpis od razu, żeby druga wiadomość w czasie opóźnienia też widziała limit
         self._write(row)
         facts = {"sender": sender, "hops": hops, "snr": msg.get("d"), "route": msg.get("r")}
+        if any(name == "distance" for name, _ in reguly.tokens(rule["answer"])):
+            facts["from"] = (station, msg)
         task = self._hass.async_create_background_task(
             self._reply(station if direct else self._from(station, rule, conv), rule, conv, facts, row),
             "mesh_radio_chat bot",
@@ -274,12 +277,44 @@ class Bot:
         self.log = reguly.trim_log([*self.log, row], self.settings["keep"], time.time())
         self._chat.async_bot_changed()
 
+    async def _distance(self, mode: str, heard: Station, msg: dict[str, Any]) -> tuple[str, float] | None:
+        """Ile kilometrów do nadawcy. Gdy nie wiadomo, None i odpowiedź jest bez odległości."""
+        nodes = [station.node for station in self._chat.stations.values()]
+        if key := msg.get("k"):
+            sender = odleglosc.place(self._chat.contact(key))
+        else:
+            # Na kanale jest tylko nazwa, więc musi pasować do jednej osoby
+            same = {
+                full: item
+                for node in nodes
+                for full, item in node.contacts.items()
+                if item.get("adv_name") == msg["s"] and full not in node.relays
+            }
+            sender = odleglosc.place(next(iter(same.values()))) if len(same) == 1 else None
+        codes = msg.get("p") or []
+        places = []
+        for code in codes:
+            full = self._chat.book.only(code)
+            known = next((spot for node in nodes if (spot := odleglosc.place(node.contacts.get(full or "")))), None)
+            listed = self._chat.book.spots.get(full or "")
+            places.append(known or ((listed[0], listed[1]) if listed else None))
+        # Przekaźniki są, ale nie wiadomo które, więc prosta to nie cała trasa
+        if not codes and msg.get("h") != 0 and mode == "route":
+            return None
+        try:
+            me = await heard.node.async_place()
+        except NetworkError:
+            me = None
+        return odleglosc.measure(mode, sender, codes, places, me)
+
     async def _reply(
         self, station: Station, rule: dict[str, Any], conv: str, facts: dict[str, Any], row: dict[str, Any]
     ) -> None:
         if rule["action"]:
             row["a"], facts["result"] = await sterowanie.act(self._hass, rule["action"], rule["check"], self._polish)
             self._chat.async_bot_changed()
+        if source := facts.pop("from", None):
+            facts["distance"] = await self._distance(rule["dist"], *source)
         # Kilka botów w okolicy: losowa chwila, żeby nie nadawały jednocześnie
         await asyncio.sleep(random.uniform(min(5, rule["limits"]["delay"]), rule["limits"]["delay"]))
         # W tym czasie bot mógł zostać wyłączony, a kanał zmieniony

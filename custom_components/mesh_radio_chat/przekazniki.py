@@ -120,6 +120,7 @@ class Reader:
         self._json = json.JSONDecoder()
         self.seen = 0
         self.found: dict[str, str] = {}
+        self.spots: dict[str, list[float]] = {}
 
     def _items(self) -> Iterator[Any]:
         if not self._open:
@@ -153,6 +154,7 @@ class Reader:
                 continue
             if len(key) == 64 and name and (lat or lon) and self._area.has(lat, lon):
                 self.found[key] = name[:40]
+                self.spots[key] = [round(lat, 4), round(lon, 4)]
         if len(self._text) > _LONGEST:
             raise ValueError("uszkodzona lista")
 
@@ -168,6 +170,7 @@ class Book:
         self._now: dict[str, list[Any]] = {}  # to, co teraz zna integracja MeshCore
         self.heard: dict[str, list[Any]] = {}
         self.map: dict[str, str] = {}
+        self.spots: dict[str, list[float]] = {}  # położenia z mapy, dla odległości w odpowiedziach bota
         self.at: float | None = None  # kiedy pobrano mapę
         self._area: list[Any] = []  # dla jakiego zakresu
         self._tried = 0.0
@@ -179,11 +182,11 @@ class Book:
         """Wczytaj zapamiętane."""
         data = await self._store.async_load() or {}
         self._memory, self.map = data.get("heard") or {}, data.get("map") or {}
-        self.at, self._area = data.get("at"), data.get("area") or []
+        self.at, self._area, self.spots = data.get("at"), data.get("area") or [], data.get("spots") or {}
         self._rebuild(settings["relay_keep"])
 
     def _data(self) -> dict[str, Any]:
-        return {"heard": self._memory, "map": self.map, "at": self.at, "area": self._area}
+        return {"heard": self._memory, "map": self.map, "spots": self.spots, "at": self.at, "area": self._area}
 
     def _save(self) -> None:
         self._store.async_delay_save(self._data, 30)
@@ -239,7 +242,7 @@ class Book:
 
     def forget(self, key: str, settings: dict[str, Any]) -> None:
         """Usuń jeden wpis. Wróci, gdy węzeł znów go usłyszy."""
-        for place in (self._memory, self._now, self.map):
+        for place in (self._memory, self._now, self.map, self.spots):
             for full in [item for item in place if item.startswith(key)]:
                 del place[full]
         self._rebuild(settings["relay_keep"])
@@ -249,7 +252,7 @@ class Book:
         """Usuń bazę razem z plikiem w danych Home Assistanta."""
         self._memory = {}
         if not only_heard:
-            self.map, self.at, self._area, self.error = {}, None, [], ""
+            self.map, self.spots, self.at, self._area, self.error = {}, {}, None, [], ""
         self._rebuild(settings["relay_keep"])
         if self.map:
             self._save()
@@ -286,6 +289,13 @@ class Book:
             return self.map[listed[0]]
         return code.lower()
 
+    def only(self, code: str) -> str | None:
+        """Klucz przekaźnika, gdy skrót pasuje tylko do jednego. Te same zasady co przy nazwie."""
+        heard, listed = self._found(code)
+        if heard:
+            return heard[0] if len(heard) == 1 else None
+        return listed[0] if len(code) >= 4 and len(listed) == 1 else None
+
     def who(self, code: str) -> dict[str, Any]:
         """Do okienka po kliknięciu. Zamiast kodu może przyjść nazwa ze starej wiadomości."""
         heard, listed = self._found(code) if _is_code(code) else ([], [])
@@ -320,11 +330,14 @@ class Book:
         every = EVERY.get(settings["relay_every"])
         if not settings["relay_map"] or not every or self.busy or now - self._tried < _RETRY:
             return False
+        # Lista sprzed 0.6.0 nie ma położeń
+        if self.map and not self.spots:
+            return True
         return self._wanted(settings) != self._area or now - (self.at or 0) > every
 
     def forget_map(self, settings: dict[str, Any]) -> None:
         """Wyłączone pobieranie usuwa pobrane nazwy, usłyszane zostają."""
-        self.map, self.at, self._area, self.error, self._tried = {}, None, [], "", 0.0
+        self.map, self.spots, self.at, self._area, self.error, self._tried = {}, {}, None, [], "", 0.0
         self._rebuild(settings["relay_keep"])
         self._save()
 
@@ -355,7 +368,7 @@ class Book:
         else:
             if self._stopped:
                 return
-            self.map, self.at, self._area = reader.found, time.time(), wanted
+            self.map, self.spots, self.at, self._area = reader.found, reader.spots, time.time(), wanted
             self._rebuild(settings["relay_keep"])
             self._save()
         finally:
