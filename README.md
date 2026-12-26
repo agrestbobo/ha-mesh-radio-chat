@@ -50,6 +50,7 @@ Meshtastic i MeshCom w tym samym czacie. Dziś działa MeshCore.
 - **Mój czat:** każdy ustawia sobie wielkość tekstu, kolory, kolejność i wyciszanie kanałów.
 - **Powiadomienia na telefon** z odpowiedzią: wiadomości prywatne, wybrane kanały, nazwa węzła w treści, kanał alarmowy, brak węzła, nieudana wysyłka. Włączają się po przypisaniu telefonu do konta.
 - **Węzły** (tylko administrator): nazwa, moc z obliczeniem mocy promieniowanej (ERP) i ostrzeżeniem o przekroczeniu limitu, pozycja (także z mapy), zegar, porządki w kontaktach, siła odbioru.
+- **Przypomnienie o kopii** (tylko administrator): czerwona kropka i napis, gdy kopia węzła z aplikacji MeshCore jest nieaktualna albo nie masz zapisanego klucza przekaźnika. Osobny wyłącznik przy każdym urządzeniu.
 - **Przekaźniki** dodane w integracji MeshCore (tylko administrator, funkcja próbna): stan, sąsiedzi, ustawienia, regiony i polecenia. Hasło przekaźnika zostaje w MeshCore.
 - **Nazwy przekaźników:** czat zapamiętuje każdy usłyszany przekaźnik i uzupełnia nazwy także w starych wiadomościach. Kliknięcie nazwy lub kodu w trasie mówi, kto to. Bazę można przeszukać, wyłączyć i usunąć. Na życzenie pobiera też nazwy z [oficjalnej mapy MeshCore](https://map.meshcore.io) dla okolicy, kraju albo kraju i sąsiadów.
 - **Mapa sieci** (tylko administrator, Przekaźniki → Baza): wszystkie przekaźniki, które Twój węzeł zna z ostatniego tygodnia, na jednej mapie. Kolor mówi, jak dobrze słychać ten, który dociera wprost, które są znane tylko przez inne i które milczą ponad dobę. Można pokazać trasy z ostatniej godziny, a dotknięcie podaje odległość, siłę odbioru i „Pilnuj”.
@@ -99,7 +100,7 @@ Węzeł MeshCore nie prowadzi historii. Trzyma tylko wiadomości, których nikt 
 
 **Bufor węzła ma ograniczone miejsce:** zależnie od urządzenia i oprogramowania od 16 do 256 wiadomości. Gdy się zapełni, przepadają najstarsze z kanałów, a prywatne zostają. Restart węzła lub zanik prądu czyści bufor.
 
-**Nasza rada:** z węzłem podłączonym do Home Assistanta nie łącz się aplikacją MeshCore. Na telefonie używaj czatu w aplikacji Home Assistant albo osobnego węzła.
+**Aplikacja MeshCore obok czatu:** od oprogramowania węzła 1.19 aplikacja może być połączona przez Bluetooth, gdy Home Assistant korzysta z Wi-Fi, i oba dostają wiadomości. W starszych wersjach, a także gdy Home Assistant nie działa, aplikacja zabierze wiadomości z czatu. Na co dzień wygodniej używać czatu w aplikacji Home Assistant.
 
 ## Sterowanie przez radio
 
@@ -123,9 +124,12 @@ Historia, ustawienia i reguły bota są w Home Assistancie, więc awaria węzła
 
 **Przygotuj kopię, póki węzeł działa.** Najważniejszy jest klucz prywatny, bo to po nim inni rozpoznają Twój węzeł.
 
-1. Wyłącz na chwilę wpis MeshCore w Home Assistancie, żeby aplikacja nie zabrała wiadomości z czatu.
-2. Połącz się z węzłem aplikacją MeshCore, wyeksportuj ustawienia i zapisz klucz prywatny oraz klucze kanałów prywatnych.
-3. Rozłącz aplikację i włącz wpis z powrotem.
+1. Połącz się z węzłem aplikacją MeshCore, najlepiej przez Bluetooth. Przy oprogramowaniu starszym niż 1.19 wyłącz na ten czas wpis MeshCore w Home Assistancie, żeby aplikacja nie zabrała wiadomości z czatu.
+2. W ustawieniach aplikacji wybierz **Export Settings**, a potem **Select All**.
+3. Sprawdź, czy w pliku są `private_key`, Twoje kanały z polem `secret` i kontakty.
+4. W zakładce Węzły, na karcie **Kopia węzła**, kliknij „Zrobiłem kopię dzisiaj”. Gdy potem dojdzie kanał albo zmieni się nazwa, moc lub radio, czat pokaże na czerwono, czego w kopii brakuje. Czat nie widzi pliku ani kluczy.
+
+**Przekaźnik kopiuje się inaczej.** Jego klucz prywatny da się odczytać tylko kablem USB, poleceniem `get prv.key`, więc zrób to przed montażem. Przypomina o tym karta **Kopia klucza** przy każdym przekaźniku. Ustawienia i regiony z ostatniego odczytu zostają w Home Assistancie.
 
 Kopię trzymaj w menedżerze haseł. Kto ma klucz prywatny, może podszyć się pod Twój węzeł i czytać wiadomości prywatne do niego.
 
@@ -149,9 +153,9 @@ Dwa węzły z tym samym kluczem nie mogą działać jednocześnie. Procedura wyn
 
 Unofficial and young project. After installation the bot is off and the chat transmits nothing by itself. Repeater management has not been tested on real hardware yet. The interface is in Polish and English.
 
-**Node, Home Assistant and the phone app.** A MeshCore node keeps no history. It only holds messages nobody has collected yet (16 to 256, depending on the device) and hands each one out once. After an outage Home Assistant collects whatever is waiting. If the MeshCore phone app connects to the same node first, those messages stay in the phone only. Use the chat in the Home Assistant app or a separate node for your phone.
+**Node, Home Assistant and the phone app.** A MeshCore node keeps no history. It only holds messages nobody has collected yet (16 to 256, depending on the device) and hands each one out once. After an outage Home Assistant collects whatever is waiting. If the MeshCore phone app connects to the same node first, those messages stay in the phone only. From node firmware 1.19 the app can stay connected over Bluetooth next to Home Assistant on Wi-Fi, and both get the messages. Use the chat in the Home Assistant app or a separate node for your phone.
 
-**Replacing a node.** History, settings and bot rules stay in Home Assistant. While the node still works, use the MeshCore app to save its private key and the keys of private channels in a password manager (disable the MeshCore entry in Home Assistant for that time). With the same key on new hardware nothing changes for you or others. Without it, use “Reconfigure” on the MeshCore entry instead of deleting it, add the channels again, restart Home Assistant, send an advert and ask people to add you again. Never run two nodes with the same key at once. We have not tested this on a real replacement yet.
+**Replacing a node.** History, settings and bot rules stay in Home Assistant. While the node still works, use the MeshCore app to save its private key and the keys of private channels in a password manager (with node firmware older than 1.19, disable the MeshCore entry in Home Assistant for that time). The Nodes tab reminds you when that backup is out of date. A repeater gives its private key only over a USB cable (`get prv.key`), so save it before mounting. With the same key on new hardware nothing changes for you or others. Without it, use “Reconfigure” on the MeshCore entry instead of deleting it, add the channels again, restart Home Assistant, send an advert and ask people to add you again. Never run two nodes with the same key at once. We have not tested this on a real replacement yet.
 
 The ideas, decisions and real-home testing are mine; the code is written together with AI (Claude). Every change runs automated tests, also inside a real Home Assistant, but there has been no independent security audit. Ideas and bug reports are welcome in [Issues](https://github.com/agrestbobo/ha-mesh-radio-chat/issues).
 

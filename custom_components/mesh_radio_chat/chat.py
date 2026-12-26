@@ -743,6 +743,8 @@ class Chat:
         }
         if user.is_admin:
             state["settings"] = self.settings
+            due = [station.manager.backup_due() for station in self.stations.values()]
+            state["backup"] = {part: any(row[part] for row in due) for part in ("node", "relays")}
         return state
 
     def _conv(self, user: User, conv: str) -> dict[str, Any]:

@@ -20,6 +20,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.storage import Store
 
 from .const import DOMAIN, NETWORK_MESHCORE
+from .kopia import Backups
 from .meshcore import MeshCore, NetworkError
 
 _LOGGER = logging.getLogger(__name__)
@@ -109,17 +110,43 @@ class Nodes:
         self._node = node
         self._store: Store[dict[str, Any]] = Store(hass, 1, f"{DOMAIN}.nodes.{node.tag}", private=True)
         self._saved: dict[str, dict[str, Any]] = {}
+        self.backups = Backups(node)
         self._lock = asyncio.Lock()
         self._pending: tuple[str, asyncio.Future[str]] | None = None
 
     async def async_start(self) -> None:
         """Wczytaj ostatnie odczyty przekaźników."""
-        self._saved = (await self._store.async_load() or {}).get("relays", {})
+        data = await self._store.async_load() or {}
+        self._saved = data.get("relays", {})
+        self.backups.load(data.get("backups") or {})
 
     async def async_stop(self) -> None:
         """Zapisz ostatnie odczyty."""
-        if self._saved:
-            await self._store.async_save({"relays": self._saved})
+        if self._saved or self.backups.node or self.backups.keys:
+            await self._store.async_save(self._data())
+
+    def _data(self) -> dict[str, Any]:
+        return {"relays": self._saved, "backups": self.backups.data()}
+
+    async def async_backup(self, action: str, value: bool, key: str | None) -> None:
+        """Zapamiętaj kopię zrobioną dzisiaj albo włącz i wyłącz przypominanie."""
+        if key is not None and key not in self._tracked():
+            raise NetworkError("bad_value")
+        if action == "remind":
+            self.backups.remind(value, key)
+        elif key is not None:
+            self.backups.key_done(key)
+        else:
+            await self._node.async_refresh(True)
+            await self.async_info()
+            self.backups.done()
+        await self._store.async_save(self._data())
+
+    def backup_due(self) -> dict[str, bool]:
+        """Czy przy zakładce ma być kropka: węzeł, przekaźniki."""
+        node = self.backups.shown()
+        keys = [self.backups.key_shown(key) for key in self._tracked()]
+        return {"node": node["due"] and node["remind"], "relays": any(row["due"] and row["remind"] for row in keys)}
 
     # ---- własny węzeł ----
 
@@ -250,13 +277,14 @@ class Nodes:
                     "name": str(contact.get("adv_name") or name),
                     "hops": hops if isinstance(hops, int) and hops >= 0 else None,
                     **self._saved.get(key, {}),
+                    "copy": self.backups.key_shown(key),
                 }
             )
         return sorted(rows, key=lambda row: row["name"].lower())
 
     def _keep(self, key: str, part: str, value: Any) -> None:
         self._saved.setdefault(key, {})[part] = {"t": time.time(), "v": value}
-        self._store.async_delay_save(lambda: {"relays": self._saved}, 5)
+        self._store.async_delay_save(self._data, 5)
 
     @callback
     def on_direct(self, key: str, text: str) -> bool:

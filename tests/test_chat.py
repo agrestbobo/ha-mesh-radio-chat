@@ -3,6 +3,7 @@
 import asyncio
 from datetime import datetime
 import importlib
+import json
 from pathlib import Path
 import sys
 import time
@@ -95,6 +96,7 @@ class Node:
         self.contacts = {}
         self.place = None
         self.spreading = 8
+        self.own = {"name": name, "tx": 16, "radio": [869.6, 62.5, 8, 8]}
 
     def async_listen(self, handlers):
         self.on = handlers
@@ -798,6 +800,37 @@ class ChatTest(unittest.IsolatedAsyncioTestCase):
         for msg in self.chat._messages[f"mc:d:{KEY}"]:
             msg["w"] = "ffffff"
         self.assertFalse(self.chat.people()[0]["knows"])
+
+    async def test_backup_reminder(self):
+        """Czat wie, co zmieniło się od kopii zrobionej w aplikacji."""
+        people = [
+            {"key": KEY, "name": "Kolega", "added": True},
+            {"key": "111111111111", "name": "Obcy", "added": False},
+        ]
+        self.node.people = lambda: people
+        copies = importlib.import_module("mrc.kopia").Backups(self.node)
+        self.assertEqual((copies.shown()["due"], copies.shown()["remind"]), (True, True))
+        copies.done()
+        self.assertFalse(copies.shown()["due"])
+        # Sama nowa osoba to tylko informacja, a usunięty kanał niczego nie psuje
+        people[1]["added"] = True
+        del self.node.channels["#wlkp"]
+        self.assertEqual((copies.shown()["due"], copies.shown()["people"]), (False, ["Obcy"]))
+        self.node.channels["#krakow"] = 5
+        self.node.own = {**self.node.own, "tx": 20}
+        found = copies.shown()
+        self.assertEqual((found["due"], found["channels"], found["changed"]), (True, ["#krakow"], ["tx"]))
+        # Zaraz po starcie ustawienia nie są jeszcze znane
+        self.node.own = {}
+        self.assertEqual(copies.shown()["changed"], [])
+        with self.assertRaises(meshcore.NetworkError):
+            copies.done()
+        copies.remind(False)
+        copies.key_done("aa1100000000")
+        fresh = type(copies)(self.node)
+        fresh.load(json.loads(json.dumps(copies.data())))
+        self.assertEqual((fresh.shown()["remind"], fresh.shown()["channels"]), (False, ["#krakow"]))
+        self.assertEqual([fresh.key_shown(key)["due"] for key in ("aa1100000000", "bb2200000000")], [False, True])
 
     async def test_network_map(self):
         """Mapa sieci: słyszane wprost, z tras, milczące, bez położenia i niemożliwie dalekie."""

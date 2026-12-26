@@ -61,6 +61,7 @@ async def async_setup_panel(hass: HomeAssistant) -> None:
         _records,
         _watch,
         _trials,
+        _backup,
         _network,
         _relay_book,
         _relay_list,
@@ -255,9 +256,31 @@ async def _node_info(chat: Chat, connection: websocket_api.ActiveConnection, msg
     admin=True,
 )
 async def _node_set(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
-    await chat.station(msg.get("node")).manager.async_set(msg["name"], msg.get("value"))
-    chat.async_reset()
-    return await chat.station(msg.get("node")).manager.async_info()
+    manager = chat.station(msg.get("node")).manager
+    await manager.async_set(msg["name"], msg.get("value"))
+    try:
+        return await manager.async_info()
+    finally:
+        chat.async_reset()  # już z nowymi ustawieniami, bo od nich zależy, czy kopia jest aktualna
+
+
+@_command(
+    "backup",
+    {
+        vol.Optional("action", default="show"): vol.In(("show", "done", "remind")),
+        vol.Optional("value", default=True): bool,
+        vol.Optional("key"): _KEY,
+        **_NODE,
+    },
+    admin=True,
+)
+async def _backup(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
+    """Kopia węzła, a z kluczem: klucz prywatny przekaźnika."""
+    manager, key = chat.station(msg.get("node")).manager, msg.get("key")
+    if msg["action"] != "show":
+        await manager.async_backup(msg["action"], msg["value"], key)
+        chat.async_reset()
+    return manager.backups.shown() if key is None else manager.relays()
 
 
 @_command("contacts", _NODE, admin=True)

@@ -23,7 +23,7 @@ export const hass = ({ admin = true, empty = false, language = "pl" } = {}) => {
   const state = () => JSON.parse(JSON.stringify({
     type: "state", phone: admin, user: { id: me, name: admin ? "Robert" : "Ala", admin }, signature: sign,
     nodes: [{ tag: "aaaaaa", name: "WEZEL", online: true, sf: 8, entities: { battery_percentage: "sensor.b", noise_floor: "sensor.n", last_snr: "sensor.s", nb_recv: "sensor.r" } }, ...(two ? [{ tag: "bbbbbb", name: "DZIALKA", online: false, entities: { battery_percentage: "sensor.b" } }] : [])],
-    alarm: { channel: settings.alarm, hours: settings.alarm_hours }, prefs, ...(admin ? { settings } : {}),
+    alarm: { channel: settings.alarm, hours: settings.alarm_hours }, prefs, ...(admin ? { settings, backup: { node: copy.due && copy.remind, relays: relay.copy.due && relay.copy.remind } } : {}),
     convs: empty ? [] : Object.keys(data).filter(allowed).map((conv) => {
       const common = { nodes: two && conv === "mc:c:Rodzina" ? ["aaaaaa", "bbbbbb"] : ["aaaaaa"], via: prefs.via[conv] || "aaaaaa", id: conv, unread: unread(conv), since: read[conv], last: data[conv].at(-1) || null };
       if (conv.startsWith("mc:d:")) return { ...common, name: "Kolega", private: true, writable: true, limit: 160 };
@@ -35,7 +35,8 @@ export const hass = ({ admin = true, empty = false, language = "pl" } = {}) => {
   const add = (conv, msg) => { data[conv].push(msg); send({ type: "message", conv, msg }); };
   const node = { name: "WEZEL", key: "cccccccccccc", tx: 16, tx_max: 22, lat: 50.06, lon: 19.94, share: false, radio: [869.618, 62.5, 8, 8], model: "Heltec V4", version: "v1.19.0", max_contacts: 350, drift: 2, auto: "all" };
   const contacts = [...Array.from({ length: 24 }, (_, i) => ({ key: String(i).padStart(12, "0"), name: `Przekaźnik ${i + 1}`, type: 2, heard: now - i * 3 * 86400, hops: i % 4, own: i === 0 })), { key: "abcdefabcdef", name: "Kolega", type: 1, heard: now - 90 * 86400, hops: null, own: false }, { key: "eeeeeeeeeeee", name: "Pokój", type: 3, heard: null, hops: null, own: false }];
-  const relay = { key: "000000000000", name: "Przekaźnik 1", hops: 0 };
+  const relay = { key: "000000000000", name: "Przekaźnik 1", hops: 0, copy: { at: null, due: true, remind: true } };
+  const copy = { at: now - 30 * 86400, due: true, remind: true, channels: ["#krakow"], changed: ["tx"], people: ["Kolega", "Wędrowiec"] };
   const fresh = (v) => ({ t: now, v });
   const relayActions = {
     status: () => { relay.status = fresh({ bat: 4120, uptime: 200000, noise_floor: -112, last_snr: 7.25, nb_recv: 5120, nb_sent: 3080, airtime: 2600 }); },
@@ -55,6 +56,13 @@ export const hass = ({ admin = true, empty = false, language = "pl" } = {}) => {
     relay_who: ({ code }) => ({ code, ...(code === "Las" ? { count: 1, found: [{ name: "Las", key: "bb3300000000", heard: true, km: 23.4 }] } : code === "7c" ? { count: 11, found: Array.from({ length: 8 }, (_, i) => ({ name: `Szczyt ${i + 1}`, key: `7c${i}`, heard: false })) } : { count: 0, found: [] }) }),
     route: () => route,
     usage: () => ({ version: "0.11.0", files: 562345, data: 1123456, uptime: 18000, work: 12.3, boot: 3.21, messages: 742, chats: 18, packets: 9400, heard: 398, map: 4754, at: now - 9000, map_size: 61234567, busy: false }),
+    backup: ({ action, value, key }) => {
+      const item = key ? relay.copy : copy;
+      if (action === "remind") item.remind = value;
+      if (action === "done") Object.assign(item, { at: now, due: false, ...(key ? {} : { channels: [], changed: [], people: [] }) });
+      if (action !== "show") send(state());
+      return key ? [relay] : copy;
+    },
     network: ({ node: tag = "aaaaaa" }) => (location.search.includes("pusta") ? { node: tag, me: { name: "WEZEL", place: null }, relays: [], links: [], missing: 4 } : {
       node: tag, me: { name: "WEZEL", place: [50.06, 19.94] }, missing: 3, links: [["cc3300000000", "bb2200000000"], ["bb2200000000", ""], ["aa1100000000", ""]],
       relays: [["aa1100000000", "Wieża Północ", 50.12, 19.9, 7.3, 6.5, 120], ["bb2200000000", "Komin", 50.03, 19.75, 14, -4, 360], ["dd4400000000", "Dach przy rynku", 50.09, 20.09, 11.2, -7.5, 900], ["ee5500000000", "Las Południe", 49.98, 20.03, 10.9, -11, 3600], ["cc3300000000", "Bardzo Długa Nazwa Przekaźnika", 50.0, 19.55, 28.6, null, 540], ["ab7700000000", "Za ścianą", 50.0601, 19.9402, 0.1, 9, 60], ["ff6600000000", "Szczyt", 49.85, 19.95, 23.4, null, 3 * 86400]].map(([key, name, lat, lon, km, snr, ago]) => ({ key, name, place: [lat, lon], km, snr, seen: now - ago, direct: snr === null ? 0 : now - ago })),

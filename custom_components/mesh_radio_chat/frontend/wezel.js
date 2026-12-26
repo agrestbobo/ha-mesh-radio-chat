@@ -1,6 +1,7 @@
 // Zakładki „Węzeł” i „Przekaźniki”, tylko dla administratora.
 const V = new URL(import.meta.url).search;
 const W = await import(`./wspolne.js${V}`);
+const { copyParts } = await import(`./kopia.js${V}`);
 const { powerBox } = await import(`./moc.js${V}`);
 await import(`./baza.js${V}`);
 await import(`./proba.js${V}`);
@@ -17,7 +18,7 @@ h3{margin:8px 0 0;font-size:15px;font-weight:500;display:flex;justify-content:sp
 table{width:100%;border-collapse:collapse;font-size:14px}td{padding:6px 0;border-top:1px solid var(--divider-color)}td:not(:first-child){text-align:right;white-space:nowrap;padding-left:12px}
 .brief{display:flex;align-items:center;gap:4px 12px;flex-wrap:wrap}.erp b{font-weight:500}.over{color:var(--error-color,#c62828)}summary{cursor:pointer;padding:10px 0;color:var(--primary-color)}
 .views{max-width:1240px;margin:0 auto;padding:16px 16px 0}
-.which{max-width:1240px;margin:0 auto;padding:16px 16px 0}
+.how{margin:0;padding-left:22px;display:grid;gap:6px;line-height:1.45}.which{max-width:1240px;margin:0 auto;padding:16px 16px 0}
 .tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,230px),1fr));gap:10px}.tile{text-align:left;display:flex;flex-direction:column;gap:2px;padding:12px 14px;border-radius:12px;border:2px solid var(--divider-color);background:var(--ha-card-background,var(--card-background-color));overflow-wrap:anywhere}
 .tile[aria-pressed=true]{border-color:var(--primary-color)}.tile b{display:flex;align-items:center;gap:8px;font-weight:500}.dot{flex:none;width:10px;height:10px;border-radius:50%;background:var(--error-color,#c62828)}.dot.on{background:var(--success-color,#43a047)}
 .bar{position:sticky;bottom:0;max-width:1240px;margin:0 auto;padding:0 16px 16px}.bar .note{margin:0;padding:12px 16px;border:1px solid var(--divider-color);border-radius:12px;box-shadow:0 4px 16px rgba(0,0,0,.35)}.danger{color:var(--error-color,#c62828)}.busy{opacity:.55;pointer-events:none}.parts{display:flex;flex-direction:column;gap:14px}.note{position:sticky;top:0;z-index:1;margin:0 -16px;padding:8px 16px;background:var(--ha-card-background,var(--card-background-color))}.note:empty{display:none}.facts .muted::first-letter{text-transform:uppercase}`;
@@ -130,7 +131,9 @@ class Node extends Page {
   _start() {
     if (this._stop) return;
     this._tag = this._client.state.nodes[0].tag;
-    this._stop = this._client.listen((event) => { if (event.type === "state") this._choice(); });
+    const seen = () => JSON.stringify([this._client.state.backup, this._client.state.convs.map((conv) => conv.id)]);
+    this._stop = this._client.listen((event) => { if (event.type === "state") { this._choice(); if (seen() !== this._seen) { this._seen = seen(); this._loadCopy().catch(() => {}); } } });
+    this._seen = seen();
     this._load();
   }
 
@@ -148,11 +151,12 @@ class Node extends Page {
     this._chosen.clear();
     const card = () => el("section", { class: "card" }, el("p", { class: "muted" }, t("loading")));
     this._which = el("div", { class: "which" });
-    [this._mine, this._signal, this._contactCard] = [card(), card(), card()];
-    this.shadowRoot.replaceChildren(el("style", {}, CSS), this._which, el("main", {}, el("div", { class: "col" }, this._mine, this._trial = document.createElement("mesh-radio-chat-trial")), el("div", { class: "col" }, this._signal, this._contactCard)));
+    [this._mine, this._signal, this._contactCard, this._copy] = [card(), card(), card(), card()];
+    this.shadowRoot.replaceChildren(el("style", {}, CSS), this._which, el("main", {}, el("div", { class: "col" }, this._copy, this._mine, this._trial = document.createElement("mesh-radio-chat-trial")), el("div", { class: "col" }, this._signal, this._contactCard)));
     this._trial.setup(this._client, this._client.state.nodes.length > 1 ? this._tag : undefined);
     this._choice();
     // Osobno, żeby brak odpowiedzi na jedno pytanie nie zabrał reszty strony
+    this._part(this._copy, t("kpTitle"), () => this._loadCopy());
     this._part(this._mine, t("myNode"), async () => { this._info = await this._call("node_info"); this._drawMine(); });
     this._part(this._signal, t("signal"), async () => { this._rows = await this._call("radio", { hours: this._hours }); this._drawSignal(); });
     this._part(this._contactCard, t("contacts"), async () => { this._contacts = await this._call("contacts"); this._drawContacts(); });
@@ -162,6 +166,11 @@ class Node extends Page {
   async _call(name, data = {}) {
     const tag = this._tag, keep = (run) => (value) => (tag === this._tag ? run(value) : new Promise(() => {}));
     return this._client.call(name, { ...data, node: tag }).then(keep((value) => value), keep((err) => { throw err; }));
+  }
+
+  async _loadCopy(action = "show", value = true) {
+    const copy = await this._call("backup", { action, value });
+    this._copy.replaceChildren(...copyParts(copy, (...data) => this._loadCopy(...data)));
   }
 
   // ---- mój węzeł ----
@@ -361,7 +370,11 @@ class Relays extends Page {
 
     const note = el("p", { class: `note ${this._problem ? "error" : "muted"}`, role: "alert" }, busy ? t("waitingRelay") : this._problem || this._done || "");
     first.prepend(el("h2", {}, relay.name), el("p", { class: "muted" }, [`${t("key")} ${relay.key}`, relay.hops === null ? t("noRoute") : relay.hops ? W.hopCount(relay.hops) : t("direct"), nodes.length > 1 && `${t("viaNode")} ${nodeName(relay.node)}`].filter(Boolean).join(", ")));
-    left.replaceChildren(first);
+    const copy = relay.copy && el("section", { class: "card parts" }, copyParts(relay.copy, async (does, value = true) => {
+      this._merge(relay.node, await this._client.call("backup", { node: relay.node, key: relay.key, action: does, value }));
+      this._draw();
+    }, true));
+    left.replaceChildren(...[copy, first].filter(Boolean));
     right.replaceChildren(second, ...(third.childElementCount ? [third] : []));
     // Zawsze widoczne, bo przycisk bywa daleko od góry strony
     this._bar?.remove();

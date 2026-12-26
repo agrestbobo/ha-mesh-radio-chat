@@ -963,6 +963,38 @@ class BrowserTest(unittest.TestCase):
         self.page.locator(".chip", has_text="#test").click()
         self.assertEqual(self.calls("settings")[-1], {"settings": {"records_skip": ["mc:c:#test"]}})
 
+    def test_backup_reminder(self):
+        """Kropka przy zakładce, czerwony napis, wyłącznik i potwierdzenie kopii."""
+        self.open()
+        page, dots = self.page, self.page.locator("nav .todo")
+        self.assertEqual(dots.count(), 2)
+        page.locator("nav button", has_text="Węzły").click()
+        text = page.locator("p.state")
+        text.wait_for()
+        self.assertIn("nie ma kanału #krakow. Od tego dnia zmieniły się: moc. Zrób nową.", text.text_content())
+        self.assertIn("error", text.get_attribute("class"))
+        page.locator("text=Osoby dodane po kopii: Kolega, Wędrowiec").wait_for()
+        page.locator("summary", has_text="Jak zrobić kopię").click()
+        page.locator("text=Export Settings").wait_for()
+        self.shot("kopia")
+        page.locator("label", has_text="Przypominaj o kopii").locator("input").click()
+        page.locator("p.state.muted").wait_for()
+        self.assertEqual(dots.count(), 1)
+        page.locator("label", has_text="Przypominaj o kopii").locator("input").click()
+        page.locator("p.state.error").wait_for()
+        page.locator("button", has_text="Zrobiłem kopię dzisiaj").click()
+        self.assertEqual([call["action"] for call in self.calls("backup") if call["action"] == "done"], [])
+        page.locator("button", has_text="Na pewno mam ją zapisaną?").click()
+        page.locator("p.state", has_text="aktualna").wait_for()
+        self.assertEqual(dots.count(), 1)
+        page.locator("nav button", has_text="Przekaźniki").click()
+        page.locator("text=Nie masz zapisanego klucza prywatnego.").wait_for()
+        self.shot("kopia-klucza")
+        page.locator("button", has_text="Mam zapisany klucz").click()
+        page.locator("button", has_text="Na pewno jest zapisany?").click()
+        page.locator("text=Klucz prywatny zapisany").wait_for()
+        self.assertEqual(dots.count(), 0)
+
     def test_network_map(self):
         """Mapa sieci: kolory, szczegóły po dotknięciu, trasy, milczące i pilnowanie."""
         self.open()
