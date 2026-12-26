@@ -955,6 +955,17 @@ class BrowserTest(unittest.TestCase):
         self.page.locator(".chip", has_text="#test").click()
         self.assertEqual(self.calls("settings")[-1], {"settings": {"records_skip": ["mc:c:#test"]}})
 
+    def test_route_unknown(self):
+        """Bez trasy jest powód, a po restarcie inny niż zwykle."""
+        self.open()
+        self.page.evaluate("hass.callWS({ type: 'x/prefs', prefs: { collapse: false, closed: [] } })")
+        self.item("#test").click()
+        hops = self.page.locator("button.link", has_text="6 hopów")
+        hops.last.click()
+        self.page.locator("text=Trasa nieznana: węzeł odebrał ją").wait_for()
+        hops.first.click()
+        self.page.locator("text=Nie udało się ustalić, przez które").wait_for()
+
     def test_signal_colour(self):
         """Progi z SF węzła, wyłącznik i słowo po dotknięciu."""
         self.open()

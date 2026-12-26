@@ -50,6 +50,9 @@ def _without_history(config: dict[str, Any]) -> dict[str, Any] | None:
     return {"settings": config.get("settings", {}), "users": config.get("users", {}), "bot": {"settings": bot}}
 
 
+_BACKLOG = 60  # sekund po połączeniu, w których węzeł oddaje zaległe wiadomości
+
+
 class Station:
     """Jeden węzeł razem z jego pomiarami i zarządzaniem."""
 
@@ -272,6 +275,8 @@ class Chat:
         if path:
             msg |= {"p": path, "r": [self.book.name_of(code) for code in path]}
             self.watch.heard(path, time.time())
+        elif msg.get("h") and time.time() - station.linked < _BACKLOG:
+            msg["off"] = 1  # węzeł oddaje to, co odebrał bez Home Assistanta, a trasy nie przechowuje
         if not direct and self._again(station, conv, msg):
             return
         if not (direct and self._repeated(conv, msg)):

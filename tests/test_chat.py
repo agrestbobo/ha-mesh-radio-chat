@@ -748,6 +748,22 @@ class ChatTest(unittest.IsolatedAsyncioTestCase):
         packet("", 11)
         self.assertEqual(message("sześć", 0, 11)["v"], 1)
 
+    async def test_message_received_without_home_assistant(self):
+        """Po starcie węzeł oddaje zaległe wiadomości, już bez trasy."""
+        station = self.chat.station(None)
+        data = {"message_type": "channel", "channel": "#wlkp", "sender_name": "Ola", "message": "a", "hop_count": 3}
+        log = {"path": "aa11bb22cc33", "path_len": 3, "path_hash_size": 2, "snr": 4}
+
+        def receive(**more):
+            self.node.on["message"]({**data, **more})
+            return self.chat.async_messages(ADMIN, "mc:c:#wlkp", None)["messages"][-1]
+
+        self.assertEqual(receive()["off"], 1)
+        self.assertNotIn("off", receive(message="b", rx_log_data=[log]))
+        self.assertNotIn("off", receive(message="c", hop_count=0))
+        station.linked -= 120
+        self.assertNotIn("off", receive(message="d"))
+
     async def test_pace(self):
         module = importlib.import_module("mrc.doreczanie")
         answer = {"suggested_timeout": 10000}

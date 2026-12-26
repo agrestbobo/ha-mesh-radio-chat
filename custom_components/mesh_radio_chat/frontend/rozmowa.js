@@ -206,7 +206,8 @@ class Conversation extends HTMLElement {
       if (state.prefs.distance && msg.km) meta.append(el("span", {}, W.distance(msg.km)));
       if (this._canWrite()) meta.append(el("button", { class: "link", type: "button", onclick: () => this._reply(msg) }, t("reply")));
       if (msg.r?.length) more.push([`${t("route")}: `, ...msg.r.flatMap((name, index) => [this._relay(name, msg.p?.[index]), " → "]), t("you")]);
-      else if (this.conv.private && !msg.v && msg.h !== undefined) more.push(el("div", {}, t(msg.h ? "rtLost" : "rtKnown")));
+      else if (msg.h) more.push(el("div", {}, t(msg.off ? "rtOff" : "rtLost")));
+      else if (this.conv.private && !msg.v && msg.h !== undefined) more.push(el("div", {}, t("rtKnown")));
       if (msg.km) more.push(W.distance(msg.km, true));
       if (msg.r?.length || msg.p?.length) more.push(el("button", { class: "link", type: "button", onclick: () => this._route(msg) }, t("rtShow")));
       if (msg.d !== undefined) more.push(el("div", {}, W.snr(msg.d, state, msg.w)));
