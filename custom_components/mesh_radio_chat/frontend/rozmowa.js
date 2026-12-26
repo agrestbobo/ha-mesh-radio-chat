@@ -178,7 +178,7 @@ class Conversation extends HTMLElement {
   _row(node, msg, me) {
     const { state } = this._client;
     const details = state.prefs.details, open = this._open.has(msg.i), mine = W.isMine(msg, me);
-    const stamp = JSON.stringify([msg.x, msg.c, details, open, W.locale(), W.day(msg.t), state.prefs.size, msg.t > this._since]);
+    const stamp = JSON.stringify([msg.x, msg.c, details, open, W.locale(), W.day(msg.t), state.prefs.size, state.prefs.distance, msg.km, msg.t > this._since]);
     if (node.stamp === stamp) return;
     node.stamp = stamp;
     const alarm = this.conv.name === state.alarm.channel && !msg.o && Date.now() / 1000 - msg.t < state.alarm.hours * 3600;
@@ -187,6 +187,8 @@ class Conversation extends HTMLElement {
     const toggle = (text) => el("button", { class: "link", type: "button", "aria-expanded": String(open), onclick: () => {
       if (!this._open.delete(msg.i)) this._open.add(msg.i);
       this._row(node, msg, me);
+      // Rozwinięte szczegóły ostatniej wiadomości byłyby pod polem do pisania
+      if (this._open.has(msg.i)) node.scrollIntoView({ block: "nearest" });
     } }, text);
     let more = [];
     if (msg.o) {
@@ -201,8 +203,11 @@ class Conversation extends HTMLElement {
         meta.append(toggle(`${t("came")} ${msg.c.length + 1}×`));
         more.push([t("cameWhen"), ...[msg, ...msg.c].map((item) => el("div", {}, `${W.sameDay(item.t, msg.t) ? "" : `${W.day(item.t)} `}${W.clock(item.t)}${hops(item)}`))]);
       }
+      if (state.prefs.distance && msg.km) meta.append(el("span", {}, W.distance(msg.km)));
       if (this._canWrite()) meta.append(el("button", { class: "link", type: "button", onclick: () => this._reply(msg) }, t("reply")));
       if (msg.r?.length) more.push([`${t("route")}: `, ...msg.r.flatMap((name, index) => [this._relay(name, msg.p?.[index]), " → "]), t("you")]);
+      if (msg.km) more.push(W.distance(msg.km, true));
+      if (msg.r?.length || msg.p?.length) more.push(el("button", { class: "link", type: "button", onclick: () => this._route(msg) }, t("rtShow")));
       if (msg.d !== undefined) more.push(`SNR ${W.decimal(msg.d)} dB`);
     }
     if (msg.w && (msg.o || state.nodes.length > 1)) more = [...more, `${t(msg.o ? "sentBy" : "heardBy")}: ${W.nodeName(state, msg.w)}`];
@@ -294,11 +299,20 @@ class Conversation extends HTMLElement {
       try { who = await this._client.call("relay_who", { code }); } catch (err) { box.textContent = W.problem(err); return; }
       if (this._opened?.button !== button) return;
       const source = (item) => t(item.heard ? "rwKnown" : "rwMap"), short = /^([0-9a-f]{2}){1,4}$/.test(code) ? `${t("rwCode")} ${code}, ` : "";
-      box.replaceChildren(...(who.count === 1 ? [el("b", {}, who.found[0].name), el("div", {}, `${short}${t("rwKey")} ${who.found[0].key}`), el("div", {}, source(who.found[0]))]
+      box.replaceChildren(...(who.count === 1 ? [el("b", {}, who.found[0].name), el("div", {}, `${short}${t("rwKey")} ${who.found[0].key}`), who.found[0].km != null && el("div", {}, `${W.distance(["line", who.found[0].km])} ${t("kmFromMe")}`), el("div", {}, source(who.found[0]))]
         : who.count ? [el("b", {}, code), el("div", {}, `${t("rwMany")}: ${who.found.map((item) => item.name).join(", ")}${who.count > who.found.length ? ` ${t("rwMore")} ${who.count - who.found.length}` : ""}.`)]
           : [el("b", {}, code), el("div", {}, t("rwNone"))]));
       box.scrollIntoView({ block: "nearest" });
     } }, name);
+  }
+
+  async _route(msg) {
+    this._error.textContent = "";
+    try {
+      const route = await this._client.call("route", { conv: this._id, id: msg.i });
+      const { openRoute } = await import(`./trasa.js${V}`);
+      openRoute(this.shadowRoot, this._client, route, `${msg.s}, ${W.when(msg.t)}`);
+    } catch (err) { this._error.textContent = W.problem(err); }
   }
 
   _closeRelay() {

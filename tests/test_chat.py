@@ -91,6 +91,8 @@ class Node:
         self.sent = []
         self.answer = "ok"
         self.flood = False
+        self.contacts = {}
+        self.place = None
 
     def async_listen(self, handlers):
         self.on = handlers
@@ -103,6 +105,9 @@ class Node:
 
     async def async_refresh(self, force=False):
         return False
+
+    async def async_place(self):
+        return self.place
 
     def contact(self, key):
         return {"adv_name": "Kolega"} if key == KEY else None

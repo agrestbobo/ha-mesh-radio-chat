@@ -18,7 +18,7 @@ from homeassistant.helpers.event import async_call_later, async_track_time_inter
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from . import logic
+from . import logic, odleglosc
 from .bot import Bot
 from .const import DOMAIN, VERSION
 from .doreczanie import Deliveries
@@ -28,6 +28,7 @@ from .powiadomienia import Notifier
 from .przekazniki import Book
 from .radio import Radio
 from .wezel import Nodes
+from .zasieg import Ranges
 
 _LOGGER = logging.getLogger(__name__)
 _SAVE_DELAY = 30
@@ -70,6 +71,7 @@ class Chat:
         self.bot = Bot(hass, self)
         self.deliveries = Deliveries(hass, self)
         self.book = Book(hass)
+        self.ranges = Ranges(self)
         self.copies = Copies(hass)
         self.settings: dict[str, Any] = dict(logic.DEFAULT_SETTINGS)
         self._users: dict[str, dict[str, Any]] = {}
@@ -141,22 +143,32 @@ class Chat:
         changed = False
         for station in self.stations.values():
             changed = await station.node.async_refresh(force) or changed
+            try:
+                await station.node.async_place()
+            except NetworkError as err:
+                _LOGGER.debug("Położenie węzła: %s", err.code)
         self._learn()
         return changed
 
     def _learn(self) -> None:
         relays: dict[str, str] = {}
         seen: dict[str, float] = {}
+        places: dict[str, tuple[float, float]] = {}
         for station in self.stations.values():
             relays |= station.node.relays
             for key, moment in station.node.seen.items():
                 seen[key] = max(moment, seen.get(key, 0))
-        self.book.learn(relays, seen, self.settings)
+            for key in station.node.relays:
+                if spot := odleglosc.place(station.node.contacts.get(key)):
+                    places[key.lower()] = spot
+        self.book.learn(relays, seen, self.settings, places)
+        self.ranges.learn()
 
     async def async_start(self) -> None:
         """Wczytaj dane i zacznij słuchać."""
         history = await self._history.async_load() or {}
         self._messages = history.get("messages", {})
+        self.ranges.records = history.get("records") or {}
         radios = history.get("radios") or {self._first.tag: history.get("radio", {})}
         for tag, station in self.stations.items():
             station.radio.data = radios.get(tag, {})
@@ -186,6 +198,8 @@ class Chat:
             )
         self._unsubs.append(async_track_time_interval(self.hass, self._async_tick, timedelta(minutes=10)))
         await self._refresh(True)
+        if not self.ranges.records:
+            self.ranges.recount(self._messages)
         self._settle()
         self._trim()
         self._notifier = Notifier(self.hass, self)
@@ -338,6 +352,21 @@ class Chat:
         )
 
     @callback
+    def async_who(self, code: str) -> dict[str, Any]:
+        """Kto kryje się pod skrótem i jak daleko jest od naszego węzła."""
+        me, found = self._first.node.place, self.book.who(code)
+        for row in found["found"]:
+            place = row.pop("place")
+            row["km"] = round(odleglosc.km(place, me), 1) if place and me else None
+        return found
+
+    @callback
+    def async_clear_records(self) -> None:
+        """Rekordy od nowa."""
+        self.ranges.clear()
+        self._save()
+
+    @callback
     def async_exists(self, conv: str, ident: str) -> dict[str, Any] | None:
         """Wiadomość, o ile nikt jej nie usunął."""
         return next((msg for msg in reversed(self._messages.get(conv, [])) if msg["i"] == ident), None)
@@ -408,6 +437,8 @@ class Chat:
                     self.async_download_relays()
                 else:
                     self.book.forget_map(self.settings)
+            # Mapa podała nowe położenia
+            self.ranges.recount(self._messages)
             self._send_admins({"type": "relay_book", "status": self.book.status()})
             self.async_reset()
 
@@ -436,12 +467,19 @@ class Chat:
         if new:
             self.async_reset()
         else:
-            self._send(conv, {"type": "message", "conv": conv, "msg": logic.named(msg, self.book.name_of)})
+            self._send(conv, {"type": "message", "conv": conv, "msg": self._shown(msg)})
+        if (best := self.ranges.add(conv, msg)) and self._notifier and self.settings["records_notify"]:
+            self.hass.async_create_task(self._notifier.async_record(best["km"], best["s"], self.name_of(conv)))
         if self._notifier:
-            self.hass.async_create_task(self._notifier.async_message(conv, self._name(conv), msg))
+            self.hass.async_create_task(self._notifier.async_message(conv, self.name_of(conv), msg))
         return msg
 
-    def _name(self, conv: str) -> str:
+    def _shown(self, msg: dict[str, Any]) -> dict[str, Any]:
+        """Z obecnymi nazwami przekaźników i odległością."""
+        return self.ranges.shown(logic.named(msg, self.book.name_of))
+
+    def name_of(self, conv: str) -> str:
+        """Nazwa kanału albo osoby."""
         name = logic.channel_name(conv)
         return name or str((self.contact(conv[5:]) or {}).get("adv_name") or conv[5:])
 
@@ -470,7 +508,11 @@ class Chat:
         self._history.async_delay_save(self._history_data, _SAVE_DELAY)
 
     def _history_data(self) -> dict[str, Any]:
-        return {"messages": self._messages, "radios": {tag: item.radio.data for tag, item in self.stations.items()}}
+        return {
+            "messages": self._messages,
+            "radios": {tag: item.radio.data for tag, item in self.stations.items()},
+            "records": self.ranges.records,
+        }
 
     async def _save_config(self) -> None:
         await self._config.async_save(self._config_data())
@@ -585,7 +627,7 @@ class Chat:
             "nodes": [item.tag for item in able],
             "unread": logic.unread(messages, user.id, self._since(user, conv)),
             "since": self._since(user, conv),
-            "last": logic.named(messages[-1], self.book.name_of) if messages else None,
+            "last": self._shown(messages[-1]) if messages else None,
         }
         if name is None:
             contact = self.contact(conv[5:])
@@ -611,7 +653,7 @@ class Chat:
         if before:
             end = next((i for i, msg in enumerate(messages) if msg["i"] == before), 0)
         start = max(0, end - _PAGE)
-        page = [logic.named(msg, self.book.name_of) for msg in messages[start:end]]
+        page = [self._shown(msg) for msg in messages[start:end]]
         return {"messages": page, "more": start > 0}
 
     @callback
@@ -631,7 +673,7 @@ class Chat:
             )
         ]
         newest = sorted(found, key=lambda item: -item["msg"]["t"])[:_SEARCH]
-        return [{"conv": item["conv"], "msg": logic.named(item["msg"], self.book.name_of)} for item in newest]
+        return [{"conv": item["conv"], "msg": self._shown(item["msg"])} for item in newest]
 
     async def async_read(self, user: User, conv: str | None) -> None:
         """Oznacz jedną albo wszystkie rozmowy jako przeczytane."""

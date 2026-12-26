@@ -53,6 +53,8 @@ async def async_setup_panel(hass: HomeAssistant) -> None:
         _relays,
         _relay,
         _relay_who,
+        _route,
+        _records,
         _relay_book,
         _relay_list,
         _relay_forget,
@@ -317,7 +319,22 @@ async def _bot_try(chat: Chat, connection: websocket_api.ActiveConnection, msg: 
 
 @_command("relay_who", {vol.Required("code"): vol.All(str, vol.Length(min=1, max=120))})
 async def _relay_who(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
-    return chat.book.who(msg["code"])
+    return chat.async_who(msg["code"])
+
+
+@_command("route", {vol.Required("conv"): _CONV, vol.Required("id"): _ID})
+async def _route(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
+    found = chat.async_exists(msg["conv"], msg["id"]) if chat.allowed(connection.user, msg["conv"]) else None
+    if found is None or found.get("o"):
+        raise NetworkError("not_allowed")
+    return chat.ranges.route(found)
+
+
+@_command("records", {vol.Optional("clear", default=False): bool}, admin=True)
+async def _records(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
+    if msg["clear"]:
+        chat.async_clear_records()
+    return chat.ranges.listed()
 
 
 @_command("relay_book", {vol.Optional("download", default=False): bool}, admin=True)

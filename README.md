@@ -22,6 +22,8 @@ Czat i bot dla radiowych sieci mesh opartych na LoRa® w Home Assistancie. Dzia�
 - **Węzły** (tylko administrator): nazwa, moc z obliczeniem mocy promieniowanej (ERP) i ostrzeżeniem o przekroczeniu limitu, pozycja (także z mapy), zegar, porządki w kontaktach, siła odbioru.
 - **Przekaźniki** dodane w integracji MeshCore (tylko administrator): stan, sąsiedzi, ustawienia, regiony i polecenia. Hasło przekaźnika zostaje w MeshCore.
 - **Nazwy przekaźników:** czat zapamiętuje każdy usłyszany przekaźnik i uzupełnia nazwy także w starych wiadomościach. Kliknięcie nazwy lub kodu w trasie mówi, kto to. Bazę można przeszukać, wyłączyć i usunąć. Na życzenie pobiera też nazwy z [oficjalnej mapy MeshCore](https://map.meshcore.io) dla okolicy, kraju albo kraju i sąsiadów.
+- **Odległość i mapa trasy:** przy wiadomości widać, z ilu mniej więcej kilometrów przyszła, a „Pokaż na mapie” rysuje jej drogę przez przekaźniki.
+- **Rekordy zasięgu** (tylko administrator, Przekaźniki → Baza): najdłuższa droga dnia, miesiąca i wszech czasów. Liczą się tylko trasy ze wszystkimi znanymi przekaźnikami.
 - **Bot** (tylko administrator, po instalacji wyłączony): własne reguły „słowo → odpowiedź” na wybranych kanałach i w wiadomościach prywatnych. W odpowiedzi mogą być nadawca, hopy, trasa, przybliżona odległość, SNR i stan z Home Assistanta. Każda reguła ma limity i podgląd, a dziennik pokazuje, co bot zrobił i czego nie wysłał.
 - **Kopia ustawień:** przed każdą nową wersją czat sam zachowuje ustawienia, konta i reguły bota. Dwie ostatnie kopie przywrócisz w Ustawieniach.
 - **Trzy karty na dashboard:** nowe wiadomości, rozmowa, węzeł i radio.
@@ -52,7 +54,7 @@ Bot nigdy nie wykona polecenia z Public ani z kanału z `#`. Prywatnie sterują 
 
 ## Prywatność
 
-Wiadomości są w plikach Home Assistanta (`.storage/mesh_radio_chat.history`) i w jego kopiach zapasowych. Nie trafiają do żadnej usługi w internecie. Jedyne połączenie z internetem to pobieranie nazw przekaźników z map.meshcore.io, po instalacji wyłączone. Położenie domu nie jest wtedy nigdzie wysyłane. Kanał z `#` w nazwie i Public czyta każdy w sieci radiowej.
+Wiadomości są w plikach Home Assistanta (`.storage/mesh_radio_chat.history`) i w jego kopiach zapasowych. Nie trafiają do żadnej usługi w internecie. Z internetem łączą się tylko dwie rzeczy: pobieranie przekaźników z map.meshcore.io (po instalacji wyłączone, położenie domu nie jest wysyłane) i podkład mapy trasy z serwera CARTO, gdy otworzysz mapę. Serwer widzi wtedy oglądaną okolicę, a podkład można wyłączyć i zostawić samą linię. Kanał z `#` w nazwie i Public czyta każdy w sieci radiowej.
 
 ## Informacje prawne
 

@@ -36,6 +36,9 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "relay_days": 180,
     "tries": 3,
     "merge": True,
+    "records": True,
+    "records_skip": [],
+    "records_notify": False,
 }
 RANGES = {
     "alarm_hours": (1, 72),
@@ -53,6 +56,8 @@ DEFAULT_PREFS: dict[str, Any] = {
     "size": 16,
     "details": True,
     "collapse": True,
+    "distance": True,
+    "map_tiles": True,
     "filter": "all",
     "badge": "all",
     "modes": {},
@@ -270,7 +275,7 @@ def clean_settings(old: dict[str, Any], change: dict[str, Any]) -> dict[str, Any
         new["small"] = _names(change["small"])
     if change.get("relay_every") in ("day", "week", "month", "manual"):
         new["relay_every"] = change["relay_every"]
-    for key in ("relay_keep", "merge"):
+    for key in ("relay_keep", "merge", "records", "records_notify"):
         if isinstance(change.get(key), bool):
             new[key] = change[key]
     if change.get("relay_days") in (30, 90, 180, 365, 0) and not isinstance(change["relay_days"], bool):
@@ -291,6 +296,8 @@ def clean_settings(old: dict[str, Any], change: dict[str, Any]) -> dict[str, Any
             for user, account in list(change["accounts"].items())[:200]
             if isinstance(account, dict)
         }
+    if "records_skip" in change:
+        new["records_skip"] = _names(change["records_skip"], 300)
     if isinstance(change.get("antennas"), dict):
         new["antennas"] = {
             str(key)[:12]: clean_antenna(item)
@@ -361,7 +368,7 @@ def clean_prefs(old: dict[str, Any], change: dict[str, Any]) -> dict[str, Any]:
     new = dict(old)
     if isinstance(change.get("size"), int | float):
         new["size"] = max(12, min(28, int(change["size"])))
-    for key in ("details", "collapse"):
+    for key in ("details", "collapse", "distance", "map_tiles"):
         if isinstance(change.get(key), bool):
             new[key] = change[key]
     if change.get("filter") in FILTERS:

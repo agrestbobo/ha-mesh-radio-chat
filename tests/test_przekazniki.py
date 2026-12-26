@@ -51,7 +51,20 @@ class RelayTest(unittest.TestCase):
         self.assertEqual(self.book.who("dd00")["count"], 2)
         self.assertEqual(self.book.who("ffff"), {"code": "ffff", "count": 0, "found": []})
         one = self.book.who("Wieża")["found"]
-        self.assertEqual(one, [{"name": "Wieża", "key": "aa1100000000", "heard": True}])
+        self.assertEqual(one, [{"name": "Wieża", "key": "aa1100000000", "heard": True, "place": None}])
+
+    def test_places(self):
+        """Najpierw to, co podał sam przekaźnik, potem mapa."""
+        tower = key("aa11")
+        self.book.map, self.book.spots = {tower: "Wieża", key("cc4455"): "Góra"}, {tower: [1, 1], key("cc4455"): [2, 2]}
+        self.book.learn({tower: "Wieża"}, {}, SET, {tower: (50.123456, 20.0)})
+        self.assertEqual(self.book.place(tower), (50.1235, 20.0))
+        self.assertEqual(self.book.place(self.book.only("cc4455")), (2, 2))
+        self.learn({tower: "Wieża"})  # advert bez położenia
+        self.learn({})  # zniknął z kontaktów
+        self.assertEqual(self.book.place(self.book.only("aa11")), (50.1235, 20.0))
+        self.assertEqual(self.book.only("Wieża"), tower)
+        self.assertIsNone(self.book.place(None))
 
     def test_remembering(self):
         self.learn({key("aa11"): "Wieża"})

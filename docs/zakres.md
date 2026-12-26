@@ -13,7 +13,9 @@
 - Stan własnej wiadomości: czeka, ile przekaźników powtórzyło i które, dostarczona. Przy braku powtórzenia lub potwierdzenia „Wyślij ponownie”.
 - Przy odpowiedzi bota nazwa węzła, który ją nadał („Bot przez …”). Przy kilku węzłach także przy wiadomościach domowników. W szczegółach węzeł i reguła bota.
 - Baza przekaźników (Przekaźniki → Baza): wyszukiwanie, usuwanie wpisu lub całości, pamięć 30, 90, 180, 365 dni lub bez końca, nazwy z oficjalnej mapy codziennie, co tydzień, co miesiąc albo ręcznie.
-- Cudza wiadomość: hopy, trasa, SNR i „Odpowiedz”.
+- Cudza wiadomość: hopy, przybliżona odległość, trasa (także na mapie), SNR i „Odpowiedz”.
+- Położenie przekaźnika: z jego advertu, także zapamiętane, a dopiero potem z oficjalnej mapy.
+- Rekordy zasięgu: dzień, miesiąc, wszech czasów. Wybór kanałów, powiadomienie i czyszczenie. Trasa z krótkim, jednobajtowym skrótem się nie liczy, bo mógłby wskazać zły przekaźnik.
 - Klikalne linki, starsze wiadomości pogrupowane dniami, wyszukiwanie, usuwanie z historii.
 - Kanał alarmowy: wyróżnienie przez wybrany czas i osobne powiadomienia.
 - Powiadomienia na telefon z odpowiedzią: prywatne, wybrane kanały, oznaczenie, brak węzła.
@@ -48,5 +50,5 @@ Trzy tryby do wyboru przy pierwszym otwarciu bota, trzy poziomy ryzyka i zasady,
 
 ## Na później
 
-- mapa węzłów i karta bota,
+- mapa wszystkich węzłów i karta bota,
 - sieci Meshtastic i MeshCom (MeshCom to jawny tekst, więc bez danych prywatnych i bez sterowania).

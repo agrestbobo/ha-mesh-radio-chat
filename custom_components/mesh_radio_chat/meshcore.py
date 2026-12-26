@@ -233,18 +233,22 @@ class MeshCore:
             raise NetworkError("failed", str(detail or ""))
         return result if isinstance(result, dict) else {}
 
+    @property
+    def place(self) -> odleglosc.Place | None:
+        """Ostatnio odczytane własne położenie."""
+        return self._place[1] if self._place else None
+
     async def async_place(self) -> odleglosc.Place | None:
         """Położenie, które węzeł sam rozgłasza w advertach. Ukrytego nie używamy, bo odległość by je zdradzała."""
         now = time.monotonic()
-        if self._place is None or now - self._place[0] > _REFRESH:
-            me = await self.async_command("send_appstart")
-            self._place = (now, odleglosc.place(me) if me.get("adv_loc_policy") else None)
-        return self._place[1]
+        if self._place is None or now - self._place[0] > _REFRESH - 5:
+            self.set_place(await self.async_command("send_appstart"))
+        return self.place
 
     @callback
-    def forget_place(self) -> None:
-        """Po zmianie położenia albo jego rozgłaszania."""
-        self._place = None
+    def set_place(self, me: dict[str, Any]) -> None:
+        """Położenie z odpowiedzi węzła."""
+        self._place = (time.monotonic(), odleglosc.place(me) if me.get("adv_loc_policy") else None)
 
     async def async_advert(self) -> None:
         """Ogłoś węzeł w całej sieci."""

@@ -166,7 +166,7 @@ class Book:
         """Pusta, dopóki nie wczyta się plik."""
         self._hass = hass
         self._store: Store[dict[str, Any]] = Store(hass, 1, f"{DOMAIN}.relays", private=True)
-        self._memory: dict[str, list[Any]] = {}  # klucz: [nazwa, kiedy ostatnio słyszany]
+        self._memory: dict[str, list[Any]] = {}  # klucz: [nazwa, kiedy ostatnio słyszany, ew. położenie z advertu]
         self._now: dict[str, list[Any]] = {}  # to, co teraz zna integracja MeshCore
         self.heard: dict[str, list[Any]] = {}
         self.map: dict[str, str] = {}
@@ -208,12 +208,21 @@ class Book:
                     index.setdefault(key[:size], ([], []))[place].append(key)
         self._index = index
 
-    def learn(self, relays: dict[str, str], seen: dict[str, float], settings: dict[str, Any]) -> None:
+    def learn(
+        self,
+        relays: dict[str, str],
+        seen: dict[str, float],
+        settings: dict[str, Any],
+        places: dict[str, tuple[float, float]] | None = None,
+    ) -> None:
         """Weź to, co zna integracja, zapamiętaj i usuń dawno niesłyszane."""
         now, keep, days = time.time(), settings["relay_keep"], settings["relay_days"]
         # Zegar nadawcy bywa z przyszłości
         fresh = {key.lower(): [name, min(now, seen.get(key) or now)] for key, name in relays.items()}
-        names_changed = {k: v[0] for k, v in fresh.items()} != {k: v[0] for k, v in self._now.items()}
+        for key, row in fresh.items():
+            # Bez położenia w ostatnim advercie obowiązuje poprzednie
+            row += [round(value, 4) for value in (places or {}).get(key, ())] or self._memory.get(key, [])[2:]
+        names_changed = {k: (v[0], v[2:]) for k, v in fresh.items()} != {k: (v[0], v[2:]) for k, v in self._now.items()}
         self._now = fresh
         changed = False
         if keep:
@@ -221,7 +230,9 @@ class Book:
             for key, row in fresh.items():
                 old = self._memory.get(key)
                 # Sama godzina nie jest warta zapisu na dysk co kilka minut
-                if row[1] >= oldest and (old is None or old[0] != row[0] or row[1] - old[1] > DAY / 4):
+                if row[1] >= oldest and (
+                    old is None or old[0] != row[0] or old[2:] != row[2:] or row[1] - old[1] > DAY / 4
+                ):
                     self._memory[key] = row
                     changed = True
             stale = [key for key, row in self._memory.items() if row[1] < oldest]
@@ -291,10 +302,18 @@ class Book:
 
     def only(self, code: str) -> str | None:
         """Klucz przekaźnika, gdy skrót pasuje tylko do jednego. Te same zasady co przy nazwie."""
+        if not _is_code(code):  # stara wiadomość, w której zapisała się sama nazwa
+            same = [key for key, row in self.heard.items() if row[0] == code]
+            return same[0] if len(same) == 1 else None
         heard, listed = self._found(code)
         if heard:
             return heard[0] if len(heard) == 1 else None
         return listed[0] if len(code) >= 4 and len(listed) == 1 else None
+
+    def place(self, key: str | None) -> tuple[float, float] | None:
+        """Położenie: najpierw usłyszane od przekaźnika, dopiero potem z mapy."""
+        spot = self.heard.get(key or "", [])[2:] or self.spots.get(key or "")
+        return (spot[0], spot[1]) if spot else None
 
     def who(self, code: str) -> dict[str, Any]:
         """Do okienka po kliknięciu. Zamiast kodu może przyjść nazwa ze starej wiadomości."""
@@ -303,8 +322,8 @@ class Book:
             names = set(code.split(" / "))
             heard = [key for key, row in self.heard.items() if row[0] in names]
             listed = [key for key, name in self.map.items() if name in names and key not in self.heard]
-        rows = [{"name": self.heard[key][0], "key": key[:12], "heard": True} for key in heard]
-        rows += [{"name": self.map[key], "key": key[:12], "heard": False} for key in listed]
+        rows = [{"name": self.heard[key][0], "key": key[:12], "heard": True, "place": self.place(key)} for key in heard]
+        rows += [{"name": self.map[key], "key": key[:12], "heard": False, "place": self.place(key)} for key in listed]
         return {"code": code, "count": len(rows), "found": rows[:8]}
 
     def examples(self) -> list[str]:

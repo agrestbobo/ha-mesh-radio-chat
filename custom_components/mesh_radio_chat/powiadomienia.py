@@ -40,6 +40,8 @@ _TEXTS = {
         "other": "błąd wysyłania",
         "offline": "Węzeł {} nie odpowiada od {} min.",
         "online": "Węzeł {} znów działa.",
+        "record": "Nowy rekord zasięgu",
+        "record_text": "{} km: {}, {}",
     },
     "en": {
         "title": "Radio chat",
@@ -60,6 +62,8 @@ _TEXTS = {
         "other": "sending error",
         "offline": "Node {} has not responded for {} min.",
         "online": "Node {} is back.",
+        "record": "New range record",
+        "record_text": "{} km: {}, {}",
     },
 }
 
@@ -192,6 +196,11 @@ class Notifier:
         why = self._text("long" if reason == "too_long" else reason if reason in known else "other")
         head = f"{self._text('not_sent')}{f': {channel}' if channel else ''}"
         await self._async_admins(f"{self._text('why')}: {why}.", "failed", "failed", head)
+
+    async def async_record(self, distance: float, sender: str, name: str) -> None:
+        """Najdalsza wiadomość od początku."""
+        text = self._text("record_text").format(round(distance), sender, name)
+        await self._async_admins(text, "record", "record", self._text("record"))
 
     # ---- węzeł ----
 

@@ -277,7 +277,7 @@ class BrowserTest(unittest.TestCase):
         self.page.get_by_label("Szukaj nazwy lub klucza").fill("komin")
         self.page.locator("text=1 / 1").wait_for()
         self.page.get_by_role("button", name="Usuń", exact=True).click()
-        self.page.locator(".entry button").click()
+        self.page.locator(".entry:not(.best) button").click()
         self.page.locator("text=Nic nie znaleziono.").wait_for()
         # Wyłączenie pamięci pyta o to, co już zebrano
         self.page.get_by_label("Pamiętaj usłyszane przekaźniki").uncheck()
@@ -912,6 +912,37 @@ class BrowserTest(unittest.TestCase):
         )
         self.page.wait_for_timeout(100)
         self.assertFalse(self.page.locator("mesh-radio-chat-new-card").is_visible())
+
+    def test_route_and_distance(self):
+        """Odległość przy wiadomości, mapa trasy, rekordy i przewijanie po rozwinięciu."""
+        self.open()
+        self.item("Kolega").click()
+        self.page.locator(".meta", has_text="ponad 86 km").wait_for()
+        self.page.locator("button.link", has_text="3 hopy").click()
+        self.page.locator("text=Odległość: co najmniej 86 km trasą").wait_for()
+        below = "() => { const c = document.querySelector('mesh-radio-chat-panel').shadowRoot.querySelector('mesh-radio-chat-conversation').shadowRoot; return c.querySelector('.msg:last-child').getBoundingClientRect().bottom - c.querySelector('.list').getBoundingClientRect().bottom; }"
+        self.assertLessEqual(self.page.evaluate(below), 1)
+        self.page.locator("text=Pokaż na mapie").click()
+        self.page.locator("dialog >> text=położenie nieznane").first.wait_for()
+        self.assertEqual(self.page.locator("dialog line[stroke-dasharray]").count(), 1)
+        self.assertEqual(self.page.locator("dialog circle").count(), 4)
+        self.assertEqual(self.page.locator("dialog img").count(), 0)
+        self.shot("trasa")
+        self.page.locator("dialog button", has_text="+").click()
+        self.page.keyboard.press("Escape")
+        self.page.wait_for_function(
+            "() => !document.querySelector('mesh-radio-chat-panel').shadowRoot.querySelector('mesh-radio-chat-conversation').shadowRoot.querySelector('mesh-radio-chat-route')"
+        )
+        self.page.evaluate("hass.callWS({ type: 'x/prefs', prefs: { distance: false } })")
+        self.page.wait_for_timeout(100)
+        self.assertEqual(self.page.locator(".meta", has_text="ponad 86 km").count(), 0)
+        self.page.locator("nav button", has_text="Przekaźniki").click()
+        self.page.locator("button", has_text="Baza").first.click()
+        self.page.locator("text=Rekord: 143 km").wait_for()
+        self.page.locator("text=Dziś: jeszcze nic").wait_for()
+        self.shot("rekordy")
+        self.page.locator(".chip", has_text="#test").click()
+        self.assertEqual(self.calls("settings")[-1], {"settings": {"records_skip": ["mc:c:#test"]}})
 
     def test_sidebar_badge(self):
         """Liczba przy nazwie w menu, wybór tego, co liczyć, i odświeżone menu."""

@@ -310,18 +310,24 @@ async def test_distance(hass, chat, hass_ws_client, monkeypatch):
     msg = {"s": "Ktoś", "h": 2, "p": ["cc44", "dd55"]}
     node = hass.data["test_answers"]["send_appstart"]
     node |= {"adv_lat": 50.0, "adv_lon": 21.0, "adv_loc_policy": 0}
-    kind, value = await main.bot._distance("auto", station, msg)
+    await ask(admin, "node_info")
+
+    def measure(mode, item):
+        return main.ranges.measure(item, station, mode)
+
+    kind, value = measure("auto", msg)
     assert (kind, round(value)) == ("least", 36)
     node["adv_loc_policy"] = 1
     assert (await ask(admin, "node_set", name="share", value=True))["success"]
-    kind, value = await main.bot._distance("auto", station, msg)
+    kind, value = measure("auto", msg)
     assert (kind, round(value)) == ("route", 71)
     # Nadawca z podanym położeniem, wiadomość bez przekaźników
     friend = next(item for item in station.node.contacts.values() if item["adv_name"] == "Kolega")
     friend |= {"adv_lat": 50.0, "adv_lon": 21.5}
-    kind, value = await main.bot._distance("auto", station, {"s": "Kolega", "h": 0})
+    main.ranges.learn()
+    kind, value = measure("auto", {"s": "Kolega", "h": 0})
     assert (kind, round(value)) == ("line", 36)
-    assert await main.bot._distance("route", station, {"s": "Kolega", "h": 3}) is None
+    assert measure("route", {"s": "Kolega", "h": 3}) is None
     # Cała droga od wiadomości do odpowiedzi
     hass.config.language = "pl"
     monkeypatch.setattr("custom_components.mesh_radio_chat.bot.random.uniform", lambda _low, _high: 0)
@@ -332,6 +338,23 @@ async def test_distance(hass, chat, hass_ws_client, monkeypatch):
     assert main.bot.log[-1]["m"] == "Ktoś: ok. 71 km trasą"
     shown = (await ask(admin, "bot_preview", rule={**rule, "dist": "line"}))["result"]
     assert shown["text"] == "Wędrowiec: ok. 62 km w linii prostej"
+    # Mapa trasy, odległość na liście i rekordy
+    conv = "mc:c:#okolica"
+    main._add(conv, {"s": "Ktoś", "m": "daleko", "h": 2, "p": ["cc44", "dd55"], "r": ["x", "y"]}, station.tag)
+    row = (await ask(admin, "messages", conv=conv))["result"]["messages"][-1]
+    assert row["km"] == ["route", 71.5]
+    route = (await ask(admin, "route", conv=conv, id=row["i"]))["result"]
+    assert [item["name"] for item in route["relays"]] == ["Góra", "Las"]
+    assert route["relays"][0]["place"] == [50.0, 20.0]
+    records = (await ask(admin, "records"))["result"]
+    assert {key: item["km"] for key, item in records.items()} == {"day": 71.5, "month": 71.5, "best": 71.5}
+    assert records["best"]["name"] == "#okolica"
+    main._add(conv, {"s": "Ktoś", "m": "krótkie skróty", "h": 2, "p": ["cc", "dd"], "r": ["x", "y"]}, station.tag)
+    assert (await ask(admin, "records", clear=True))["result"] == {}
+    main.ranges.recount(main._messages)
+    assert main.ranges.listed() == {}
+    who = (await ask(admin, "relay_who", code="dd55"))["result"]["found"][0]
+    assert (who["name"], who["km"]) == ("Las", 35.7)
 
 
 async def test_relay_map(hass, chat, hass_ws_client, aioclient_mock):

@@ -26,14 +26,29 @@ class Base extends HTMLElement {
     if (this._stop) return;
     this._stop = this._client.listen((event) => { if (event.type === "relay_book") { this._book = event.status; this._drawSetup(); this._find(); } });
     this._setup = el("section", { class: "card" });
+    this._best = el("section", { class: "card" });
     this._error = el("p", { class: "error", role: "alert" });
     this._rows = [];
     this._list = el("div", { class: "lines" });
     this._count = el("p", { class: "muted", role: "status" });
     this._more = el("button", { class: "b", type: "button", hidden: true, onclick: () => this._find(this._rows.length) }, t("rbMore"));
     this._text = el("input", { class: "field", type: "search", placeholder: t("rbFind"), "aria-label": t("rbFind"), oninput: () => { clearTimeout(this._timer); this._timer = setTimeout(() => this._find(), 250); } });
-    this.shadowRoot.replaceChildren(el("style", {}, CSS), el("main", {}, el("div", { class: "col" }, this._setup, this._error), el("div", { class: "col" }, el("section", { class: "card" }, el("h2", {}, t("rbBase")), this._text, this._count, this._list, this._more))));
-    this._run(async () => { this._book = await this._client.call("relay_book"); this._drawSetup(); await this._find(); });
+    this.shadowRoot.replaceChildren(el("style", {}, CSS), el("main", {}, el("div", { class: "col" }, this._best, this._setup, this._error), el("div", { class: "col" }, el("section", { class: "card" }, el("h2", {}, t("rbBase")), this._text, this._count, this._list, this._more))));
+    this._run(async () => { this._book = await this._client.call("relay_book"); this._drawSetup(); await this._records(); await this._find(); });
+  }
+
+  // Najdalsze wiadomości. Kliknięcie pokazuje drogę na mapie
+  async _records(clear = false) {
+    const found = await this._client.call("records", clear ? { clear: true } : {}), { _settings: settings, _client: client } = this;
+    const save = (change) => this._run(async () => { await client.call("settings", { settings: change }); await this._records(); });
+    const toggle = (key, label) => el("label", { class: "row" }, el("span", {}, t(label)), el("input", { class: "sw", type: "checkbox", checked: settings[key], onchange: (ev) => save({ [key]: ev.target.checked }) }));
+    const open = async (row) => { const { openRoute } = await import(`./trasa.js${V}`); openRoute(this.shadowRoot, client, row.route, `${row.s}, ${W.when(row.t)}`); };
+    const channels = client.state.convs.filter((conv) => conv.id.startsWith("mc:c:"));
+    this._best.replaceChildren(...[el("h2", {}, t("rcTitle")), el("p", { class: "muted" }, t("rcHelp")), toggle("records", "rcOn"),
+      ...(settings.records ? [el("div", { class: "lines" }, ["day", "month", "best"].map((id) => { const row = found[id]; return el("div", { class: "entry best" }, el("div", {}, el("b", {}, `${t(`rc_${id}`)}: ${row ? `${Math.round(row.km)} km` : t("rcNone")}`), row && el("span", { class: "muted" }, `${row.s}, ${row.name}, ${W.when(row.t)}`)), row && el("button", { class: "link", type: "button", onclick: () => open(row) }, t("rtShow"))); })),
+        toggle("records_notify", "rcNotify"),
+        el("div", { class: "stack" }, t("rcCount"), el("div", { class: "pills" }, channels.map((conv) => { const on = !settings.records_skip.includes(conv.id); return el("button", { class: "chip", type: "button", "aria-pressed": String(on), onclick: () => save({ records_skip: on ? [...settings.records_skip, conv.id] : settings.records_skip.filter((id) => id !== conv.id) }) }, conv.name); }))),
+        el("div", {}, this._sure(t("rcClear"), t("rcClearSure"), () => this._run(() => this._records(true)))), el("p", { class: "muted" }, t("rcClearHelp"))] : [])].filter(Boolean));
   }
 
   async _run(run) {

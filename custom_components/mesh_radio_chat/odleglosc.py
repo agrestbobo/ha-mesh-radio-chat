@@ -31,7 +31,7 @@ def _length(points: list[Place | None]) -> float:
     return sum(km(one, two) for one, two in zip(known, known[1:], strict=False))
 
 
-def _sure(sender: Place | None, codes: list[str], places: list[Place | None], me: Place | None) -> list[Place | None]:
+def sure(sender: Place | None, codes: list[str], places: list[Place | None], me: Place | None) -> list[Place | None]:
     """Usuń krótkie skróty, które wypadły daleko od obu sąsiadów, zaczynając od najbardziej podejrzanego."""
     points = [sender, *places, me]
 
@@ -52,7 +52,7 @@ def measure(
     mode: str, sender: Place | None, codes: list[str], places: list[Place | None], me: Place | None
 ) -> tuple[str, float] | None:
     """Jak policzono i ile kilometrów: „route”, „least” (brakuje części trasy) albo „line”."""
-    relays = _sure(sender, codes, places, me)
+    relays = sure(sender, codes, places, me)
     if mode != "line" and any(relays):
         points = [spot for spot in (sender, *relays, me) if spot]
         if len(points) > 1:

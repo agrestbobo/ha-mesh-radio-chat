@@ -130,6 +130,7 @@ class Nodes:
         clock = await self._node.async_command("get_time")
         if me.get("name"):
             self._node.set_name(str(me["name"]))
+        self._node.set_place(me)
         auto = "all"
         if me.get("manual_add_contacts"):
             try:
@@ -171,10 +172,8 @@ class Nodes:
                 raise NetworkError("bad_value")
             lat, lon = clean_setting("lat", value.get("lat")), clean_setting("lon", value.get("lon"))
             await command(f"set_coords({lat}, {lon})")
-            self._node.forget_place()
         elif name == "share":
             await command(f"set_advert_loc_policy {1 if value else 0}")
-            self._node.forget_place()
         elif name == "clock":
             await command(f"set_time {int(time.time())}")
         elif name == "auto" and value in AUTO_ADD:
