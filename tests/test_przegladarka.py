@@ -965,7 +965,7 @@ class BrowserTest(unittest.TestCase):
         self.page.locator("text=Trasa nieznana: węzeł odebrał ją").wait_for()
         self.page.locator(".meta", has_text="nadano").locator("text=odebrano").wait_for()
         hops.first.click()
-        self.page.locator("text=Nie udało się ustalić, przez które").wait_for()
+        self.page.locator("text=Węzeł nie podał trasy").wait_for()
 
     def test_signal_colour(self):
         """Progi z SF węzła, wyłącznik i słowo po dotknięciu."""
