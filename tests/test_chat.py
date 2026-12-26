@@ -666,12 +666,14 @@ class ChatTest(unittest.IsolatedAsyncioTestCase):
     def ack(self, code):
         self.node.on["raw_event"]({"event_type": "EventType.ACK", "payload": {"code": code}})
 
-    async def patience(self, seconds):
+    async def patience(self, seconds, late=0.001):
         """Krótkie czekanie i prawdziwe zadania w tle."""
         module = importlib.import_module("mrc.doreczanie")
-        before = module._patience, module._SPREAD
-        module._patience, module._SPREAD = lambda _answer: seconds, 0
-        self.addCleanup(lambda: [setattr(module, *item) for item in zip(("_patience", "_SPREAD"), before, strict=True)])
+        before = module._patience, module._SPREAD, module._LATE
+        module._patience, module._SPREAD, module._LATE = lambda *_: seconds, 0, late
+        self.addCleanup(
+            lambda: [setattr(module, *item) for item in zip(("_patience", "_SPREAD", "_LATE"), before, strict=True)]
+        )
         self.hass.async_create_background_task = lambda coro, _name: asyncio.ensure_future(coro)
 
     async def test_direct_message(self):
@@ -700,6 +702,26 @@ class ChatTest(unittest.IsolatedAsyncioTestCase):
         self.ack("kod1")
         self.assertEqual(self.private()[-1]["x"], {"n": 1, "of": 3, "all": True, "ack": True, "end": True})
         self.assertEqual(len(self.private()), 1)
+
+    async def test_late_answer_does_not_flicker(self):
+        """Po ostatniej próbie czat jeszcze chwilę czeka, więc nie miga „brak potwierdzenia”."""
+        await self.patience(0.03, 0.2)
+        self.node.flood = True
+        seen = []
+        changed = self.chat.async_changed
+        self.chat.async_changed = lambda conv, msg: (seen.append(dict(msg["x"])), changed(conv, msg))
+        await self.chat.async_send(ADMIN, f"mc:d:{KEY}", "daleko")
+        await asyncio.sleep(0.12)
+        self.ack("kod1")
+        await asyncio.sleep(0.01)
+        self.assertEqual([item.get("ack") for item in seen], [None, True])
+        # Następna wiadomość czeka dłużej, bo wiadomo, ile naprawdę idzie potwierdzenie
+        self.assertGreater(self.chat.deliveries._pace[f"mc:d:{KEY}"], 0.1)
+
+    async def test_pace(self):
+        module = importlib.import_module("mrc.doreczanie")
+        answer = {"suggested_timeout": 10000}
+        self.assertEqual([module._patience(answer, pace) for pace in (0, 5, 40, 500)], [12, 12, 52, 120])
 
     async def test_repeating_stops(self):
         await self.patience(0.03)

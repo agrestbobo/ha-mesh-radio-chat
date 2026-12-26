@@ -166,6 +166,7 @@ async def test_direct_message(hass, world, hass_admin_user, monkeypatch):
     chat, _, radio = world
     monkeypatch.setattr("custom_components.mesh_radio_chat.doreczanie._WAIT", (0.3, 0.3))
     monkeypatch.setattr("custom_components.mesh_radio_chat.doreczanie._SPREAD", 0)
+    monkeypatch.setattr("custom_components.mesh_radio_chat.doreczanie._LATE", 0.1)
     conv = f"mc:d:{FRIEND[:12]}"
     codes = iter(range(1, 9))
 

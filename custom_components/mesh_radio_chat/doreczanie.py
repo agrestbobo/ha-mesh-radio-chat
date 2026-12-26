@@ -24,6 +24,7 @@ if TYPE_CHECKING:
 _LOGGER = logging.getLogger(__name__)
 _KEEP = 200
 _WAIT = (5, 120)  # najmniej i najwięcej sekund na jedno potwierdzenie
+_LATE = 60  # sekund. Po ostatniej próbie potwierdzenie bywa jeszcze w drodze
 _SPREAD = 3  # losowy dodatek, żeby dwa węzły nie nadawały w kółko w tej samej chwili
 
 
@@ -34,8 +35,10 @@ class Deliveries:
         """Przygotuj pamięć."""
         self._hass = hass
         self._chat = chat
-        # Kod potwierdzenia -> (rozmowa, wiadomość, numer próby). Także po ostatniej próbie, bo bywa spóźnione
-        self._codes: OrderedDict[str, tuple[str, str, int]] = OrderedDict()
+        # Kod potwierdzenia -> (rozmowa, wiadomość, numer próby, kiedy wysłana).
+        # Także po ostatniej próbie, bo bywa spóźnione
+        self._codes: OrderedDict[str, tuple[str, str, int, float]] = OrderedDict()
+        self._pace: dict[str, float] = {}  # ile naprawdę szło potwierdzenie w tej rozmowie
         self._early: deque[str] = deque(maxlen=20)
         self._waiting: dict[str, asyncio.Event] = {}
         self._tasks: set[asyncio.Task[None]] = set()
@@ -82,11 +85,19 @@ class Deliveries:
                 if not answer.get("expected_ack"):
                     break  # bez kodu nie da się poznać potwierdzenia
                 try:
-                    async with asyncio.timeout(_patience(answer) + random.uniform(0, _SPREAD)):
+                    async with asyncio.timeout(_patience(answer, self._pace.get(conv, 0)) + random.uniform(0, _SPREAD)):
                         await self._waiting[ident].wait()
                     return
                 except TimeoutError:
-                    continue
+                    if number < last:
+                        continue
+                # Bez tego „brak potwierdzenia” migałby tuż przed „dostarczono”
+                try:
+                    async with asyncio.timeout(_LATE):
+                        await self._waiting[ident].wait()
+                    return
+                except TimeoutError:
+                    pass
         except NetworkError as err:
             _LOGGER.debug("Ponowienie: %s %s", err.code, err.detail)
         finally:
@@ -107,7 +118,7 @@ class Deliveries:
     def _expect(self, conv: str, msg: dict[str, Any], answer: dict[str, Any], number: int) -> None:
         if not (code := str(answer.get("expected_ack") or "")):
             return
-        self._codes[code] = (conv, msg["i"], number)
+        self._codes[code] = (conv, msg["i"], number, time.monotonic())
         while len(self._codes) > _KEEP:
             self._codes.popitem(last=False)
         if code in self._early:
@@ -127,7 +138,9 @@ class Deliveries:
         if code not in self._codes:
             self._early.append(code)  # bywa szybsze niż odpowiedź na polecenie wysłania
             return
-        conv, ident, number = self._codes[code]
+        conv, ident, number, sent = self._codes[code]
+        # Następnym razem czekamy tyle, ile trzeba, zamiast za wcześnie nadawać drugi raz
+        self._pace[conv] = max(time.monotonic() - sent, self._pace.get(conv, 0) * 0.7)
         if waiting := self._waiting.get(ident):
             waiting.set()
         msg = self._chat.async_exists(conv, ident)
@@ -136,8 +149,8 @@ class Deliveries:
             self._change(conv, msg, {**state, "n": number, "ack": True, "end": True})
 
 
-def _patience(answer: dict[str, Any]) -> float:
-    """Ile czekać. Węzeł sam szacuje czas według długości trasy."""
+def _patience(answer: dict[str, Any], pace: float = 0) -> float:
+    """Ile czekać. Węzeł szacuje czas według długości trasy, ale bywa, że za krótko."""
     told = answer.get("suggested_timeout")
     seconds = told / 1000 * 1.2 if isinstance(told, int | float) else 12
-    return max(_WAIT[0], min(_WAIT[1], seconds))
+    return max(_WAIT[0], min(_WAIT[1], max(seconds, pace * 1.3)))
