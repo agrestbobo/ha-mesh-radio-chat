@@ -10,6 +10,8 @@ const recent = () => { try { return JSON.parse(localStorage.getItem(RECENT)) || 
 const CSS = `${W.CSS}
 /* Pomarańczowy, w ciemnym motywie jaśniejszy, w jasnym ciemniejszy. Czerwony znaczy tu błąd i alarm */
 .public{--open:color-mix(in srgb,#f26a00 72%,var(--primary-text-color))}.warn.public{display:flex;align-items:center;gap:8px;font-weight:500;color:var(--open)}.public svg{width:20px;height:20px;flex:none;fill:currentColor}textarea.public{border:2px solid var(--open)}
+/* Podczas pisania jedna ramka, a nie dwie obok siebie */
+textarea.field:focus-visible{outline-offset:-1px}textarea.public:focus-visible{outline-color:var(--open);outline-offset:-2px}
 :host{display:flex;flex-direction:column;min-height:0;min-width:0}
 .list{flex:1;min-height:0;overflow-y:auto;padding:14px 16px;display:flex;flex-direction:column;gap:10px;overscroll-behavior:contain}
 .day{align-self:center;font-size:13px;color:var(--secondary-text-color);padding:4px 0}.day.fresh{color:var(--primary-text-color);font-weight:500}
@@ -373,7 +375,7 @@ class Conversation extends HTMLElement {
     const node = state.nodes.find((item) => item.tag === conv.via) || state.nodes[0];
     this._down = !!node && !node.online;
     this._warn.classList.toggle("error", this._down);
-    const open = conv.writable && !this._down && conv.public;
+    const open = !!(conv.writable && !this._down && conv.public); // bez !! „toggle” przełączałby na zmianę
     this._warn.classList.toggle("public", open);
     this._text.classList.toggle("public", open);
     this._warn.textContent = !conv.writable ? t(conv.private ? "noContact" : "noChannel")

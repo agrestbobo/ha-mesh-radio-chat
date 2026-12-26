@@ -1120,6 +1120,12 @@ class BrowserTest(unittest.TestCase):
             self.item("Rodzina").click()
             self.page.locator("textarea:not(.public)").wait_for()
             self.assertEqual(self.page.locator(".public").count(), 0)
+            # W rozmowie prywatnej serwer nie podaje pola „public”, więc rysuj ją kilka razy
+            self.item("Kolega").click()
+            for text in ("a", "b", "c"):
+                self.page.evaluate("t => hass.add('mc:d:abcdefabcdef', hass.message(0, 'Kolega', t))", text)
+                self.page.wait_for_timeout(50)
+                self.assertEqual(self.page.locator(".public").count(), 0)
             self.page.close()
         self.open()
 
