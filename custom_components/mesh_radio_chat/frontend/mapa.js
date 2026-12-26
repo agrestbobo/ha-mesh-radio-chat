@@ -78,7 +78,7 @@ export class MapDialog extends HTMLElement {
     const [left, right] = range(0), [top, bottom] = range(1);
     this._center = [(left + right) / 2, (top + bottom) / 2];
     const fits = (span, room) => (span ? Math.log2(Math.max(60, room) / span / SIZE) : MAX);
-    this._zoom = Math.max(3, Math.min(12, Math.floor(Math.min(fits(right - left, w - 130), fits(bottom - top, h - 80)))));
+    this._zoom = Math.max(3, Math.min(12, Math.min(fits(right - left, w - 130), fits(bottom - top, h - 80))));
     this._draw();
   }
 
@@ -99,11 +99,12 @@ export class MapDialog extends HTMLElement {
     this._map.addEventListener("pointercancel", () => { from = null; });
   }
 
-  _step(by) { this._zoom = Math.max(3, Math.min(MAX, this._zoom + by)); this._draw(); }
+  // Po dopasowaniu zoom bywa ułamkiem, a przyciski wracają do pełnych, na których podkład jest najostrzejszy
+  _step(by) { this._zoom = Math.max(3, Math.min(MAX, by > 0 ? Math.floor(this._zoom + 0.01) + 1 : Math.ceil(this._zoom - 0.01) - 1)); this._draw(); }
 
   _draw() {
     if (!this._center) return;
-    const { clientWidth: w, clientHeight: h } = this._map, count = 2 ** this._zoom, scale = SIZE * count;
+    const { clientWidth: w, clientHeight: h } = this._map, level = Math.round(this._zoom), count = 2 ** level, scale = SIZE * 2 ** this._zoom, step = scale / count;
     const left = this._center[0] * scale - w / 2, top = this._center[1] * scale - h / 2;
     const at = (place) => { const [x, y] = world(place); return [x * scale - left, y * scale - top]; };
     const nodes = [], tiles = this._client.state.prefs.map_tiles && this._token;
@@ -111,11 +112,13 @@ export class MapDialog extends HTMLElement {
     const old = this._tiles || new Map();
     this._tiles = new Map();
     if (tiles) {
-      for (let x = Math.floor(left / SIZE); x * SIZE < left + w; x++) {
-        for (let y = Math.max(0, Math.floor(top / SIZE)); y * SIZE < top + h && y < count; y++) {
-          const spot = `${this._zoom}/${((x % count) + count) % count}/${y}`;
+      for (let x = Math.floor(left / step); x * step < left + w; x++) {
+        for (let y = Math.max(0, Math.floor(top / step)); y * step < top + h && y < count; y++) {
+          const spot = `${level}/${((x % count) + count) % count}/${y}`;
           const tile = old.get(spot) || el("img", { alt: "", draggable: false, onerror: (ev) => { ev.currentTarget.style.visibility = "hidden"; }, src: `/api/map_tiles/raster/${spot}.png?token=${encodeURIComponent(tiles)}` });
-          tile.style.transform = `translate(${x * SIZE - left}px,${y * SIZE - top}px)`;
+          // Pełne piksele, żeby między kafelkami nie było szpar
+          const [x1, y1, x2, y2] = [x * step - left, y * step - top, (x + 1) * step - left, (y + 1) * step - top].map(Math.round);
+          Object.assign(tile.style, { transform: `translate(${x1}px,${y1}px)`, width: `${x2 - x1}px`, height: `${y2 - y1}px` });
           this._tiles.set(spot, tile);
           nodes.push(tile);
         }

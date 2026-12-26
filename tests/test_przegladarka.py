@@ -962,10 +962,15 @@ class BrowserTest(unittest.TestCase):
         self.page.locator("button", has_text="Baza").first.click()
         self.page.locator("button", has_text="Mapa sieci").click()
         dots = self.page.locator("dialog .dot")
-        dots.nth(5).wait_for()
+        dots.nth(6).wait_for()
         colors = dots.evaluate_all("(list) => list.map((dot) => dot.getAttribute('fill')).sort()")
-        self.assertEqual(colors, ["#1e88e5", "#43a047", "#9e9e9e", "#e53935", "#fb8c00", "#fbc02d"])
-        self.page.locator("text=Przekaźniki na mapie: 6. Bez pewnego położenia: 3.").wait_for()
+        self.assertEqual(colors, ["#1e88e5", "#43a047", "#43a047", "#9e9e9e", "#e53935", "#fb8c00", "#fbc02d"])
+        self.page.locator("text=Przekaźniki na mapie: 7. Bez pewnego położenia: 3.").wait_for()
+        # Przekaźnik za ścianą nie chowa się pod znacznikiem węzła
+        gap = """() => { const map = document.querySelector("mesh-radio-chat-panel"); const find = (root, sel) => { for (const node of root.querySelectorAll("*")) { if (node.matches(sel)) return node; const found = node.shadowRoot && find(node.shadowRoot, sel); if (found) return found; } };
+          const dot = find(map.shadowRoot, "[data-key=ab7700000000] .dot"), me = find(map.shadowRoot, "dialog svg rect");
+          return Math.hypot(dot.getAttribute("cx") - me.getAttribute("x") - 9, dot.getAttribute("cy") - me.getAttribute("y") - 9); }"""
+        self.assertAlmostEqual(self.page.evaluate(gap), 26, 0)
         dots.nth(5).click(force=True)
         self.page.locator("dialog .about b").wait_for()
         self.page.locator("dialog [data-key='bb2200000000']").focus()
@@ -981,7 +986,7 @@ class BrowserTest(unittest.TestCase):
         self.page.locator("dialog label", has_text="Pokaż trasy").locator("input").evaluate("(node) => node.click()")
         self.assertEqual(self.page.locator("dialog .link").count(), 3)
         self.page.locator("dialog label", has_text="Ukryj milczące").locator("input").evaluate("(node) => node.click()")
-        self.assertEqual(dots.count(), 5)
+        self.assertEqual(dots.count(), 6)
         self.page.locator("dialog button", has_text="⤢").click()
         self.shot("siec-trasy")
         self.page.locator("dialog button", has_text="Zamknij").click()

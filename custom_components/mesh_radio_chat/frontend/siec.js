@@ -3,7 +3,7 @@ const V = new URL(import.meta.url).search;
 const W = await import(`./wspolne.js${V}`);
 const { t, el } = W;
 const { MapDialog, svg, label } = await import(`./mapa.js${V}`);
-const DAY = 86400, FAR = "#1e88e5", QUIET = "#9e9e9e", REFRESH = 30000;
+const DAY = 86400, FAR = "#1e88e5", QUIET = "#9e9e9e", REFRESH = 30000, AWAY = 26;
 
 const CSS = `
 .legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:.9em}.legend i{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:6px;vertical-align:-1px;box-shadow:0 0 0 1px rgba(0,0,0,.25)}
@@ -79,6 +79,17 @@ class NetworkMap extends MapDialog {
     if (near && near[0] < 24) this._choose(near[1].key);
   }
 
+  // Słyszane wprost bywają tuż obok węzła, więc odsuwamy je spod jego znacznika, w ich prawdziwym kierunku
+  _apart([x, y], heard) {
+    const close = this._spots.filter(([row, a, b]) => heard(row) && Math.hypot(a - x, b - y) < AWAY).slice(0, 7)
+      .map((spot) => ({ spot, turn: Math.atan2(spot[2] - y, spot[1] - x) })).sort((one, two) => one.turn - two.turn);
+    close.forEach((item, index) => {
+      if (index) item.turn = Math.max(item.turn, close[index - 1].turn + 0.85);
+      item.spot[1] = x + AWAY * Math.cos(item.turn);
+      item.spot[2] = y + AWAY * Math.sin(item.turn);
+    });
+  }
+
   _paint(image, at, w) {
     const { me, links } = this._data, places = new Map(this._data.relays.map((row) => [row.key, row.place])), focused = this.shadowRoot.activeElement?.dataset?.key;
     if (me.place) places.set("", me.place);
@@ -92,9 +103,10 @@ class NetworkMap extends MapDialog {
     const order = (row) => (row.key === this._chosen ? 0 : this._quiet(row) ? 3 : this._level(row) < 0 ? 2 : 1);
     const rows = [...this._rows].sort((one, two) => order(one) - order(two)), taken = [], dots = [];
     this._spots = rows.map((row) => [row, ...at(row.place)]);
+    if (me.place) this._apart(at(me.place), (row) => order(row) < 2);
     if (me.place) {
       const [x, y] = at(me.place);
-      dots.push(svg("rect", { x: x - 9, y: y - 9, width: 18, height: 18, rx: 4, fill: "#212121", stroke: "#fff", "stroke-width": 2.5 }), label(taken, x, y, w, me.name, me.name.length * 8));
+      dots.push(svg("rect", { x: x - 9, y: y - 9, width: 18, height: 18, rx: 4, fill: "#212121", stroke: "#fff", "stroke-width": 2.5 }));
     }
     for (const [row, x, y] of this._spots) {
       const dot = svg("g", { role: "button", tabindex: 0, "aria-label": row.name, "data-key": row.key });
@@ -104,6 +116,8 @@ class NetworkMap extends MapDialog {
       dots.push(dot);
       if (x > 0 && x < w && y > 0 && y < this._map.clientHeight) dots.push(label(taken, x, y, w, row.name, row.name.length * 8, row.key === this._chosen ? 19 : 12));
     }
+    // Nazwa węzła na końcu: ważniejsze, co jest obok niego
+    if (me.place) dots.push(label(taken, ...at(me.place), w, me.name, me.name.length * 8));
     image.append(...dots.filter(Boolean).reverse());
     if (focused) queueMicrotask(() => image.querySelector(`[data-key="${focused}"]`)?.focus());
   }
