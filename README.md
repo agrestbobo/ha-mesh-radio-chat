@@ -88,6 +88,14 @@ Bot nigdy nie wykona polecenia z Public ani z kanału z `#`. Prywatnie sterują 
 
 Wiadomości są w plikach Home Assistanta (`.storage/mesh_radio_chat.history`) i w jego kopiach zapasowych. Nie trafiają do żadnej usługi w internecie. Z internetem łączą się tylko dwie rzeczy: pobieranie przekaźników z map.meshcore.io (po instalacji wyłączone, położenie domu nie jest wysyłane) i podkład mapy trasy (OpenStreetMap), który pobiera sam Home Assistant 2026.9 lub nowszy, gdy otworzysz mapę. Podkład można wyłączyć i zostawić samą linię. Kanał z `#` w nazwie i Public czyta każdy w sieci radiowej.
 
+## Jak powstaje
+
+Pomysły, decyzje i próby w prawdziwym domu są moje, a kod powstaje we współpracy z AI (Claude). Każda zmiana przechodzi automatyczne testy, także w prawdziwym Home Assistancie. Kod jest otwarty, więc każdy może go sprawdzić.
+
+**Bezpieczeństwo.** Testy pilnują między innymi, żeby zwykłe konto nie widziało cudzych kanałów, polecenie z publicznego kanału niczego nie włączyło, a nagrane polecenie z kanału nie zadziałało drugi raz. To nie jest niezależny audyt. Jeśli znajdziesz lukę, napisz.
+
+**Pomysły mile widziane.** Czegoś brakuje albo coś działa inaczej, niż się spodziewasz? Napisz w [Issues](https://github.com/agrestbobo/ha-mesh-radio-chat/issues), nawet jednym zdaniem.
+
 ## English
 
 **MeshCore chat and bot for Home Assistant: write from your phone or computer, see on a map which way a message came, and control your home over the radio, even without internet.**
@@ -98,6 +106,8 @@ Wiadomości są w plikach Home Assistanta (`.storage/mesh_radio_chat.history`) i
 - **Planned:** Meshtastic and MeshCom in the same chat. Only MeshCore works today.
 
 Unofficial and young project. After installation the bot is off and the chat transmits nothing by itself. Repeater management has not been tested on real hardware yet. The interface is in Polish and English.
+
+The ideas, decisions and real-home testing are mine; the code is written together with AI (Claude). Every change runs automated tests, also inside a real Home Assistant, but there has been no independent security audit. Ideas and bug reports are welcome in [Issues](https://github.com/agrestbobo/ha-mesh-radio-chat/issues).
 
 ## Informacje prawne
 
