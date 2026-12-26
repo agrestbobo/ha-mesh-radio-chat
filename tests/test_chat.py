@@ -84,6 +84,7 @@ class Node:
 
     def __init__(self, tag="aaaaaa", name="WEZEL"):
         self.tag, self.node_name = tag, name
+        self.key = tag
         self.ids = "s" if tag == "aaaaaa" else tag
         self.channels = {"Public": 0, "Rodzina": 1, "#wlkp": 2}
         self.relays = {"aa11" + "0" * 60: "Wieża"}
@@ -717,6 +718,35 @@ class ChatTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([item.get("ack") for item in seen], [None, True])
         # Następna wiadomość czeka dłużej, bo wiadomo, ile naprawdę idzie potwierdzenie
         self.assertGreater(self.chat.deliveries._pace[f"mc:d:{KEY}"], 0.1)
+
+    async def test_private_route(self):
+        """Trasę wiadomości prywatnej daje pakiet z nasłuchu, ale tylko gdy pasuje dokładnie jeden."""
+
+        def packet(path, snr, route="FLOOD", body="aaab1234", kind=2):
+            data = {"payload_type": kind, "pkt_payload": body, "route_typename": route, "path_hash_size": 2}
+            payload = {**data, "path": path, "path_len": len(path) // 4, "snr": snr}
+            self.node.on["raw_event"]({"event_type": "EventType.RX_LOG_DATA", "payload": payload})
+
+        def message(text, hops, snr):
+            data = {"message_type": "direct", "pubkey_prefix": KEY, "message": text}
+            self.node.on["message"]({**data, "hop_count": hops, "snr": snr})
+            return self.private()[-1]
+
+        packet("aa11bb22", 4)
+        packet("cc33bb22", -7)  # ta sama wiadomość inną drogą, słabiej
+        packet("dd44bb22", 4, body="aaff1234")  # od kogoś innego
+        packet("dd44bb22", 4, body="ffab1234")  # do kogoś innego
+        packet("dd44bb22", 4, kind=5)  # z kanału
+        first = message("raz", 2, 4)
+        self.assertEqual((first["p"], first["r"][0]), (["aa11", "bb22"], "Wieża"))
+        self.assertNotIn("p", message("dwa", 3, 4))
+        packet("ee55bb22", 4)
+        self.assertNotIn("p", message("trzy", 2, 4))
+        self.assertNotIn("v", message("cztery", 0, 9))
+        packet("", 9, "DIRECT")
+        self.assertNotIn("v", message("pięć", 0, 9))
+        packet("", 11)
+        self.assertEqual(message("sześć", 0, 11)["v"], 1)
 
     async def test_pace(self):
         module = importlib.import_module("mrc.doreczanie")

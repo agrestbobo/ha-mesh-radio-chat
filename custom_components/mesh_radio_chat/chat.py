@@ -25,6 +25,7 @@ from .czujka import Watch
 from .doreczanie import Deliveries
 from .kopie import Copies
 from .meshcore import MeshCore, NetworkError
+from .nasluch import Overheard
 from .powiadomienia import Notifier
 from .proba import Trials
 from .przekazniki import Book
@@ -57,6 +58,7 @@ class Station:
         self.tag = node.tag
         self.node = node
         self.radio = Radio()
+        self.overheard = Overheard()
         self.manager = Nodes(hass, node)
         self.linked = time.time()
 
@@ -262,7 +264,12 @@ class Chat:
             msg["h"] = hops
         if isinstance(data.get("snr"), int | float):
             msg["d"] = data["snr"]
-        if path := logic.route(data.get("rx_log_data"), hops):
+        path = logic.route(data.get("rx_log_data"), hops)
+        if direct:
+            path, straight = station.overheard.find(key, station.node.key, hops, data.get("snr"), time.time())
+            if straight:
+                msg["v"] = 1  # nadawcę słychać bez przekaźników
+        if path:
             msg |= {"p": path, "r": [self.book.name_of(code) for code in path]}
             self.watch.heard(path, time.time())
         if not direct and self._again(station, conv, msg):
@@ -405,6 +412,7 @@ class Chat:
     def _on_raw(self, station: Station, data: dict[str, Any]) -> None:
         # Bez zapisu: częste pakiety odkładałyby go w nieskończoność. Zapisuje _async_tick
         station.radio.add(data, time.time())
+        station.overheard.add(data, time.time())
         self.deliveries.async_raw(data)
 
     @callback

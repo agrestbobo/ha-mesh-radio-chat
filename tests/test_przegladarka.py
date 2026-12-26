@@ -929,6 +929,11 @@ class BrowserTest(unittest.TestCase):
         self.assertEqual(self.page.locator("dialog .arrow").count(), 3)
         self.assertEqual(self.page.locator("dialog img").count(), 0)
         self.shot("trasa")
+        # Podkład bierze z Home Assistanta, a w starszym zostaje sama linia
+        self.page.locator("dialog .sw").evaluate("(node) => node.click()")
+        self.page.locator("dialog img").first.wait_for(state="attached")
+        self.assertIn("/api/map_tiles/raster/", self.page.locator("dialog img").first.get_attribute("src"))
+        self.page.locator("dialog >> text=OpenStreetMap").first.wait_for()
         self.page.locator("dialog button", has_text="+").click()
         self.page.keyboard.press("Escape")
         self.page.wait_for_function(
@@ -937,6 +942,11 @@ class BrowserTest(unittest.TestCase):
         self.page.evaluate("hass.callWS({ type: 'x/prefs', prefs: { distance: false } })")
         self.page.wait_for_timeout(100)
         self.assertEqual(self.page.locator(".meta", has_text="ponad 86 km").count(), 0)
+        self.page.evaluate("hass.oldMaps = true")
+        self.page.locator("text=Pokaż na mapie").click()
+        self.page.locator("dialog >> text=wymaga Home Assistanta 2026.9").wait_for()
+        self.assertEqual(self.page.locator("dialog img").count(), 0)
+        self.page.keyboard.press("Escape")
         self.page.locator("nav button", has_text="Przekaźniki").click()
         self.page.locator("button", has_text="Baza").first.click()
         self.page.locator("text=Rekord: 143 km").wait_for()

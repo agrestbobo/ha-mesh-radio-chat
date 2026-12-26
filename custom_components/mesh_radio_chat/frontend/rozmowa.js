@@ -197,7 +197,7 @@ class Conversation extends HTMLElement {
       if (retry && (mine || state.user.admin)) meta.append(this._again(msg));
       more = extra || [];
     } else {
-      if (details && msg.h !== undefined) meta.append(toggle(msg.h ? W.hopCount(msg.h) : t(this.conv.private ? "known" : "direct")));
+      if (details && msg.h !== undefined) meta.append(toggle(msg.h ? W.hopCount(msg.h) : t(this.conv.private && !msg.v ? "known" : "direct")));
       const hops = (item) => (item.h === undefined ? "" : `, ${item.h ? W.hopCount(item.h) : t("known")}`);
       if (msg.c) {
         meta.append(toggle(`${t("came")} ${msg.c.length + 1}×`));
@@ -206,6 +206,7 @@ class Conversation extends HTMLElement {
       if (state.prefs.distance && msg.km) meta.append(el("span", {}, W.distance(msg.km)));
       if (this._canWrite()) meta.append(el("button", { class: "link", type: "button", onclick: () => this._reply(msg) }, t("reply")));
       if (msg.r?.length) more.push([`${t("route")}: `, ...msg.r.flatMap((name, index) => [this._relay(name, msg.p?.[index]), " → "]), t("you")]);
+      else if (this.conv.private && !msg.v && msg.h !== undefined) more.push(el("div", {}, t(msg.h ? "rtLost" : "rtKnown")));
       if (msg.km) more.push(W.distance(msg.km, true));
       if (msg.r?.length || msg.p?.length) more.push(el("button", { class: "link", type: "button", onclick: () => this._route(msg) }, t("rtShow")));
       if (msg.d !== undefined) more.push(el("div", {}, W.snr(msg.d, state, msg.w)));

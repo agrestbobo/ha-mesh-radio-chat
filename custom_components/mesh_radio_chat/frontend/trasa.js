@@ -51,17 +51,18 @@ class Route extends HTMLElement {
     this._stops = stops.filter((stop) => stop.place);
     this._parts = parts;
     const label = (stop) => (stop.end === "sender" ? `${stop.name} (${t("rtSender")})` : stop.end === "me" ? `${stop.name} (${t("rtMe")})` : stop.name);
-    this._dialog = el("dialog", { "aria-label": t("rtTitle"), onclose: () => { this._watch?.disconnect(); this.remove(); }, onclick: (ev) => { if (ev.target === this._dialog) this._dialog.close(); } },
+    this._dialog = el("dialog", { "aria-label": t("rtTitle"), onclose: () => { this._watch?.disconnect(); clearTimeout(this._later); this.remove(); }, onclick: (ev) => { if (ev.target === this._dialog) this._dialog.close(); } },
       el("div", { class: "head" }, el("b", {}, title), el("button", { class: "b", type: "button", onclick: () => this._dialog.close() }, t("close"))),
       this._map = el("div", { class: "map" }),
       el("div", { class: "body" }, route.km && el("div", {}, W.distance(route.km, true)),
         el("ol", { class: "stops" }, stops.map((stop) => el("li", {}, label(stop), !stop.place && el("span", { class: "muted" }, t("rtNoPlace"))))),
         typeof route.snr === "number" && client.state.prefs.signal && el("div", {}, `${t("rtLast")}: `, W.snr(route.snr, client.state, route.node)),
         parts.some((part) => !part.sure) && el("p", { class: "muted" }, t("rtDashed")),
-        el("label", { class: "row" }, el("span", {}, t("rtTiles"), el("span", { class: "muted" }, el("br"), t("rtTilesHelp"))), el("input", { type: "checkbox", class: "sw", checked: client.state.prefs.map_tiles, onchange: (ev) => {
+        this._missing = el("p", { class: "muted", hidden: true }, t("rtNoTiles")),
+        this._switch = el("label", { class: "row" }, el("span", {}, t("rtTiles"), el("span", { class: "muted" }, el("br"), t("rtTilesHelp"))), el("input", { type: "checkbox", class: "sw", checked: client.state.prefs.map_tiles, onchange: (ev) => {
           const on = ev.target.checked;
           client.state.prefs.map_tiles = on;
-          this._draw();
+          if (on) this._unlock(); else this._draw();
           client.setPrefs({ map_tiles: on }).catch(() => {});
         } }))));
     this.shadowRoot.replaceChildren(el("style", {}, CSS), this._dialog);
@@ -69,8 +70,21 @@ class Route extends HTMLElement {
     if (!this._stops.length) { this._map.style.height = "auto"; this._map.replaceChildren(el("p", { class: "muted", style: "padding:16px" }, t("rtNothing"))); return; }
     this._fit();
     this._drag();
+    if (client.state.prefs.map_tiles) this._unlock();
     this._watch = new ResizeObserver(() => { if (this._map.clientWidth !== this._wide) this._fit(); });
     this._watch.observe(this._map);
+  }
+
+  // Kafelki podaje Home Assistant (od 2026.9). Jego przepustka zmienia się co 30 minut
+  async _unlock() {
+    clearTimeout(this._later);
+    try {
+      this._token = (await this._client.hass.callWS({ type: "map_tiles/access_token" })).token;
+      if (this.isConnected) this._later = setTimeout(() => this._unlock(), 20 * 60000);
+    } catch (err) { this._token = null; }
+    this._missing.hidden = !!this._token;
+    this._switch.hidden = !this._token;
+    this._draw();
   }
 
   // Cała trasa w okienku, z miejscem na nazwy
@@ -104,17 +118,17 @@ class Route extends HTMLElement {
     const { clientWidth: w, clientHeight: h } = this._map, count = 2 ** this._zoom, scale = SIZE * count;
     const left = this._center[0] * scale - w / 2, top = this._center[1] * scale - h / 2;
     const at = (place) => { const [x, y] = world(place); return [x * scale - left, y * scale - top]; };
-    const nodes = [], tiles = this._client.state.prefs.map_tiles;
+    const nodes = [], tiles = this._client.state.prefs.map_tiles && this._token;
     // Te same kafelki zostają, żeby mapa nie migała przy przesuwaniu
     const old = this._tiles || new Map();
     this._tiles = new Map();
     if (tiles) {
       for (let x = Math.floor(left / SIZE); x * SIZE < left + w; x++) {
         for (let y = Math.max(0, Math.floor(top / SIZE)); y * SIZE < top + h && y < count; y++) {
-          const url = `https://basemaps.cartocdn.com/rastertiles/voyager/${this._zoom}/${((x % count) + count) % count}/${y}.png`;
-          const tile = old.get(url) || el("img", { alt: "", draggable: false, referrerPolicy: "no-referrer", onerror: (ev) => { ev.currentTarget.style.visibility = "hidden"; }, src: url });
+          const spot = `${this._zoom}/${((x % count) + count) % count}/${y}`;
+          const tile = old.get(spot) || el("img", { alt: "", draggable: false, onerror: (ev) => { ev.currentTarget.style.visibility = "hidden"; }, src: `/api/map_tiles/raster/${spot}.png?token=${encodeURIComponent(tiles)}` });
           tile.style.transform = `translate(${x * SIZE - left}px,${y * SIZE - top}px)`;
-          this._tiles.set(url, tile);
+          this._tiles.set(spot, tile);
           nodes.push(tile);
         }
       }
@@ -144,7 +158,7 @@ class Route extends HTMLElement {
       image.append(svg("text", { x: right ? x + 12 : x - 12, y: y + 5, "text-anchor": right ? "start" : "end" }, stop.name.length > 16 ? `${stop.name.slice(0, 15)}…` : stop.name || String(number)));
     }
     nodes.push(image, el("div", { class: "zoom" }, el("button", { class: "b", type: "button", "aria-label": t("rtIn"), onclick: () => this._step(1) }, "+"), el("button", { class: "b", type: "button", "aria-label": t("rtOut"), onclick: () => this._step(-1) }, "−")));
-    if (tiles) nodes.push(el("div", { class: "by" }, "© ", el("a", { href: "https://www.openstreetmap.org/copyright", target: "_blank", rel: "noopener" }, "OpenStreetMap"), ", © ", el("a", { href: "https://carto.com/attributions", target: "_blank", rel: "noopener" }, "CARTO")));
+    if (tiles) nodes.push(el("div", { class: "by" }, "© ", el("a", { href: "https://www.openstreetmap.org/copyright", target: "_blank", rel: "noopener" }, "OpenStreetMap")));
     this._map.replaceChildren(...nodes);
   }
 }
