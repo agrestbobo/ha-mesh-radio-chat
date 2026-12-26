@@ -40,6 +40,13 @@ class Radio:
             if (kept := {hour: cell for hour, cell in hours.items() if int(hour) > oldest})
         }
 
+    def average(self, code: str, now: float, hours: int) -> float | None:
+        """Średni SNR przekaźnika z ostatnich godzin."""
+        first = now // 3600 - hours
+        cells = [cell for hour, cell in self.data.get(code[:4], {}).items() if int(hour) > first]
+        packets = sum(cell[1] for cell in cells)
+        return round(sum(cell[0] for cell in cells) / packets, 1) if packets else None
+
     def top(self, name_of: Callable[[str], str], now: float, hours: int, count: int = 5) -> list[dict[str, Any]]:
         """Najczęściej słyszane: nazwa, średnia i punkty [godzina, SNR]."""
         first = now // 3600 - hours

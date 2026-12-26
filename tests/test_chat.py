@@ -787,6 +787,48 @@ class ChatTest(unittest.IsolatedAsyncioTestCase):
         payload = {"payload_type": 5, "decrypted": {"channel_hash": "aa"}}
         self.node.on["raw_event"]({"event_type": "EventType.RX_LOG_DATA", "payload": payload})
 
+    async def test_network_map(self):
+        """Mapa sieci: słyszane wprost, z tras, milczące, bez położenia i niemożliwie dalekie."""
+        now, station = time.time(), self.chat.station()
+        self.node.place = (50.06, 19.94)
+        names = {"bb22": ("Komin", 50.0, 19.7), "cc33": ("Las", 49.9, 19.4), "dd44": ("Daleko", 54.4, 18.6)}
+        self.chat.book.map = {code + "0" * 60: name for code, (name, *_) in names.items()}
+        self.chat.book.spots = {code + "0" * 60: [lat, lon] for code, (_, lat, lon) in names.items()}
+        self.chat.book._rebuild()
+
+        def packet(path, snr=4, route="FLOOD", size=2, **more):
+            payload = {"route_typename": route, "path": path, "path_len": 1, "path_hash_size": size, "snr": snr}
+            self.node.on["raw_event"]({"event_type": "EventType.RX_LOG_DATA", "payload": payload | more})
+
+        packet("cc33bb22", 4)
+        packet("cc33bb22", 6)
+        packet("dd44", 1)  # ponad 400 km wprost
+        packet("9999bb22", 5)
+        packet("cc33", 9, "DIRECT")
+        packet("cc", 9, size=1)
+        found = station.network.shown(self.chat, station, now)
+        rows = {row["name"]: row for row in found["relays"]}
+        self.assertEqual(set(rows), {"Komin", "Las"})
+        self.assertEqual((rows["Komin"]["snr"], rows["Las"]["snr"], rows["Las"]["direct"]), (5, None, 0))
+        self.assertAlmostEqual(rows["Komin"]["km"], 18.4, 0)
+        self.assertCountEqual(found["links"], [["cc3300000000", "bb2200000000"], ["bb2200000000", ""]])
+        # Wieża bez położenia, Daleko i nieznany 9999
+        self.assertEqual(found["missing"], 3)
+        packet("", 7, payload_type=4, adv_type=2, adv_key="cc33" + "0" * 60)
+        found = station.network.shown(self.chat, station, now)
+        self.assertEqual(next(row for row in found["relays"] if row["name"] == "Las")["snr"], 7)
+        # Trasy znikają po godzinie, a przekaźniki po tygodniu
+        self.assertEqual(station.network.shown(self.chat, station, now + 2 * 3600)["links"], [])
+        kept = station.network.data()
+        fresh = type(station.network)()
+        fresh.load(kept)
+        self.assertEqual(set(fresh.seen), {"cc33", "bb22", "dd44", "9999", "cc330000"})
+        fresh.trim(now + 8 * 86400)
+        self.assertEqual(fresh.data(), {"seen": {}, "direct": {}})
+        # Pierwsze uruchomienie bierze trasy z historii
+        fresh.learn([{"t": now, "p": ["cc33", "bb22"], "d": 3, "w": "aaaaaa"}, {"t": now, "o": True}], "aaaaaa", now)
+        self.assertEqual((set(fresh.seen), fresh.direct), ({"cc33", "bb22"}, {"bb22": [now, 3]}))
+
     async def test_message_received_without_home_assistant(self):
         """Po starcie węzeł oddaje zaległe wiadomości, już bez trasy."""
         station = self.chat.station(None)

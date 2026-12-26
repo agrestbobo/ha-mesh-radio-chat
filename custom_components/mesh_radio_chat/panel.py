@@ -61,6 +61,7 @@ async def async_setup_panel(hass: HomeAssistant) -> None:
         _records,
         _watch,
         _trials,
+        _network,
         _relay_book,
         _relay_list,
         _relay_forget,
@@ -341,6 +342,13 @@ async def _route(chat: Chat, connection: websocket_api.ActiveConnection, msg: di
     if found is None or found.get("o"):
         raise NetworkError("not_allowed")
     return chat.ranges.route(found)
+
+
+@_command("network", _NODE, admin=True)
+async def _network(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
+    """Mapa przekaźników, które zna węzeł."""
+    station = chat.station(msg.get("node"))
+    return station.network.shown(chat, station, time.time())
 
 
 @_command("watch", admin=True)

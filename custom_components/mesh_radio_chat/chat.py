@@ -30,6 +30,7 @@ from .powiadomienia import Notifier
 from .proba import Trials
 from .przekazniki import Book
 from .radio import Radio
+from .siec import Network
 from .stan import METER
 from .wezel import Nodes
 from .zasieg import Ranges
@@ -66,6 +67,7 @@ class Station:
         self.node = node
         self.radio = Radio()
         self.overheard = Overheard()
+        self.network = Network()
         self.manager = Nodes(hass, node)
         self.linked = time.time()
 
@@ -190,6 +192,11 @@ class Chat:
         radios = history.get("radios") or {self._first.tag: history.get("radio", {})}
         for tag, station in self.stations.items():
             station.radio.data = radios.get(tag, {})
+            if saved := (history.get("network") or {}).get(tag):
+                station.network.load(saved)
+            else:
+                for messages in self._messages.values():
+                    station.network.learn(messages, tag, time.time())
         config = await self._config.async_load() or {}
         await self.copies.async_start(_without_history(config))
         self.settings = logic.load_settings(config.get("settings", {}))
@@ -473,6 +480,7 @@ class Chat:
         # Bez zapisu: częste pakiety odkładałyby go w nieskończoność. Zapisuje _async_tick
         station.radio.add(data, time.time())
         station.overheard.add(data, time.time())
+        station.network.add(data, time.time())
         if place := channel_of(data):
             self._late_route(station, place[0])
         # Przy prywatnych godzina nadania bywa znana chwilę po samej wiadomości
@@ -603,6 +611,7 @@ class Chat:
         now = time.time()
         for station in self.stations.values():
             station.radio.trim(now)
+            station.network.trim(now)
         for conv in list(self._messages):
             self._messages[conv] = logic.trim(conv, self._messages[conv], self.settings, now)
             if not self._messages[conv]:
@@ -620,6 +629,7 @@ class Chat:
         return {
             "messages": self._messages,
             "radios": {tag: item.radio.data for tag, item in self.stations.items()},
+            "network": {tag: item.network.data() for tag, item in self.stations.items()},
             "records": self.ranges.records,
             "watch": self.watch.data,
             "trials": self.trials.rows,

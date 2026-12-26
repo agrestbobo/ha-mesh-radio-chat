@@ -955,6 +955,50 @@ class BrowserTest(unittest.TestCase):
         self.page.locator(".chip", has_text="#test").click()
         self.assertEqual(self.calls("settings")[-1], {"settings": {"records_skip": ["mc:c:#test"]}})
 
+    def test_network_map(self):
+        """Mapa sieci: kolory, szczegóły po dotknięciu, trasy, milczące i pilnowanie."""
+        self.open()
+        self.page.locator("nav button", has_text="Przekaźniki").click()
+        self.page.locator("button", has_text="Baza").first.click()
+        self.page.locator("button", has_text="Mapa sieci").click()
+        dots = self.page.locator("dialog .dot")
+        dots.nth(5).wait_for()
+        colors = dots.evaluate_all("(list) => list.map((dot) => dot.getAttribute('fill')).sort()")
+        self.assertEqual(colors, ["#1e88e5", "#43a047", "#9e9e9e", "#e53935", "#fb8c00", "#fbc02d"])
+        self.page.locator("text=Przekaźniki na mapie: 6. Bez pewnego położenia: 3.").wait_for()
+        dots.nth(5).click(force=True)
+        self.page.locator("dialog .about b").wait_for()
+        self.page.locator("dialog [data-key='bb2200000000']").focus()
+        self.page.keyboard.press("Enter")
+        self.page.locator("dialog .about b", has_text="Komin").wait_for()
+        self.page.locator("dialog .about", has_text="dobry (średnia z 24 godzin)").wait_for()
+        self.page.locator("dialog .about", has_text="14 km od Twojego węzła").wait_for()
+        self.shot("siec")
+        self.page.locator("dialog .about button", has_text="Pilnuj").click()
+        self.page.locator("dialog .about button", has_text="Nie pilnuj").wait_for()
+        self.assertEqual(self.calls("settings")[-1], {"settings": {"watch": {"bb2200000000": 26}}})
+        self.assertEqual(self.page.locator("dialog .link").count(), 0)
+        self.page.locator("dialog label", has_text="Pokaż trasy").locator("input").evaluate("(node) => node.click()")
+        self.assertEqual(self.page.locator("dialog .link").count(), 3)
+        self.page.locator("dialog label", has_text="Ukryj milczące").locator("input").evaluate("(node) => node.click()")
+        self.assertEqual(dots.count(), 5)
+        self.page.locator("dialog button", has_text="⤢").click()
+        self.shot("siec-trasy")
+        self.page.set_viewport_size({"width": 390, "height": 800})
+        self.page.wait_for_timeout(100)
+        self.assertEqual(self.page.evaluate("document.documentElement.scrollWidth"), 390)
+        self.shot("siec-telefon")
+        self.page.locator("dialog button", has_text="Zamknij").click()
+        self.page.locator("dialog").wait_for(state="detached")
+
+    def test_network_map_empty(self):
+        """Bez położeń jest podpowiedź zamiast pustej mapy."""
+        self.open("pusta")
+        self.page.locator("nav button", has_text="Przekaźniki").click()
+        self.page.locator("button", has_text="Baza").first.click()
+        self.page.locator("button", has_text="Mapa sieci").click()
+        self.page.locator("dialog >> text=Czat nie zna jeszcze położenia").wait_for()
+
     def test_route_unknown(self):
         """Bez trasy jest powód, a po restarcie inny niż zwykle."""
         self.open()

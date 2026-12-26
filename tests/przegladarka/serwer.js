@@ -55,6 +55,10 @@ export const hass = ({ admin = true, empty = false, language = "pl" } = {}) => {
     relay_who: ({ code }) => ({ code, ...(code === "Las" ? { count: 1, found: [{ name: "Las", key: "bb3300000000", heard: true, km: 23.4 }] } : code === "7c" ? { count: 11, found: Array.from({ length: 8 }, (_, i) => ({ name: `Szczyt ${i + 1}`, key: `7c${i}`, heard: false })) } : { count: 0, found: [] }) }),
     route: () => route,
     usage: () => ({ version: "0.11.0", files: 562345, data: 1123456, uptime: 18000, work: 12.3, boot: 3.21, messages: 742, chats: 18, packets: 9400, heard: 398, map: 4754, at: now - 9000, map_size: 61234567, busy: false }),
+    network: ({ node: tag = "aaaaaa" }) => (location.search.includes("pusta") ? { node: tag, me: { name: "WEZEL", place: null }, relays: [], links: [], missing: 4 } : {
+      node: tag, me: { name: "WEZEL", place: [50.06, 19.94] }, missing: 3, links: [["cc3300000000", "bb2200000000"], ["bb2200000000", ""], ["aa1100000000", ""]],
+      relays: [["aa1100000000", "Wieża Północ", 50.12, 19.9, 7.3, 6.5, 120], ["bb2200000000", "Komin", 50.03, 19.75, 14, -4, 360], ["dd4400000000", "Dach przy rynku", 50.09, 20.09, 11.2, -7.5, 900], ["ee5500000000", "Las Południe", 49.98, 20.03, 10.9, -11, 3600], ["cc3300000000", "Bardzo Długa Nazwa Przekaźnika", 50.0, 19.55, 28.6, null, 540], ["ff6600000000", "Szczyt", 49.85, 19.95, 23.4, null, 3 * 86400]].map(([key, name, lat, lon, km, snr, ago]) => ({ key, name, place: [lat, lon], km, snr, seen: now - ago, direct: snr === null ? 0 : now - ago })),
+    }),
     watch: () => Object.entries(settings.watch).map(([key, hours]) => ({ key, hours, name: key === "bb2200000000" ? "Komin" : "Wieża Północ", heard: now - 100000, quiet: key === "bb2200000000", ...(key === "bb2200000000" ? { usual: 9.4, longest: 31.2, fit: 40 } : {}) })),
     trials: ({ action, conv, label, count, trial }) => {
       if (action === "start") {

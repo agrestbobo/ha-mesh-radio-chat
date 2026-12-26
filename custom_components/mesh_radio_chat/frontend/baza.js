@@ -34,7 +34,7 @@ class Base extends HTMLElement {
     this._count = el("p", { class: "muted", role: "status" });
     this._more = el("button", { class: "b", type: "button", hidden: true, onclick: () => this._find(this._rows.length) }, t("rbMore"));
     this._text = el("input", { class: "field", type: "search", placeholder: t("rbFind"), "aria-label": t("rbFind"), oninput: () => { clearTimeout(this._timer); this._timer = setTimeout(() => this._find(), 250); } });
-    this.shadowRoot.replaceChildren(el("style", {}, CSS), el("main", {}, el("div", { class: "col" }, this._guard, this._best, this._setup, this._error), el("div", { class: "col" }, el("section", { class: "card" }, el("h2", {}, t("rbBase")), this._text, this._count, this._list, this._more))));
+    this.shadowRoot.replaceChildren(el("style", {}, CSS), el("main", {}, el("div", { class: "col" }, this._guard, this._best, this._setup, this._error), el("div", { class: "col" }, el("section", { class: "card" }, el("div", { class: "row" }, el("h2", {}, t("rbBase")), el("button", { class: "b", type: "button", onclick: () => this._run(async () => { const { openNetwork } = await import(`./siec.js${V}`); await openNetwork(this.shadowRoot, this._client, (key) => key in this._settings.watch, (key, on) => this._guarded(key, on)); }) }, t("nmTitle"))), this._text, this._count, this._list, this._more))));
     this._run(async () => { this._book = await this._client.call("relay_book"); this._drawSetup(); await this._watch(); await this._records(); await this._find(); });
   }
 
