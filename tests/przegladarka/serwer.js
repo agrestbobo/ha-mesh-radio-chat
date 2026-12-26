@@ -12,7 +12,7 @@ export const hass = ({ admin = true, empty = false, language = "pl" } = {}) => {
     "mc:c:Public": [],
     "mc:d:abcdefabcdef": [m(90, "WEZEL", "Jaki masz zasięg?", { o: true, u: "robert", n: "Robert", to: "Kolega", x: { ack: false, end: true, n: 3, of: 3, all: true } }), m(12, "Kolega", "Spokojnie łapię miasto.", { h: 3, d: 5.5, km: ["least", 86.4], k: "abcdefabcdef", r: ["Las", "7c", "a41357", "Komin", "Wieża Północ"] })],
   };
-  const settings = { accounts: { ala: { channels: ["Rodzina"] }, tablet: { channels: ["Rodzina"], signature: "Kuchnia:" } }, hidden_accounts: [], regions: { "#okolica": "okolica" }, default_region: "", small: ["#test"], alarm: "#emergency", relay_map: "", relay_km: 200, relay_every: "week", relay_keep: true, relay_days: 180, records: true, records_skip: [], records_notify: false, watch: [], watch_hours: 26, tries: 3, merge: true, alarm_hours: 24, months: 6, limit: 200, limit_small: 100, limit_direct: 1000, offline: 10 };
+  const settings = { accounts: { ala: { channels: ["Rodzina"] }, tablet: { channels: ["Rodzina"], signature: "Kuchnia:" } }, hidden_accounts: [], regions: { "#okolica": "okolica" }, default_region: "", small: ["#test"], alarm: "#emergency", relay_map: "", relay_km: 200, relay_every: "week", relay_keep: true, relay_days: 180, records: true, records_skip: [], records_notify: false, watch: {}, tries: 3, merge: true, alarm_hours: 24, months: 6, limit: 200, limit_small: 100, limit_direct: 1000, offline: 10 };
   const users = [{ id: "robert", name: "Robert", admin: true }, { id: "ala", name: "Ala" }, { id: "tablet", name: "Tablet" }];
   const prefs = { size: 16, details: true, collapse: true, distance: true, signal: true, map_tiles: false, filter: "all", badge: "all", modes: {}, order: [], test: ["mc:c:#test"], groups: ["private", "public", "test"], sort: {}, closed: ["test"], via: {}, colors: {}, icons: "📻 🏡", notify: { direct: true, mention: true, alarm: true, offline: true, convs: {} } };
   const read = Object.fromEntries(Object.keys(data).map((conv) => [conv, now - 30 * 60]));
@@ -54,7 +54,7 @@ export const hass = ({ admin = true, empty = false, language = "pl" } = {}) => {
   const commands = {
     relay_who: ({ code }) => ({ code, ...(code === "Las" ? { count: 1, found: [{ name: "Las", key: "bb3300000000", heard: true, km: 23.4 }] } : code === "7c" ? { count: 11, found: Array.from({ length: 8 }, (_, i) => ({ name: `Szczyt ${i + 1}`, key: `7c${i}`, heard: false })) } : { count: 0, found: [] }) }),
     route: () => route,
-    watch: () => settings.watch.map((key) => ({ key, name: key === "bb2200000000" ? "Komin" : "Wieża Północ", heard: now - 100000, quiet: key === "bb2200000000" })),
+    watch: () => Object.entries(settings.watch).map(([key, hours]) => ({ key, hours, name: key === "bb2200000000" ? "Komin" : "Wieża Północ", heard: now - 100000, quiet: key === "bb2200000000", ...(key === "bb2200000000" ? { usual: 9.4, longest: 31.2, fit: 40 } : {}) })),
     trials: ({ action, conv, label, count, trial }) => {
       if (action === "start") {
         trials = [{ id: "t2", label, conv, name: conv.slice(5), t: now, count, sent: 1, heard: 0, state: "running", relays: [] }, ...trials];

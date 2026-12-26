@@ -20,6 +20,15 @@ def name_of(code):
 
 
 class LogicTest(unittest.TestCase):
+    def test_watch_from_older_version(self):
+        """Do 0.7.0 była lista ze wspólnym czasem."""
+        old = {"watch": ["aa11" + "0" * 8, "bb22" + "0" * 8], "watch_hours": 48}
+        new = logic.load_settings(old)
+        self.assertEqual(new["watch"], {"aa1100000000": 48, "bb2200000000": 48})
+        self.assertNotIn("watch_hours", new)
+        self.assertEqual(logic.load_settings(new), new)
+        self.assertEqual(logic.load_settings({})["watch"], {})
+
     def test_size_counts_bytes(self):
         self.assertEqual(logic.size("ą"), 2)
         self.assertEqual(logic.size("📻"), 4)

@@ -182,7 +182,7 @@ class Chat:
             station.radio.data = radios.get(tag, {})
         config = await self._config.async_load() or {}
         await self.copies.async_start(_without_history(config))
-        self.settings = {**logic.DEFAULT_SETTINGS, **config.get("settings", {})}
+        self.settings = logic.load_settings(config.get("settings", {}))
         await self.book.async_load(self.settings)
         self._users = config.get("users", {})
         self.bot.load(config.get("bot") or {})
@@ -445,9 +445,9 @@ class Chat:
         self._trim()
         if await self._refresh():
             self.async_reset()
-        for name, quiet in self.watch.check(time.time()):
+        for name, hours in self.watch.check(time.time()):
             if self._notifier:
-                await self._notifier.async_watch(name, self.settings["watch_hours"] if quiet else None)
+                await self._notifier.async_watch(name, hours)
         if self.book.due(self.settings, time.time()):
             self.async_download_relays()
 
@@ -555,7 +555,7 @@ class Chat:
         now = _without_history(self._config_data())
         if (data := await self.copies.async_take(at, now or {})) is None:
             raise NetworkError("failed")
-        self.settings = {**logic.DEFAULT_SETTINGS, **data.get("settings", {})}
+        self.settings = logic.load_settings(data.get("settings", {}))
         # Co kto przeczytał, zostaje obecne
         for user_id, saved in data.get("users", {}).items():
             kept = self._users.get(user_id, saved)

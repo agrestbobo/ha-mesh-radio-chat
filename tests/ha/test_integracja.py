@@ -366,9 +366,9 @@ async def test_watch(hass, chat, hass_ws_client):
     key = "cc44" + "0" * 60
     now = time.time()
     main.book.heard[key] = ["Góra", now]
-    saved = await ask(admin, "settings", settings={"watch": [key[:12], "zły"], "watch_hours": 12})
+    saved = await ask(admin, "settings", settings={"watch": {key[:12]: 12, "zły": 12}})
     assert saved["success"]
-    assert main.settings["watch"] == [key[:12]]
+    assert main.settings["watch"] == {key[:12]: 12}
     assert (await ask(admin, "watch"))["result"][0]["name"] == "Góra"
 
     def run(hours, step=0.25):
@@ -382,14 +382,27 @@ async def test_watch(hass, chat, hass_ws_client):
 
     assert main.watch.check(now) == []
     assert run(11.5) == []
-    assert run(1) == [("Góra", True)]
+    assert run(1) == [("Góra", 12)]
     assert run(5) == []
     main.watch.data["rows"][key[:12]]["t"] = now
-    assert run(0.5) == [("Góra", False)]
+    assert run(0.5) == [("Góra", None)]
     now += 40 * 3600  # Home Assistant był wyłączony, więc nie wiadomo, czy milczał
     assert main.watch.check(now) == []
     assert run(11) == []
-    assert run(2) == [("Góra", True)]
+    assert run(2) == [("Góra", 12)]
+
+    # Podpowiedź: dopiero po trzech dobach, z najdłuższej przerwy i z zapasem
+    row = main.watch.data["rows"][key[:12]]
+    assert "fit" not in main.watch.listed()[0]
+    for hours in (0, 9, 9, 31, 9, 20):
+        run(hours)
+        row["t"] = now
+        main.watch.check(now)
+    listed = main.watch.listed()[0]
+    assert (listed["longest"], listed["fit"], listed["hours"]) == (31, 40, 12)
+    assert listed["usual"] == 15.6
+    run(31 * 24, 0.45)
+    assert "fit" not in main.watch.listed()[0]
 
 
 async def test_trial(hass, chat, radio, hass_ws_client, hass_read_only_access_token, monkeypatch):

@@ -16,7 +16,7 @@
 - Cudza wiadomość: hopy, przybliżona odległość, trasa (także na mapie), SNR i „Odpowiedz”.
 - Położenie przekaźnika: z jego advertu, także zapamiętane, a dopiero potem z oficjalnej mapy.
 - Kolor SNR: zapas do najsłabszego możliwego odbioru przy danym SF. 10 dB i więcej zielony, od 5 żółty, od 2 pomarańczowy, mniej czerwony.
-- Czujka: liczy adverty i podane dalej wiadomości. Po przerwie w pracy Home Assistanta albo węzła cisza liczy się od nowa.
+- Czujka: liczy adverty i podane dalej wiadomości. Po przerwie w pracy Home Assistanta albo węzła cisza liczy się od nowa. Czas jest osobny dla każdego przekaźnika, a podpowiedź to najdłuższa przerwa z 30 dni i ćwierć zapasu. Czat nie zmienia go sam, bo przyzwyczaiłby się do psującego się przekaźnika.
 - Próba zasięgu: 3–10 wiadomości co 30–120 s, 20 ostatnich wyników.
 - Rekordy zasięgu: dzień, miesiąc, wszech czasów. Wybór kanałów, powiadomienie i czyszczenie. Trasa z krótkim, jednobajtowym skrótem się nie liczy, bo mógłby wskazać zły przekaźnik.
 - Klikalne linki, starsze wiadomości pogrupowane dniami, wyszukiwanie, usuwanie z historii.

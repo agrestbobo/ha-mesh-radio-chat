@@ -39,8 +39,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "records": True,
     "records_skip": [],
     "records_notify": False,
-    "watch": [],
-    "watch_hours": 26,
+    "watch": {},  # przekaźnik: po ilu godzinach ciszy powiadomić
 }
 RANGES = {
     "alarm_hours": (1, 72),
@@ -51,7 +50,6 @@ RANGES = {
     "offline": (1, 60),
     "relay_km": (50, 500),
     "tries": (1, 3),
-    "watch_hours": (6, 72),
 }
 
 GROUPS = ("private", "public", "test")  # grupy na liście rozmów
@@ -267,6 +265,29 @@ def _names(value: Any, count: int = 100) -> list[str]:
     return list(dict.fromkeys(str(item)[:80] for item in value))[:count]
 
 
+WATCH_HOURS = (6, 168)
+WATCH_USUAL = 26  # przekaźniki ogłaszają się zwykle co 12 godzin, więc to dwa pominięte adverty
+
+
+def _watch(value: Any, hours: Any = WATCH_USUAL) -> dict[str, int]:
+    """Pilnowane przekaźniki. Do wersji 0.7.0 była to lista ze wspólnym czasem."""
+    if not isinstance(value, dict):
+        value = dict.fromkeys(_names(value, 20), hours)
+    low, high = WATCH_HOURS
+    return {
+        key: max(low, min(high, int(limit)))
+        for key, limit in list(value.items())[:20]
+        if re.fullmatch(r"[0-9a-f]{12}", str(key)) and isinstance(limit, int | float)
+    }
+
+
+def load_settings(saved: dict[str, Any]) -> dict[str, Any]:
+    """Ustawienia z dysku albo z kopii, także ze starszej wersji."""
+    new = {**DEFAULT_SETTINGS, **saved}
+    new["watch"] = _watch(new["watch"], new.pop("watch_hours", WATCH_USUAL))
+    return new
+
+
 def clean_settings(old: dict[str, Any], change: dict[str, Any]) -> dict[str, Any]:
     """Przyjmij tylko znane ustawienia we właściwych granicach."""
     new = dict(old)
@@ -301,7 +322,7 @@ def clean_settings(old: dict[str, Any], change: dict[str, Any]) -> dict[str, Any
             if isinstance(account, dict)
         }
     if "watch" in change:
-        new["watch"] = [key for key in _names(change["watch"], 20) if re.fullmatch(r"[0-9a-f]{12}", key)]
+        new["watch"] = _watch(change["watch"])
     if "records_skip" in change:
         new["records_skip"] = _names(change["records_skip"], 300)
     if isinstance(change.get("antennas"), dict):

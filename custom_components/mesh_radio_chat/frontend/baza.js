@@ -4,7 +4,7 @@ const W = await import(`./wspolne.js${V}`);
 const { t, el } = W;
 
 const CSS = `${W.CSS}${W.PAGE}
-.entry{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;padding:8px 0}.entry b{font-weight:500;overflow-wrap:anywhere}.entry span{display:block}.acts{display:flex;gap:14px}`;
+.entry{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;padding:8px 0}.entry b{font-weight:500;overflow-wrap:anywhere}.entry span{display:block}.acts{display:flex;gap:14px}.guard{padding-bottom:12px}`;
 
 class Base extends HTMLElement {
   constructor() {
@@ -40,17 +40,25 @@ class Base extends HTMLElement {
 
   // Pilnowane przekaźniki. Dodaje się je z listy obok
   async _watch() {
-    const found = await this._client.call("watch"), { watch_hours: hours } = this._settings;
-    const text = (value) => `${t("cuHours")} ${value} ${t("hoursShort")}`, title = el("span", {}, text(hours));
+    const found = await this._client.call("watch");
+    const save = (key, hours) => this._run(async () => { await this._client.call("settings", { settings: { watch: { ...this._settings.watch, [key]: hours } } }); await this._watch(); });
+    const span = (value) => (value < 1 ? t("cuOften") : `${Math.round(value)} ${t("hoursShort")}`);
+    const line = (row) => {
+      const text = (value) => `${t("cuHours")} ${value} ${t("hoursShort")}`, title = el("span", {}, text(row.hours));
+      return el("div", { class: "guard" },
+        el("div", { class: "entry best" }, el("div", {}, el("b", {}, row.name), el("span", { class: row.quiet ? "error" : "muted" }, `${row.quiet ? `${t("cuQuiet")}, ` : ""}${row.heard ? `${t("rbHeardAt")} ${W.when(row.heard)}` : t("cuNever")}`)), el("button", { class: "link", type: "button", onclick: () => this._guarded(row.key, false) }, t("cuOff"))),
+        el("label", { class: "stack" }, title, el("input", { type: "range", min: 6, max: 168, step: 2, value: row.hours, oninput: (ev) => { title.textContent = text(ev.target.value); }, onchange: (ev) => save(row.key, Number(ev.target.value)) })),
+        el("div", { class: "row" }, el("span", { class: "muted" }, row.fit ? `${t("cuUsual")} ${span(row.usual)}, ${t("cuLongest")} ${span(row.longest)}` : t("cuLearning")),
+          row.fit && row.fit !== row.hours && el("button", { class: "b", type: "button", onclick: () => save(row.key, row.fit) }, `${t("cuFit")} ${row.fit} ${t("hoursShort")}`)));
+    };
     this._guard.replaceChildren(...[el("h2", {}, t("cuTitle")), el("p", { class: "muted" }, t("cuHelp")),
-      found.length ? el("div", { class: "lines" }, found.map((row) => el("div", { class: "entry best" }, el("div", {}, el("b", {}, row.name), el("span", { class: row.quiet ? "error" : "muted" }, `${row.quiet ? `${t("cuQuiet")}, ` : ""}${row.heard ? `${t("rbHeardAt")} ${W.when(row.heard)}` : t("cuNever")}`)), el("button", { class: "link", type: "button", onclick: () => this._guarded(row.key, false) }, t("cuOff"))))) : el("p", {}, t("cuNone")),
-      found.length > 0 && el("label", { class: "stack" }, title, el("input", { type: "range", min: 6, max: 72, step: 2, value: hours, oninput: (ev) => { title.textContent = text(ev.target.value); }, onchange: (ev) => this._run(() => this._client.call("settings", { settings: { watch_hours: Number(ev.target.value) } })) })),
+      found.length ? el("div", { class: "lines" }, found.map(line)) : el("p", {}, t("cuNone")),
       found.length > 0 && el("p", { class: "muted" }, t("cuHoursHelp"))].filter(Boolean));
   }
 
   _guarded(key, on) {
-    const watch = this._settings.watch.filter((item) => item !== key);
-    return this._run(async () => { await this._client.call("settings", { settings: { watch: on ? [...watch, key] : watch } }); await this._watch(); this._drawRows(); });
+    const { [key]: _old, ...watch } = this._settings.watch;
+    return this._run(async () => { await this._client.call("settings", { settings: { watch: on ? { ...watch, [key]: 26 } : watch } }); await this._watch(); this._drawRows(); });
   }
 
   // Najdalsze wiadomości. Kliknięcie pokazuje drogę na mapie
@@ -124,7 +132,7 @@ class Base extends HTMLElement {
 
   _drawRows() {
     const { watch } = this._settings;
-    this._list.replaceChildren(...this._rows.map((row) => el("div", { class: "entry" }, el("div", {}, el("b", {}, row.name), el("span", { class: "muted" }, `${row.key} · ${row.heard ? `${t("rbHeardAt")} ${W.when(row.heard)}` : t("rbOnlyMap")}`)), el("div", { class: "acts" }, !watch.includes(row.key) && el("button", { class: "link", type: "button", onclick: () => this._guarded(row.key, true) }, t("cuOn")), this._sure(t("rbDrop"), t("sure"), () => this._forget(row.key), "link")))));
+    this._list.replaceChildren(...this._rows.map((row) => el("div", { class: "entry" }, el("div", {}, el("b", {}, row.name), el("span", { class: "muted" }, `${row.key} · ${row.heard ? `${t("rbHeardAt")} ${W.when(row.heard)}` : t("rbOnlyMap")}`)), el("div", { class: "acts" }, !(row.key in watch) && el("button", { class: "link", type: "button", onclick: () => this._guarded(row.key, true) }, t("cuOn")), this._sure(t("rbDrop"), t("sure"), () => this._forget(row.key), "link")))));
   }
 }
 if (!customElements.get("mesh-radio-chat-relay-base")) customElements.define("mesh-radio-chat-relay-base", Base);
