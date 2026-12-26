@@ -984,12 +984,24 @@ class BrowserTest(unittest.TestCase):
         self.assertEqual(dots.count(), 5)
         self.page.locator("dialog button", has_text="⤢").click()
         self.shot("siec-trasy")
-        self.page.set_viewport_size({"width": 390, "height": 800})
-        self.page.wait_for_timeout(100)
-        self.assertEqual(self.page.evaluate("document.documentElement.scrollWidth"), 390)
-        self.shot("siec-telefon")
         self.page.locator("dialog button", has_text="Zamknij").click()
         self.page.locator("dialog").wait_for(state="detached")
+
+    def test_network_map_on_phone(self):
+        """Na telefonie okienko mieści się na szerokość."""
+        self.open("", 390, 844)
+        self.page.locator("nav button", has_text="Przekaźniki").click()
+        self.page.locator("button", has_text="Baza").first.click()
+        self.page.locator("button", has_text="Mapa sieci").click()
+        self.page.locator("dialog .dot").first.wait_for()
+        self.page.mouse.click(
+            *self.page.evaluate("""() => {
+          const find = (root) => { for (const node of root.querySelectorAll("*")) { if (node.dataset?.key === "aa1100000000" && node.tagName === "g") return node; const found = node.shadowRoot && find(node.shadowRoot); if (found) return found; } };
+          const box = find(document).querySelector(".dot").getBoundingClientRect(); return [box.x + box.width / 2, box.y + box.height / 2]; }""")
+        )
+        self.page.locator("dialog .about b", has_text="Wieża Północ").wait_for()
+        self.assertLessEqual(self.page.locator("dialog").evaluate("(node) => node.scrollWidth - node.clientWidth"), 0)
+        self.shot("siec-telefon")
 
     def test_network_map_empty(self):
         """Bez położeń jest podpowiedź zamiast pustej mapy."""
