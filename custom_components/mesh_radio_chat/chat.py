@@ -25,7 +25,7 @@ from .czujka import Watch
 from .doreczanie import Deliveries
 from .kopie import Copies
 from .meshcore import MeshCore, NetworkError
-from .nasluch import Overheard
+from .nasluch import Overheard, channel_of
 from .powiadomienia import Notifier
 from .proba import Trials
 from .przekazniki import Book
@@ -37,6 +37,7 @@ from .zasieg import Ranges
 _LOGGER = logging.getLogger(__name__)
 _SAVE_DELAY = 30
 _PAGE = 50
+_CHANGES = ("x", "c", "st", "p", "r", "km")  # co może się zmienić w pokazanej wiadomości
 _SEARCH = 60
 
 
@@ -51,6 +52,7 @@ def _without_history(config: dict[str, Any]) -> dict[str, Any] | None:
     return {"settings": config.get("settings", {}), "users": config.get("users", {}), "bot": {"settings": bot}}
 
 
+_LATE = 60  # sekund, tyle po wiadomości może jeszcze dojść pakiet z trasą
 _TICK = 600  # sekund, co tyle czat sprawdza węzeł
 _BACKLOG = 60  # sekund po połączeniu, w których węzeł oddaje zaległe wiadomości
 
@@ -275,6 +277,8 @@ class Chat:
             path, straight = station.overheard.find(key, station.node.key, hops, data.get("snr"), time.time())
             if straight:
                 msg["v"] = 1  # nadawcę słychać bez przekaźników
+        elif not path:
+            path = self._overheard(station, conv, msg)
         if path:
             msg |= {"p": path, "r": [self.book.name_of(code) for code in path]}
             self.watch.heard(path, time.time())
@@ -288,6 +292,28 @@ class Chat:
         heard = data.get("rx_log_data") or []
         sent = heard[0].get("timestamp") if heard and isinstance(heard[0], dict) else None
         self.bot.async_message(station, conv, msg, bool(heard), sent)
+
+    def _overheard(self, station: Station, conv: str, msg: dict[str, Any]) -> list[str]:
+        """Trasa z kanału, gdy integracja MeshCore jej nie podała."""
+        place = station.node.channels.get(logic.channel_name(conv))
+        text = f"{msg['s']}: {msg['m']}"
+        return station.overheard.on_channel(place, text, msg.get("h"), msg.get("d"), time.time())
+
+    def _late_route(self, station: Station, place: Any) -> None:
+        """Pakiet doszedł po wiadomości: dopisz trasę."""
+        name = next((name for name, number in station.node.channels.items() if number == place), None)
+        if name is None:
+            return
+        conv, now = logic.channel_id(name), time.time()
+        for msg in self._messages.get(conv, [])[-10:]:
+            if msg.get("o") or msg.get("p") or msg["w"] != station.tag or now - msg["t"] > _LATE:
+                continue
+            if path := self._overheard(station, conv, msg):
+                msg |= {"p": path, "r": [self.book.name_of(code) for code in path]}
+                msg.pop("off", None)
+                self.watch.heard(path, now)
+                self._record(conv, msg)
+                self.async_changed(conv, msg)
 
     def _stamp(self, station: Station, conv: str, msg: dict[str, Any]) -> bool:
         """Godzina nadania wiadomości, którą węzeł przechował, gdy Home Assistant nie działał."""
@@ -388,9 +414,9 @@ class Chat:
     def async_changed(self, conv: str, msg: dict[str, Any]) -> None:
         """Zapisz i pokaż nowy stan wiadomości."""
         self._save()
-        self._send(
-            conv, {"type": "update", "conv": conv, "id": msg["i"], **{k: msg[k] for k in ("x", "c", "st") if k in msg}}
-        )
+        shown = self._shown(msg)
+        change = {key: shown[key] for key in _CHANGES if key in shown}
+        self._send(conv, {"type": "update", "conv": conv, "id": msg["i"], **change})
 
     @callback
     def async_who(self, code: str) -> dict[str, Any]:
@@ -447,6 +473,8 @@ class Chat:
         # Bez zapisu: częste pakiety odkładałyby go w nieskończoność. Zapisuje _async_tick
         station.radio.add(data, time.time())
         station.overheard.add(data, time.time())
+        if place := channel_of(data):
+            self._late_route(station, place[0])
         # Przy prywatnych godzina nadania bywa znana chwilę po samej wiadomości
         if str(data.get("event_type")).endswith("CONTACT_MSG_RECV") and isinstance(data.get("payload"), dict):
             conv = logic.direct_id(str(data["payload"].get("pubkey_prefix") or ""))
@@ -546,11 +574,14 @@ class Chat:
             self.async_reset()
         else:
             self._send(conv, {"type": "message", "conv": conv, "msg": self._shown(msg)})
-        if (best := self.ranges.add(conv, msg)) and self._notifier and self.settings["records_notify"]:
-            self.hass.async_create_task(self._notifier.async_record(best["km"], best["s"], self.name_of(conv)))
+        self._record(conv, msg)
         if self._notifier:
             self.hass.async_create_task(self._notifier.async_message(conv, self.name_of(conv), msg))
         return msg
+
+    def _record(self, conv: str, msg: dict[str, Any]) -> None:
+        if (best := self.ranges.add(conv, msg)) and self._notifier and self.settings["records_notify"]:
+            self.hass.async_create_task(self._notifier.async_record(best["km"], best["s"], self.name_of(conv)))
 
     def _shown(self, msg: dict[str, Any]) -> dict[str, Any]:
         """Z obecnymi nazwami przekaźników i odległością."""

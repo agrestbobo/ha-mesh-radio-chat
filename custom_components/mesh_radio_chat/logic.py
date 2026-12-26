@@ -138,7 +138,8 @@ def limit_for(conv: str, node_name: str) -> int:
     return TEXT_MAX - size(f"{node_name}: ")
 
 
-def _hops(entry: dict[str, Any]) -> list[str]:
+def hops_of(entry: dict[str, Any]) -> list[str]:
+    """Lista przekaźników z jednego pakietu."""
     path = str(entry.get("path") or "")
     step = 2 * int(entry.get("path_hash_size") or 1)
     return [path[i : i + step] for i in range(0, len(path), step)]
@@ -148,7 +149,7 @@ def route(logs: Any, hops: Any) -> list[str]:
     """Skróty kluczy przekaźników od nadawcy do nas."""
     for entry in logs if isinstance(logs, list) else []:
         if isinstance(entry, dict) and entry.get("path_len") == hops and hops:
-            return [hop.lower() for hop in _hops(entry)]
+            return [hop.lower() for hop in hops_of(entry)]
     return []
 
 
@@ -156,7 +157,7 @@ def repeated_by(logs: Any, name_of: Callable[[str], str]) -> list[list[Any]]:
     """Kto powtórzył naszą wiadomość: [nazwa, SNR, skrót klucza], każdy raz, z najlepszym SNR."""
     best: dict[str, Any] = {}
     for entry in logs if isinstance(logs, list) else []:
-        if not isinstance(entry, dict) or not (path := _hops(entry)):
+        if not isinstance(entry, dict) or not (path := hops_of(entry)):
             continue
         last, snr = path[-1].lower(), entry.get("snr")
         snr = snr if isinstance(snr, int | float) else None

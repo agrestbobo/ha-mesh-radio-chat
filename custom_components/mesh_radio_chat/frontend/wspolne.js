@@ -383,7 +383,10 @@ export class Client {
       const cached = this.cache.get(event.conv);
       if (cached && !cached.list.some((msg) => msg.i === event.msg.i)) cached.list.push(event.msg);
     } else if (type === "update") {
-      for (const msg of [this.conv(event.conv)?.last, ...(this.cache.get(event.conv)?.list || [])]) if (msg?.i === event.id) { if (event.x) msg.x = event.x; if (event.c) msg.c = event.c; if (event.st) msg.st = event.st; }
+      for (const msg of [this.conv(event.conv)?.last, ...(this.cache.get(event.conv)?.list || [])]) if (msg?.i === event.id) {
+        for (const key of ["x", "c", "st", "p", "r", "km"]) if (event[key]) msg[key] = event[key];
+        if (event.p) delete msg.off;
+      }
     } else if (type === "delete") {
       for (const cached of this.cache.values()) cached.list = cached.list.filter((msg) => !event.ids.includes(msg.i));
       for (const conv of this.state.convs) if (event.ids.includes(conv.last?.i)) conv.last = this.cache.get(conv.id)?.list.at(-1) || null;

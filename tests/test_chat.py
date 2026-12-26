@@ -748,6 +748,45 @@ class ChatTest(unittest.IsolatedAsyncioTestCase):
         packet("", 11)
         self.assertEqual(message("sześć", 0, 11)["v"], 1)
 
+    async def test_channel_route_from_packets(self):
+        """Gdy integracja MeshCore nie poda trasy, daje ją usłyszany pakiet, także spóźniony."""
+
+        def packet(text, path, snr=4, channel=2, **more):
+            data = {"channel_idx": channel, "text": f"Ola: {text}", "path": path, "path_hash_size": 2, **more}
+            payload = {"payload_type": 5, "snr": snr, "decrypted": {"decrypted": True, **data}}
+            self.node.on["raw_event"]({"event_type": "EventType.RX_LOG_DATA", "payload": payload})
+
+        def last():
+            return self.chat.async_messages(ADMIN, "mc:c:#wlkp", None)["messages"][-1]
+
+        def message(text, hops=2, snr=4):
+            data = {"message_type": "channel", "channel": "#wlkp", "sender_name": "Ola", "message": text}
+            self.node.on["message"]({**data, "hop_count": hops, "snr": snr})
+            return last()
+
+        packet("raz", "aa11bb22")
+        packet("raz", "aa11bb22cc33")  # to samo dłuższą drogą
+        self.assertEqual(message("raz")["p"], ["aa11", "bb22"])
+        packet("dwa", "aa11bb22", 4)
+        packet("dwa", "dd44bb22", -8)
+        self.assertEqual(message("dwa")["p"], ["aa11", "bb22"])
+        packet("trzy", "aa11bb22")
+        packet("trzy", "dd44bb22")  # dwie tak samo dobre
+        self.assertNotIn("p", message("trzy"))
+        packet("cztery", "aa11bb22", channel=1)
+        self.assertNotIn("p", message("cztery"))
+        self.assertNotIn("p", message("wprost", 0))
+        seen = []
+        self.chat.async_subscribe(ADMIN, seen.append)
+        self.assertEqual(message("późno")["off"], 1)
+        packet("późno", "aa11bb22")
+        self.assertEqual((last()["p"], last()["r"][0]), (["aa11", "bb22"], "Wieża"))
+        self.assertNotIn("off", last())
+        self.assertEqual((seen[-1]["type"], seen[-1]["p"]), ("update", ["aa11", "bb22"]))
+        # Pakiet bez odszyfrowanej treści niczego nie psuje
+        payload = {"payload_type": 5, "decrypted": {"channel_hash": "aa"}}
+        self.node.on["raw_event"]({"event_type": "EventType.RX_LOG_DATA", "payload": payload})
+
     async def test_message_received_without_home_assistant(self):
         """Po starcie węzeł oddaje zaległe wiadomości, już bez trasy."""
         station = self.chat.station(None)
