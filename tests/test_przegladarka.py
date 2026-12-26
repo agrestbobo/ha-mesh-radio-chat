@@ -514,8 +514,11 @@ class BrowserTest(unittest.TestCase):
             page.get_by_role("button", name="Odczytaj", exact=False).nth(number).click()
             page.locator("text=Gotowe ✓").wait_for()
         page.get_by_label("Wykrywanie pętli").select_option("minimal")
-        page.locator("text=Gotowe ✓").wait_for()
+        page.locator("text=Potwierdzone ✓").wait_for()
         self.assertEqual(self.calls("relay")[-1]["name"], "loop.detect")
+        slider = page.locator("label", has_text="Przekazuj wiadomości do hopów").locator("input[type=range]").first
+        slider.evaluate("(node) => { node.value = 61; node.dispatchEvent(new Event('change')); }")
+        page.locator("text=Przekaźnik zapisał inną wartość: 60 (miało być 61).").wait_for()
         page.get_by_label("okolica").check()
         page.locator("text=Gotowe ✓").wait_for()
         self.assertEqual(self.calls("relay")[-1]["value"], "on")

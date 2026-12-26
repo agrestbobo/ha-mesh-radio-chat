@@ -323,7 +323,8 @@ async def _relay(chat: Chat, connection: websocket_api.ActiveConnection, msg: di
     elif action == "read":
         await nodes.async_relay_read(key, lambda: chat.async_relay_changed(connection.user, station))
     elif action == "set":
-        await nodes.async_relay_set(key, msg.get("name", ""), msg.get("value"))
+        result = await nodes.async_relay_set(key, msg.get("name", ""), msg.get("value"))
+        return [{**row, "result": result} if row["key"] == key else row for row in nodes.relays()]
     elif action == "region":
         await nodes.async_relay_region(key, msg.get("name", ""), str(msg.get("value", "")))
     elif action == "login":

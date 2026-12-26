@@ -85,6 +85,16 @@ def read_answer(text: str) -> str | None:
     return text[1:].strip() if text.startswith(">") else None
 
 
+def same_value(name: str, one: str, two: str) -> bool:
+    """Czy to ta sama wartość. Położenie przekaźnik podaje z inną liczbą miejsc po przecinku."""
+    if RELAY_SETTINGS[name][0] in ("int", "float"):
+        try:
+            return abs(float(one) - float(two)) < 0.0001
+        except ValueError:
+            return False
+    return one.strip() == two.strip()
+
+
 def is_error(text: str) -> bool:
     """Czy przekaźnik odmówił."""
     return bool(re.match(r"^\(?(err|error|unknown|invalid|\?\?)", text.strip(), re.IGNORECASE))
@@ -112,7 +122,7 @@ class Nodes:
         self._saved: dict[str, dict[str, Any]] = {}
         self.backups = Backups(node)
         self._lock = asyncio.Lock()
-        self._pending: tuple[str, asyncio.Future[str]] | None = None
+        self._pending: tuple[str, asyncio.Future[str], Callable[[str], bool]] | None = None
 
     async def async_start(self) -> None:
         """Wczytaj ostatnie odczyty przekaźników."""
@@ -290,17 +300,20 @@ class Nodes:
     def on_direct(self, key: str, text: str) -> bool:
         """Odpowiedź przekaźnika na polecenie. True = to nie jest wiadomość do czatu."""
         if self._pending and key and (self._pending[0].startswith(key) or key.startswith(self._pending[0])):
-            if not self._pending[1].done():
+            # Spóźniona odpowiedź na poprzednie polecenie nie może udawać tej właściwej
+            if not self._pending[1].done() and self._pending[2](text):
                 self._pending[1].set_result(text)
             return True
         # Przekaźnik nie rozmawia, więc spóźniona odpowiedź nie trafia do rozmów prywatnych
         return (self._node.contact(key) or {}).get("type") == REPEATER
 
-    async def _ask(self, key: str, command: str, answer: bool = True) -> str:
+    async def _ask(
+        self, key: str, command: str, answer: bool = True, fits: Callable[[str], bool] = lambda _text: True
+    ) -> str:
         """Wyślij polecenie i poczekaj na odpowiedź."""
         async with self._lock:
             done: asyncio.Future[str] = asyncio.get_running_loop().create_future()
-            self._pending = (key, done)
+            self._pending = (key, done, fits)
             try:
                 text = json.dumps(command, ensure_ascii=False)
                 await self._node.async_command(f'send_cmd("{key}", {text})')
@@ -358,19 +371,41 @@ class Nodes:
         answer = await self._ask(key, "region")
         self._keep(key, "regions", [] if is_error(answer) else read_regions(answer))
 
-    async def _order(self, key: str, command: str) -> str:
-        answer = await self._ask(key, command)
+    async def _order(self, key: str, command: str, fits: Callable[[str], bool] = lambda _text: True) -> str:
+        answer = await self._ask(key, command, fits=fits)
         if is_error(answer):
             raise NetworkError("refused", answer.strip()[:120])
         return answer
 
-    async def async_relay_set(self, key: str, name: str, value: Any) -> None:
-        """Zmień ustawienie i zapamiętaj je dopiero po potwierdzeniu."""
+    async def async_relay_set(self, key: str, name: str, value: Any) -> dict[str, str]:
+        """Zmień ustawienie i odczytaj je z przekaźnika. Zapamiętana zostaje wartość, którą podał."""
         self._check(key)
-        new = clean_setting(name, value)
-        await self._order(key, f"set {name} {new}")
+        new, accepted, got = clean_setting(name, value), True, None
+        try:
+            await self._order(key, f"set {name} {new}", lambda text: read_answer(text) is None)
+        except NetworkError as err:
+            if err.code != "no_reply":
+                raise
+            accepted = False  # mogła zginąć tylko odpowiedź
+        try:
+            answer = await self._ask(
+                key, f"get {name}", fits=lambda text: read_answer(text) is not None or is_error(text)
+            )
+            got = read_answer(answer)
+        except NetworkError as err:
+            if err.code != "no_reply":
+                raise
+        if got is None and not accepted:
+            raise NetworkError("unsure")
         old = self._saved.get(key, {}).get("settings", {}).get("v", {})
-        self._keep(key, "settings", {**old, name: new})
+        self._keep(key, "settings", {**old, name: new if got is None else got})
+        if got is None:
+            return {"state": "unchecked"}
+        if same_value(name, got, new):
+            return {"state": "same"}
+        if not accepted:
+            raise NetworkError("not_saved")
+        return {"state": "other", "got": got, "want": new}
 
     async def async_relay_region(self, key: str, region: str, change: str) -> None:
         """Dodaj, usuń, włącz albo wyłącz region i zapisz w przekaźniku."""

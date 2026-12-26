@@ -392,8 +392,12 @@ class Relays extends Page {
     this.shadowRoot.activeElement?.blur();
     this._draw();
     try {
-      this._merge(relay.node, await this._client.call("relay", { key: relay.key, node: relay.node, action, ...data }));
-      this._done = `${t(action === "reboot" ? "rebooting" : "doneOk")} ✓`;
+      const rows = await this._client.call("relay", { key: relay.key, node: relay.node, action, ...data });
+      const { result } = rows.find((row) => row.key === relay.key) || {};
+      this._merge(relay.node, rows.map(({ result: _result, ...row }) => row));
+      if (result?.state === "other") this._problem = `${t("setOther")}: ${result.got} (${t("setWanted")} ${result.want}).`;
+      else if (result?.state === "unchecked") this._problem = t("setUnchecked");
+      else this._done = `${t(result ? "setSame" : action === "reboot" ? "rebooting" : "doneOk")} ✓`;
     } catch (err) {
       this._problem = err?.code === "refused" ? `${t("e_refused")} ${err.message || ""}` : W.problem(err);
       await this._client.call("relays", { node: relay.node }).then((rows) => this._merge(relay.node, rows)).catch(() => {});

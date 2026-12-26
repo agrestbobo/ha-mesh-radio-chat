@@ -268,7 +268,8 @@ async def test_relay(hass, world, hass_admin_user):
     )
 
     def answer(_contact, command, *_):
-        message = {"text": f"> {command}", "pubkey_prefix": key, "path_len": 255, "txt_type": 1}
+        reply = "OK" if command.startswith("set ") else "> 20"
+        message = {"text": reply, "pubkey_prefix": key, "path_len": 255, "txt_type": 1}
         hass.loop.call_later(0.05, handle_contact_message, Event(EventType.CONTACT_MSG_RECV, message), coordinator)
         return Event(EventType.MSG_SENT, {"expected_ack": b"\x01\x02\x03\x04", "suggested_timeout": 1000})
 

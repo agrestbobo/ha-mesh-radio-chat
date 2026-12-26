@@ -93,7 +93,7 @@ export const hass = ({ admin = true, empty = false, language = "pl" } = {}) => {
     contacts: () => contacts,
     contacts_remove: ({ keys }) => { for (const key of keys) contacts.splice(contacts.findIndex((x) => x.key === key), 1); return keys.length; },
     relays: ({ node: tag }) => (location.search.includes("bezprzekaznika") ? [] : tag === "bbbbbb" ? [{ key: "dddddddddddd", name: "Maszt", hops: 2, status: fresh({ bat: 3980 }) }, { key: "eeeeeeeeeeee", name: "Szopa", hops: null }] : [relay]),
-    relay: async ({ action, ...rest }) => { await new Promise((done) => setTimeout(done, 60)); relayActions[action]?.(rest); return [relay]; },
+    relay: async ({ action, ...rest }) => { await new Promise((done) => setTimeout(done, 60)); relayActions[action]?.(rest); return [action !== "set" ? relay : { ...relay, result: rest.name === "flood.max" ? { state: "other", got: "60", want: String(rest.value) } : { state: "same" } }]; },
     messages: ({ conv, before }) => { const end = before ? data[conv].findIndex((x) => x.i === before) : data[conv].length, start = Math.max(0, end - 50); return { messages: data[conv].slice(start, end), more: start > 0 }; },
     search: ({ text, author }) => Object.entries(data).filter(([conv]) => allowed(conv)).flatMap(([conv, list]) => list.filter((x) => (author ? !x.o && x.s === text : x.m.toLowerCase().includes(text.toLowerCase()))).map((msg) => ({ conv, msg }))),
     read: ({ conv }) => { for (const key of conv ? [conv] : Object.keys(data)) read[key] = Date.now() / 1000; send(conv ? { type: "read", conv, since: read[conv] } : state()); },

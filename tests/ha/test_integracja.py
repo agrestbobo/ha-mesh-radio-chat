@@ -234,9 +234,28 @@ async def test_relay(hass, chat, hass_ws_client, hass_read_only_access_token, mo
 
     answers |= {"set tx 20": "OK", "set tx 21": "Error, bad value", "region put wlkp": "OK", "region save": "OK"}
     answers["region"] = "* F\n pl F\n  wlkp^ F\n  inny"
-    assert (await ask(admin, "relay", key=key, action="set", name="tx", value=20))["result"][0]["settings"]["v"] == {
-        "tx": "20"
-    }
+
+    async def change(name, value):
+        return await ask(admin, "relay", key=key, action="set", name=name, value=value)
+
+    # Bez odczytu po zapisie zmiana jest przyjęta, ale niesprawdzona
+    row = (await change("tx", 20))["result"][0]
+    assert (row["settings"]["v"], row["result"]) == ({"tx": "20"}, {"state": "unchecked"})
+    answers["get tx"] = "> 20"
+    assert (await change("tx", 20))["result"][0]["result"] == {"state": "same"}
+    assert "result" not in (await ask(admin, "relays"))["result"][0]
+    # Przekaźnik zapisał inaczej, na ekranie jest prawdziwa wartość
+    answers |= {"set advert.interval 61": "OK", "get advert.interval": "> 60"}
+    row = (await change("advert.interval", 61))["result"][0]
+    assert row["result"] == {"state": "other", "got": "60", "want": "61"}
+    assert row["settings"]["v"]["advert.interval"] == "60"
+    # Zginęła odpowiedź „OK”: o wyniku decyduje odczyt
+    answers["get flood.max"] = "> 10"
+    assert (await change("flood.max", 10))["result"][0]["result"] == {"state": "same"}
+    assert (await change("flood.max", 12))["error"]["code"] == "not_saved"
+    assert (await change("lat", 50.06))["error"]["code"] == "unsure"
+    answers |= {"set lon 19.940000": "OK", "get lon": "> 19.94"}
+    assert (await change("lon", 19.94))["result"][0]["result"] == {"state": "same"}
     assert (await ask(admin, "relay", key=key, action="set", name="tx", value=21))["error"]["code"] == "refused"
     for name in ("radio", "password", "freq", "prv.key"):
         assert (await ask(admin, "relay", key=key, action="set", name=name, value="1"))["error"]["code"] == "bad_value"
