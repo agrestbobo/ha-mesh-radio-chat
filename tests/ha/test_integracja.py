@@ -323,6 +323,7 @@ async def test_distance(hass, chat, hass_ws_client, monkeypatch):
     assert (kind, round(value)) == ("line", 36)
     assert await main.bot._distance("route", station, {"s": "Kolega", "h": 3}) is None
     # Cała droga od wiadomości do odpowiedzi
+    hass.config.language = "pl"
     monkeypatch.setattr("custom_components.mesh_radio_chat.bot.random.uniform", lambda _low, _high: 0)
     rule = {"id": "a", "on": True, "chats": ["mc:c:#okolica"], "words": ["test"], "answer": "{nadawca}: {odleglosc}"}
     await main.async_set_bot({"on": True, "rules": [rule]})
@@ -352,7 +353,7 @@ async def test_relay_map(hass, chat, hass_ws_client, aioclient_mock):
     assert who["found"] == [{"name": "Góra", "key": "ab1200000000", "heard": False}]
     book = hass.data["mesh_radio_chat"].book
     assert list(book.spots.values()) == [[50.0, 20.0]]
-    now = book.at + 7200
+    now = book.at + 2 * 86400
     assert not book.due(hass.data["mesh_radio_chat"].settings, now)
     kept, book.spots = book.spots, {}  # lista pobrana starszą wersją
     assert book.due(hass.data["mesh_radio_chat"].settings, now)
