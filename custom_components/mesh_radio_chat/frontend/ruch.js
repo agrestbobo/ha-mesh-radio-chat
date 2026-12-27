@@ -4,11 +4,14 @@ const W = await import(`./wspolne.js${V}`);
 const { t, el } = W;
 const HOUR = 3600, DAY = 86400;
 const KINDS = ["chat", "advert", "poll", "private", "other"];
+const TINTS = { chat: "#3987e5", advert: "#d9762b", poll: "#9085e9", private: "#1fa87a", other: "#8b929c" };
 const RANKS = ["air", "advert", "poll", "talk", "channel", "again", "way", "work"];
 
 const CSS = `${W.CSS}${W.PAGE}
 .level{display:flex;justify-content:space-between;align-items:baseline;gap:8px 16px;flex-wrap:wrap}.level b{font-size:22px;font-weight:500}
 .hours{display:flex;align-items:flex-end;gap:3px;height:96px}.hours i{flex:1;min-width:0;min-height:2px;border-radius:2px 2px 0 0;background:var(--c)}
+.hours i.mix{display:flex;flex-direction:column-reverse;overflow:hidden;gap:1px;background:none}.mix u{display:block;background:var(--t);min-height:0}
+.hue{display:inline-block;width:10px;height:10px;border-radius:3px;background:var(--t);margin-right:8px}
 .hours.days{gap:6px}.hours.month{gap:2px}.names{display:flex;gap:6px}.names span{flex:1;min-width:0;text-align:center}
 .axis{display:flex;justify-content:space-between}
 .rank{display:grid;grid-template-columns:24px minmax(0,1fr) auto;gap:4px 8px;align-items:baseline;padding:7px 0}.rank .n{text-align:right;font-variant-numeric:tabular-nums}.rank .w{overflow-wrap:anywhere}.rank .w>span{display:block}
@@ -28,6 +31,8 @@ const span = (sec) => {
   if (abs < 2 * DAY) return `${Math.round(abs / HOUR)} ${t("hoursShort")}`;
   return `${number(Math.round(abs / DAY))} ${t("u_d")}`;
 };
+const date = (at) => new Date(at * 1000).toLocaleDateString(W.locale(), { day: "2-digit", month: "2-digit" });
+const name = (at) => new Date(at * 1000).toLocaleDateString(W.locale(), { weekday: "short" });
 const time = (sec) => (sec < 60 ? `${Math.round(sec)} s` : sec < 100 * 60 ? `${number(sec / 60, sec < 600 ? 1 : 0)} min` : `${number(sec / HOUR, 1)} ${t("hoursShort")}`);
 
 // Tylko to, co naprawdę wiadomo: pewny, prawdopodobny albo nieznany
@@ -47,7 +52,7 @@ export const line = (row) => {
 };
 
 class Traffic extends HTMLElement {
-  constructor() { super(); this.attachShadow({ mode: "open" }); this._rank = "air"; this._span = "week"; this._kind = "all"; this._rows = []; this._view = "day"; this._relay = null; this._own = []; this._wide = new Set(); }
+  constructor() { super(); this.attachShadow({ mode: "open" }); this._rank = "air"; this._span = "week"; this._kind = "all"; this._rows = []; this._view = this._kindView = "day"; this._relay = null; this._own = []; this._wide = new Set(); }
 
   setup(client) { this._client = client; if (this.isConnected) this._start(); }
   connectedCallback() { if (this._client) this._start(); }
@@ -131,24 +136,36 @@ class Traffic extends HTMLElement {
       el("p", { class: "muted" }, t("tfHonest")));
   }
 
+  // Słupki wykresu: 24 godziny albo 7 lub 30 dni liczonych od północy
+  _slots(view, last) {
+    if (view === "day") return Array.from({ length: 24 }, (_, i) => ({ at: last - (23 - i) * HOUR, end: last - (22 - i) * HOUR }));
+    const midnight = new Date(last * 1000), days = view === "week" ? 7 : 30;
+    midnight.setHours(0, 0, 0, 0);
+    // Zmiana czasu: dzień miewa 23 albo 25 godzin
+    const day = (back) => { const at = new Date(midnight); at.setDate(at.getDate() - back); return at / 1000; };
+    return Array.from({ length: days }, (_, i) => ({ at: day(days - 1 - i), end: day(days - 2 - i) }));
+  }
+
+  _views(view, change) {
+    return el("div", { class: "pills" }, [["day", "tfOneDay"], ["week", "tfOneWeek"], ["month", "tfOneMonth"]].map(([id, key]) => el("button", { class: "chip", type: "button", "aria-pressed": String(id === view), onclick: () => change(id) }, t(key))));
+  }
+
+  _plot(view, label, bars, slots) {
+    return [el("div", { class: `hours${view === "week" ? " days" : view === "month" ? " month" : ""}`, role: "img", "aria-label": label }, bars),
+      view === "week" ? el("div", { class: "names muted" }, slots.map((slot) => el("span", {}, name(slot.at)))) : el("div", { class: "axis muted" }, el("span", {}, view === "day" ? W.clock(slots[0].at) : date(slots[0].at)), el("span", {}, view === "day" ? t("tfNowShort") : t("today")))];
+  }
+
   // Doba: słupek to godzina. Tydzień i miesiąc: słupek to dzień, pełny kolor to średnia, jasny to najgorsza godzina
   _chart(found, last, COLORS) {
-    const view = this._view, midnight = new Date(last * 1000), days = view === "week" ? 7 : 30;
-    midnight.setHours(0, 0, 0, 0);
-    let bars;
-    if (view === "day") bars = Array.from({ length: 24 }, (_, i) => last - (23 - i) * HOUR).map((at) => ({ at, mean: found.get(at), top: found.get(at), when: at }));
-    else bars = Array.from({ length: days }, (_, i) => {
-      const start = new Date(midnight), end = new Date(midnight);
-      start.setDate(start.getDate() - (days - 1 - i));
-      end.setDate(end.getDate() - (days - 2 - i)); // zmiana czasu: dzień miewa 23 albo 25 godzin
-      const at = start / 1000, rows = [...found].filter(([hour]) => hour >= at && hour < end / 1000);
+    const view = this._view;
+    const bars = this._slots(view, last).map(({ at, end }) => {
+      const rows = [...found].filter(([hour]) => hour >= at && hour < end);
       if (!rows.length) return { at };
       const worst = rows.reduce((one, two) => (two[1] > one[1] ? two : one));
       return { at, mean: Math.round((rows.reduce((sum, row) => sum + row[1], 0) / rows.length) * 10) / 10, top: worst[1], when: worst[0] };
     });
     const known = bars.filter((bar) => bar.top !== undefined), scale = Math.max(10, ...known.map((bar) => bar.top));
     const best = known.reduce((one, two) => (two.top > one.top ? two : one), known[0] || { top: 0, when: last });
-    const date = (at) => new Date(at * 1000).toLocaleDateString(W.locale(), { day: "2-digit", month: "2-digit" }), name = (at) => new Date(at * 1000).toLocaleDateString(W.locale(), { weekday: "short" });
     const moment = (at) => (view === "day" ? W.clock(at) : `${name(at)} ${date(at)}, ${W.clock(at)}`);
     const say = (bar) => (view === "day" ? `${W.clock(bar.at)}: ${bar.top === undefined ? t("tfNoData") : `${W.decimal(bar.top)}%`}` : `${name(bar.at)} ${date(bar.at)}: ${bar.top === undefined ? t("tfNoData") : `${t("tfMean")} ${W.decimal(bar.mean)}%, ${t("tfTop")} ${W.decimal(bar.top)}%`}`);
     const look = (bar) => {
@@ -158,9 +175,8 @@ class Traffic extends HTMLElement {
     };
     const peak = `${t("tfPeak")} ${moment(best.when)}, ${W.decimal(best.top)}%`;
     return el("div", { class: "stack" },
-      el("div", { class: "pills" }, [["day", "tfOneDay"], ["week", "tfOneWeek"], ["month", "tfOneMonth"]].map(([id, key]) => el("button", { class: "chip", type: "button", "aria-pressed": String(id === view), onclick: () => { this._view = id; this._drawCrowd(); } }, t(key)))),
-      el("div", { class: `hours${view === "week" ? " days" : view === "month" ? " month" : ""}`, role: "img", "aria-label": `${t(`tfChart_${view}`)}. ${peak}` }, bars.map((bar) => el("i", { title: say(bar), style: look(bar) }))),
-      view === "week" ? el("div", { class: "names muted" }, bars.map((bar) => el("span", {}, name(bar.at)))) : el("div", { class: "axis muted" }, el("span", {}, view === "day" ? W.clock(bars[0].at) : date(bars[0].at)), el("span", {}, view === "day" ? t("tfNowShort") : t("today"))),
+      this._views(view, (id) => { this._view = id; this._drawCrowd(); }),
+      ...this._plot(view, `${t(`tfChart_${view}`)}. ${peak}`, bars.map((bar) => el("i", { title: say(bar), style: look(bar) })), bars),
       el("p", { class: "muted" }, `${peak}.${view === "day" ? "" : ` ${t("tfChartHelp")}`}`));
   }
 
@@ -258,15 +274,26 @@ class Traffic extends HTMLElement {
 
   _bars(rows) {
     const top = Math.max(...rows.map((row) => row.value), 0.001);
-    return el("div", { class: "lines" }, rows.map(({ name, sub, value, text }, index) => el("div", { class: "rank" }, el("span", { class: "muted" }, String(index + 1)), el("span", { class: "w" }, name, sub && el("span", { class: "muted" }, sub)), el("span", { class: "n" }, text), el("i", { style: `width:${Math.max(1, Math.round((value / top) * 100))}%` }))));
+    return el("div", { class: "lines" }, rows.map(({ name, sub, value, text, tint }, index) => el("div", { class: "rank" }, el("span", { class: "muted" }, String(index + 1)), el("span", { class: "w" }, tint && el("span", { class: "hue", style: `--t:${tint};display:inline-block` }), name, sub && el("span", { class: "muted" }, sub)), el("span", { class: "n" }, text), el("i", { style: `width:${Math.max(1, Math.round((value / top) * 100))}%${tint ? `;background:${tint}` : ""}` }))));
   }
 
   _drawKinds() {
-    const from = Date.now() / 1000 - DAY, rows = this._data.hours.filter((row) => row[0] > from), sums = Object.fromEntries(KINDS.map((kind) => [kind, 0]));
-    for (const row of rows) for (const [kind, value] of Object.entries(row[4])) sums[kind] = (sums[kind] || 0) + value;
-    const total = KINDS.reduce((sum, kind) => sum + sums[kind], 0) || 1, all = rows.reduce((sum, row) => sum + row[2], 0), again = rows.reduce((sum, row) => sum + row[3], 0);
-    this._kinds.replaceChildren(el("h2", {}, t("tfKinds")), el("p", { class: "muted" }, `${t("tfKindsHelp")} ${t("tfPackets")}: ${number(all)}, ${t("tfRepeats")}: ${all ? Math.round((100 * again) / all) : 0}%.`),
-      this._bars(KINDS.map((kind) => ({ name: t(`tfk_${kind}`), value: sums[kind], text: `${Math.round((100 * sums[kind]) / total)}%` })).sort((a, b) => b.value - a.value)));
+    const view = this._kindView, slots = this._slots(view, Math.floor(Date.now() / 1000 / HOUR) * HOUR);
+    const add = (rows) => { const sums = Object.fromEntries(KINDS.map((kind) => [kind, 0])); for (const row of rows) for (const [kind, value] of Object.entries(row[4])) sums[kind] = (sums[kind] || 0) + value; return sums; };
+    const share = (sums) => { const all = KINDS.reduce((sum, kind) => sum + sums[kind], 0) || 1; return (kind) => Math.round((100 * sums[kind]) / all); };
+    const bars = slots.map(({ at, end }) => {
+      const rows = this._data.hours.filter((row) => row[0] >= at && row[0] < end);
+      return { at, rows, sums: add(rows), busy: rows.length ? rows.reduce((sum, row) => sum + row[1], 0) / rows.length : 0 };
+    });
+    const scale = Math.max(10, ...bars.map((bar) => bar.busy)), rows = bars.flatMap((bar) => bar.rows), sums = add(rows), part = share(sums);
+    const all = rows.reduce((sum, row) => sum + row[2], 0), again = rows.reduce((sum, row) => sum + row[3], 0);
+    const list = (sums) => { const one = share(sums); return KINDS.filter((kind) => sums[kind]).map((kind) => `${t(`tfk_${kind}`)} ${one(kind)}%`).join(", "); };
+    const when = (at) => (view === "day" ? W.clock(at) : `${name(at)} ${date(at)}`);
+    const draw = (bar) => el("i", { class: bar.rows.length ? "mix" : "", title: `${when(bar.at)}: ${bar.rows.length ? list(bar.sums) : t("tfNoData")}`, style: bar.rows.length ? `height:${Math.round((bar.busy / scale) * 100)}%` : "height:0;--c:var(--divider-color)" }, KINDS.map((kind) => el("u", { style: `flex:${bar.sums[kind]} 1 0;--t:${TINTS[kind]}`, hidden: !bar.sums[kind] })));
+    this._kinds.replaceChildren(el("h2", {}, t("tfKinds")),
+      el("div", { class: "stack" }, this._views(view, (id) => { this._kindView = id; this._drawKinds(); }), ...this._plot(view, `${t("tfKinds")}. ${list(sums)}`, bars.map(draw), slots)),
+      el("p", { class: "muted" }, `${t("tfKindsHelp")} ${t("tfPackets")}: ${number(all)}, ${t("tfRepeats")}: ${all ? Math.round((100 * again) / all) : 0}%.`),
+      this._bars(KINDS.map((kind) => ({ name: t(`tfk_${kind}`), sub: t(`tfd_${kind}`), value: sums[kind], text: `${part(kind)}%`, tint: TINTS[kind] })).sort((a, b) => b.value - a.value)));
   }
 
   // ---- rankingi ----
@@ -297,7 +324,7 @@ class Traffic extends HTMLElement {
     const about = () => t(this._kind === "all" ? "tfLiveHelp" : `tfd_${this._kind}`), help = el("p", { class: "muted" }, about());
     const chips = el("div", { class: "pills" }, ["all", ...KINDS].map((kind) => el("button", { class: "chip", type: "button", "aria-pressed": String(kind === this._kind), onclick: (ev) => { this._kind = kind; for (const chip of chips.children) chip.setAttribute("aria-pressed", String(chip === ev.currentTarget)); help.textContent = about(); this._drawRows(); } }, t(kind === "all" ? "all" : `tfk_${kind}`))));
     const pause = el("button", { class: "b", type: "button", "aria-pressed": "false", onclick: () => { this._paused = !this._paused; pause.textContent = t(this._paused ? "tfGo" : "tfPause"); pause.setAttribute("aria-pressed", String(!!this._paused)); if (!this._paused) this._live(); } }, t("tfPause"));
-    this._feed.replaceChildren(el("div", { class: "row" }, el("h2", {}, t("tfLive")), pause), chips, help, this._list);
+    this._feed.replaceChildren(el("div", { class: "row" }, el("h2", {}, t("tfLive")), pause), el("p", { class: "muted" }, t("tfPauseHelp")), chips, help, this._list);
     this._drawRows();
   }
 

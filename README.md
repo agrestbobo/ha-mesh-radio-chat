@@ -59,7 +59,7 @@ Meshtastic i MeshCom w tym samym czacie. Dziś działa MeshCore.
 - **Ruch w sieci** (tylko administrator, Przekaźniki → Ruch w sieci): co naprawdę dzieje się w eterze, według tego, co słyszy Twój węzeł.
   - **Cała sieć albo jeden przekaźnik:** ile pakietów przez niego przeszło, od kogo je dostaje i komu podaje, jego zegar i częstość ogłoszeń. Własny przekaźnik ma też odczyt swoich liczników.
   - **Czy jest tłok:** zajętość eteru teraz, a na wykresie doba, tydzień albo miesiąc. Po kilku dniach także zwykle najspokojniejsza godzina. Na życzenie powiadomienie, gdy zrobi się tłok.
-  - **Co zajmuje eter:** kanały, ogłoszenia, odpytywanie, wiadomości prywatne i powtórki.
+  - **Co zajmuje eter:** kanały, ogłoszenia, odpytywanie, wiadomości prywatne i powtórki, na kolorowym wykresie doby, tygodnia lub miesiąca.
   - **Rankingi po 10 za dobę i 7 dni:** kto najwięcej zajmuje eter, najczęściej się ogłasza i najwięcej odpytuje, najaktywniejsi i najruchliwsze kanały, najczęściej powtarzane, skąd i dokąd, najbardziej zapracowane przekaźniki.
   - **Na żywo:** ostatnie pakiety opisane zwykłym językiem, z wyjaśnieniem, czym jest każdy rodzaj.
   - **Warto sprawdzić:** źle ustawione zegary, przekaźniki o takim samym skrócie, zbyt częste ogłoszenia, nowi i zamilkli. Przy każdej pozycji jest liczba i pięć najważniejszych, a przycisk pokazuje resztę. Z tego powstaje raport do skopiowania dla administratorów sieci i krótka wiadomość do czatu, którą wysyłasz sam.

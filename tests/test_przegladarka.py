@@ -1224,8 +1224,16 @@ class BrowserTest(unittest.TestCase):
         self.shot("ruch-telefon")
 
     def test_traffic_chart(self):
-        """Doba, tydzień i miesiąc na jednym wykresie."""
+        """Doba, tydzień i miesiąc na obu wykresach."""
         self._traffic()
+        kinds = self.card("Co zajmuje eter")
+        for name, count in (("Doba", 24), ("Miesiąc", 30), ("Tydzień", 7)):
+            kinds.get_by_role("button", name=name, exact=True).click()
+            self.assertEqual(kinds.locator(".hours i").count(), count)
+        self.assertIn("Kanały 29%", kinds.locator(".hours i").last.get_attribute("title"))
+        self.assertEqual(kinds.locator(".hours i").last.locator("u").count(), 5)
+        kinds.locator("text=zwykle automat").wait_for()
+        self.assertEqual(self.card("Czy jest tłok").locator(".hours i").count(), 24)
         card = self.card("Czy jest tłok")
         for name, count in (("Tydzień", 7), ("Miesiąc", 30), ("Doba", 24)):
             card.get_by_role("button", name=name, exact=True).click()
