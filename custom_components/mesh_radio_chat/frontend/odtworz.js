@@ -6,8 +6,8 @@ const { MapDialog, svg, label } = await import(`./mapa.js${V}`);
 const HOUR = 3600, TRAIL = 60, SPEED = 60; // widać ostatnią minutę, a godzina trwa minutę
 
 class Replay extends MapDialog {
-  async show(client, node, first) {
-    Object.assign(this, { _client: client, _node: node, _at: HOUR });
+  async show(client, node, first, relay) {
+    Object.assign(this, { _client: client, _node: node, _at: HOUR, _relay: relay });
     const last = Math.floor(Date.now() / 1000 / HOUR) * HOUR, hours = [];
     for (let at = last; at + HOUR > first && hours.length < 24; at -= HOUR) hours.push(at);
     this._error = el("p", { class: "error", role: "alert" });
@@ -15,7 +15,8 @@ class Replay extends MapDialog {
     this._bar = el("input", { type: "range", min: 0, max: HOUR, step: 10, value: this._at, "aria-label": t("tfTime"), oninput: (ev) => { this._stop(); this._at = Number(ev.target.value); this._show(); } });
     this._button = el("button", { class: "go", type: "button", onclick: () => (this._timer ? this._stop() : this._play()) }, t("tfPlay"));
     this._count = el("p", { class: "muted" });
-    this._open(client, t("tfReplay"), t("tfReplay"), [
+    const title = `${t("tfReplay")}${relay ? `: ${relay.name}` : ""}`;
+    this._open(client, title, title, [
       el("label", { class: "stack" }, t("tfHour"), el("select", { class: "field", onchange: (ev) => this._load(Number(ev.target.value)) }, hours.map((at) => el("option", { value: at }, `${W.when(at) === W.clock(at) ? "" : `${W.when(at)}, `}${W.clock(at)}–${W.clock(at + HOUR)}`)))),
       el("div", { class: "row" }, this._button, this._clock), this._bar, this._count, this._error]);
     await this._load(last);
@@ -27,7 +28,7 @@ class Replay extends MapDialog {
     this._stop();
     this._wanted = start;
     let data;
-    try { data = await this._client.call("traffic_replay", { ...(this._node ? { node: this._node } : {}), start }); } catch (err) { this._error.textContent = W.problem(err); return; }
+    try { data = await this._client.call("traffic_replay", { ...(this._node ? { node: this._node } : {}), ...(this._relay ? { key: this._relay.key } : {}), start }); } catch (err) { this._error.textContent = W.problem(err); return; }
     if (start !== this._wanted || !this.isConnected) return;
     this._error.textContent = "";
     this._data = data;
@@ -93,8 +94,8 @@ class Replay extends MapDialog {
 }
 if (!customElements.get("mesh-radio-chat-replay")) customElements.define("mesh-radio-chat-replay", Replay);
 
-export const openReplay = (host, client, node, first) => {
+export const openReplay = (host, client, node, first, relay = null) => {
   const view = document.createElement("mesh-radio-chat-replay");
   host.append(view);
-  return view.show(client, node, first);
+  return view.show(client, node, first, relay);
 };

@@ -532,10 +532,56 @@ class BrowserTest(unittest.TestCase):
         tiles = page.locator(".tile")
         self.assertEqual(tiles.locator("b").all_text_contents(), ["Maszt", "Przekaźnik 1", "Szopa"])
         tiles.nth(2).click()
-        page.get_by_role("button", name="Ustaw zegar").click()
+        page.get_by_role("button", name="Ustaw zegar", exact=True).click()
         page.wait_for_timeout(200)
         call = self.calls("relay")[-1]
         self.assertEqual((call["key"], call["node"], call["action"]), ("eeeeeeeeeeee", "bbbbbb", "clock"))
+
+    def test_relay_clock(self):
+        """Zegar: pilnowanie, ustawienie i własny serwer czasu."""
+        self.tab_relays()
+        page = self.page
+        card = page.locator("section.card", has=page.locator("h2:text-is('Zegar')"))
+        card.locator("text=Spóźnia się o 3 min").wait_for()
+        card.get_by_label("Pilnuj zegara").check()
+        page.wait_for_timeout(150)
+        self.assertEqual(self.calls("settings")[-1]["settings"], {"clock_relays": ["000000000000"]})
+        self.shot("zegar")
+        card.get_by_role("button", name="Ustaw zegar").click()
+        card.locator("text=W porządku, sprawdzono").wait_for()
+        self.assertNotIn("value", self.calls("relay")[-1])
+        card.locator("summary").click()
+        card.locator("text=0,3 s (tempus1.gum.gov.pl").wait_for()
+        field = card.locator("input.field")
+        field.fill("192.168.1.1")
+        field.blur()
+        page.wait_for_timeout(150)
+        self.assertEqual(self.calls("settings")[-1]["settings"], {"time_server": "192.168.1.1"})
+
+    def test_relay_clock_ahead(self):
+        """Spieszy: tylko naprawa, i to po potwierdzeniu."""
+        self.tab_relays("spieszy")
+        page = self.page
+        page.locator("text=Spieszy o 2 dni").wait_for()
+        self.assertEqual(page.get_by_role("button", name="Ustaw zegar").count(), 0)
+        page.get_by_role("button", name="Napraw zegar").click()
+        page.locator("text=Przez około minutę przekaźnik nie działa").wait_for()
+        self.assertEqual(self.calls("relay"), [])
+        self.shot("zegar-naprawa")
+        page.get_by_role("button", name="Uruchomić ponownie i naprawić?").click()
+        page.locator("text=Zegar naprawiony ✓").wait_for()
+        self.assertEqual(self.calls("relay")[-1]["action"], "clock_repair")
+
+    def test_relay_clock_unsure(self):
+        """Bez serwera czasu ustawienie wymaga zgody."""
+        self.tab_relays("bezczasu")
+        page = self.page
+        page.locator("text=Serwer czasu nie odpowiada").wait_for()
+        page.get_by_role("button", name="Ustaw zegar").click()
+        self.assertEqual(self.calls("relay"), [])
+        page.get_by_role("button", name="Ustawić mimo to?").click()
+        page.locator("text=Gotowe ✓").wait_for()
+        self.assertEqual((self.calls("relay")[-1]["action"], self.calls("relay")[-1]["value"]), ("clock", 1))
 
     def test_map(self):
         self.tab_node()
@@ -1013,7 +1059,10 @@ class BrowserTest(unittest.TestCase):
         page.go_back()
         listed.wait_for()
         # Po „Zamknij” i dotknięciu obok nie zostaje pusty krok
-        for close in (lambda: page.locator("dialog button", has_text="Zamknij").click(), lambda: page.mouse.click(195, 4)):
+        for close in (
+            lambda: page.locator("dialog button", has_text="Zamknij").click(),
+            lambda: page.mouse.click(195, 4),
+        ):
             show()
             close()
             dialog.wait_for(state="detached")
@@ -1115,7 +1164,9 @@ class BrowserTest(unittest.TestCase):
         self.page.locator("button", has_text="Ruch w sieci").click()
 
     def card(self, title):
-        return self.page.locator("mesh-radio-chat-traffic section.card", has=self.page.locator(f"h2:text-is('{title}')"))
+        return self.page.locator(
+            "mesh-radio-chat-traffic section.card", has=self.page.locator(f"h2:text-is('{title}')")
+        )
 
     def test_traffic(self):
         """Ruch w sieci: tłok, rankingi, podgląd, wskazówki i powiadomienie."""
@@ -1164,6 +1215,68 @@ class BrowserTest(unittest.TestCase):
         self._traffic("dwa", 390, 844)
         self.card("Dwa węzły").locator("text=42% wspólnych pakietów").wait_for()
         self.shot("ruch-telefon")
+
+    def test_traffic_chart(self):
+        """Doba, tydzień i miesiąc na jednym wykresie."""
+        self._traffic()
+        card = self.card("Czy jest tłok")
+        for name, count in (("Tydzień", 7), ("Miesiąc", 30), ("Doba", 24)):
+            card.get_by_role("button", name=name, exact=True).click()
+            self.assertEqual(card.locator(".hours i").count(), count)
+            if name == "Tydzień":
+                self.assertIn("średnio", card.locator(".hours i").last.get_attribute("title"))
+                self.assertIn("brak danych", card.locator(".hours i").first.get_attribute("title"))
+                self.shot("ruch-tydzien")
+
+    def test_traffic_one_relay(self):
+        """Własny przekaźnik ma liczniki, cudzy tylko to, co słychać."""
+        self._traffic()
+        page = self.page
+        page.get_by_role("button", name="Przekaźnik 1", exact=True).click()
+        card = self.card("Przekaźnik 1")
+        card.locator("text=1240 (15,1%)").or_(card.locator("text=1\u00a0240 (15,1%)")).first.wait_for()
+        for text in ("wprost od nadawcy", "Twojemu węzłowi", "co ok. 12 godz.", "spóźnia się o 3 min"):
+            card.locator(f"text={text}").first.wait_for()
+        self.assertFalse(self.card("Rankingi").is_visible())
+        card.get_by_role("button", name="Odczytaj").click()
+        card.locator("text=odczytano").wait_for()
+        self.assertEqual(self.calls("relay")[-1]["action"], "status")
+        self.shot("ruch-przekaznik")
+        page.locator("button", has_text="Pokaż mapę ruchu").click()
+        page.locator("dialog .dot").first.wait_for()
+        self.assertEqual(self.calls("traffic_replay")[-1]["key"], "000000000000")
+        page.locator("dialog button", has_text="Zamknij").click()
+        page.get_by_label("Znajdź inny przekaźnik").fill("kom")
+        page.get_by_role("button", name="Komin", exact=True).click()
+        card = self.card("Komin")
+        card.locator("text=nie usłyszał żadnego pakietu").wait_for()
+        card.locator("text=Dolina").wait_for()
+        self.assertEqual(card.get_by_role("button", name="Odczytaj").count(), 0)
+        page.get_by_role("button", name="Cała sieć").click()
+        self.card("Rankingi").wait_for()
+
+    def test_traffic_for_admins(self):
+        """Raport do skopiowania i krótka wiadomość, która tylko trafia do pola."""
+        self._traffic()
+        page = self.page
+        page.evaluate("Object.defineProperty(navigator, 'clipboard', { value: undefined })")
+        page.get_by_role("button", name="Kopiuj raport dla adminów").click()
+        report = page.get_by_label("Kopiuj raport dla adminów").last.input_value()
+        for text in ("Komin (BB22): spieszy o 2 dni", "A4B1: Komin, Dolina", "Las (7C01): co ok. 2 godz."):
+            self.assertIn(text, report)
+        self.assertNotIn("Telefon Oli", report)
+        choose = page.get_by_label("Rozmowa na krótką wiadomość")
+        names = choose.locator("option").all_text_contents()
+        self.assertNotIn("Public", names)
+        choose.select_option(label="#test")
+        page.get_by_role("button", name="Przygotuj krótką wiadomość").click()
+        field = page.locator("mesh-radio-chat-conversation textarea")
+        field.wait_for()
+        self.assertEqual(
+            field.input_value(),
+            "Zegary do ustawienia: Komin +2 dni, Szopa −15 min. Ten sam kod: Komin/Dolina (A4B1).",
+        )
+        self.assertEqual(self.calls("send"), [])
 
     def test_traffic_empty(self):
         self._traffic("pusta")

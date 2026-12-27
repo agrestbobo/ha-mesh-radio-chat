@@ -53,14 +53,16 @@ Meshtastic i MeshCom w tym samym czacie. Dziś działa MeshCore.
 - **Węzły** (tylko administrator): nazwa, moc z obliczeniem mocy promieniowanej (ERP) i ostrzeżeniem o przekroczeniu limitu, pozycja (także z mapy), zegar, porządki w kontaktach, siła odbioru.
 - **Przypomnienie o kopii** (tylko administrator): czerwona kropka i napis, gdy kopia węzła z aplikacji MeshCore jest nieaktualna albo nie masz zapisanego klucza przekaźnika. Osobny wyłącznik przy każdym urządzeniu.
 - **Przekaźniki** dodane w integracji MeshCore (tylko administrator, funkcja próbna): stan, sąsiedzi, ustawienia, regiony i polecenia. Po każdej zmianie integracja odczytuje ustawienie z przekaźnika i dopiero wtedy pokazuje „Potwierdzone”. Hasło przekaźnika zostaje w MeshCore.
+- **Zegar przekaźnika** (tylko administrator): czat pokazuje, czy zegar przekaźnika jest dobry, a po włączeniu „Pilnuj zegara” sam ustawia ten, który się spóźnia o ponad 2 minuty, najwyżej raz na dobę. Najpierw porównuje zegar Home Assistanta z serwerem czasu (w Polsce wzorzec Głównego Urzędu Miar, można wpisać własny) i sprawdza zegar węzła. Gdy zegar przekaźnika spieszy, dostajesz powiadomienie i przycisk „Napraw zegar”, bo cofnięcie wymaga ponownego uruchomienia przekaźnika.
 - **Nazwy przekaźników:** czat zapamiętuje każdy usłyszany przekaźnik i uzupełnia nazwy także w starych wiadomościach. Kliknięcie nazwy lub kodu w trasie mówi, kto to. Bazę można przeszukać, wyłączyć i usunąć. Na życzenie pobiera też nazwy z [oficjalnej mapy MeshCore](https://map.meshcore.io) dla okolicy, kraju albo kraju i sąsiadów.
 - **Mapa sieci** (tylko administrator, Przekaźniki → Baza): wszystkie przekaźniki, które Twój węzeł zna z ostatniego tygodnia, na jednej mapie. Kolor mówi, jak dobrze słychać ten, który dociera wprost, które są znane tylko przez inne i które milczą ponad dobę. Można pokazać trasy z ostatniej godziny, a dotknięcie podaje odległość, siłę odbioru i „Pilnuj”.
 - **Ruch w sieci** (tylko administrator, Przekaźniki → Ruch w sieci): co naprawdę dzieje się w eterze, według tego, co słyszy Twój węzeł.
-  - **Czy jest tłok:** zajętość eteru teraz i w ostatniej dobie, a po kilku dniach także zwykle najspokojniejsza godzina. Na życzenie powiadomienie, gdy zrobi się tłok.
+  - **Cała sieć albo jeden przekaźnik:** ile pakietów przez niego przeszło, od kogo je dostaje i komu podaje, jego zegar i częstość ogłoszeń. Własny przekaźnik ma też odczyt swoich liczników.
+  - **Czy jest tłok:** zajętość eteru teraz, a na wykresie doba, tydzień albo miesiąc. Po kilku dniach także zwykle najspokojniejsza godzina. Na życzenie powiadomienie, gdy zrobi się tłok.
   - **Co zajmuje eter:** kanały, ogłoszenia, odpytywanie, wiadomości prywatne i powtórki.
   - **Rankingi po 10 za dobę i 7 dni:** kto najwięcej zajmuje eter, najczęściej się ogłasza i najwięcej odpytuje, najaktywniejsi i najruchliwsze kanały, najczęściej powtarzane, skąd i dokąd, najbardziej zapracowane przekaźniki.
   - **Na żywo:** ostatnie pakiety opisane zwykłym językiem.
-  - **Warto sprawdzić:** źle ustawione zegary, przekaźniki o takim samym skrócie, nowi i zamilkli.
+  - **Warto sprawdzić:** źle ustawione zegary, przekaźniki o takim samym skrócie, zbyt częste ogłoszenia, nowi i zamilkli. Z tego powstaje raport do skopiowania dla administratorów sieci i krótka wiadomość do czatu, którą wysyłasz sam.
   - **Odtwórz na mapie:** jak pakiety wędrowały w wybranej godzinie.
   - **Dwa węzły:** przy kilku węzłach widać, ile pakietów słyszą wspólnie.
   - **Nadawca nie zawsze jest znany:** pakiet prywatny podaje jawnie tylko pierwszy bajt klucza, więc czat pisze wtedy „prawdopodobnie” albo „nieznany”. Treści wiadomości widok nie pokazuje ani nie zapisuje.
@@ -128,7 +130,7 @@ Bot nigdy nie wykona polecenia z Public ani z kanału z `#`. Prywatnie sterują 
 
 ## Prywatność
 
-Wiadomości są w plikach Home Assistanta (`.storage/mesh_radio_chat.history`) i w jego kopiach zapasowych. Nie trafiają do żadnej usługi w internecie. Z internetem łączą się tylko dwie rzeczy: pobieranie przekaźników z map.meshcore.io (po instalacji wyłączone, położenie domu nie jest wysyłane) i podkład mapy trasy (OpenStreetMap), który pobiera sam Home Assistant 2026.9 lub nowszy, gdy otworzysz mapę. Podkład można wyłączyć i zostawić samą linię. Kanał z `#` w nazwie i Public czyta każdy w sieci radiowej.
+Wiadomości są w plikach Home Assistanta (`.storage/mesh_radio_chat.history`) i w jego kopiach zapasowych. Nie trafiają do żadnej usługi w internecie. Z internetem łączą się tylko trzy rzeczy: pytanie serwera czasu o godzinę (raz na dobę, gdy włączysz „Pilnuj zegara”, i przy sprawdzaniu lub ustawianiu zegara przekaźnika), pobieranie przekaźników z map.meshcore.io (po instalacji wyłączone, położenie domu nie jest wysyłane) i podkład mapy trasy (OpenStreetMap), który pobiera sam Home Assistant 2026.9 lub nowszy, gdy otworzysz mapę. Podkład można wyłączyć i zostawić samą linię. Kanał z `#` w nazwie i Public czyta każdy w sieci radiowej.
 
 ## Jak powstaje
 
@@ -167,7 +169,7 @@ Dwa węzły z tym samym kluczem nie mogą działać jednocześnie. Procedura wyn
 **MeshCore chat and bot for Home Assistant: write from your phone or computer, see on a map which way a message came, and control your home over the radio, even without internet.**
 
 - **Chat:** phone notifications you can reply to, delivery state, automatic retries of private messages, separate channels for each household member.
-- **Radio:** message route on a map, a map of all repeaters your node knows with signal colours, distance and range records, signal colour, range test, a watch that tells you when a repeater goes quiet, node and repeater settings, a reminder when the node backup is out of date.
+- **Radio:** message route on a map, a map of all repeaters your node knows with signal colours, distance and range records, signal colour, range test, a watch that tells you when a repeater goes quiet or its clock is wrong, a view of network traffic, node and repeater settings, a reminder when the node backup is out of date.
 - **Bot:** replies to your own phrases with hops, route, distance, SNR or any Home Assistant state. It can also control lights, heating, gates, scenes and scripts, and reports whether the command really worked. Only chosen people or a channel with a secret key can control anything, never public channels. [Rules and safety](docs/bot.en.md).
 - **Planned:** Meshtastic and MeshCom in the same chat. Only MeshCore works today.
 

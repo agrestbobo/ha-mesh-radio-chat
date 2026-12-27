@@ -899,7 +899,9 @@ class ChatTest(unittest.IsolatedAsyncioTestCase):
             traffic.add({"event_type": "EventType.RX_LOG_DATA", "payload": payload | more}, at, self.node.own["radio"])
 
         # Prawdziwa droga: zdarzenie z integracji MeshCore
-        self.node.on["raw_event"]({"event_type": "EventType.RX_LOG_DATA", "payload": {"payload_type": 3, "pkt_hash": 1}})
+        self.node.on["raw_event"](
+            {"event_type": "EventType.RX_LOG_DATA", "payload": {"payload_type": 3, "pkt_hash": 1}}
+        )
         self.assertEqual(len(traffic.live), 1)
         key = "dd44" + "5" * 60
         late = int(now - 7200).to_bytes(4, "little").hex()
@@ -953,6 +955,43 @@ class ChatTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(fresh.data(), traffic.data())
         fresh.trim(now + 40 * 86400)
         self.assertEqual((fresh.hours, fresh.parts, fresh.nodes), ({}, {}, {}))
+
+    async def test_traffic_relay(self):
+        """Ruch przez jeden przekaźnik, także po ponownym uruchomieniu."""
+        station, now = self.chat.station(), int(time.time())
+        paths = (("aa11cc33", 5), ("cc33aa11", 5), ("bb22cc33", 4))
+        for ident, (path, number) in enumerate(paths):
+            packet = {
+                "payload_type": number,
+                "pkt_hash": ident,
+                "route_typename": "FLOOD",
+                "path": path,
+                "path_len": 2,
+                "path_hash_size": 2,
+                "payload_length": 64,
+            }
+            station.traffic.add({"event_type": "RX_LOG_DATA", "payload": packet}, now, None)
+        await self.chat._save_traffic()
+        stored = json.loads(json.dumps(saved["mesh_radio_chat.traffic"]))
+        station.traffic.load(stored["nodes"][station.tag])
+        found = station.traffic.relay(self.chat, station, "aa1100000000", now + 5)
+        self.assertEqual((found["count"], found["all"]), (2, 3))
+        self.assertEqual(list(found["kinds"]), ["chat"])
+        self.assertEqual([row["who"] for row in found["before"]], [{}, {"name": "cc33"}])
+        self.assertEqual([row["who"] for row in found["after"]], [{"name": "cc33"}, {}])
+        self.assertEqual(station.traffic.relay(self.chat, station, "ff0000000000", now)["count"], 0)
+
+    async def test_traffic_adverts(self):
+        """Za częste są tylko ogłoszenia na całą sieć, liczone co najmniej przez dobę."""
+        station, now = self.chat.station(), int(time.time())
+        traffic = station.traffic
+        for number in range(30):
+            for start, route in (("aa", "FLOOD"), ("bb", "DIRECT")):
+                packet = {"payload_type": 4, "adv_key": start * 32, "adv_name": start, "adv_type": 2, "path_len": 0}
+                packet |= {"route_typename": route, "pkt_hash": f"{start}{number}"}
+                traffic.add({"event_type": "RX_LOG_DATA", "payload": packet}, now - (30 - number) * 3600, None)
+        often = traffic.shown(self.chat, station, now)["check"]["often"]
+        self.assertEqual([(row["name"], row["every"]) for row in often], [("aa", 3600)])
 
     async def test_traffic_crowd(self):
         """Tłok zgłasza się dopiero, gdy trwa, i nie częściej niż co 6 godzin."""

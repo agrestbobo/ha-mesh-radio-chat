@@ -42,7 +42,7 @@ RELAY_SETTINGS: dict[str, tuple[Any, ...]] = {
     "lat": ("float", -90, 90, None),
     "lon": ("float", -180, 180, None),
 }
-RELAY_ACTIONS = {"advert": "advert", "zerohop": "advert.zerohop", "clock": "clock sync", "reboot": "reboot"}
+RELAY_ACTIONS = {"advert": "advert", "zerohop": "advert.zerohop", "reboot": "reboot"}
 AUTO_ADD = {"all": None, "people": 0x02, "none": 0x00}  # bity typów w firmware MeshCore
 _AUTO_TYPES = 0x1E
 STATUS = ("bat", "uptime", "noise_floor", "last_rssi", "last_snr", "nb_recv", "nb_sent", "airtime", "tx_queue_len")
@@ -159,6 +159,11 @@ class Nodes:
         return {"node": node["due"] and node["remind"], "relays": any(row["due"] and row["remind"] for row in keys)}
 
     # ---- własny węzeł ----
+
+    async def async_drift(self) -> float | None:
+        """O ile sekund zegar węzła spieszy względem Home Assistanta."""
+        moment = (await self._node.async_command("get_time")).get("time")
+        return round(moment - time.time()) if isinstance(moment, int | float) else None
 
     async def async_info(self) -> dict[str, Any]:
         """Dane węzła. Tylko wybrane pola: w odpowiedziach jest też PIN Bluetooth."""
@@ -423,6 +428,11 @@ class Nodes:
         if action == "reboot":
             return await self._ask(key, RELAY_ACTIONS[action], answer=False)
         return (await self._order(key, RELAY_ACTIONS[action])).strip()[:120]
+
+    async def async_relay_text(self, key: str, command: str, answer: bool = True) -> str:
+        """Polecenie zegara. Odpowiedź ocenia moduł zegarów."""
+        self._check(key)
+        return await self._ask(key, command, answer=answer)
 
     async def async_relay_login(self, key: str) -> None:
         """Zaloguj ponownie hasłem zapisanym w integracji MeshCore, jej własnym przyciskiem."""

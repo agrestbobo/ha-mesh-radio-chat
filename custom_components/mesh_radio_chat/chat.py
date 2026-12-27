@@ -35,6 +35,7 @@ from .siec import Network
 from .stan import METER
 from .wezel import Nodes
 from .zasieg import Ranges
+from .zegar import Clocks
 
 _LOGGER = logging.getLogger(__name__)
 _SAVE_DELAY = 30
@@ -92,6 +93,7 @@ class Chat:
         self.watch = Watch(self)
         self.trials = Trials(self)
         self.copies = Copies(hass)
+        self.clocks = Clocks(self)
         self.settings: dict[str, Any] = dict(logic.DEFAULT_SETTINGS)
         self._users: dict[str, dict[str, Any]] = {}
         self._messages: dict[str, list[dict[str, Any]]] = {}
@@ -213,7 +215,8 @@ class Chat:
         traffic = await self._traffic.async_load() or {}
         for tag, station in self.stations.items():
             station.traffic = Traffic(lambda key: any(full.startswith(key) for full in self.book.heard))
-            station.traffic.load(traffic.get(tag) or {})
+            station.traffic.load((traffic.get("nodes") or {}).get(tag) or {})
+        self.clocks.load(traffic.get("clocks") or {})
         config = await self._config.async_load() or {}
         await self.copies.async_start(_without_history(config))
         self.settings = logic.load_settings(config.get("settings", {}))
@@ -245,6 +248,7 @@ class Chat:
         self._settle()
         self._trim()
         self._notifier = Notifier(self.hass, self)
+        self._traffic.async_delay_save(self._traffic_data, 2 * _HOURLY)
 
     async def async_stop(self) -> None:
         """Zapisz i odłącz."""
@@ -562,6 +566,9 @@ class Chat:
                 await self._notifier.async_crowd(station.node.node_name, round(level))
         if self.book.due(self.settings, time.time()):
             self.async_download_relays()
+        for name, off in await self.clocks.async_tick(time.time()):
+            if self._notifier:
+                await self._notifier.async_clock(name, off)
 
     @callback
     def async_download_relays(self) -> None:
@@ -659,7 +666,18 @@ class Chat:
 
     async def _save_traffic(self) -> None:
         self._traffic_at = time.time()
-        await self._traffic.async_save({tag: item.traffic.data() for tag, item in self.stations.items()})
+        await self._traffic.async_save(self._traffic_data())
+        if not self._stopped:
+            # Czekający zapis Home Assistant dokończy przy zamykaniu, więc restart niczego nie gubi
+            self._traffic.async_delay_save(self._traffic_data, 2 * _HOURLY)
+
+    def _traffic_data(self) -> dict[str, Any]:
+        nodes = {tag: item.traffic.data() for tag, item in self.stations.items()}
+        return {"nodes": nodes, "clocks": self.clocks.data()}
+
+    def relays(self, station: Station) -> list[dict[str, Any]]:
+        """Przekaźniki jednego węzła razem z ich zegarami."""
+        return [{**row, "clock": self.clocks.shown(station, row["key"])} for row in station.manager.relays()]
 
     @callback
     def _save(self) -> None:
@@ -740,7 +758,7 @@ class Chat:
     @callback
     def async_relay_changed(self, user: User, station: Station) -> None:
         """Postęp odczytu przekaźnika, tylko dla tego, kto go zaczął."""
-        self._send_user(user.id, {"type": "relay", "node": station.tag, "relays": station.manager.relays()})
+        self._send_user(user.id, {"type": "relay", "node": station.tag, "relays": self.relays(station)})
 
     @callback
     def async_reset(self, user_id: str | None = None) -> None:

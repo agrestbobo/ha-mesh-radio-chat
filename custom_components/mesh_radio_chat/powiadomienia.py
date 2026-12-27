@@ -46,6 +46,10 @@ _TEXTS = {
         "watch_text": "{} nie był słyszany od {} godz.",
         "watch_back": "Przekaźnik znów działa",
         "crowd": "Tłok w sieci",
+        "clock": "Zegar przekaźnika spieszy",
+        "clock_text": "{} spieszy o {}. Czat nie może go cofnąć sam. Naciśnij „Napraw zegar” przy przekaźniku.",
+        "clock_home": "Zegar Home Assistanta się nie zgadza",
+        "clock_home_text": "Różni się od wzorca o {}. Do poprawienia czat nie ustawia zegarów przekaźników.",
         "crowd_text": "{}: eter zajęty przez {}% czasu. Lepiej teraz nie wysyłać długich wiadomości.",
         "record_text": "{} km: {}, {}",
     },
@@ -73,6 +77,10 @@ _TEXTS = {
         "watch_text": "{} has not been heard for {} h.",
         "watch_back": "Repeater is back",
         "crowd": "The network is crowded",
+        "clock": "A repeater clock is ahead",
+        "clock_text": "{} is ahead by {}. Press Repair the clock next to the repeater.",
+        "clock_home": "The Home Assistant clock is wrong",
+        "clock_home_text": "It differs from the time standard by {}. Repeater clocks are not set until then.",
         "crowd_text": "{}: the air is busy {}% of the time. Better not send long messages now.",
         "record_text": "{} km: {}, {}",
     },
@@ -218,6 +226,22 @@ class Notifier:
         """Pilnowany przekaźnik ucichł, a bez hours: znów go słychać."""
         text = self._text("watch_text").format(name, hours) if hours else f"{name}."
         await self._async_admins(text, f"watch_{name}", "watch", self._text("watch" if hours else "watch_back"))
+
+    async def async_clock(self, name: str, off: float) -> None:
+        """Przekaźnik spieszy, a bez nazwy: zegar Home Assistanta nie zgadza się ze wzorcem."""
+        size = abs(off)
+        pl = self._hass.config.language == "pl"
+        days = "dni" if pl else "days"
+        span = f"{size:.0f} s" if size < 120 else f"{size / 60:.0f} min" if size < 7200 else f"{size / 3600:.0f} h"
+        span = f"{size / 86400:.0f} {days}" if size >= 172800 else span
+        if name:
+            await self._async_admins(
+                self._text("clock_text").format(name, span), f"clock_{name}", "clock", self._text("clock")
+            )
+        else:
+            await self._async_admins(
+                self._text("clock_home_text").format(span), "clock_home", "clock", self._text("clock_home")
+            )
 
     async def async_crowd(self, name: str, level: int) -> None:
         """Eter jest zajęty dłużej niż chwilę."""

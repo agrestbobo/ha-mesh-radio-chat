@@ -2,6 +2,7 @@
 const V = new URL(import.meta.url).search;
 const W = await import(`./wspolne.js${V}`);
 const { copyParts } = await import(`./kopia.js${V}`);
+const { clockParts } = await import(`./zegar.js${V}`);
 const { powerBox } = await import(`./moc.js${V}`);
 await import(`./baza.js${V}`);
 await import(`./ruch.js${V}`);
@@ -368,15 +369,16 @@ class Relays extends Page {
         el("div", { class: "save" }, name, el("button", { class: "b", type: "button", onclick: () => name.value.trim() && change(name.value.trim().replace(/^#/, "").toLowerCase(), "add") }, t("add"))));
     }
     body = first;
-    add(el("h3", {}, t("orders")), el("div", { class: "pills" }, el("button", { class: "b", type: "button", onclick: () => run("advert") }, t("advert")), el("button", { class: "b", type: "button", onclick: () => run("zerohop") }, t("advertNear")), el("button", { class: "b", type: "button", onclick: () => run("clock") }, t("setClock")), el("button", { class: "b", type: "button", onclick: () => run("login") }, t("login")), this._ask(t("rebootRelay"), () => run("reboot"), t("rebootSure"))), el("p", { class: "muted" }, t("loginHelp")));
+    add(el("h3", {}, t("orders")), el("div", { class: "pills" }, el("button", { class: "b", type: "button", onclick: () => run("advert") }, t("advert")), el("button", { class: "b", type: "button", onclick: () => run("zerohop") }, t("advertNear")), el("button", { class: "b", type: "button", onclick: () => run("login") }, t("login")), this._ask(t("rebootRelay"), () => run("reboot"), t("rebootSure"))), el("p", { class: "muted" }, t("loginHelp")));
 
-    const note = el("p", { class: `note ${this._problem ? "error" : "muted"}`, role: "alert" }, busy ? t("waitingRelay") : this._problem || this._done || "");
+    const note = el("p", { class: `note ${this._problem ? "error" : "muted"}`, role: "alert" }, busy ? t(this._busy === "clock_repair" ? "zgRepairing" : "waitingRelay") : this._problem || this._done || "");
     first.prepend(el("h2", {}, relay.name), el("p", { class: "muted" }, [`${t("key")} ${relay.key}`, relay.hops === null ? t("noRoute") : relay.hops ? W.hopCount(relay.hops) : t("direct"), nodes.length > 1 && `${t("viaNode")} ${nodeName(relay.node)}`].filter(Boolean).join(", ")));
     const copy = relay.copy && el("section", { class: "card parts" }, copyParts(relay.copy, async (does, value = true) => {
       this._merge(relay.node, await this._client.call("backup", { node: relay.node, key: relay.key, action: does, value }));
       this._draw();
     }, true));
-    left.replaceChildren(...[copy, first].filter(Boolean));
+    const clock = relay.clock && el("section", { class: `card parts${busy ? " busy" : ""}` }, clockParts(this._client, relay, run, (...args) => this._ask(...args)));
+    left.replaceChildren(...[copy, clock, first].filter(Boolean));
     right.replaceChildren(second, ...(third.childElementCount ? [third] : []));
     // Zawsze widoczne, bo przycisk bywa daleko od góry strony
     this._bar?.remove();
@@ -389,7 +391,7 @@ class Relays extends Page {
 
   async _run(relay, action, data) {
     if (this._busy) return false;
-    this._busy = true;
+    this._busy = action;
     this._problem = this._done = "";
     this.shadowRoot.activeElement?.blur();
     this._draw();
@@ -399,7 +401,7 @@ class Relays extends Page {
       this._merge(relay.node, rows.map(({ result: _result, ...row }) => row));
       if (result?.state === "other") this._problem = `${t("setOther")}: ${result.got} (${t("setWanted")} ${result.want}).`;
       else if (result?.state === "unchecked") this._problem = t("setUnchecked");
-      else this._done = `${t(result ? "setSame" : action === "reboot" ? "rebooting" : "doneOk")} ✓`;
+      else this._done = `${t(result ? "setSame" : action === "reboot" ? "rebooting" : action === "clock_repair" ? "zgRepaired" : "doneOk")} ✓`;
     } catch (err) {
       this._problem = err?.code === "refused" ? `${t("e_refused")} ${err.message || ""}` : W.problem(err);
       await this._client.call("relays", { node: relay.node }).then((rows) => this._merge(relay.node, rows)).catch(() => {});

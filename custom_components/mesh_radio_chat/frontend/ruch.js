@@ -9,11 +9,15 @@ const RANKS = ["air", "advert", "poll", "talk", "channel", "again", "way", "work
 const CSS = `${W.CSS}${W.PAGE}
 .level{display:flex;justify-content:space-between;align-items:baseline;gap:8px 16px;flex-wrap:wrap}.level b{font-size:22px;font-weight:500}
 .hours{display:flex;align-items:flex-end;gap:3px;height:96px}.hours i{flex:1;min-width:0;min-height:2px;border-radius:2px 2px 0 0;background:var(--c)}
+.hours.days{gap:6px}.hours.month{gap:2px}.names{display:flex;gap:6px}.names span{flex:1;min-width:0;text-align:center}
 .axis{display:flex;justify-content:space-between}
 .rank{display:grid;grid-template-columns:24px minmax(0,1fr) auto;gap:4px 8px;align-items:baseline;padding:7px 0}.rank .n{text-align:right;font-variant-numeric:tabular-nums}.rank .w{overflow-wrap:anywhere}.rank .w>span{display:block}
 .rank i{grid-column:2/4;height:4px;border-radius:2px;background:var(--primary-color)}
 .live{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:2px 10px;padding:7px 0;font-size:14px;overflow-wrap:anywhere}.live>span:last-child{text-align:right;white-space:nowrap}
 .feed{max-height:440px;overflow-y:auto}.ask{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
+.card>.sec:first-child{border-top:0;padding-top:0;margin-top:0}.target{display:flex;flex-wrap:wrap;gap:8px}.target .field{flex:1 1 180px;width:auto}
+.found{display:flex;flex-wrap:wrap;gap:8px}.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px 16px}.facts b{display:block;font-weight:500}
+textarea.field{width:100%;box-sizing:border-box;min-height:140px;padding:10px 12px;font:13px/1.4 monospace}
 .fact{padding:7px 0;overflow-wrap:anywhere}.fact .muted{display:block}`;
 
 const number = (value, digits = 0) => value.toLocaleString(W.locale(), { maximumFractionDigits: digits });
@@ -41,7 +45,7 @@ export const line = (row) => {
 };
 
 class Traffic extends HTMLElement {
-  constructor() { super(); this.attachShadow({ mode: "open" }); this._rank = "air"; this._span = "week"; this._kind = "all"; this._rows = []; }
+  constructor() { super(); this.attachShadow({ mode: "open" }); this._rank = "air"; this._span = "week"; this._kind = "all"; this._rows = []; this._view = "day"; this._relay = null; this._own = []; }
 
   setup(client) { this._client = client; if (this.isConnected) this._start(); }
   connectedCallback() { if (this._client) this._start(); }
@@ -54,13 +58,16 @@ class Traffic extends HTMLElement {
     [this._crowd, this._kinds, this._ranks, this._feed, this._check, this._pair, this._again] = Array.from({ length: 7 }, card);
     this._error = el("p", { class: "error", role: "alert" });
     this._pair.hidden = true;
-    const pick = nodes.length > 1 && el("section", { class: "card" }, el("label", { class: "stack" }, t("nmNode"), el("select", { class: "field", onchange: (ev) => { this._node = ev.target.value; this._rows = []; this._load(); this._live(); } }, nodes.map((node) => el("option", { value: node.tag, selected: node.tag === this._node }, node.name)))));
-    this.shadowRoot.replaceChildren(el("style", {}, CSS), el("main", {}, el("div", { class: "col" }, pick, this._error, this._crowd, this._kinds, this._ranks), el("div", { class: "col" }, this._feed, this._check, this._pair, this._again)));
+    this._pick = el("section", { class: "card" });
+    this._one = el("section", { class: "card", hidden: true });
+    this.shadowRoot.replaceChildren(el("style", {}, CSS), el("main", {}, el("div", { class: "col" }, this._pick, this._error, this._one, this._crowd, this._kinds, this._ranks), el("div", { class: "col" }, this._feed, this._check, this._pair, this._again)));
     this._crowd.append(el("p", { class: "muted" }, t("loading")));
     for (const part of [this._kinds, this._ranks, this._check, this._again]) part.hidden = true;
+    this._drawPick();
     this._drawFeed();
     this._load();
     this._live();
+    this._loadOwn();
     this._slow = setInterval(() => this._shown() && this._load(), 60000);
     this._fast = setInterval(() => this._shown() && !this._paused && this._live(), 4000);
   }
@@ -75,13 +82,15 @@ class Traffic extends HTMLElement {
       this._data = data;
       this._error.textContent = "";
     } catch (err) { this._error.textContent = W.problem(err); return; }
-    for (const part of [this._kinds, this._ranks, this._check, this._again]) part.hidden = !this._data.since;
+    this._hide();
+    if (this._relay) await this._loadRelay();
     this._drawCrowd();
     if (!this._data.since) return;
     this._drawKinds();
     // Odświeżenie nie może zamknąć rozwiniętej listy
     if (this.shadowRoot.activeElement?.tagName !== "SELECT") this._drawRanks();
-    this._drawCheck();
+    // Przygotowany raport albo wybrana rozmowa nie mogą zniknąć przy odświeżeniu
+    if (!this._check.contains(this.shadowRoot.activeElement)) this._drawCheck();
     this._drawPair();
     this._drawAgain();
   }
@@ -105,8 +114,6 @@ class Traffic extends HTMLElement {
     if (!since) { this._crowd.replaceChildren(...parts, el("p", {}, t("tfNothing"))); return; }
     const COLORS = ["var(--success-color,#43a047)", "var(--warning-color,#fb8c00)", "var(--error-color,#e53935)"];
     const found = new Map(hours.map((row) => [row[0], row[1]])), last = Math.floor(now / HOUR) * HOUR;
-    const day = Array.from({ length: 24 }, (_, i) => last - (23 - i) * HOUR).map((at) => [at, found.get(at)]);
-    const top = Math.max(10, ...day.map((row) => row[1] || 0)), best = day.reduce((one, two) => ((two[1] || 0) > (one[1] || 0) ? two : one));
     // Zwykła doba: średnia dla każdej godziny zegara, gdy jest z czego
     const clock = new Map();
     for (const [at, value] of hours) if (at < last) { const hour = new Date(at * 1000).getHours(); clock.set(hour, [...(clock.get(hour) || []), value]); }
@@ -115,11 +122,135 @@ class Traffic extends HTMLElement {
     const { settings } = this._client.state;
     this._crowd.replaceChildren(...parts,
       el("div", { class: "level" }, el("b", { style: busy === null ? "" : `color:${COLORS[this._level(busy)]}` }, busy === null ? t("tfListening") : t(`tfLevel${this._level(busy)}`)), el("span", { class: "muted" }, busy === null ? "" : `${t("tfNow")} ${W.decimal(busy)}% ${t("tfOfTime")}`)),
-      el("div", { class: "hours", role: "img", "aria-label": `${t("tfDay")}. ${t("tfPeak")} ${W.clock(best[0])}: ${W.decimal(best[1] || 0)}%` }, day.map(([at, value]) => el("i", { title: `${W.clock(at)}: ${value === undefined ? t("tfNoData") : `${W.decimal(value)}%`}`, style: `height:${Math.round(((value || 0) / top) * 100)}%;--c:${value === undefined ? "var(--divider-color)" : COLORS[this._level(value)]}` }))),
-      el("div", { class: "axis muted" }, el("span", {}, W.clock(day[0][0])), el("span", {}, `${t("tfPeak")} ${W.clock(best[0])}, ${W.decimal(best[1] || 0)}%`), el("span", {}, t("tfNowShort"))),
+      this._chart(found, last, COLORS),
       el("p", { class: "muted" }, usual.length >= 12 ? `${t("tfUsual")} ${text(usual[0][0])}. ${t("tfUsualBusy")} ${text(usual.at(-1)[0])}.` : t("tfLearning")),
       el("label", { class: "row" }, el("span", {}, t("tfNotify"), el("span", { class: "muted" }, el("br"), t("tfNotifyHelp"))), el("input", { class: "sw", type: "checkbox", checked: settings.traffic_notify, onchange: (ev) => this._client.call("settings", { settings: { traffic_notify: ev.target.checked } }).catch((err) => { this._error.textContent = W.problem(err); }) })),
       el("p", { class: "muted" }, t("tfHonest")));
+  }
+
+  // Doba: słupek to godzina. Tydzień i miesiąc: słupek to dzień, pełny kolor to średnia, jasny to najgorsza godzina
+  _chart(found, last, COLORS) {
+    const view = this._view, midnight = new Date(last * 1000), days = view === "week" ? 7 : 30;
+    midnight.setHours(0, 0, 0, 0);
+    let bars;
+    if (view === "day") bars = Array.from({ length: 24 }, (_, i) => last - (23 - i) * HOUR).map((at) => ({ at, mean: found.get(at), top: found.get(at), when: at }));
+    else bars = Array.from({ length: days }, (_, i) => {
+      const start = new Date(midnight), end = new Date(midnight);
+      start.setDate(start.getDate() - (days - 1 - i));
+      end.setDate(end.getDate() - (days - 2 - i)); // zmiana czasu: dzień miewa 23 albo 25 godzin
+      const at = start / 1000, rows = [...found].filter(([hour]) => hour >= at && hour < end / 1000);
+      if (!rows.length) return { at };
+      const worst = rows.reduce((one, two) => (two[1] > one[1] ? two : one));
+      return { at, mean: Math.round((rows.reduce((sum, row) => sum + row[1], 0) / rows.length) * 10) / 10, top: worst[1], when: worst[0] };
+    });
+    const known = bars.filter((bar) => bar.top !== undefined), scale = Math.max(10, ...known.map((bar) => bar.top));
+    const best = known.reduce((one, two) => (two.top > one.top ? two : one), known[0] || { top: 0, when: last });
+    const date = (at) => new Date(at * 1000).toLocaleDateString(W.locale(), { day: "2-digit", month: "2-digit" }), name = (at) => new Date(at * 1000).toLocaleDateString(W.locale(), { weekday: "short" });
+    const moment = (at) => (view === "day" ? W.clock(at) : `${name(at)} ${date(at)}, ${W.clock(at)}`);
+    const say = (bar) => (view === "day" ? `${W.clock(bar.at)}: ${bar.top === undefined ? t("tfNoData") : `${W.decimal(bar.top)}%`}` : `${name(bar.at)} ${date(bar.at)}: ${bar.top === undefined ? t("tfNoData") : `${t("tfMean")} ${W.decimal(bar.mean)}%, ${t("tfTop")} ${W.decimal(bar.top)}%`}`);
+    const look = (bar) => {
+      if (bar.top === undefined) return "height:0;--c:var(--divider-color)";
+      const color = COLORS[this._level(bar.mean)], part = Math.round((bar.mean / (bar.top || 1)) * 100);
+      return `height:${Math.round((bar.top / scale) * 100)}%;--c:${view === "day" ? color : `linear-gradient(to top,${color} ${part}%,color-mix(in srgb,${color} 35%,transparent) ${part}%)`}`;
+    };
+    const peak = `${t("tfPeak")} ${moment(best.when)}, ${W.decimal(best.top)}%`;
+    return el("div", { class: "stack" },
+      el("div", { class: "pills" }, [["day", "tfOneDay"], ["week", "tfOneWeek"], ["month", "tfOneMonth"]].map(([id, key]) => el("button", { class: "chip", type: "button", "aria-pressed": String(id === view), onclick: () => { this._view = id; this._drawCrowd(); } }, t(key)))),
+      el("div", { class: `hours${view === "week" ? " days" : view === "month" ? " month" : ""}`, role: "img", "aria-label": `${t(`tfChart_${view}`)}. ${peak}` }, bars.map((bar) => el("i", { title: say(bar), style: look(bar) }))),
+      view === "week" ? el("div", { class: "names muted" }, bars.map((bar) => el("span", {}, name(bar.at)))) : el("div", { class: "axis muted" }, el("span", {}, view === "day" ? W.clock(bars[0].at) : date(bars[0].at)), el("span", {}, view === "day" ? t("tfNowShort") : t("today"))),
+      el("p", { class: "muted" }, `${peak}.${view === "day" ? "" : ` ${t("tfChartHelp")}`}`));
+  }
+
+  // ---- wybór węzła i przekaźnika ----
+
+  _hide() {
+    const empty = !this._data?.since, one = !!this._relay;
+    this._one.hidden = !one;
+    for (const part of [this._crowd, this._feed]) part.hidden = one;
+    for (const part of [this._kinds, this._ranks, this._check]) part.hidden = one || empty;
+    this._again.hidden = empty;
+  }
+
+  async _loadOwn() {
+    const node = this._node;
+    try {
+      const rows = await this._client.call("relays", node ? { node } : {});
+      if (node !== this._node) return;
+      this._own = rows;
+      this._drawPick();
+    } catch (err) { /* bez własnych zostaje wyszukiwanie */ }
+  }
+
+  _choose(relay) {
+    this._relay = relay;
+    this._detail = null;
+    this._find = "";
+    this._drawPick();
+    this._hide();
+    if (relay) this._drawRelay();
+    this._load();
+  }
+
+  _drawPick() {
+    const { nodes } = this._client.state, relay = this._relay, own = this._own.some((row) => row.key === relay?.key);
+    const chip = (name, on, onclick) => el("button", { class: "chip", type: "button", "aria-pressed": String(on), onclick }, name);
+    const found = el("div", { class: "found" }), field = el("input", { class: "field", type: "search", placeholder: t("tfFind"), "aria-label": t("tfFind"), oninput: () => {
+      clearTimeout(this._typing);
+      this._typing = setTimeout(async () => {
+        const text = field.value.trim();
+        if (text.length < 2) { found.replaceChildren(); return; }
+        try {
+          const { rows } = await this._client.call("relay_list", { text, start: 0 });
+          if (text !== field.value.trim()) return;
+          found.replaceChildren(...(rows.length ? rows.slice(0, 8).map((row) => chip(row.name, false, () => this._choose({ key: row.key.slice(0, 12), name: row.name }))) : [el("span", { class: "muted" }, t("empty"))]));
+        } catch (err) { found.replaceChildren(el("span", { class: "error" }, W.problem(err))); }
+      }, 300);
+    } });
+    this._pick.replaceChildren(...[
+      nodes.length > 1 && W.part(t("nmNode"), el("div", { class: "pills" }, nodes.map((node) => chip(node.name, node.tag === this._node, () => { if (node.tag === this._node) return; Object.assign(this, { _node: node.tag, _rows: [], _own: [] }); this._choose(null); this._drawRows(); this._live(); this._loadOwn(); })))),
+      W.part(t("tfWhat"), el("div", { class: "pills" }, chip(t("tfAll"), !relay, () => this._choose(null)), this._own.map((row) => chip(row.name, row.key === relay?.key, () => this._choose({ key: row.key, name: row.name }))), relay && !own && chip(relay.name, true, () => {})), field, found)].filter(Boolean));
+  }
+
+  // ---- jeden przekaźnik ----
+
+  async _loadRelay() {
+    const { key } = this._relay;
+    try {
+      const detail = await this._client.call("traffic_relay", { ...(this._node ? { node: this._node } : {}), key });
+      if (key !== this._relay?.key) return;
+      this._detail = detail;
+      this._drawRelay();
+    } catch (err) { this._error.textContent = W.problem(err); }
+  }
+
+  _drawRelay() {
+    const data = this._detail, own = this._own.find((row) => row.key === this._relay.key);
+    if (!data) { this._one.replaceChildren(el("h2", {}, this._relay.name), el("p", { class: "muted" }, t("loading"))); return; }
+    const fact = (name, value) => el("span", {}, el("span", { class: "muted" }, name), el("b", {}, value));
+    const total = Object.values(data.kinds).reduce((sum, value) => sum + value, 0) || 1;
+    const list = (rows, none) => this._bars(rows.map((row) => ({ name: who(row.who) || none, value: row.v, text: number(row.v) })));
+    const { clock } = data, status = own?.status;
+    const count = own && W.part(t("tfOwn"), status ? el("div", { class: "facts" }, fact(t("received"), number(status.v.nb_recv ?? 0)), fact(t("sentCount"), number(status.v.nb_sent ?? 0)), fact(t("airtime"), status.v.uptime ? `${number((100 * (status.v.airtime || 0)) / status.v.uptime, 1)}%` : "–")) : el("p", { class: "muted" }, t("notRead")),
+      el("div", { class: "row" }, el("span", { class: "muted" }, status ? `${t("tfRead")} ${W.when(status.t)}` : ""), el("button", { class: "b", type: "button", disabled: !!this._asking, onclick: () => this._refresh() }, t(this._asking ? "waitingRelay" : status ? "refresh" : "readAll2"))));
+    this._one.replaceChildren(...[el("h2", {}, this._relay.name), el("p", { class: "muted" }, t("tfOneHelp")),
+      data.same.length > 0 && el("p", { class: "muted" }, `${t("tfOneSame")} ${data.same.join(", ")}.`),
+      el("div", { class: "facts" }, fact(t("tfThrough"), `${number(data.count)} (${data.all ? number((100 * data.count) / data.all, 1) : 0}%)`), fact(t("tfAirTime"), time(data.air)),
+        fact(t("zgTitle"), clock ? (Math.abs(clock.off) <= 120 ? t("zgGood") : `${t(clock.off > 0 ? "tfFast" : "tfSlow")} ${span(clock.off)}`) : t("tfNoData")), fact(t("tfk_advert"), data.every ? `${t("tfEvery")} ${span(data.every)}` : t("tfNoData"))),
+      count,
+      ...(data.count ? [W.part(t("tfKinds"), this._bars(KINDS.filter((kind) => data.kinds[kind]).map((kind) => ({ name: t(`tfk_${kind}`), value: data.kinds[kind], text: `${Math.round((100 * data.kinds[kind]) / total)}%` })).sort((a, b) => b.value - a.value))),
+        W.part(t("tfBefore"), list(data.before, t("tfDirect"))), W.part(t("tfAfter"), list(data.after, t("tfToMe"))),
+        data.people.length > 0 && W.part(t("tfPeople"), list(data.people, ""))] : [el("p", {}, t("tfOneNone"))])].filter(Boolean));
+    this._drawAgain();
+  }
+
+  async _refresh() {
+    const { key } = this._relay;
+    this._asking = true;
+    this._error.textContent = "";
+    this._drawRelay();
+    try { this._own = await this._client.call("relay", { ...(this._node ? { node: this._node } : {}), key, action: "status" }); } catch (err) { this._error.textContent = W.problem(err); }
+    this._asking = false;
+    if (this._relay?.key === key) this._drawRelay();
   }
 
   _bars(rows) {
@@ -173,20 +304,68 @@ class Traffic extends HTMLElement {
   // ---- warto sprawdzić ----
 
   _drawCheck() {
-    const { clock, clocks, new: fresh, quiet, same } = this._data.check;
+    const { clock, clocks, often, new: fresh, quiet, same } = this._data.check;
     const list = (title, help, rows) => W.part(title, el("p", { class: "muted" }, help), rows.length ? el("div", { class: "lines" }, rows.map(([name, text]) => el("div", { class: "fact" }, name, el("span", { class: "muted" }, text)))) : el("p", {}, t("tfFine")));
     this._check.replaceChildren(el("h2", {}, t("tfCheck")),
-      list(`${t("tfClock")}${clocks ? `: ${clocks}` : ""}`, t("tfClockHelp"), clock.map((row) => [row.name, `${t(row.off > 0 ? "tfFast" : "tfSlow")} ${span(row.off)}`])),
-      list(t("tfSame"), t("tfSameHelp"), same.map((row) => [row.names.join(", "), `${t("tfCode")} ${row.code.toUpperCase()}`])),
+      list(`${t("tfClock")}${clocks ? `: ${clocks}` : ""}`, t("tfClockHelp"), clock.slice(0, 10).map((row) => [row.name, `${t(row.off > 0 ? "tfFast" : "tfSlow")} ${span(row.off)}`])),
+      list(t("tfOften"), t("tfOftenHelp"), often.slice(0, 10).map((row) => [row.name, `${t("tfEvery")} ${span(row.every)}`])),
+      list(t("tfSame"), t("tfSameHelp"), same.slice(0, 10).map((row) => [row.names.join(", "), `${t("tfCode")} ${row.code.toUpperCase()}`])),
       list(t("tfNew"), t("tfNewHelp"), fresh.map((row) => [row.name, `${t("tfSince")} ${W.when(row.t)}`])),
-      list(t("tfQuiet"), t("tfQuietHelp"), quiet.map((row) => [row.name, `${t("rbHeardAt")} ${W.when(row.t)}`])));
+      list(t("tfQuiet"), t("tfQuietHelp"), quiet.slice(0, 10).map((row) => [row.name, `${t("rbHeardAt")} ${W.when(row.t)}`])),
+      this._forAdmins());
+  }
+
+  // ---- dla opiekunów przekaźników ----
+
+  _off(row) { return `${row.off > 0 ? "+" : "−"}${span(row.off)}`; }
+
+  _report() {
+    const { clock, often, quiet, same } = this._data.check, name = (row) => `${row.name} (${row.code.toUpperCase()})`;
+    const block = (title, rows) => (rows.length ? ["", `${title}:`, ...rows.map((row) => `- ${row}`)] : []);
+    const parts = [...block(t("tfClock"), clock.filter((row) => row.relay).map((row) => `${name(row)}: ${t(row.off > 0 ? "tfFast" : "tfSlow")} ${span(row.off)}`)),
+      ...block(t("tfSame"), same.map((row) => `${row.code.toUpperCase()}: ${row.names.join(", ")}`)),
+      ...block(t("tfOften"), often.map((row) => `${name(row)}: ${t("tfEvery")} ${span(row.every)}`)),
+      ...block(t("tfQuiet"), quiet.map((row) => `${name(row)}: ${t("rbHeardAt")} ${W.when(row.t)}`))];
+    return [`${t("tfReportTitle")} ${W.nodeName(this._client.state, this._data.node)}, ${new Date().toLocaleDateString(W.locale())}`, ...(parts.length ? parts : ["", t("tfFine")])].join("\n");
+  }
+
+  // Jedna wiadomość: najgorsze zegary i takie same kody, tyle, ile się zmieści
+  _short(conv) {
+    const { clock, same } = this._data.check, sign = this._client.state.signature;
+    const clocks = clock.filter((row) => row.relay).map((row) => `${row.name} ${this._off(row)}`), codes = same.map((row) => `${row.names.join("/")} (${row.code.toUpperCase()})`);
+    const text = () => [clocks.length && `${t("tfShortClock")}: ${clocks.join(", ")}.`, codes.length && `${t("tfShortSame")}: ${codes.join(", ")}.`].filter(Boolean).join(" ");
+    while (clocks.length + codes.length && W.bytes(sign ? `${sign} ${text()}` : text()) > conv.limit) (codes.length ? codes : clocks).pop();
+    return text();
+  }
+
+  _forAdmins() {
+    // Kanał Public jest dla wszystkich, więc takich uwag tam nie proponujemy
+    const convs = this._client.state.convs.filter((conv) => conv.writable && conv.name.toLowerCase() !== "public");
+    const note = el("p", { class: "muted", role: "status" }), place = el("div");
+    const copy = el("button", { class: "b", type: "button", onclick: async () => {
+      const text = this._report();
+      try { await navigator.clipboard.writeText(text); note.textContent = t("tfCopied"); } catch (err) { // aplikacja albo strona bez https
+        const field = el("textarea", { class: "field", readOnly: true, value: text, "aria-label": t("tfCopy") });
+        note.textContent = t("tfCopySelf");
+        place.replaceChildren(field);
+        field.focus();
+        field.select();
+      }
+    } }, t("tfCopy"));
+    const choose = el("select", { class: "field", "aria-label": t("tfShortWhere"), onchange: (ev) => { this._target = ev.target.value; } }, convs.map((conv) => el("option", { value: conv.id, selected: conv.id === this._target }, conv.name)));
+    const write = el("button", { class: "b", type: "button", onclick: () => {
+      const conv = convs.find((item) => item.id === choose.value), text = conv && this._short(conv);
+      if (!text) { note.textContent = t("tfShortNone"); return; }
+      this.dispatchEvent(new CustomEvent("mesh-radio-chat-write", { bubbles: true, composed: true, detail: { conv: conv.id, text } }));
+    } }, t("tfShort"));
+    return W.part(t("tfAdmins"), el("p", { class: "muted" }, t("tfAdminsHelp")), el("div", {}, copy), place, convs.length > 0 && el("div", { class: "target" }, choose, write), note);
   }
 
   // ---- dwa węzły ----
 
   _drawPair() {
     const { nodes } = this._client.state, { both, all } = this._data.ranks.week, others = nodes.filter((node) => node.tag !== this._data.node);
-    this._pair.hidden = !others.length;
+    this._pair.hidden = !others.length || !!this._relay;
     if (!others.length) return;
     const me = W.nodeName(this._client.state, this._data.node);
     this._pair.replaceChildren(el("h2", {}, t("tfPair")), el("p", { class: "muted" }, t("tfPairHelp")),
@@ -194,9 +373,9 @@ class Traffic extends HTMLElement {
   }
 
   _drawAgain() {
-    const { trails } = this._data;
+    const { trails } = this._data, relay = this._relay;
     this._again.replaceChildren(el("h2", {}, t("tfReplay")), el("p", { class: "muted" }, t("tfReplayHelp")),
-      trails ? el("div", {}, el("button", { class: "b", type: "button", onclick: async () => { const { openReplay } = await import(`./odtworz.js${V}`); openReplay(this.shadowRoot, this._client, this._node, trails); } }, t("tfReplayOpen"))) : el("p", {}, t("tfNothingYet")));
+      trails ? el("div", {}, el("button", { class: "b", type: "button", onclick: async () => { const { openReplay } = await import(`./odtworz.js${V}`); openReplay(this.shadowRoot, this._client, this._node, trails, relay); } }, t("tfReplayOpen"))) : el("p", {}, t("tfNothingYet")));
   }
 }
 if (!customElements.get("mesh-radio-chat-traffic")) customElements.define("mesh-radio-chat-traffic", Traffic);

@@ -434,6 +434,14 @@ class Conversation extends HTMLElement {
     this._text.focus();
   }
 
+  // Dopisz przygotowany tekst, nie kasując tego, co już jest w polu
+  write(text) {
+    this._text.value = [this._text.value.trim(), text].filter(Boolean).join(" ");
+    this._typed();
+    this._saveDraft();
+    this._text.focus();
+  }
+
   _insert(icon) {
     const { selectionStart: start, selectionEnd: end, value } = this._text;
     this._text.value = value.slice(0, start) + icon + value.slice(end);

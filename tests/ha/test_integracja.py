@@ -3,6 +3,7 @@
 import asyncio
 from datetime import timedelta
 import time
+from unittest.mock import AsyncMock
 
 from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed
 
@@ -237,6 +238,7 @@ async def test_contacts(hass, chat, hass_ws_client):
 
 async def test_relay(hass, chat, hass_ws_client, hass_read_only_access_token, monkeypatch):
     monkeypatch.setattr("custom_components.mesh_radio_chat.wezel.REPLY_TIMEOUT", 0.05)
+    monkeypatch.setattr("custom_components.mesh_radio_chat.zegar.Clocks._ready", AsyncMock())  # bez serwera czasu
     admin, user = await hass_ws_client(hass), await hass_ws_client(hass, hass_read_only_access_token)
     answers, key = hass.data["test_answers"], "aa1100000000"
     for name, data in (

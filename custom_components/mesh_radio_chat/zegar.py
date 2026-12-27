@@ -1,0 +1,268 @@
+"""Zegary: wzorzec czasu → Home Assistant → węzeł → przekaźnik.
+
+Każdy krok rusza tylko wtedy, gdy poprzedni jest dobry. Sam czat poprawia jedynie przekaźniki,
+które się spóźniają i które wybrał administrator. Cofnąć zegar można tylko z ponownym uruchomieniem
+przekaźnika, więc robi to wyłącznie przycisk.
+"""
+
+from __future__ import annotations
+
+import asyncio
+from collections.abc import Awaitable, Callable
+from datetime import UTC, datetime
+import logging
+import os
+import re
+import struct
+import time
+from typing import TYPE_CHECKING, Any
+
+from .meshcore import NetworkError
+
+if TYPE_CHECKING:
+    from .chat import Chat, Station
+
+_LOGGER = logging.getLogger(__name__)
+DAY = 86400
+LIMIT = 120  # sekund, od tylu zegar przekaźnika jest zły
+_EXACT = 5  # sekund, o tyle może się różnić Home Assistant od wzorca i węzeł od Home Assistanta
+_TRUST = 7 * DAY  # tyle starczy dobre sprawdzenie, gdy nie ma internetu
+_OLD = 7 * DAY  # starszy odczyt zegara przekaźnika już nic nie mówi
+_RETRY = 3600  # po nieudanym sprawdzeniu wzorca
+_WAIT = 4  # sekund na odpowiedź serwera czasu
+_BOOT = (45, 20, 20)  # sekund, po których przekaźnik po restarcie powinien już odpowiadać
+_RESET = 1715770351  # 15 maja 2024, na tę chwilę MeshCore zeruje zegar
+_EPOCH = 2208988800  # NTP liczy od 1900 roku
+# Tempus to urzędowy wzorzec czasu Głównego Urzędu Miar
+SERVERS = {"PL": ("tempus1.gum.gov.pl", "tempus2.gum.gov.pl", "pool.ntp.org")}
+_OTHER = ("pool.ntp.org", "time.cloudflare.com")
+
+
+class _Ask(asyncio.DatagramProtocol):
+    """Jedno pytanie do serwera czasu."""
+
+    def __init__(self) -> None:
+        self.done: asyncio.Future[tuple[bytes, float]] = asyncio.get_running_loop().create_future()
+
+    def datagram_received(self, data: bytes, _addr: Any) -> None:
+        if not self.done.done():
+            self.done.set_result((data, time.time()))
+
+    def error_received(self, exc: Exception) -> None:
+        if not self.done.done():
+            self.done.set_exception(exc)
+
+
+def read_reply(data: bytes, mark: bytes, sent: float, got: float) -> float:
+    """O ile sekund zegar Home Assistanta spieszy. Dodatnia liczba: spieszy."""
+    if len(data) < 48 or data[24:32] != mark or data[0] & 7 != 4 or not 1 <= data[1] <= 15 or data[0] >> 6 == 3:
+        raise ValueError("zła odpowiedź serwera czasu")
+    came, went = (
+        whole - _EPOCH + part / 2**32 for whole, part in (struct.unpack("!II", data[i : i + 8]) for i in (32, 40))
+    )
+    return ((sent - came) + (got - went)) / 2
+
+
+async def async_offset(server: str) -> float:
+    """Zapytaj serwer czasu (NTP)."""
+    transport, asked = await asyncio.get_running_loop().create_datagram_endpoint(_Ask, remote_addr=(server, 123))
+    try:
+        mark = os.urandom(8)
+        sent = time.time()
+        transport.sendto(b"\x23" + bytes(39) + mark)
+        async with asyncio.timeout(_WAIT):
+            data, got = await asked.done
+        return read_reply(data, mark, sent, got)
+    finally:
+        transport.close()
+
+
+def read_clock(text: str) -> float | None:
+    """Czas z odpowiedzi przekaźnika „12:05 - 27/12/2026 UTC”. Podaje tylko minuty, więc bierzemy środek."""
+    found = re.search(r"(\d{1,2}):(\d{2}) - (\d{1,2})/(\d{1,2})/(\d{4}) UTC", text)
+    if not found:
+        return None
+    hour, minute, day, month, year = map(int, found.groups())
+    try:
+        return datetime(year, month, day, hour, minute, 30, tzinfo=UTC).timestamp()
+    except ValueError:
+        return None
+
+
+class Clocks:
+    """Zegary przekaźników dodanych w integracji MeshCore."""
+
+    def __init__(self, chat: Chat, offset: Callable[[str], Awaitable[float]] = async_offset) -> None:
+        """Przygotuj pamięć."""
+        self._chat = chat
+        self._offset = offset
+        self.home: dict[str, Any] = {}  # sprawdzenie Home Assistanta: at, off, server, tried
+        self.rows: dict[str, dict[str, Any]] = {}  # przekaźnik: at, off, asked, did, told, why
+        self._lock = asyncio.Lock()
+
+    def load(self, data: dict[str, Any]) -> None:
+        """Z zapisanego pliku."""
+        self.home, self.rows = data.get("home") or {}, data.get("rows") or {}
+
+    def data(self) -> dict[str, Any]:
+        """Do zapisu."""
+        return {"home": self.home, "rows": self.rows}
+
+    # ---- Home Assistant ----
+
+    def _servers(self) -> tuple[str, ...]:
+        if own := self._chat.settings["time_server"]:
+            return (own,)
+        return SERVERS.get(self._chat.hass.config.country, _OTHER)
+
+    async def async_home(self, now: float, force: bool = False) -> str:
+        """Czy czas Home Assistanta zgadza się ze wzorcem: ok, wrong albo unsure."""
+        wait = _RETRY if self.home.get("failed") else DAY
+        if force or not 0 <= now - self.home.get("tried", 0) < wait:
+            self.home |= {"tried": now, "failed": True}
+            for server in self._servers():
+                try:
+                    off = await self._offset(server)
+                except (OSError, TimeoutError, ValueError) as err:
+                    _LOGGER.debug("Serwer czasu %s: %s", server, err)
+                    continue
+                self.home |= {"at": now, "off": round(off, 1), "server": server, "failed": False}
+                break
+        return self.state(now)
+
+    def state(self, now: float) -> str:
+        """Wynik ostatniego sprawdzenia."""
+        if not 0 <= now - self.home.get("at", 0) <= _TRUST:
+            return "unsure"
+        return "ok" if abs(self.home["off"]) <= _EXACT else "wrong"
+
+    # ---- przekaźniki ----
+
+    def reading(self, station: Station, key: str) -> tuple[float, float] | None:
+        """Ostatnio poznana różnica i kiedy: z ogłoszenia albo z odpowiedzi."""
+        row, found = self.rows.get(key, {}), station.traffic.nodes.get(key)
+        best = (row["off"], row["at"]) if "at" in row else None
+        if found and found[4] and (best is None or found[3] > best[1]):
+            best = (found[5], found[3])
+        return best
+
+    def shown(self, station: Station, key: str) -> dict[str, Any]:
+        """Do karty „Zegar”."""
+        row, now, found = self.rows.get(key, {}), time.time(), self.reading(station, key)
+        return {
+            "on": key in self._chat.settings["clock_relays"],
+            "off": found[0] if found else None,
+            "at": found[1] if found else None,
+            "did": row.get("did"),
+            "why": row.get("why", ""),
+            "bad": bool(found) and abs(found[0]) > LIMIT,
+            "ahead": bool(found) and found[0] > LIMIT,
+            "home": {"state": self.state(now), **{key: self.home.get(key) for key in ("at", "off", "server", "tried")}},
+        }
+
+    def _row(self, key: str) -> dict[str, Any]:
+        return self.rows.setdefault(key, {})
+
+    async def _ready(self, station: Station, force: bool) -> None:
+        """Czy czas, który dostanie przekaźnik, będzie dobry."""
+        state = await self.async_home(time.time())
+        if state == "wrong" or (state == "unsure" and not force):
+            raise NetworkError("clock_home" if state == "wrong" else "clock_unsure")
+        # Przekaźnik dostaje czas węzła, a nie Home Assistanta
+        drift = await station.manager.async_drift()
+        if drift is not None and abs(drift) > _EXACT:
+            try:
+                await station.manager.async_set("clock", None)
+            except NetworkError as err:
+                _LOGGER.debug("Zegar węzła: %s", err)
+            drift = await station.manager.async_drift()
+        if drift is None or abs(drift) > _EXACT:
+            raise NetworkError("clock_node")
+
+    async def async_ask(self, station: Station, key: str) -> None:
+        """Zapytaj przekaźnik o czas przez radio."""
+        row = self._row(key)
+        row["asked"] = time.time()
+        moment = read_clock(await station.manager.async_relay_text(key, "clock"))
+        if moment is None:
+            raise NetworkError("no_reply")
+        off = round(moment - time.time())
+        # Odpowiedź ma tylko minuty, więc mniejszej różnicy nie widać
+        row |= {"off": 0 if abs(off) <= 60 else off, "at": time.time()}
+
+    async def _sync(self, station: Station, key: str) -> None:
+        answer = await station.manager.async_relay_text(key, "clock sync")
+        if not answer.strip().upper().startswith("OK"):
+            raise NetworkError("clock_ahead" if "backward" in answer.lower() else "refused", answer.strip()[:120])
+        self._row(key).update({"off": 0, "at": time.time(), "why": ""})
+
+    async def async_set(self, station: Station, key: str, force: bool = False) -> None:
+        """Ustaw zegar, który się spóźnia."""
+        async with self._lock:
+            await self._ready(station, force)
+            self._row(key)["did"] = time.time()
+            await self._sync(station, key)
+
+    async def async_repair(self, station: Station, key: str, force: bool = False) -> None:
+        """Wyzeruj zegar, uruchom przekaźnik ponownie i ustaw go od nowa. Tylko z przycisku."""
+        async with self._lock:
+            await self._ready(station, force)
+            row = self._row(key)
+            await station.manager.async_relay_text(key, "clkreboot", answer=False)
+            # Gdyby dalej się nie udało, wiadomo już, że się spóźnia, a nie spieszy
+            row |= {"did": time.time(), "off": round(_RESET - time.time()), "at": time.time(), "why": "clock_reset"}
+            for number, wait in enumerate(_BOOT, 1):
+                await asyncio.sleep(wait)
+                try:
+                    await self._sync(station, key)
+                    return
+                except NetworkError as err:
+                    if number == len(_BOOT):
+                        raise NetworkError("clock_reset") from err
+
+    async def async_tick(self, now: float) -> list[tuple[str, float | None]]:
+        """Co 10 minut. Zwraca to, o czym trzeba powiedzieć: nazwa i różnica, a „” to Home Assistant."""
+        chosen, news = self._chat.settings["clock_relays"], []
+        self.rows = {key: row for key, row in self.rows.items() if key in chosen or now - row.get("at", now) < 30 * DAY}
+        if not chosen:
+            return []
+        state = await self.async_home(now)
+        if state == "wrong" and not self.home.get("told"):
+            news.append(("", self.home["off"]))
+        if state != "unsure":
+            self.home["told"] = state == "wrong"
+        for station in self._chat.stations.values():
+            if not station.node.online or self._lock.locked():
+                continue
+            for relay in station.manager.relays():
+                if relay["key"] in chosen and (off := await self._watch(station, relay["key"], now, state)):
+                    news.append((relay["name"], off))
+        return news
+
+    async def _watch(self, station: Station, key: str, now: float, state: str) -> float | None:
+        """Jeden przekaźnik. Zwraca różnicę, gdy zegar spieszy i trzeba o tym powiedzieć."""
+        row, found = self._row(key), self.reading(station, key)
+        if (found is None or now - found[1] > _OLD) and now - row.get("asked", 0) > _OLD:
+            try:
+                await self.async_ask(station, key)
+            except NetworkError as err:
+                _LOGGER.debug("Zegar przekaźnika %s: %s", key, err)
+            found = self.reading(station, key)
+        # Bez pewnego czasu Home Assistanta nie wiadomo, kto się myli
+        if found is None or now - found[1] > _OLD or state != "ok":
+            return None
+        if abs(found[0]) <= LIMIT:
+            row.pop("told", None)
+            row["why"] = ""
+            return None
+        if found[0] > 0:
+            told, row["told"] = row.get("told"), True
+            return None if told else found[0]
+        if now - row.get("did", 0) > DAY:
+            row["did"] = now
+            try:
+                await self.async_set(station, key)
+            except NetworkError as err:
+                row["why"] = err.code
+                _LOGGER.debug("Zegar przekaźnika %s: %s", key, err)
+        return None

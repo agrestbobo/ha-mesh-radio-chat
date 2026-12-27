@@ -26,6 +26,8 @@ _CLOCK = 300  # sekund, o tyle może się mylić zegar
 _NEW, _QUIET, _FORGET = 7 * DAY, 2 * DAY, 30 * DAY
 _NODES = 3000
 _ADVERT, _TRACE = 4, 9
+_LISTED = 30  # pozycji w raporcie dla administratorów
+_OFTEN, _ENOUGH = 6 * HOUR, 6  # ogłoszenia częstsze niż co 6 godzin, policzone z co najmniej 6
 _RELAYS = (2, 3)
 _KINDS = {0: "poll", 1: "poll", 7: "poll", 2: "private", 4: "advert", 5: "chat", 6: "chat"}
 RANKS = ("air", "advert", "poll", "talk", "channel", "work", "way")
@@ -52,7 +54,7 @@ class Traffic:
         self.parts: dict[str, dict[str, Any]] = {}
         self.nodes: dict[str, list[Any]] = {}  # klucz: nazwa, rodzaj, pierwszy raz, ostatnio, ogłoszeń, zegar, nowy
         self.live: deque[dict[str, Any]] = deque(maxlen=_LIVE)
-        self.trails: deque[tuple[float, tuple[str, ...]]] = deque(maxlen=_TRAILS)
+        self.trails: deque[list[Any]] = deque(maxlen=_TRAILS)  # kiedy, trasa, rodzaj, kto, sekund w eterze
         self.recent: dict[Any, list[Any]] = {}  # pakiet: kiedy, ile razy, opis
         self._air: deque[tuple[float, float]] = deque()
         self._count = 0
@@ -92,12 +94,12 @@ class Traffic:
             for code in set(relays):
                 self._rank("work", f"f:{code}", now)
             self._rank("way", f"{relays[0]}>{relays[-1]}", now)
-            self.trails.append((now, tuple(relays)))
+            self.trails.append([round(now, 1), " ".join(relays), kind, who, round(spent, 3)])
         elif flood and not path and who and who[0] in "kr":
             self._rank("air", who, now, spent)
         if fresh:
             if number == _ADVERT:
-                self._advert(packet, who, now)
+                self._advert(packet, who, now, flood)
             elif number in (0, 7) and who:
                 self._rank("poll", who, now)
             elif number in (5, 6):
@@ -152,7 +154,7 @@ class Traffic:
         code = str(packet.get("chan_hash") or Traffic._body(packet)[:2])
         return f"#:{name}" if name else f"?:{code}"
 
-    def _advert(self, packet: dict[str, Any], who: str, now: float) -> None:
+    def _advert(self, packet: dict[str, Any], who: str, now: float, flood: bool) -> None:
         if not who:
             return
         key, body = who[2:], self._body(packet)
@@ -168,7 +170,8 @@ class Traffic:
             row[5] = round(int(sent) - now)
         except (KeyError, TypeError, ValueError):
             pass
-        self._rank("advert", who, now)
+        if flood:
+            self._rank("advert", who, now)  # ogłoszenie tylko dla sąsiadów nie obciąża sieci
 
     def _part(self, now: float) -> dict[str, Any]:
         return self.parts.setdefault(str(int(now // _PART)), {"again": [], "both": {}, "all": 0})
@@ -220,12 +223,19 @@ class Traffic:
 
     def data(self) -> dict[str, Any]:
         """Do zapisu."""
-        return {"since": self.since, "hours": self.hours, "parts": self.parts, "nodes": self.nodes}
+        return {
+            "since": self.since,
+            "hours": self.hours,
+            "parts": self.parts,
+            "nodes": self.nodes,
+            "trails": list(self.trails),
+        }
 
     def load(self, data: dict[str, Any]) -> None:
         """Z zapisanego pliku."""
         self.since = data.get("since") or 0
         self.hours, self.parts, self.nodes = data.get("hours") or {}, data.get("parts") or {}, data.get("nodes") or {}
+        self.trails = deque(data.get("trails") or [], maxlen=_TRAILS)
 
     # ---- pokazywanie ----
 
@@ -298,14 +308,23 @@ class Traffic:
     def _check(self, chat: Chat, station: Station, now: float) -> dict[str, Any]:
         """Zegary, nowi, zamilkli i takie same skróty."""
         rows = [(key, row) for key, row in self.nodes.items() if row[0]]
-        clock = [{"name": row[0], "off": row[5]} for _key, row in rows if abs(row[5]) > _CLOCK and now - row[3] < _NEW]
+        clock = [
+            {"name": row[0], "code": key[:4], "off": row[5], "relay": row[1] in _RELAYS}
+            for key, row in rows
+            if abs(row[5]) > _CLOCK and now - row[3] < _NEW
+        ]
+        often = [
+            {"name": row[0], "code": key[:4], "every": every}
+            for key, row in rows
+            if row[1] in _RELAYS and (every := self._every(key, now)) and every < _OFTEN
+        ]
         new = [{"name": row[0], "t": row[2]} for _key, row in rows if row[6] and now - row[2] < _NEW]
 
         def last(key: str, row: list[Any]) -> float:
             return max(row[3], *(station.network.seen.get(key[:size], 0) for size in (4, 6, 8)))
 
         quiet = [
-            {"name": row[0], "t": last(key, row)}
+            {"name": row[0], "code": key[:4], "t": last(key, row)}
             for key, row in rows
             if row[1] in _RELAYS and row[4] >= 3 and now - last(key, row) > _QUIET
         ]
@@ -315,12 +334,69 @@ class Traffic:
                 codes.setdefault(key[:4], set()).add(name)
         same = [{"code": code, "names": sorted(found)[:4]} for code, found in codes.items() if len(found) > 1]
         return {
-            "clock": sorted(clock, key=lambda row: -abs(row["off"]))[:_TOP],
+            "clock": sorted(clock, key=lambda row: -abs(row["off"]))[:_LISTED],
             "clocks": len(clock),
+            "often": sorted(often, key=lambda row: row["every"])[:_LISTED],
             "new": sorted(new, key=lambda row: -row["t"])[:_TOP],
-            "quiet": sorted(quiet, key=lambda row: -row["t"])[:_TOP],
-            "same": sorted(same, key=lambda row: row["code"])[:_TOP],
+            "quiet": sorted(quiet, key=lambda row: -row["t"])[:_LISTED],
+            "same": sorted(same, key=lambda row: row["code"])[:_LISTED],
         }
+
+    def _every(self, key: str, now: float) -> float | None:
+        """Co ile sekund urządzenie się ogłasza, średnio z ostatniego tygodnia."""
+        oldest, row = now // _PART - _PARTS["week"], self.nodes.get(key)
+        count = sum(part.get("advert", {}).get(f"k:{key}", 0) for n, part in self.parts.items() if int(n) > oldest)
+        if not row or count < _ENOUGH:
+            return None
+        lasted = now - max(self.since, row[2], (oldest + 1) * _PART)
+        return round(lasted / count) if lasted >= DAY else None
+
+    def relay(self, chat: Chat, station: Station, key: str, now: float) -> dict[str, Any]:
+        """Co z ostatniej doby przeszło przez jeden przekaźnik."""
+        names, row = Names(chat, station, self), self.nodes.get(key[:12])
+        kinds: Counter[str] = Counter()
+        before: Counter[str] = Counter()
+        after: Counter[str] = Counter()
+        people: Counter[str] = Counter()
+        count = total = 0
+        spent = 0.0
+        for _at, text, kind, who, air in self._day(now):
+            total += 1
+            path = text.split()
+            found = [n for n, code in enumerate(path) if key.startswith(code)]
+            if not found:
+                continue
+            count += 1
+            spent += air
+            kinds[kind] += air
+            if who:
+                people[who] += 1
+            first, last = found[0], found[-1]
+            # Pierwszy w trasie usłyszał samego nadawcę, ostatni podał pakiet węzłowi
+            before[f"f:{path[first - 1]}" if first else ""] += 1
+            after[f"f:{path[last + 1]}" if last + 1 < len(path) else ""] += 1
+
+        def best(table: Counter[str]) -> list[dict[str, Any]]:
+            return [{"who": names.who(code) if code else {}, "v": value} for code, value in table.most_common(5)]
+
+        heard = chat.book.heard.items()
+        same = {about[0] for full, about in heard if full[:4] == key[:4] and full[:12] != key[:12]}
+        return {
+            "count": count,
+            "all": total,
+            "air": round(spent),
+            "kinds": {kind: round(value, 1) for kind, value in kinds.items()},
+            "before": best(before),
+            "after": best(after),
+            "people": best(people),
+            # Kod w trasie bywa wspólny, wtedy liczą się pakiety wszystkich
+            "same": sorted(same)[:4],
+            "clock": {"off": row[5], "t": row[3]} if row and row[4] else None,
+            "every": self._every(key[:12], now),
+        }
+
+    def _day(self, now: float) -> list[list[Any]]:
+        return [row for row in self.trails if now - row[0] <= DAY]
 
     def latest(self, chat: Chat, station: Station, after: int) -> list[dict[str, Any]]:
         """Pakiety nowsze niż podany, od najnowszego."""
@@ -333,9 +409,11 @@ class Traffic:
             if row["id"] > after
         ]
 
-    def replay(self, chat: Chat, station: Station, start: float) -> dict[str, Any]:
-        """Trasy z jednej godziny: przekaźniki z położeniem i kolejne pakiety."""
-        rows = [(at, path) for at, path in self.trails if start <= at < start + HOUR]
+    def replay(self, chat: Chat, station: Station, start: float, relay: str = "") -> dict[str, Any]:
+        """Trasy z jednej godziny: przekaźniki z położeniem i kolejne pakiety. relay: tylko przez ten jeden."""
+        rows = [(row[0], row[1].split()) for row in self.trails if start <= row[0] < start + HOUR]
+        if relay:
+            rows = [(at, path) for at, path in rows if any(relay.startswith(code) for code in path)]
         keys = {code: chat.book.only(code) for _at, path in rows for code in path}
         spots = {key: spot for key in keys.values() if key and (spot := chat.book.place(key))}
         me = station.node.place

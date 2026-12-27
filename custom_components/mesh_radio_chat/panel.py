@@ -26,6 +26,7 @@ _FILES = f"/{DOMAIN}_files"
 _CONV = vol.All(str, vol.Match(r"^mc:[cd]:."), vol.Length(max=90))
 _ID = vol.All(str, vol.Length(max=20))
 _NODE = {vol.Optional("node"): vol.All(str, vol.Length(max=12))}
+CLOCK = ("clock", "clock_ask", "clock_repair")
 _KEY = vol.All(str, vol.Match(r"^[0-9a-f]{12}$"))
 
 
@@ -285,7 +286,7 @@ async def _backup(chat: Chat, connection: websocket_api.ActiveConnection, msg: d
     if msg["action"] != "show":
         await manager.async_backup(msg["action"], msg["value"], key)
         chat.async_reset()
-    return manager.backups.shown() if key is None else manager.relays()
+    return manager.backups.shown() if key is None else chat.relays(chat.station(msg.get("node")))
 
 
 @_command("contacts", _NODE, admin=True)
@@ -304,14 +305,16 @@ async def _contacts_remove(chat: Chat, connection: websocket_api.ActiveConnectio
 
 @_command("relays", _NODE, admin=True)
 async def _relays(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
-    return chat.station(msg.get("node")).manager.relays()
+    return chat.relays(chat.station(msg.get("node")))
 
 
 @_command(
     "relay",
     {
         vol.Required("key"): _KEY,
-        vol.Required("action"): vol.In(("status", "neighbours", "read", "set", "region", "login", *RELAY_ACTIONS)),
+        vol.Required("action"): vol.In(
+            ("status", "neighbours", "read", "set", "region", "login", *CLOCK, *RELAY_ACTIONS)
+        ),
         vol.Optional("name"): vol.All(str, vol.Length(max=40)),
         vol.Optional("value"): vol.Any(str, int, float),
         **_NODE,
@@ -329,14 +332,21 @@ async def _relay(chat: Chat, connection: websocket_api.ActiveConnection, msg: di
         await nodes.async_relay_read(key, lambda: chat.async_relay_changed(connection.user, station))
     elif action == "set":
         result = await nodes.async_relay_set(key, msg.get("name", ""), msg.get("value"))
-        return [{**row, "result": result} if row["key"] == key else row for row in nodes.relays()]
+        return [{**row, "result": result} if row["key"] == key else row for row in chat.relays(station)]
     elif action == "region":
         await nodes.async_relay_region(key, msg.get("name", ""), str(msg.get("value", "")))
     elif action == "login":
         await nodes.async_relay_login(key)
+    elif action == "clock_ask":
+        await chat.clocks.async_home(time.time(), True)
+        await chat.clocks.async_ask(station, key)
+    elif action in CLOCK:
+        # value = 1: administrator wie, że czasu Home Assistanta nie dało się sprawdzić
+        run = chat.clocks.async_set if action == "clock" else chat.clocks.async_repair
+        await run(station, key, bool(msg.get("value")))
     else:
         await nodes.async_relay_do(key, action)
-    return nodes.relays()
+    return chat.relays(station)
 
 
 @_command("bot", admin=True)
@@ -387,11 +397,18 @@ async def _traffic_live(chat: Chat, connection: websocket_api.ActiveConnection, 
     return station.traffic.latest(chat, station, msg["after"])
 
 
-@_command("traffic_replay", {**_NODE, vol.Required("start"): vol.Coerce(float)}, admin=True)
+@_command("traffic_relay", {**_NODE, vol.Required("key"): _KEY}, admin=True)
+async def _traffic_relay(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
+    """Ruch przez jeden przekaźnik."""
+    station = chat.station(msg.get("node"))
+    return station.traffic.relay(chat, station, msg["key"], time.time())
+
+
+@_command("traffic_replay", {**_NODE, vol.Required("start"): vol.Coerce(float), vol.Optional("key"): _KEY}, admin=True)
 async def _traffic_replay(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
     """Trasy z jednej godziny do odtworzenia na mapie."""
     station = chat.station(msg.get("node"))
-    return station.traffic.replay(chat, station, msg["start"])
+    return station.traffic.replay(chat, station, msg["start"], msg.get("key", ""))
 
 
 @_command("network", _NODE, admin=True)

@@ -40,6 +40,8 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "records_skip": [],
     "records_notify": False,
     "traffic_notify": False,
+    "clock_relays": [],  # przekaźniki, których zegara pilnuje czat
+    "time_server": "",
     "watch": {},  # przekaźnik: po ilu godzinach ciszy powiadomić
 }
 RANGES = {
@@ -298,6 +300,12 @@ def clean_settings(old: dict[str, Any], change: dict[str, Any]) -> dict[str, Any
             new[key] = max(low, min(high, int(change[key])))
     if "hidden_accounts" in change:
         new["hidden_accounts"] = _names(change["hidden_accounts"], 200)
+    if "clock_relays" in change:
+        new["clock_relays"] = _names(change["clock_relays"])
+    if isinstance(change.get("time_server"), str):
+        # Nazwa albo adres serwera czasu, nic więcej
+        server = change["time_server"].strip()[:100]
+        new["time_server"] = server if re.fullmatch(r"[A-Za-z0-9.:-]*", server) else new["time_server"]
     if "small" in change:
         new["small"] = _names(change["small"])
     if change.get("relay_every") in ("day", "week", "month", "manual"):
