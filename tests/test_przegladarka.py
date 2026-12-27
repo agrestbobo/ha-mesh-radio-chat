@@ -57,6 +57,9 @@ class BrowserTest(unittest.TestCase):
         if SHOTS:
             self.page.screenshot(path=SHOTS / f"{name}.png")
 
+    def section(self, name):
+        self.page.locator(".secs>button", has_text=name).first.click()
+
     def calls(self, name):
         return self.page.evaluate("n => window.hass.calls.filter(c => c[0] === n).map(c => c[1])", name)
 
@@ -83,6 +86,7 @@ class BrowserTest(unittest.TestCase):
         self.page.locator(".more", has_text="3 hopy").locator("text=4 hopy").wait_for()
         self.shot("powtorki")
         self.page.get_by_role("tab", name="Ustawienia").click()
+        self.section("Rozmowy")
         card = self.page.locator("section.card", has=self.page.locator("h2:text-is('Rozmowy prywatne')"))
         card.locator("input[type=range]").fill("1")
         card.locator("input.sw").click()
@@ -236,12 +240,15 @@ class BrowserTest(unittest.TestCase):
     def test_settings(self):
         self.open()
         self.page.get_by_role("tab", name="Ustawienia").click()
-        # Najpierw wspólne. Przy koncie nie ma niczego, co dotyczy wszystkich
-        self.page.locator("text=Dotyczy wszystkich kont.").wait_for()
-        self.assertTrue(self.page.locator("h2", has_text="Historia").is_visible())
+        # Najpierw konto, z którego ktoś patrzy
+        self.page.get_by_role("button", name="Robert", exact=True).wait_for()
+        self.assertEqual(self.page.get_by_role("button", name="Robert", exact=True).get_attribute("aria-pressed"), "true")
         self.shot("ustawienia")
+        for name in ("Kanały", "Rozmowy", "Historia", "Integracja", "Konta"):
+            self.section(name)
+            self.assertEqual(self.page.locator(".secs>.in:visible").count(), 1)
+            self.shot(f"ustawienia-{name}")
         self.page.get_by_role("button", name="Ala", exact=True).click()
-        self.assertEqual(self.page.locator("h2").all_text_contents(), ["Ala"])
         self.shot("ustawienia-konto")
         self.page.locator("label.row", has_text="#okolica").locator("input").check()
         self.page.wait_for_timeout(100)
@@ -251,11 +258,30 @@ class BrowserTest(unittest.TestCase):
         self.page.get_by_label("Telefon do powiadomień").select_option("mobile_app_telefon_ali")
         self.page.wait_for_timeout(100)
         self.assertEqual(self.calls("settings")[-1]["settings"]["accounts"]["ala"]["phone"], "mobile_app_telefon_ali")
-        self.page.get_by_role("button", name="Wspólne", exact=True).click()
+        # Odświeżenie danych nie zamyka sekcji ani nie zmienia osoby
+        self.assertEqual(self.page.get_by_role("button", name="Ala", exact=True).get_attribute("aria-pressed"), "true")
+        self.section("Kanały")
         self.page.locator("input[placeholder*='#krakow']").fill("Nowy")
         self.page.get_by_role("button", name="Dodaj", exact=True).click()
         self.page.locator("text=W węźle nie ma miejsca").wait_for()
         self.assertEqual(self.calls("node"), [{"action": "add_channel", "name": "#nowy"}])
+
+    def test_settings_on_phone(self):
+        self.open("", 390, 800)
+        self.page.get_by_role("tab", name="Ustawienia").click()
+        self.page.locator(".secs.tight").wait_for()
+        shown = self.page.locator(".secs>.in:visible")
+        self.assertEqual(shown.count(), 0)
+        self.assertEqual(self.page.locator(".secs>button[aria-expanded=true]").count(), 0)
+        self.shot("ustawienia-telefon")
+        self.section("Kanały")
+        self.assertEqual(shown.count(), 1)
+        self.shot("ustawienia-telefon-kanaly")
+        self.section("Konta")
+        self.assertEqual(shown.count(), 1)
+        self.assertTrue(self.page.get_by_role("button", name="Ala", exact=True).is_visible())
+        self.section("Konta")
+        self.assertEqual(shown.count(), 0)
 
     def test_relay_base(self):
         self.open("", 1280, 1100)
@@ -434,7 +460,8 @@ class BrowserTest(unittest.TestCase):
     def test_history_scale(self):
         self.open()
         self.page.get_by_role("tab", name="Ustawienia").click()
-        card = self.page.locator(".card", has=self.page.get_by_role("heading", name="Historia"))
+        self.section("Historia")
+        card = self.page.locator(".secs>.in:visible")
         ranges = card.locator("input").evaluate_all("list => list.map((x) => [x.min, x.max, x.value])")
         self.assertEqual(
             ranges, [["1", "24", "6"], ["50", "1000", "200"], ["50", "1000", "100"], ["50", "1000", "1000"]]
@@ -745,6 +772,7 @@ class BrowserTest(unittest.TestCase):
     def test_copies(self):
         self.open("", 1280, 1100)
         self.page.get_by_role("tab", name="Ustawienia").click()
+        self.section("Integracja")
         self.page.locator("text=wersja 0.5.0").wait_for()
         self.page.locator("text=poprzednia wersja").wait_for()
         self.shot("kopia")
@@ -945,7 +973,8 @@ class BrowserTest(unittest.TestCase):
         self.page.get_by_role("button", name="Wróć do listy").click()
         self.assertTrue(self.item("Rodzina").is_visible())
         self.page.get_by_role("tab", name="Ustawienia").click()
-        self.page.locator("text=Dotyczy wszystkich kont.").wait_for()
+        self.section("Rozmowy")
+        self.page.get_by_label("Kanał alarmowy").wait_for()
         self.shot("telefon_ustawienia")
 
     def test_empty_and_english(self):
@@ -1534,6 +1563,7 @@ class BrowserTest(unittest.TestCase):
                 self.page.locator("nav button", has_text="Ustawienia").click()
             else:
                 self.page.locator("nav button", has_text="Ustawienia").last.click()
+            self.section("Integracja")
             head = self.page.locator("summary", has_text="Stan integracji")
             head.wait_for()
             self.assertEqual(self.calls("usage"), [])

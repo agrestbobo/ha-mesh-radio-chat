@@ -1,13 +1,14 @@
 // Zakładka „Ustawienia”, tylko dla administratora. Każda zmiana zapisuje się od razu.
 const V = new URL(import.meta.url).search;
 const W = await import(`./wspolne.js${V}`);
+const { sections, SECTIONS_CSS } = await import(`./sekcje.js${V}`);
 const { t, el } = W;
 
 const CSS = `${W.CSS}${W.PAGE}
 .channel{display:grid;grid-template-columns:minmax(0,1fr) 120px auto;align-items:center;gap:12px;min-height:52px}.channel span{overflow-wrap:anywhere}
 .channel label{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--secondary-text-color)}
-.who{max-width:1240px;margin:0 auto;padding:16px 16px 0;display:flex;flex-direction:column;gap:8px}main.one{grid-template-columns:minmax(0,620px);justify-content:start}
-.add{display:flex;gap:8px}@media(max-width:480px){.channel{grid-template-columns:minmax(0,1fr) 110px}.channel label{grid-column:1/-1}}`;
+main{display:block}.card>.sec:first-child{border:0;padding-top:0;margin-top:0}.in>.pills{align-items:center;margin-bottom:16px}.error:not(:empty){margin-bottom:12px}
+.add{display:flex;gap:8px}@media(max-width:480px){.channel{grid-template-columns:minmax(0,1fr) 110px}.channel label{grid-column:1/-1}}${SECTIONS_CSS}`;
 
 // Jeden wspólny wykres: linie przekaźników na tle progów, pod spodem legenda od najsilniejszego
 const COLORS = ["#2196f3", "#ba68c8", "#ff7043", "#00bcd4", "#90a4ae"];
@@ -80,7 +81,9 @@ class Settings extends HTMLElement {
   _start() {
     this._stop ||= this._client.listen((event) => {
       // Nie przerysowujemy pod palcami osoby, która właśnie coś wpisuje
-      if (event.type === "state" && !this.shadowRoot.activeElement?.matches("input:not([type=checkbox]),select")) this._load();
+      if (event.type !== "state") return;
+      if (!this.shadowRoot.activeElement?.matches("input:not([type=checkbox]),select")) this._load();
+      else this._states();
     });
     this._load();
   }
@@ -112,9 +115,32 @@ class Settings extends HTMLElement {
   _draw() {
     if (!this._client.state?.settings) return;
     this._note = el("p", { class: "error", role: "alert" });
-    this.shadowRoot.replaceChildren(el("style", {}, CSS), this._who(), this._account ? el("main", { class: "one" }, el("div", { class: "col" }, this._access(), this._note)) : el("main", {},
-      el("div", { class: "col" }, this._alarm(), this._direct(), this._history()),
-      el("div", { class: "col" }, this._channels(), this._copiesCard(), this._usageCard(), this._note)));
+    // Na początku konto, z którego ktoś patrzy
+    this._account ||= this._accounts.find((item) => item.id === this._client.state.user.id) || this._accounts[0] || null;
+    this._list = sections([
+      { id: "accounts", name: t("secAccounts"), body: this._account ? [this._who(), this._access()] : [] },
+      { id: "channels", name: t("secChannels"), body: [this._channels()] },
+      { id: "talks", name: t("secTalks"), body: [this._alarm(), this._direct()] },
+      { id: "history", name: t("history"), body: [this._history()] },
+      { id: "integration", name: t("secIntegration"), body: [this._copiesCard(), el("div", { class: "sec", style: "margin-top:16px" }, this._usageCard())] },
+    ], { open: this._open, onopen: (id) => { this._open = id; } });
+    this._states();
+    this.shadowRoot.replaceChildren(el("style", {}, CSS), el("main", {}, this._note, this._list.root));
+  }
+
+  // Krótki stan pod nazwą sekcji
+  _states() {
+    const { settings } = this, pl = W.locale() === "pl", say = this._list?.status;
+    if (!say || !settings) return;
+    const count = (n, one, few, many) => `${n} ${n === 1 ? one : pl && n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? few : many}`;
+    const hidden = this._accounts.filter((item) => settings.hidden_accounts.includes(item.id)).length;
+    const channels = this._client.state.convs.filter((conv) => !conv.private && conv.writable), region = channels.filter((conv) => conv.region).length;
+    say("accounts", `${count(this._accounts.length, t("stAccount"), t("stAccounts"), t("stAccountsMany"))}${hidden ? `, ${t("stHidden")}: ${hidden}` : ""}`);
+    say("channels", `${count(channels.length, t("stChannel"), t("stChannels"), t("stChannelsMany"))}${region ? `, ${t("stRegion")}: ${region}` : ""}`);
+    say("talks", `${settings.alarm ? `${t("stAlarm")}: ${settings.alarm}` : t("stNoAlarm")}, ${count(settings.tries, t("stTry"), t("stTries"), t("stTriesMany"))}`);
+    say("history", count(settings.months, t("stMonth"), t("stMonths"), t("stMonthsMany")));
+    const version = new URL(import.meta.url).searchParams.get("v");
+    say("integration", version ? `${t("copyVersion")} ${version}` : "");
   }
 
   // Liczy się dopiero po rozwinięciu
@@ -132,14 +158,12 @@ class Settings extends HTMLElement {
     return box;
   }
 
-  // Ustawienia wspólne osobno od ustawień kont, żeby nie wyglądały na czyjeś
   _who() {
     const hidden = this.settings.hidden_accounts, count = this._accounts.filter((item) => hidden.includes(item.id)).length;
     const shown = this._accounts.filter((item) => this._all || item === this._account || !hidden.includes(item.id));
     const chip = (item, name) => el("button", { class: "chip", type: "button", "aria-pressed": String(item === this._account), onclick: () => { this._account = item; this._draw(); } }, name);
-    return el("div", { class: "who" }, el("div", { class: "pills" }, chip(null, t("shared")), shown.map((item) => chip(item, item.name)),
-      count > 0 && el("button", { class: "link", type: "button", onclick: () => { this._all = !this._all; this._draw(); } }, this._all ? t("lessAccounts") : `${t("moreAccounts")} (${count})`)),
-    !this._account && el("p", { class: "muted" }, t("sharedHelp")));
+    return el("div", { class: "pills" }, shown.map((item) => chip(item, item.name)),
+      count > 0 && el("button", { class: "link", type: "button", onclick: () => { this._all = !this._all; this._draw(); } }, this._all ? t("lessAccounts") : `${t("moreAccounts")} (${count})`));
   }
 
   _access() {
@@ -160,7 +184,7 @@ class Settings extends HTMLElement {
       if (!isHidden && !this._all) this._account = null;
       this._draw();
     };
-    return el("section", { class: "card" }, el("h2", {}, account.name),
+    return el("section", { class: "card" },
       W.part(t("sPermissions"), account.admin ? el("p", { class: "muted" }, t("adminAll")) : el("div", { class: "lines" }, channels.map((conv) => {
         const on = account.channels.includes(conv.name);
         return el("label", { class: "row" }, el("span", {}, conv.name, conv.public && el("span", { class: "muted" }, el("br"), t("everyone"))),
@@ -184,7 +208,7 @@ class Settings extends HTMLElement {
     const { settings } = this;
     const channels = this._client.state.convs.filter((conv) => !conv.private && conv.writable);
     const name = el("input", { class: "field", placeholder: t("channelName"), "aria-label": t("channelName"), maxLength: 31 });
-    return el("section", { class: "card" }, el("h2", {}, t("channels")), el("p", { class: "muted" }, t("regionHelp")),
+    return el("section", { class: "card" }, el("h2", {}, t("regionsTitle")), el("p", { class: "muted" }, t("regionHelp")),
       el("div", { class: "lines" }, channels.map((conv) => el("div", { class: "channel" }, el("span", {}, conv.name),
         this._region(conv.region, `${t("region")}: ${conv.name}`, (region) => this._save({ regions: { ...settings.regions, [conv.name]: region } })),
         el("label", { title: t("smallHelp") }, el("input", { type: "checkbox", checked: conv.small, onchange: (ev) => this._save({ small: ev.target.checked ? [...settings.small, conv.name] : settings.small.filter((item) => item !== conv.name) }) }), t("small"))))),
@@ -242,7 +266,7 @@ class Settings extends HTMLElement {
   }
 
   _history() {
-    return el("section", { class: "card" }, el("h2", {}, t("history")),
+    return el("section", { class: "card" },
       this._slider("months", t("months"), t("monthsUnit"), 1, 24, 1, 6),
       // Jedna skala, żeby różnice było widać po samym położeniu suwaków
       W.part(t("limits"), el("div", { class: "split" }, [["limit", "limit", 200], ["limit_small", "limitSmall", 100], ["limit_direct", "limitDirect", 1000]].map(([key, label, normal]) => this._slider(key, t(label), "", 50, 1000, 50, normal)))),

@@ -72,8 +72,8 @@ Meshtastic i MeshCom w tym samym czacie. Dziś działa MeshCore.
 - **Próba zasięgu** (tylko administrator, zakładka Węzły): kilka krótkich wiadomości i porównanie, które przekaźniki je powtórzyły, np. przed i po zmianie anteny. Nigdy na Public.
 - **Rekordy zasięgu** (tylko administrator, Przekaźniki → Baza): najdłuższa droga dnia, miesiąca i wszech czasów. Liczą się tylko trasy ze wszystkimi znanymi przekaźnikami.
 - **Bot** (tylko administrator, po instalacji wyłączony): własne reguły „słowo → odpowiedź” na wybranych kanałach i w wiadomościach prywatnych. W odpowiedzi mogą być nadawca, hopy, trasa, przybliżona odległość, SNR i stan z Home Assistanta. Każda reguła ma limity i podgląd, a dziennik pokazuje, co bot zrobił i czego nie wysłał.
-- **Stan integracji** (tylko administrator, Ustawienia): ile zajmuje miejsca, ile pracuje procesor, jak długo się uruchamia, ile ma wiadomości i przekaźników. Przycisk **Kopiuj** przygotuje dane do zgłoszenia, bez nazw, treści i położeń.
-- **Kopia ustawień:** przed każdą nową wersją czat sam zachowuje ustawienia, konta i reguły bota. Dwie ostatnie kopie przywrócisz w Ustawieniach.
+- **Stan integracji** (tylko administrator, Ustawienia → Integracja): ile zajmuje miejsca, ile pracuje procesor, jak długo się uruchamia, ile ma wiadomości i przekaźników. Przycisk **Kopiuj** przygotuje dane do zgłoszenia, bez nazw, treści i położeń.
+- **Kopia ustawień:** przed każdą nową wersją czat sam zachowuje ustawienia, konta i reguły bota. Dwie ostatnie kopie przywrócisz w Ustawienia → Integracja.
 - **Trzy karty na dashboard:** nowe wiadomości, rozmowa, węzeł i radio. Karta nowych wiadomości pokazuje osobno kanały z liczbą nowych i ostatnie wiadomości. Gdy nic nowego nie ma, może się schować albo zostać z napisem „Brak nowych wiadomości”. Podczas startu karty mówią, że trwa uruchamianie Home Assistanta. Przy dashboardach w plikach YAML dodaj zasób `/mesh_radio_chat_karta/karty.js`, typ `module`.
 
 - **Sterowanie domem przez radio:** przy pierwszym otwarciu bota wybierasz tryb: tylko odpowiada, steruje ostrożnie albo bez ograniczeń. Bot odpisuje, czy urządzenie naprawdę zmieniło stan.
@@ -100,7 +100,7 @@ Zakres i kolejność prac: [docs/zakres.md](docs/zakres.md).
 ### Pierwsze ustawienia
 
 1. **Ustawienia → Urządzenia oraz usługi → Dodaj integrację → Mesh Radio Chat + Bot** i wybierz węzeł.
-2. W menu bocznym otwórz **Czat radiowy**, a w nim **Ustawienia**, wybierz konto domownika i zaznacz mu kanały.
+2. W menu bocznym otwórz **Czat radiowy**, a w nim **Ustawienia → Konta**, wybierz konto domownika i zaznacz mu kanały.
 
 **Aktualizacja:** po nowej wersji uruchom ponownie Home Assistanta. Otwarte strony odświeżą się same. Gdy ktoś coś pisze albo jest w ustawieniach, zobaczy pasek z przyciskiem „Odśwież”.
 
