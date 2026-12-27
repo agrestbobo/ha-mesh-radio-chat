@@ -981,6 +981,25 @@ class ChatTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([row["who"] for row in found["after"]], [{"name": "cc33"}, {}])
         self.assertEqual(station.traffic.relay(self.chat, station, "ff0000000000", now)["count"], 0)
 
+    async def test_traffic_month(self):
+        """Kawałki starsze niż tydzień łączą się w dni i zostają przez miesiąc."""
+        station, start = self.chat.station(), 1_800_000_000 // 86400 * 86400
+        traffic = station.traffic
+        for hour in (1, 7, 13):
+            packet = {"payload_type": 4, "adv_key": "aa" * 32, "adv_name": "Wieża", "route_typename": "FLOOD"}
+            packet |= {"pkt_hash": hour, "path_len": 0}
+            traffic.add({"event_type": "RX_LOG_DATA", "payload": packet}, start + hour * 3600, None)
+        later = start + 9 * 86400
+        traffic.trim(later)
+        self.assertEqual((traffic.parts, len(traffic.days)), ({}, 1))
+        traffic.load(json.loads(json.dumps(traffic.data())))
+        traffic.trim(later)
+        ranks = traffic.shown(self.chat, station, later)["ranks"]
+        self.assertEqual([ranks[span]["advert"] for span in ("day", "week")], [[], []])
+        self.assertEqual([row["v"] for row in ranks["month"]["advert"]], [3])
+        traffic.trim(start + 31 * 86400)
+        self.assertEqual(traffic.days, {})
+
     async def test_traffic_adverts(self):
         """Za częste są tylko ogłoszenia na całą sieć, liczone co najmniej przez dobę."""
         station, now = self.chat.station(), int(time.time())

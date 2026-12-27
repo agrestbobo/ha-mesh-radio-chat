@@ -18,7 +18,7 @@ const CSS = `${W.CSS}${W.PAGE}
 .rank{display:grid;grid-template-columns:24px minmax(0,1fr) auto;gap:4px 8px;align-items:baseline;padding:7px 0}.rank .n{text-align:right;font-variant-numeric:tabular-nums}.rank .w{overflow-wrap:anywhere}.rank .w>span{display:block}
 .rank i{grid-column:2/4;height:4px;border-radius:2px;background:var(--primary-color)}
 .live{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:2px 10px;padding:7px 0;font-size:14px;overflow-wrap:anywhere}.live>span:last-child{text-align:right;white-space:nowrap}
-.feed{max-height:440px;overflow-y:auto}.ask{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
+.feed{max-height:440px;overflow-y:auto}
 .card>.sec:first-child{border-top:0;padding-top:0;margin-top:0}.target{display:flex;flex-wrap:wrap;gap:8px}.target .field{flex:1 1 180px;width:auto}
 .found{display:flex;flex-wrap:wrap;gap:8px}.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px 16px}.facts b{display:block;font-weight:500}
 textarea.field{width:100%;box-sizing:border-box;min-height:140px;padding:10px 12px;font:13px/1.4 monospace}
@@ -53,7 +53,7 @@ export const line = (row) => {
 };
 
 class Traffic extends HTMLElement {
-  constructor() { super(); this.attachShadow({ mode: "open" }); this._rank = "air"; this._span = "week"; this._kind = "all"; this._rows = []; this._view = this._kindView = "day"; this._relay = null; this._own = []; this._wide = new Set(); }
+  constructor() { super(); this.attachShadow({ mode: "open" }); this._rank = "air"; this._span = "day"; this._kind = "all"; this._rows = []; this._view = this._kindView = "day"; this._relay = null; this._own = []; this._wide = new Set(); }
 
   setup(client) { this._client = client; if (this.isConnected) this._start(); }
   connectedCallback() { if (this._client) this._start(); }
@@ -300,7 +300,7 @@ class Traffic extends HTMLElement {
   // ---- rankingi ----
 
   _drawRanks() {
-    const list = this._data.ranks[this._span][this._rank], period = Math.min(this._span === "day" ? DAY : 7 * DAY, Math.max(HOUR, Date.now() / 1000 - this._data.since)), { from, heard } = this._data.ranks[this._span];
+    const list = this._data.ranks[this._span][this._rank], { from, heard } = this._data.ranks[this._span], period = Math.max(HOUR, Date.now() / 1000 - from);
     const area = (row) => `${row.area ? `${t("tfNear")} ` : ""}${row.name}`;
     const rows = list.map((row) => {
       const value = row.v;
@@ -310,9 +310,8 @@ class Traffic extends HTMLElement {
       const every = this._rank === "advert" && value > 1 && `${t("tfEvery")} ${span(period / value)}`;
       return { name: who(row.who), sub: every, value, text: this._rank === "air" ? `${heard ? number((100 * value) / heard, 1) : 0}% · ${time(value)}` : `${number(value)}${this._rank === "talk" ? "" : "×"}` };
     });
-    const select = (value, options, change, label) => el("select", { class: "field", "aria-label": label, onchange: (ev) => { change(ev.target.value); this._drawRanks(); } }, options.map(([id, name]) => el("option", { value: id, selected: id === value }, name)));
-    this._ranks.replaceChildren(el("h2", {}, t("tfRanks")),
-      el("div", { class: "ask" }, select(this._rank, RANKS.map((id) => [id, t(`tfr_${id}`)]), (id) => { this._rank = id; }, t("tfRanks")), select(this._span, [["week", t("tfWeek")], ["day", t("tfOneDay")]], (id) => { this._span = id; }, t("tfPeriod"))),
+    this._ranks.replaceChildren(el("h2", {}, t("tfRanks")), this._views(this._span, (id) => { this._span = id; this._drawRanks(); }),
+      el("select", { class: "field", "aria-label": t("tfRanks"), onchange: (ev) => { this._rank = ev.target.value; this._drawRanks(); } }, RANKS.map((id) => el("option", { value: id, selected: id === this._rank }, t(`tfr_${id}`)))),
       el("p", { class: "muted" }, t(`tfh_${this._rank}`)),
       el("p", { class: "muted" }, `${t("tfSinceWhen")} ${W.when(from) === W.clock(from) ? "" : `${W.when(from)}, `}${W.clock(from)}.${this._rank === "air" ? ` ${t("tfHeardAll")} ${time(heard)} ${t("tfWithin")} ${span(Date.now() / 1000 - from)}`.replace(/\.?$/, ".") : ""}`),
       rows.length ? this._bars(rows) : el("p", {}, t("tfNothingYet")));

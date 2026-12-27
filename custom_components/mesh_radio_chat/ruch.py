@@ -20,7 +20,7 @@ _NOW = 600  # sekund, z tylu liczy się „teraz”
 _SAME = 600  # sekund, w których wracają powtórki tego samego pakietu
 _HOURS = 30 * 24  # tyle godzin zostają sumy
 _PART = 6 * HOUR  # rankingi zbierają się w kawałkach, żeby doba przesuwała się z czasem
-_PARTS = {"day": 4, "week": 28}
+_PARTS = {"day": 4, "week": 28, "month": 120}
 _TOP, _KEPT, _PAIRS = 10, 80, 200  # pozycji w rankingu i ile zostaje w jednym kawałku
 _LIVE, _TRAILS = 200, 20000
 _CLOCK = 300  # sekund, o tyle może się mylić zegar
@@ -53,6 +53,7 @@ class Traffic:
         self.started = 0.0  # pierwszy pakiet po uruchomieniu
         self.hours: dict[str, dict[str, Any]] = {}
         self.parts: dict[str, dict[str, Any]] = {}
+        self.days: dict[str, dict[str, Any]] = {}  # starsze niż tydzień, zsumowane w dni
         self.nodes: dict[str, list[Any]] = {}  # klucz: nazwa, rodzaj, pierwszy raz, ostatnio, ogłoszeń, zegar, nowy
         self.live: deque[dict[str, Any]] = deque(maxlen=_LIVE)
         self.trails: deque[list[Any]] = deque(maxlen=_TRAILS)  # kiedy, trasa, rodzaj, kto, sekund w eterze
@@ -208,19 +209,37 @@ class Traffic:
         """Zostaw tyle, ile widać w Czacie."""
         self.hours = {hour: row for hour, row in self.hours.items() if int(hour) > now // HOUR - _HOURS}
         oldest = now // _PART - _PARTS["week"]
-        self.parts = {part: row for part, row in self.parts.items() if int(part) > oldest}
+        for part in sorted((part for part in self.parts if int(part) <= oldest), key=int):
+            self._summarize(str(int(part) * _PART // DAY), self.parts.pop(part))
+        self.days = {day: row for day, row in self.days.items() if int(day) > now // DAY - 30}
         for part, row in self.parts.items():
             if int(part) == now // _PART:
                 continue
-            for name in RANKS:
-                most = _PAIRS if name == "way" else _KEPT
-                if len(row.get(name, {})) > most:
-                    row[name] = dict(sorted(row[name].items(), key=lambda item: -item[1])[:most])
+            self._best(row)
         while self.trails and now - self.trails[0][0] > DAY:
             self.trails.popleft()
         self.nodes = {key: row for key, row in self.nodes.items() if now - row[3] <= _FORGET}
         if len(self.nodes) > _NODES:
             self.nodes = dict(sorted(self.nodes.items(), key=lambda item: -item[1][3])[:_NODES])
+
+    @staticmethod
+    def _best(row: dict[str, Any]) -> None:
+        """Zostaw początek każdego rankingu."""
+        for name in RANKS:
+            most = _PAIRS if name == "way" else _KEPT
+            if len(row.get(name, {})) > most:
+                row[name] = dict(sorted(row[name].items(), key=lambda item: -item[1])[:most])
+
+    def _summarize(self, day: str, part: dict[str, Any]) -> None:
+        """Dołóż kawałek starszy niż tydzień do sumy jego dnia."""
+        row = self.days.setdefault(day, {"again": [], "both": {}, "all": 0})
+        for name in (*RANKS, "both"):
+            table = row.setdefault(name, {})
+            for key, value in part.get(name, {}).items():
+                table[key] = round(table.get(key, 0) + value, 3)
+        row["all"] += part["all"]
+        row["again"] = sorted([*row["again"], *part["again"]], key=lambda item: -item[0])[:_TOP]
+        self._best(row)
 
     def data(self) -> dict[str, Any]:
         """Do zapisu."""
@@ -228,6 +247,7 @@ class Traffic:
             "since": self.since,
             "hours": self.hours,
             "parts": self.parts,
+            "days": self.days,
             "nodes": self.nodes,
             "trails": list(self.trails),
         }
@@ -236,6 +256,7 @@ class Traffic:
         """Z zapisanego pliku."""
         self.since = data.get("since") or 0
         self.hours, self.parts, self.nodes = data.get("hours") or {}, data.get("parts") or {}, data.get("nodes") or {}
+        self.days = data.get("days") or {}
         self.trails = deque(data.get("trails") or [], maxlen=_TRAILS)
 
     # ---- pokazywanie ----
@@ -260,6 +281,8 @@ class Traffic:
     def _sums(self, span: str, now: float) -> dict[str, Any]:
         oldest = now // _PART - _PARTS[span]
         parts = [row for part, row in self.parts.items() if int(part) > oldest]
+        if span == "month":
+            parts += self.days.values()
         sums: dict[str, Any] = {name: Counter() for name in RANKS}
         for part in parts:
             for name in RANKS:
