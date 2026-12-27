@@ -906,6 +906,19 @@ class BrowserTest(unittest.TestCase):
         self.open("pusty&domownik&jezyk=en")
         self.assertGreaterEqual(self.page.locator("text=You have no access to any channel yet").count(), 1)
 
+    def test_cards_before_start(self):
+        self.open("karty&start", 1280, 500)
+        first = self.page.locator("mesh-radio-chat-conversation-card")
+        first.locator("text=Trwa uruchamianie Home Assistant").wait_for()
+        self.shot("karty-start")
+        state = "(change) => document.querySelectorAll('.karty > *').forEach((card) => { card.hass = window.hass = Object.assign(window.hass, { config: { ...hass.config, ...change } }); })"
+        self.page.evaluate(state, {"state": "RUNNING"})
+        first.locator("text=Integracja się nie wczytała").wait_for()
+        self.page.evaluate(state, {"components": ["mesh_radio_chat"]})
+        self.page.locator("text=Siła odbioru").wait_for()
+        self.assertEqual(self.page.locator("text=Trwa uruchamianie").count(), 0)
+        self.assertTrue(self.page.locator("mesh-radio-chat-new-card").is_visible())
+
     def test_cards(self):
         self.open("karty", 1280, 700)
         self.page.locator("text=Siła odbioru").wait_for()

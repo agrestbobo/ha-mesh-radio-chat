@@ -20,6 +20,7 @@ from .meshcore import NetworkError
 from .powiadomienia import phones
 from .stan import METER, async_usage
 from .wezel import RELAY_ACTIONS
+from .zasob import async_serve_card
 
 _FILES = f"/{DOMAIN}_files"
 _CONV = vol.All(str, vol.Match(r"^mc:[cd]:."), vol.Length(max=90))
@@ -34,6 +35,7 @@ async def async_setup_panel(hass: HomeAssistant) -> None:
     await hass.http.async_register_static_paths([StaticPathConfig(_FILES, str(path), False)])
     for script in ("karty", "odswiez"):
         frontend.add_extra_js_url(hass, f"{_FILES}/{script}.js?v={VERSION}")
+    await async_serve_card(hass)
     for command in (
         _version,
         _usage,

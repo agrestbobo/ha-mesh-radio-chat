@@ -7,6 +7,7 @@ import { hass } from "./serwer.js";
 const q = new URLSearchParams(location.search), base = "../../custom_components/mesh_radio_chat/frontend/";
 document.documentElement.classList.toggle("jasny", q.has("jasny"));
 window.hass = hass({ admin: !q.has("domownik"), empty: q.has("pusty"), language: q.get("jezyk") || "pl" });
+if (q.has("start")) window.hass.config = { ...window.hass.config, state: "STARTING", components: [] };
 if (q.has("karty")) {
   await import(base + "karty.js?v=t");
   const box = Object.assign(document.createElement("div"), { className: "karty" });

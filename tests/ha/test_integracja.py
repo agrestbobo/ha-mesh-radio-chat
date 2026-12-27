@@ -125,6 +125,23 @@ async def test_files_and_unloading(hass, chat, hass_client):
     assert await hass.config_entries.async_setup(chat.entry_id)
 
 
+async def test_card_resource(hass, chat, hass_client):
+    """Karta jest na liście zasobów, więc strona zna ją, zanim czat wstanie."""
+    url = "/mesh_radio_chat_karta/karty.js"
+
+    def urls():
+        return [item["url"].split("?")[0] for item in hass.data["lovelace"].resources.async_items()]
+
+    assert urls() == [url]
+    answer = await (await hass_client()).get(url)
+    assert answer.status == 200
+    assert "max-age" in answer.headers["Cache-Control"]
+    await hass.config_entries.async_reload(chat.entry_id)
+    assert urls() == [url]
+    await hass.config_entries.async_remove(chat.entry_id)
+    assert urls() == []
+
+
 async def test_import(hass, chat):
     items = [{"t": "2099-01-01T10:00:00+01:00", "k": "channel", "n": "Rodzina", "s": "Ktoś", "m": "stara"}]
     hass.states.async_set("sensor.dawny", "x", {"wiadomosci": items})

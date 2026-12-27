@@ -1,13 +1,17 @@
 // Karty na dashboard: nowe wiadomości, rozmowa, węzeł i radio.
 // Ten plik wczytuje się na każdej stronie, więc reszta dopiero wtedy, gdy karta jest użyta.
 (() => {
-  const V = new URL(import.meta.url).search;
+  const FROM = new URL(import.meta.url), V = FROM.search;
+  // Z listy zasobów dashboardu przychodzi sam ten plik, reszta jest zawsze w jednym miejscu
+  const BASE = FROM.pathname.startsWith("/mesh_radio_chat_karta/") ? "/mesh_radio_chat_files/" : "./";
   if (customElements.get("mesh-radio-chat-new-card")) return;
   const pl = () => (document.querySelector("home-assistant")?.hass?.language || navigator.language || "").startsWith("pl");
   const say = (a, b) => (pl() ? a : b);
   const convs = () => (window.meshRadioChat?.state?.convs || []).map((conv) => ({ value: conv.id, label: conv.name }));
   let loading;
-  const shared = () => (loading ||= Promise.all([import(`./wspolne.js${V}`), import(`./rozmowa.js${V}`), import(`./ustawienia.js${V}`)]).then(([W, , S]) => ({ W, S })));
+  const shared = () => (loading ||= Promise.all(["wspolne", "rozmowa", "ustawienia"].map((name) => import(`${BASE}${name}.js${V}`))).then(([W, , S]) => ({ W, S })));
+  // Karta bywa na stronie wcześniej niż integracja: „start”, „broken” albo nic
+  const waiting = ({ config: { components, state } = {} }) => (!components || components.includes("mesh_radio_chat") ? "" : state === "RUNNING" ? "broken" : "start");
 
   const LABELS = {
     look: ["Wygląd", "Look"], chats: ["Co liczyć (puste = wszystko, czego nie wyciszyłeś)", "What to count (empty = everything not muted)"],
@@ -35,7 +39,10 @@
 
     set hass(hass) {
       this._hass = hass;
-      if (this._W) { this._W.Client.get(hass); this._states?.(); } else this._load();
+      if (this._W) { this._W.Client.get(hass); this._states?.(); return; }
+      const wait = waiting(hass);
+      if (wait) this._wait(wait);
+      else this._load();
     }
 
     connectedCallback() { if (this._W) this._start(); }
@@ -44,7 +51,16 @@
     async _load() {
       if (this._loading) return;
       this._loading = true;
-      const { W, S } = await shared();
+      let found;
+      try {
+        found = await shared();
+      } catch (err) {
+        loading = null;
+        setTimeout(() => { this._loading = false; if (!this._W && this.isConnected) this._load(); }, 5000);
+        return;
+      }
+      const { W, S } = found;
+      this._hide(false);
       this._W = W;
       this._S = S;
       this._client = W.Client.get(this._hass);
@@ -54,6 +70,21 @@
     _start() {
       this._stop ||= this._client.listen((event) => { if (event.type !== "failed" || !this._client.state) this._update(event); });
       this._update();
+    }
+
+    // Bez reszty plików, bo podaje je dopiero działająca integracja
+    _wait(wait) {
+      if (this._waiting === wait) return;
+      this._waiting = wait;
+      const make = (tag, className, ...children) => { const node = Object.assign(document.createElement(tag), { className }); node.append(...children); return node; };
+      const broken = wait === "broken", say = (a, b) => ((this._hass.language || "").startsWith("pl") ? a : b);
+      const status = make("span", "muted", broken ? say("Nie działa", "Not working") : say("Uruchamianie", "Starting"));
+      if (broken) status.style.color = "var(--error-color,#c62828)";
+      const text = broken ? say("Integracja się nie wczytała. Sprawdź ją w Ustawieniach.", "The integration did not load. Check it in Settings.")
+        : say("Trwa uruchamianie Home Assistant", "Home Assistant is starting");
+      this.shadowRoot.replaceChildren(make("style", "", `${CSS}.muted{color:var(--secondary-text-color);font-size:14px;font-weight:400}`),
+        make("ha-card", "", make("div", "title", say("Czat radiowy", "Radio chat"), status), make("div", "rule"), make("p", "muted", text)));
+      this._hide(!broken && this._config?.empty === "hide" && !this.preview);
     }
 
     _card(...children) {
@@ -274,7 +305,7 @@ mesh-radio-chat-conversation{flex:1;margin:0 -16px -14px}`;
   const begin = async () => {
     const hass = document.querySelector("home-assistant")?.hass;
     if (!hass?.connection || !hass.panels?.[PANEL]) { setTimeout(begin, 3000); return; }
-    W = await import(`./wspolne.js${V}`);
+    W = await import(`${BASE}wspolne.js${V}`);
     client = W.Client.get(hass);
     client.listen(draw);
     // Menu bywa rysowane od nowa, np. po obróceniu telefonu

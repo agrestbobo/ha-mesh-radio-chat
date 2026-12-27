@@ -16,6 +16,7 @@ from .const import CONF_NODE, CONF_NODES, DOMAIN
 from .meshcore import MeshCore
 from .panel import async_hide_panel, async_setup_panel, async_show_panel
 from .stan import METER
+from .zasob import async_add_resource, async_remove_resource
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
@@ -49,6 +50,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     await METER.setup(hass, METER.run(chat.async_start()))
     hass.data[DOMAIN] = chat
     await async_show_panel(hass)
+    await async_add_resource(hass)
     return True
 
 
@@ -58,3 +60,8 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     chat: Chat = hass.data.pop(DOMAIN)
     await chat.async_stop()
     return True
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Karty nie mają już czego pokazać. Historia zostaje."""
+    await async_remove_resource(hass)
