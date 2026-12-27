@@ -1246,7 +1246,7 @@ class BrowserTest(unittest.TestCase):
         clocks.get_by_role("button", name="Pokaż wszystkie (9)").click()
         self.assertEqual(clocks.locator(".note2").count(), 9)
         clocks.locator(f"text=zegar wyzerowany, prawdopodobnie restart {SIX_DAYS_AGO}").wait_for()
-        words = page.evaluate("""async () => {
+        words = self.page.evaluate("""async () => {
             const { startText } = await import('/custom_components/mesh_radio_chat/frontend/zegar.js?v=t'), midnight = new Date();
             midnight.setHours(0, 0, 0, 0);
             const since = (Date.now() - midnight) / 1000;
