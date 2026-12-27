@@ -260,7 +260,7 @@ class BrowserTest(unittest.TestCase):
     def test_relay_base(self):
         self.open("", 1280, 1100)
         self.page.get_by_role("tab", name="Przekaźniki").click()
-        self.page.get_by_role("button", name="Baza", exact=True).click()
+        self.page.get_by_role("button", name="Baza i mapa").click()
         self.page.locator("text=Usłyszane: 412").wait_for()
         self.assertEqual(self.page.get_by_role("button", name="Pobierz teraz").count(), 0)
         self.page.get_by_label("Pobieraj też z oficjalnej mapy").select_option("near")
@@ -287,7 +287,7 @@ class BrowserTest(unittest.TestCase):
         self.page.get_by_role("button", name="Na pewno usunąć całą bazę?").click()
         self.page.wait_for_timeout(100)
         self.assertEqual([call["what"] for call in self.calls("relay_forget")], ["bb2200000000", "heard", "all"])
-        self.page.get_by_role("button", name="Moje", exact=True).click()
+        self.page.get_by_role("button", name="Moje przekaźniki").click()
         self.page.locator("h3", has_text="Ustawienia przekaźnika").wait_for()
 
     def test_node_next_to_message(self):
