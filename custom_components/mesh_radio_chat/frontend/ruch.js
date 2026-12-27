@@ -19,7 +19,7 @@ const CSS = `${W.CSS}${W.PAGE}
 .found{display:flex;flex-wrap:wrap;gap:8px}.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px 16px}.facts b{display:block;font-weight:500}
 textarea.field{width:100%;box-sizing:border-box;min-height:140px;padding:10px 12px;font:13px/1.4 monospace}
 .fact{padding:7px 0;overflow-wrap:anywhere}.fact .muted{display:block}
-.note2{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:7px 0;overflow-wrap:anywhere}.note2>span:first-child>span{display:block}.note2>b{flex:none;font-weight:500;max-width:62%;text-align:right}.check h3{color:var(--primary-text-color);font-size:16px}`;
+.note2{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:7px 0;overflow-wrap:anywhere}.note2>span:first-child>span{display:block}.note2>b{flex:none;font-weight:500;max-width:62%;text-align:right}.check .sec{border-top:0;padding-top:0;margin-top:8px}.check .sec>h3{color:var(--primary-text-color);font-size:16px;padding:9px 12px;border-radius:8px;background:color-mix(in srgb,var(--primary-text-color) 12%,transparent)}`;
 
 const number = (value, digits = 0) => value.toLocaleString(W.locale(), { maximumFractionDigits: digits });
 const span = (sec) => {
