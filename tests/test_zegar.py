@@ -179,6 +179,15 @@ class ClockTest(unittest.IsolatedAsyncioTestCase):
             (caught.exception.code, self.shown()["ahead"], self.shown()["bad"]), ("clock_reset", False, True)
         )
 
+    def test_since_reset(self):
+        self.assertEqual(zegar.since_reset(zegar._RESET + 6 * 86400), 6 * 86400)
+        self.assertIsNone(zegar.since_reset(zegar._RESET - 10))
+        self.assertIsNone(zegar.since_reset(zegar._RESET + 660 * 86400))
+        self.advert(round(zegar._RESET + 3600 - time.time()))
+        self.assertEqual(round(self.shown()["reset"], -1), 3600)
+        self.advert(0)
+        self.assertIsNone(self.shown()["reset"])
+
     def test_read_clock(self):
         self.assertEqual(zegar.read_clock("12:05 - 27/12/2026 UTC"), 1798373130)
         self.assertIsNone(zegar.read_clock("Unknown command"))

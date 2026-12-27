@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Any
 
 from . import odleglosc
 from .logic import hops_of
+from .zegar import since_reset
 
 if TYPE_CHECKING:
     from .chat import Chat, Station
@@ -314,7 +315,13 @@ class Traffic:
         """Zegary, nowi, zamilkli i takie same skróty."""
         rows = [(key, row) for key, row in self.nodes.items() if row[0]]
         clock = [
-            {"name": row[0], "code": key[:4], "off": row[5], "relay": row[1] in _RELAYS}
+            {
+                "name": row[0],
+                "code": key[:4],
+                "off": row[5],
+                "relay": row[1] in _RELAYS,
+                "reset": since_reset(now + row[5]),
+            }
             for key, row in rows
             if abs(row[5]) > _CLOCK and now - row[3] < _NEW
         ]
@@ -402,7 +409,7 @@ class Traffic:
             "people": best(people),
             # Kod w trasie bywa wspólny, wtedy liczą się pakiety wszystkich
             "same": sorted(same)[:4],
-            "clock": {"off": row[5], "t": row[3]} if row and row[4] else None,
+            "clock": {"off": row[5], "t": row[3], "reset": since_reset(now + row[5])} if row and row[4] else None,
             "every": self._every(key[:12], now),
         }
 

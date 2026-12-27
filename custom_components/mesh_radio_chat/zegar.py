@@ -31,7 +31,8 @@ _OLD = 7 * DAY  # starszy odczyt zegara przekaźnika już nic nie mówi
 _RETRY = 3600  # po nieudanym sprawdzeniu wzorca
 _WAIT = 4  # sekund na odpowiedź serwera czasu
 _BOOT = (45, 20, 20)  # sekund, po których przekaźnik po restarcie powinien już odpowiadać
-_RESET = 1715770351  # 15 maja 2024, na tę chwilę MeshCore zeruje zegar
+_RESET = 1715770351  # 15 maja 2024, od tej chwili MeshCore liczy czas, gdy straci zegar
+_FRESH = 200 * DAY  # tyle po tej dacie zegar wygląda jeszcze na wyzerowany
 _EPOCH = 2208988800  # NTP liczy od 1900 roku
 # Tempus to urzędowy wzorzec czasu Głównego Urzędu Miar
 SERVERS = {"PL": ("tempus1.gum.gov.pl", "tempus2.gum.gov.pl", "pool.ntp.org")}
@@ -75,6 +76,11 @@ async def async_offset(server: str) -> float:
         return read_reply(data, mark, sent, got)
     finally:
         transport.close()
+
+
+def since_reset(moment: float) -> int | None:
+    """Ile sekund temu zegar zaczął od zera. None, gdy wskazuje inną datę."""
+    return round(moment - _RESET) if 0 <= moment - _RESET < _FRESH else None
 
 
 def read_clock(text: str) -> float | None:
@@ -153,6 +159,7 @@ class Clocks:
             "on": key in self._chat.settings["clock_relays"],
             "off": found[0] if found else None,
             "at": found[1] if found else None,
+            "reset": since_reset(now + found[0]) if found else None,
             "did": row.get("did"),
             "why": row.get("why", ""),
             "bad": bool(found) and abs(found[0]) > LIMIT,

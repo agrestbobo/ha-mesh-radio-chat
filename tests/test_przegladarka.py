@@ -1203,11 +1203,12 @@ class BrowserTest(unittest.TestCase):
         live.locator("button", has_text="Zatrzymaj").click()
         live.locator("button", has_text="Wznów").wait_for()
         check = self.card("Warto sprawdzić")
-        check.locator("text=Źle ustawione zegary: 8").wait_for()
+        check.locator("text=Źle ustawione zegary: 9").wait_for()
         clocks = check.locator(".sec", has_text="Źle ustawione zegary")
         self.assertEqual(clocks.locator(".note2").count(), 5)
-        clocks.get_by_role("button", name="Pokaż wszystkie (8)").click()
-        self.assertEqual(clocks.locator(".note2").count(), 8)
+        clocks.get_by_role("button", name="Pokaż wszystkie (9)").click()
+        self.assertEqual(clocks.locator(".note2").count(), 9)
+        clocks.locator("text=zegar wyzerowany, prawdopodobnie restart ok. 6 dni temu").wait_for()
         check.locator("text=Zamilkli: 0").wait_for()
         check.locator("text=spieszy o 2 dni").wait_for()
         check.locator("text=spóźnia się o 15 min").wait_for()
@@ -1277,7 +1278,12 @@ class BrowserTest(unittest.TestCase):
         page.evaluate("Object.defineProperty(navigator, 'clipboard', { value: undefined })")
         page.get_by_role("button", name="Kopiuj raport dla adminów").click()
         report = page.get_by_label("Kopiuj raport dla adminów").last.input_value()
-        for text in ("Komin (BB22): spieszy o 2 dni", "A4B1: Komin, Dolina", "Las (7C01): co ok. 2 godz."):
+        for text in (
+            "Las Południe (EE55): zegar wyzerowany, prawdopodobnie restart ok. 6 dni temu",
+            "Komin (BB22): spieszy o 2 dni",
+            "A4B1: Komin, Dolina",
+            "Las (7C01): co ok. 2 godz.",
+        ):
             self.assertIn(text, report)
         self.assertNotIn("Telefon Oli", report)
         choose = page.get_by_label("Rozmowa na krótką wiadomość")
@@ -1289,7 +1295,7 @@ class BrowserTest(unittest.TestCase):
         field.wait_for()
         self.assertEqual(
             field.input_value(),
-            "Zegary do ustawienia: Komin +2 dni, Szopa −15 min. Ten sam kod: Komin/Dolina (A4B1).",
+            "Zegary do ustawienia: Las Południe (wyzerowany), Komin +2 dni, Szopa −15 min. Ten sam kod: Komin/Dolina (A4B1).",
         )
         self.assertEqual(self.calls("send"), [])
 

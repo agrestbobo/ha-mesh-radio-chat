@@ -10,6 +10,9 @@ export const span = (sec) => {
   return size < 172800 ? `${number(size / 3600)} ${t("hoursShort")}` : `${number(size / 86400)} ${t("u_d")}`;
 };
 
+// Różnica zegara słowami. Widać tylko datę sprzed lat, więc restart jest wnioskiem
+export const offText = ({ off, reset }) => (typeof reset === "number" ? `${t("zgReset")} ${span(reset)}${t("zgAgo")}` : `${t(off > 0 ? "tfFast" : "tfSlow")} ${span(off)}`);
+
 // run(polecenie, dane) idzie w radio, ask(napis, działanie, pytanie) pyta przed wykonaniem
 export const clockParts = (client, relay, run, ask) => {
   const { clock } = relay, { home } = clock, problem = el("p", { class: "error", role: "alert" });
@@ -19,7 +22,7 @@ export const clockParts = (client, relay, run, ask) => {
     const on = ev.target.checked;
     if (await save({ clock_relays: on ? [...new Set([...chosen(), relay.key])] : chosen().filter((key) => key !== relay.key) })) clock.on = on; else watch.checked = !on;
   } });
-  const state = clock.off === null ? t("zgUnknown") : `${clock.bad ? `${t(clock.ahead ? "tfFast" : "tfSlow")} ${span(clock.off)}` : t("zgGood")}, ${t("zgChecked")} ${W.when(clock.at)}.`;
+  const state = clock.off === null ? t("zgUnknown") : `${clock.bad ? offText(clock) : t("zgGood")}, ${t("zgChecked")} ${W.when(clock.at)}.`;
   // Pytanie dopiero wtedy, gdy sprawdzenie już było i się nie udało
   const unsure = home.state === "unsure" && home.tried, force = unsure ? { value: 1 } : {};
   const server = el("input", { class: "field", value: client.state.settings.time_server, placeholder: home.server || "pool.ntp.org", "aria-label": t("zgServer"), maxLength: 100, onchange: () => save({ time_server: server.value.trim() }) });

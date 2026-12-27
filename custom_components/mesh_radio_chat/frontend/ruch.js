@@ -2,6 +2,7 @@
 const V = new URL(import.meta.url).search;
 const W = await import(`./wspolne.js${V}`);
 const { t, el } = W;
+const { offText } = await import(`./zegar.js${V}`);
 const HOUR = 3600, DAY = 86400;
 const KINDS = ["chat", "advert", "poll", "private", "other"];
 const TINTS = { chat: "#3987e5", advert: "#d9762b", poll: "#9085e9", private: "#1fa87a", other: "#8b929c" };
@@ -254,7 +255,7 @@ class Traffic extends HTMLElement {
     this._one.replaceChildren(...[el("h2", {}, this._relay.name), el("p", { class: "muted" }, t("tfOneHelp")),
       data.same.length > 0 && el("p", { class: "muted" }, `${t("tfOneSame")} ${data.same.join(", ")}.`),
       el("div", { class: "facts" }, fact(t("tfThrough"), `${number(data.count)} (${data.all ? number((100 * data.count) / data.all, 1) : 0}%)`), fact(t("tfAirTime"), time(data.air)),
-        fact(t("zgTitle"), clock ? (Math.abs(clock.off) <= 120 ? t("zgGood") : `${t(clock.off > 0 ? "tfFast" : "tfSlow")} ${span(clock.off)}`) : t("tfNoData")), fact(t("tfk_advert"), data.every ? `${t("tfEvery")} ${span(data.every)}` : t("tfNoData"))),
+        fact(t("zgTitle"), clock ? (Math.abs(clock.off) <= 120 ? t("zgGood") : offText(clock)) : t("tfNoData")), fact(t("tfk_advert"), data.every ? `${t("tfEvery")} ${span(data.every)}` : t("tfNoData"))),
       count,
       ...(data.count ? [W.part(t("tfKinds"), this._bars(KINDS.filter((kind) => data.kinds[kind]).map((kind) => ({ name: t(`tfk_${kind}`), value: data.kinds[kind], text: `${Math.round((100 * data.kinds[kind]) / total)}%` })).sort((a, b) => b.value - a.value))),
         W.part(t("tfBefore"), list(data.before, t("tfDirect"))), W.part(t("tfAfter"), list(data.after, t("tfToMe"))),
@@ -342,7 +343,7 @@ class Traffic extends HTMLElement {
       rows.length ? el("div", { class: "lines" }, rows.slice(0, this._wide.has(id) ? rows.length : 5).map(([name, value]) => el("div", { class: "note2" }, el("span", {}, name), el("b", {}, value)))) : el("p", {}, t("tfFine")),
       rows.length > 5 && !this._wide.has(id) && el("div", {}, el("button", { class: "b", type: "button", onclick: () => { this._wide.add(id); this._drawCheck(); } }, `${t("tfShowAll")} (${rows.length})`)));
     this._check.replaceChildren(el("h2", {}, t("tfCheck")),
-      list("clock", t("tfClock"), t("tfClockHelp"), clock.map((row) => [row.name, `${t(row.off > 0 ? "tfFast" : "tfSlow")} ${span(row.off)}`])),
+      list("clock", t("tfClock"), t("tfClockHelp"), clock.map((row) => [row.name, offText(row)])),
       list("often", t("tfOften"), t("tfOftenHelp"), often.map((row) => [row.name, `${t("tfEvery")} ${span(row.every)}`])),
       list("same", t("tfSame"), t("tfSameHelp"), same.map((row) => [row.names.map((name) => el("span", {}, name)), row.code.toUpperCase()])),
       list("new", t("tfNew"), t("tfNewHelp"), fresh.map((row) => [row.name, `${t("tfSince")} ${W.when(row.t)}`])),
@@ -352,12 +353,12 @@ class Traffic extends HTMLElement {
 
   // ---- dla opiekunów przekaźników ----
 
-  _off(row) { return `${row.off > 0 ? "+" : "−"}${span(row.off)}`; }
+  _off(row) { return typeof row.reset === "number" ? `(${t("tfShortReset")})` : `${row.off > 0 ? "+" : "−"}${span(row.off)}`; }
 
   _report() {
     const { clock, often, quiet, same } = this._data.check, name = (row) => `${row.name} (${row.code.toUpperCase()})`;
     const block = (title, rows) => (rows.length ? ["", `${title}:`, ...rows.map((row) => `- ${row}`)] : []);
-    const parts = [...block(t("tfClock"), clock.filter((row) => row.relay).map((row) => `${name(row)}: ${t(row.off > 0 ? "tfFast" : "tfSlow")} ${span(row.off)}`)),
+    const parts = [...block(t("tfClock"), clock.filter((row) => row.relay).map((row) => `${name(row)}: ${offText(row)}`)),
       ...block(t("tfSame"), same.map((row) => `${row.code.toUpperCase()}: ${row.names.join(", ")}`)),
       ...block(t("tfOften"), often.map((row) => `${name(row)}: ${t("tfEvery")} ${span(row.every)}`)),
       ...block(t("tfQuiet"), quiet.map((row) => `${name(row)}: ${t("rbHeardAt")} ${W.when(row.t)}`))];
