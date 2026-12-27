@@ -33,6 +33,9 @@ _WAIT = 4  # sekund na odpowiedź serwera czasu
 _BOOT = (45, 20, 20)  # sekund, po których przekaźnik po restarcie powinien już odpowiadać
 _RESET = 1715770351  # 15 maja 2024, od tej chwili MeshCore liczy czas, gdy straci zegar
 _FRESH = 200 * DAY  # tyle po tej dacie zegar wygląda jeszcze na wyzerowany
+# Od czego jeszcze zaczynają zegary różnych płytek: 1970 (układ bez pamięci czasu) i 2000 (kostka zegara
+# bez baterii). Takich dat nikt nie ustawia, więc poznajemy je także po latach pracy bez restartu
+_STARTS = ((_RESET, _FRESH), (946684800, 1000 * DAY), (0, 1000 * DAY))
 _EPOCH = 2208988800  # NTP liczy od 1900 roku
 # Tempus to urzędowy wzorzec czasu Głównego Urzędu Miar
 SERVERS = {"PL": ("tempus1.gum.gov.pl", "tempus2.gum.gov.pl", "pool.ntp.org")}
@@ -80,7 +83,7 @@ async def async_offset(server: str) -> float:
 
 def since_reset(moment: float) -> int | None:
     """Ile sekund temu zegar zaczął od zera. None, gdy wskazuje inną datę."""
-    return round(moment - _RESET) if 0 <= moment - _RESET < _FRESH else None
+    return next((round(moment - start) for start, fresh in _STARTS if 0 <= moment - start < fresh), None)
 
 
 def read_clock(text: str) -> float | None:

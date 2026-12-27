@@ -242,7 +242,9 @@ class BrowserTest(unittest.TestCase):
         self.page.get_by_role("tab", name="Ustawienia").click()
         # Najpierw konto, z którego ktoś patrzy
         self.page.get_by_role("button", name="Robert", exact=True).wait_for()
-        self.assertEqual(self.page.get_by_role("button", name="Robert", exact=True).get_attribute("aria-pressed"), "true")
+        self.assertEqual(
+            self.page.get_by_role("button", name="Robert", exact=True).get_attribute("aria-pressed"), "true"
+        )
         self.shot("ustawienia")
         for name in ("Kanały", "Rozmowy", "Historia", "Integracja", "Konta"):
             self.section(name)

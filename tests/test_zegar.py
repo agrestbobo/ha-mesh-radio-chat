@@ -182,6 +182,11 @@ class ClockTest(unittest.IsolatedAsyncioTestCase):
     def test_since_reset(self):
         self.assertEqual(zegar.since_reset(zegar._RESET + 6 * 86400), 6 * 86400)
         self.assertIsNone(zegar.since_reset(zegar._RESET - 10))
+        # Inne płytki zaczynają od 1970 albo 2000 roku
+        self.assertEqual(zegar.since_reset(4 * 3600), 4 * 3600)
+        self.assertEqual(zegar.since_reset(310 * 86400), 310 * 86400)
+        self.assertEqual(zegar.since_reset(946684800 + 7 * 3600), 7 * 3600)
+        self.assertIsNone(zegar.since_reset(1500000000))
         self.assertIsNone(zegar.since_reset(zegar._RESET + 660 * 86400))
         self.advert(round(zegar._RESET + 3600 - time.time()))
         self.assertEqual(round(self.shown()["reset"], -1), 3600)
