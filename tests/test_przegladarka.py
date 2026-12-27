@@ -974,6 +974,8 @@ class BrowserTest(unittest.TestCase):
         self.page.wait_for_function(
             "() => !document.querySelector('mesh-radio-chat-panel').shadowRoot.querySelector('mesh-radio-chat-conversation').shadowRoot.querySelector('mesh-radio-chat-route')"
         )
+        self.page.wait_for_timeout(200)
+        self.assertTrue(self.page.locator("text=Pokaż na mapie").is_visible())  # szczegóły zostają rozwinięte
         self.page.evaluate("hass.callWS({ type: 'x/prefs', prefs: { distance: false } })")
         self.page.wait_for_timeout(100)
         self.assertEqual(self.page.locator(".meta", has_text="ponad 86 km").count(), 0)
@@ -989,6 +991,54 @@ class BrowserTest(unittest.TestCase):
         self.shot("rekordy")
         self.page.locator(".chip", has_text="#test").click()
         self.assertEqual(self.calls("settings")[-1], {"settings": {"records_skip": ["mc:c:#test"]}})
+
+    def test_back_closes_map(self):
+        """Na telefonie „wstecz” zamyka mapę, a dopiero następne wraca do listy."""
+        self.open("", 390, 844)
+        page, dialog = self.page, self.page.locator("dialog")
+        talk, listed = page.locator("mesh-radio-chat-conversation textarea"), self.item("Kolega")
+
+        def show():
+            listed.click()
+            page.locator("button.link", has_text="3 hopy").wait_for()
+            if not page.locator("text=Pokaż na mapie").count():  # rozwinięcie zostaje po powrocie
+                page.locator("button.link", has_text="3 hopy").click()
+            page.locator("text=Pokaż na mapie").click()
+            dialog.wait_for()
+
+        show()
+        page.go_back()
+        dialog.wait_for(state="detached")
+        self.assertTrue(talk.is_visible())
+        page.go_back()
+        listed.wait_for()
+        # Po „Zamknij” i dotknięciu obok nie zostaje pusty krok
+        for close in (lambda: page.locator("dialog button", has_text="Zamknij").click(), lambda: page.mouse.click(195, 4)):
+            show()
+            close()
+            dialog.wait_for(state="detached")
+            page.wait_for_timeout(200)
+            self.assertTrue(talk.is_visible())
+            page.go_back()
+            listed.wait_for()
+        # Rozmowa znika z innego powodu: niewidoczne okno nie może blokować strony
+        show()
+        page.evaluate("document.querySelector('mesh-radio-chat-panel')._show(null)")
+        dialog.wait_for(state="detached")
+        page.wait_for_timeout(200)
+        talk.fill("działa")
+        page.locator(".back").click()
+        listed.click()
+        self.assertTrue(talk.is_visible())
+        # Mapa sieci ma to samo okno
+        page.go_back()
+        page.locator("nav button", has_text="Przekaźniki").click()
+        page.locator("button", has_text="Baza").first.click()
+        page.locator("button", has_text="Mapa sieci").click()
+        page.locator("dialog .dot").first.wait_for()
+        page.go_back()
+        dialog.wait_for(state="detached")
+        self.assertTrue(page.locator("button", has_text="Mapa sieci").is_visible())
 
     def test_backup_reminder(self):
         """Kropka przy zakładce, czerwony napis, wyłącznik i potwierdzenie kopii."""

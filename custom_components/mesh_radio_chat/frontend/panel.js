@@ -45,7 +45,7 @@ class Panel extends HTMLElement {
     super();
     this.attachShadow({ mode: "open" });
     this._tab = "chat";
-    this._back = () => this._fromAddress();
+    this._back = () => this._fromAddress(true);
   }
 
   set narrow(value) { this._narrow = value; this._layout(); }
@@ -172,10 +172,12 @@ class Panel extends HTMLElement {
     this._show(id);
   }
 
-  _fromAddress() {
+  _fromAddress(back) {
     let id = null;
     try { id = decodeURIComponent(location.hash.slice(1)); } catch (err) { /* cudzy adres */ }
-    this._show(this._client.conv(id) ? id : null);
+    if (!this._client.conv(id)) id = null;
+    // Cofnięcie mapy: rozmowa ta sama, więc zostaje tak, jak była
+    if (!back || id !== this._current) this._show(id);
   }
 
   _show(id) {

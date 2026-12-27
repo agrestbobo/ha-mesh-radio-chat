@@ -33,7 +33,7 @@ export class MapDialog extends HTMLElement {
 
   _open(client, name, title, body, style = "") {
     Object.assign(this, { _client: client, _title: name });
-    this._dialog = el("dialog", { "aria-label": name, onclose: () => { this._watch?.disconnect(); clearTimeout(this._later); this.remove(); this._closed?.(); }, onclick: (ev) => { if (ev.target === this._dialog) this._dialog.close(); } },
+    this._dialog = el("dialog", { "aria-label": name, onclose: () => this.remove(), onclick: (ev) => { if (ev.target === this._dialog) this._dialog.close(); } },
       el("div", { class: "head" }, el("b", {}, title), el("button", { class: "b", type: "button", onclick: () => this._dialog.close() }, t("close"))),
       this._map = el("div", { class: "map" }),
       el("div", { class: "body" }, body,
@@ -46,6 +46,36 @@ export class MapDialog extends HTMLElement {
         } }))));
     this.shadowRoot.replaceChildren(el("style", {}, CSS + style), this._dialog);
     this._dialog.showModal();
+    this._remember();
+  }
+
+  // Mapa to osobny krok w historii, więc „wstecz” na telefonie zamyka ją, a rozmowa zostaje
+  _remember() {
+    const step = `${Date.now()}`;
+    let leaving = false;
+    const back = () => {
+      window.removeEventListener("popstate", back);
+      if (!leaving) { this._forget = null; this.remove(); }
+    };
+    history.pushState({ ...history.state, mapa: step }, "");
+    window.addEventListener("popstate", back);
+    this._forget = () => {
+      leaving = history.state?.mapa === step;
+      if (leaving) history.back();
+      else window.removeEventListener("popstate", back);
+    };
+    // Okno ukryte razem z rozmową dalej blokowałoby całą stronę
+    this._seen = new ResizeObserver(() => { if (!this._dialog.offsetWidth) this.remove(); });
+    this._seen.observe(this._dialog);
+  }
+
+  disconnectedCallback() {
+    this._watch?.disconnect();
+    this._seen?.disconnect();
+    clearTimeout(this._later);
+    this._forget?.();
+    this._forget = null;
+    this._closed?.();
   }
 
   _start() {
