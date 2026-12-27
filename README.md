@@ -76,10 +76,20 @@ Zakres i kolejność prac: [docs/zakres.md](docs/zakres.md).
 
 ## Instalacja
 
-1. Dodaj to repozytorium jako własne w katalogu dodatków społeczności (typ: integracja) i pobierz integrację.
-2. Uruchom ponownie Home Assistanta.
-3. **Ustawienia → Urządzenia oraz usługi → Dodaj integrację → Mesh Radio Chat + Bot** i wybierz węzeł.
-4. W menu bocznym otwórz **Czat radiowy**, a w nim **Ustawienia**, wybierz konto domownika i zaznacz mu kanały.
+### Pobranie: Home Assistant 2026.11 lub nowszy
+
+1. **Ustawienia → Marketplace → Dodaj z linku**, wklej `https://github.com/agrestbobo/ha-mesh-radio-chat` i zatwierdź. Za pierwszym razem Home Assistant poprosi o połączenie z darmowym kontem GitHub: pokaże kod, który wpisujesz na stronie GitHuba. Hasła do GitHuba nie podajesz w Home Assistancie.
+2. Zainstaluj. Jeśli Home Assistant poprosi o ponowne uruchomienie, zrób to.
+
+### Pobranie: starszy Home Assistant (od 2025.8), przez HACS
+
+1. **HACS → ⋮ → Niestandardowe repozytoria** (Custom repositories), wklej `https://github.com/agrestbobo/ha-mesh-radio-chat`, typ: integracja.
+2. Pobierz i uruchom ponownie Home Assistanta.
+
+### Pierwsze ustawienia
+
+1. **Ustawienia → Urządzenia oraz usługi → Dodaj integrację → Mesh Radio Chat + Bot** i wybierz węzeł.
+2. W menu bocznym otwórz **Czat radiowy**, a w nim **Ustawienia**, wybierz konto domownika i zaznacz mu kanały.
 
 **Aktualizacja:** po nowej wersji uruchom ponownie Home Assistanta. Otwarte strony odświeżą się same. Gdy ktoś coś pisze albo jest w ustawieniach, zobaczy pasek z przyciskiem „Odśwież”.
 
