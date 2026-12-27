@@ -65,6 +65,9 @@ async def async_setup_panel(hass: HomeAssistant) -> None:
         _trials,
         _backup,
         _network,
+        _traffic,
+        _traffic_live,
+        _traffic_replay,
         _relay_book,
         _relay_list,
         _relay_forget,
@@ -368,6 +371,27 @@ async def _route(chat: Chat, connection: websocket_api.ActiveConnection, msg: di
     if found is None or found.get("o"):
         raise NetworkError("not_allowed")
     return chat.ranges.route(found)
+
+
+@_command("traffic", _NODE, admin=True)
+async def _traffic(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
+    """Zajętość eteru, rankingi i to, co warto sprawdzić."""
+    station = chat.station(msg.get("node"))
+    return station.traffic.shown(chat, station, time.time())
+
+
+@_command("traffic_live", {**_NODE, vol.Optional("after", default=0): vol.All(int, vol.Range(min=0))}, admin=True)
+async def _traffic_live(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
+    """Ostatnie pakiety."""
+    station = chat.station(msg.get("node"))
+    return station.traffic.latest(chat, station, msg["after"])
+
+
+@_command("traffic_replay", {**_NODE, vol.Required("start"): vol.Coerce(float)}, admin=True)
+async def _traffic_replay(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
+    """Trasy z jednej godziny do odtworzenia na mapie."""
+    station = chat.station(msg.get("node"))
+    return station.traffic.replay(chat, station, msg["start"])
 
 
 @_command("network", _NODE, admin=True)

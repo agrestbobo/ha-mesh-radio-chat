@@ -45,6 +45,8 @@ _TEXTS = {
         "watch": "Przekaźnik ucichł",
         "watch_text": "{} nie był słyszany od {} godz.",
         "watch_back": "Przekaźnik znów działa",
+        "crowd": "Tłok w sieci",
+        "crowd_text": "{}: eter zajęty przez {}% czasu. Lepiej teraz nie wysyłać długich wiadomości.",
         "record_text": "{} km: {}, {}",
     },
     "en": {
@@ -70,6 +72,8 @@ _TEXTS = {
         "watch": "Repeater went quiet",
         "watch_text": "{} has not been heard for {} h.",
         "watch_back": "Repeater is back",
+        "crowd": "The network is crowded",
+        "crowd_text": "{}: the air is busy {}% of the time. Better not send long messages now.",
         "record_text": "{} km: {}, {}",
     },
 }
@@ -214,6 +218,10 @@ class Notifier:
         """Pilnowany przekaźnik ucichł, a bez hours: znów go słychać."""
         text = self._text("watch_text").format(name, hours) if hours else f"{name}."
         await self._async_admins(text, f"watch_{name}", "watch", self._text("watch" if hours else "watch_back"))
+
+    async def async_crowd(self, name: str, level: int) -> None:
+        """Eter jest zajęty dłużej niż chwilę."""
+        await self._async_admins(self._text("crowd_text").format(name, level), "crowd", "crowd", self._text("crowd"))
 
     # ---- węzeł ----
 

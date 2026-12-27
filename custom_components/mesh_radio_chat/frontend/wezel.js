@@ -4,6 +4,7 @@ const W = await import(`./wspolne.js${V}`);
 const { copyParts } = await import(`./kopia.js${V}`);
 const { powerBox } = await import(`./moc.js${V}`);
 await import(`./baza.js${V}`);
+await import(`./ruch.js${V}`);
 await import(`./proba.js${V}`);
 const { relayRows } = await import(`./ustawienia.js${V}`);
 const { t, el } = W;
@@ -272,11 +273,12 @@ class Relays extends Page {
     this._which = el("div", { class: "which" });
     this._main = el("main", {}, el("div", { class: "col" }, this._card), el("div", { class: "col" }));
     // Moje: zarządzanie dodanymi przekaźnikami, Baza: nazwy wszystkich usłyszanych
-    const mine = el("div", {}, this._which, this._main), base = document.createElement("mesh-radio-chat-relay-base");
+    const mine = el("div", {}, this._which, this._main), base = document.createElement("mesh-radio-chat-relay-base"), traffic = document.createElement("mesh-radio-chat-traffic");
     const tab = (name, part) => el("button", { class: "chip", type: "button", "aria-pressed": String(part === mine), onclick: (ev) => { for (const chip of ev.currentTarget.parentElement.children) chip.setAttribute("aria-pressed", String(chip === ev.currentTarget)); this._shown.replaceChildren(part); } }, name);
     base.setup(this._client);
+    traffic.setup(this._client);
     this._shown = el("div", {}, mine);
-    this.shadowRoot.replaceChildren(el("style", {}, CSS), el("div", { class: "views pills" }, tab(t("rbMine"), mine), tab(t("rbBase"), base)), this._shown);
+    this.shadowRoot.replaceChildren(el("style", {}, CSS), el("div", { class: "views pills" }, tab(t("rbMine"), mine), tab(t("rbBase"), base), tab(t("tfTab"), traffic)), this._shown);
     this._part(this._card, t("relays"), async () => {
       const { nodes } = this._client.state;
       const lists = await Promise.all(nodes.map((node) => this._client.call("relays", { node: node.tag })));

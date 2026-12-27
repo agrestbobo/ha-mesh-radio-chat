@@ -39,6 +39,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "records": True,
     "records_skip": [],
     "records_notify": False,
+    "traffic_notify": False,
     "watch": {},  # przekaźnik: po ilu godzinach ciszy powiadomić
 }
 RANGES = {
@@ -301,7 +302,7 @@ def clean_settings(old: dict[str, Any], change: dict[str, Any]) -> dict[str, Any
         new["small"] = _names(change["small"])
     if change.get("relay_every") in ("day", "week", "month", "manual"):
         new["relay_every"] = change["relay_every"]
-    for key in ("relay_keep", "merge", "records", "records_notify"):
+    for key in ("relay_keep", "merge", "records", "records_notify", "traffic_notify"):
         if isinstance(change.get(key), bool):
             new[key] = change[key]
     if change.get("relay_days") in (30, 90, 180, 365, 0) and not isinstance(change["relay_days"], bool):

@@ -55,6 +55,15 @@ Meshtastic i MeshCom w tym samym czacie. Dziś działa MeshCore.
 - **Przekaźniki** dodane w integracji MeshCore (tylko administrator, funkcja próbna): stan, sąsiedzi, ustawienia, regiony i polecenia. Po każdej zmianie integracja odczytuje ustawienie z przekaźnika i dopiero wtedy pokazuje „Potwierdzone”. Hasło przekaźnika zostaje w MeshCore.
 - **Nazwy przekaźników:** czat zapamiętuje każdy usłyszany przekaźnik i uzupełnia nazwy także w starych wiadomościach. Kliknięcie nazwy lub kodu w trasie mówi, kto to. Bazę można przeszukać, wyłączyć i usunąć. Na życzenie pobiera też nazwy z [oficjalnej mapy MeshCore](https://map.meshcore.io) dla okolicy, kraju albo kraju i sąsiadów.
 - **Mapa sieci** (tylko administrator, Przekaźniki → Baza): wszystkie przekaźniki, które Twój węzeł zna z ostatniego tygodnia, na jednej mapie. Kolor mówi, jak dobrze słychać ten, który dociera wprost, które są znane tylko przez inne i które milczą ponad dobę. Można pokazać trasy z ostatniej godziny, a dotknięcie podaje odległość, siłę odbioru i „Pilnuj”.
+- **Ruch w sieci** (tylko administrator, Przekaźniki → Ruch w sieci): co naprawdę dzieje się w eterze, według tego, co słyszy Twój węzeł.
+  - **Czy jest tłok:** zajętość eteru teraz i w ostatniej dobie, a po kilku dniach także zwykle najspokojniejsza godzina. Na życzenie powiadomienie, gdy zrobi się tłok.
+  - **Co zajmuje eter:** kanały, ogłoszenia, odpytywanie, wiadomości prywatne i powtórki.
+  - **Rankingi po 10 za dobę i 7 dni:** kto najwięcej zajmuje eter, najczęściej się ogłasza i najwięcej odpytuje, najaktywniejsi i najruchliwsze kanały, najczęściej powtarzane, skąd i dokąd, najbardziej zapracowane przekaźniki.
+  - **Na żywo:** ostatnie pakiety opisane zwykłym językiem.
+  - **Warto sprawdzić:** źle ustawione zegary, przekaźniki o takim samym skrócie, nowi i zamilkli.
+  - **Odtwórz na mapie:** jak pakiety wędrowały w wybranej godzinie.
+  - **Dwa węzły:** przy kilku węzłach widać, ile pakietów słyszą wspólnie.
+  - **Nadawca nie zawsze jest znany:** pakiet prywatny podaje jawnie tylko pierwszy bajt klucza, więc czat pisze wtedy „prawdopodobnie” albo „nieznany”. Treści wiadomości widok nie pokazuje ani nie zapisuje.
 - **Odległość i mapa trasy:** przy wiadomości widać, z ilu mniej więcej kilometrów przyszła, a „Pokaż na mapie” rysuje jej drogę przez przekaźniki, także przy wiadomościach prywatnych, które nie przyszły ustaloną trasą. „Wstecz” na telefonie zamyka samą mapę.
 - **Kolor siły odbioru:** zielona, żółta, pomarańczowa albo czerwona kropka przy SNR. Progi czat dobiera do ustawień radia (SF), a dotyczą tylko ostatniego odcinka, do Twojego węzła.
 - **Czujka przekaźników** (tylko administrator): powiadomienie, gdy wybrany przekaźnik ucichnie, i gdy znów się odezwie. Każdy ma własny czas, od 6 godzin do tygodnia. Po kilku dniach czat podpowiada go na podstawie tego, jak często naprawdę słyszy przekaźnik.

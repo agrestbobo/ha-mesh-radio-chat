@@ -30,6 +30,7 @@ from .powiadomienia import Notifier
 from .proba import Trials
 from .przekazniki import Book
 from .radio import Radio
+from .ruch import Traffic
 from .siec import Network
 from .stan import METER
 from .wezel import Nodes
@@ -55,6 +56,7 @@ def _without_history(config: dict[str, Any]) -> dict[str, Any] | None:
 
 _LATE = 60  # sekund, tyle po wiadomości może jeszcze dojść pakiet z trasą
 _TICK = 600  # sekund, co tyle czat sprawdza węzeł
+_HOURLY = 3600  # sekund, co tyle zapisuje się ruch w sieci
 _BACKLOG = 60  # sekund po połączeniu, w których węzeł oddaje zaległe wiadomości
 
 
@@ -68,6 +70,7 @@ class Station:
         self.radio = Radio()
         self.overheard = Overheard()
         self.network = Network()
+        self.traffic = Traffic()
         self.manager = Nodes(hass, node)
         self.linked = time.time()
 
@@ -95,6 +98,9 @@ class Chat:
         # Prywatne: tylko administrator Home Assistanta może odczytać pliki
         self._history: Store[dict[str, Any]] = Store(hass, 1, f"{DOMAIN}.history", private=True)
         self._config: Store[dict[str, Any]] = Store(hass, 1, f"{DOMAIN}.settings", private=True)
+        # Osobno, bo zapisuje się raz na godzinę, a historia przy każdej wiadomości
+        self._traffic: Store[dict[str, Any]] = Store(hass, 1, f"{DOMAIN}.traffic", private=True)
+        self._traffic_at = time.time()
         self._listeners: dict[Callable[[dict[str, Any]], None], User] = {}
         self._lock = asyncio.Lock()
         self._pending: dict[str, Any] | None = None
@@ -204,6 +210,10 @@ class Chat:
             else:
                 for messages in self._messages.values():
                     station.network.learn(messages, tag, time.time())
+        traffic = await self._traffic.async_load() or {}
+        for tag, station in self.stations.items():
+            station.traffic = Traffic(lambda key: any(full.startswith(key) for full in self.book.heard))
+            station.traffic.load(traffic.get(tag) or {})
         config = await self._config.async_load() or {}
         await self.copies.async_start(_without_history(config))
         self.settings = logic.load_settings(config.get("settings", {}))
@@ -255,6 +265,7 @@ class Chat:
             self._unsubs.pop()()
         # Od razu, bo odłożony zapis po przeładowaniu nadpisałby nowsze ustawienia
         await self._history.async_save(self._history_data())
+        await self._save_traffic()
         await self._save_config()
         await self.book.async_stop()
         for station in self.stations.values():
@@ -488,6 +499,7 @@ class Chat:
         station.radio.add(data, time.time())
         station.overheard.add(data, time.time())
         station.network.add(data, time.time())
+        station.traffic.add(data, time.time(), (station.node.own or {}).get("radio"))
         if place := channel_of(data):
             self._late_route(station, place[0])
         # Przy prywatnych godzina nadania bywa znana chwilę po samej wiadomości
@@ -536,11 +548,18 @@ class Chat:
     @METER.task
     async def _async_tick(self, _now: Any) -> None:
         self._trim()
+        self._sweep(time.time())
+        if time.time() - self._traffic_at >= _HOURLY:
+            await self._save_traffic()
         if await self._refresh():
             self.async_reset()
         for name, hours in self.watch.check(time.time()):
             if self._notifier:
                 await self._notifier.async_watch(name, hours)
+        for station in self.stations.values():
+            level = station.traffic.crowd(time.time())
+            if level and self._notifier and self.settings["traffic_notify"]:
+                await self._notifier.async_crowd(station.node.node_name, round(level))
         if self.book.due(self.settings, time.time()):
             self.async_download_relays()
 
@@ -627,6 +646,20 @@ class Chat:
             kept = {msg["i"] for messages in self._messages.values() for msg in messages[-30:]}
             self._heard = {ident: tags for ident, tags in self._heard.items() if ident in kept}
         self._save()
+
+    def _sweep(self, now: float) -> None:
+        """Podsumuj pakiety, których powtórki już nie przyjdą. Najpierw wszystkie węzły, bo się porównują."""
+        done = {tag: station.traffic.finished(now) for tag, station in self.stations.items()}
+        for tag, station in self.stations.items():
+            others = {other: item.traffic for other, item in self.stations.items() if other != tag}
+            station.traffic.close(done[tag], others)
+        for tag, station in self.stations.items():
+            station.traffic.forget(done[tag])
+            station.traffic.trim(now)
+
+    async def _save_traffic(self) -> None:
+        self._traffic_at = time.time()
+        await self._traffic.async_save({tag: item.traffic.data() for tag, item in self.stations.items()})
 
     @callback
     def _save(self) -> None:

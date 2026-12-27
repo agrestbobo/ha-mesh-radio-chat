@@ -1109,6 +1109,87 @@ class BrowserTest(unittest.TestCase):
         self.page.locator("dialog button", has_text="Zamknij").click()
         self.page.locator("dialog").wait_for(state="detached")
 
+    def _traffic(self, query="", *size):
+        self.open(query, *size)
+        self.page.locator("nav button", has_text="Przekaźniki").click()
+        self.page.locator("button", has_text="Ruch w sieci").click()
+
+    def card(self, title):
+        return self.page.locator("mesh-radio-chat-traffic section.card", has=self.page.locator(f"h2:text-is('{title}')"))
+
+    def test_traffic(self):
+        """Ruch w sieci: tłok, rankingi, podgląd, wskazówki i powiadomienie."""
+        self._traffic()
+        self.card("Czy jest tłok").locator("b:text-is('Spokojnie')").wait_for()
+        self.assertEqual(self.card("Czy jest tłok").locator(".hours i").count(), 24)
+        self.card("Czy jest tłok").locator("text=Zwykle najspokojniej").wait_for()
+        self.card("Co zajmuje eter").locator("text=powtórki: 30%").wait_for()
+        ranks = self.card("Rankingi")
+        ranks.locator(".rank", has_text="Wieża Północ").locator("text=48 min").wait_for()
+        ranks.locator("text=prawdopodobnie Kolega").wait_for()
+        ranks.locator("text=Kolega lub Wędrowiec").wait_for()
+        ranks.locator("text=5 możliwych nadawców (c1)").wait_for()
+        choose = ranks.locator("select").first
+        for value, text in {
+            "advert": "co ok. 59 min",
+            "channel": "bez klucza (4c)",
+            "way": "okolice Las Południe → Komin",
+            "again": "Kanał #okolica: Ola",
+            "talk": "Ola",
+        }.items():
+            choose.select_option(value)
+            ranks.locator(".rank", has_text=text).first.wait_for()
+        ranks.locator("select").nth(1).select_option("day")
+        ranks.locator("text=Jeszcze nic się nie zebrało.").wait_for()
+        live = self.card("Na żywo")
+        self.assertEqual(live.locator(".live").count(), 5)
+        live.locator("text=Prywatna: prawdopodobnie Kolega → nieznany (ee)").wait_for()
+        live.locator("text=Kanał bez klucza (4c): okolice Las Południe").wait_for()
+        live.locator("button", has_text="Ogłoszenia").click()
+        self.assertEqual(live.locator(".live").count(), 1)
+        live.locator("button", has_text="Zatrzymaj").click()
+        live.locator("button", has_text="Wznów").wait_for()
+        check = self.card("Warto sprawdzić")
+        check.locator("text=Źle ustawione zegary: 12").wait_for()
+        check.locator("text=spieszy o 2 dni").wait_for()
+        check.locator("text=spóźnia się o 15 min").wait_for()
+        check.locator("text=kod A4B1").wait_for()
+        self.assertEqual(self.card("Dwa węzły").count(), 0)
+        self.shot("ruch")
+        self.card("Czy jest tłok").locator("input.sw").click()
+        self.assertEqual(self.calls("settings")[-1], {"settings": {"traffic_notify": True}})
+
+    def test_traffic_two_nodes_and_phone(self):
+        """Na telefonie mieści się wszystko, a przy dwóch węzłach jest porównanie."""
+        self._traffic("dwa", 390, 844)
+        self.card("Dwa węzły").locator("text=42% wspólnych pakietów").wait_for()
+        self.shot("ruch-telefon")
+
+    def test_traffic_empty(self):
+        self._traffic("pusta")
+        self.page.locator("text=Węzeł nie usłyszał jeszcze żadnego pakietu").wait_for()
+        self.assertFalse(self.page.locator("h2:text-is('Rankingi')").is_visible())
+
+    def test_traffic_replay(self):
+        """Odtwarzanie godziny na mapie."""
+        self._traffic()
+        self.page.locator("button", has_text="Pokaż mapę ruchu").click()
+        self.page.locator("dialog .dot").nth(1).wait_for()
+        bar = self.page.locator("dialog input[type=range]")
+        bar.fill("50")
+        self.page.locator("dialog >> text=Pakiety: 2 / 3").wait_for()
+        self.assertEqual(self.page.locator("dialog .hop").count(), 3)
+        self.shot("odtwarzanie")
+        self.page.locator("dialog button", has_text="Odtwarzaj").click()
+        self.page.locator("dialog button", has_text="Zatrzymaj").click()
+        self.assertGreater(int(bar.input_value()), 40)
+        hours = self.page.locator("dialog select")
+        if hours.locator("option").count() > 2:
+            hours.select_option(index=2)
+            self.page.locator("dialog >> text=Z tej godziny nie ma tras").wait_for()
+        self.page.locator("dialog button", has_text="Zamknij").click()
+        self.page.locator("dialog").wait_for(state="detached")
+
     def test_network_map_on_phone(self):
         """Na telefonie okienko mieści się na szerokość."""
         self.open("", 390, 844)
