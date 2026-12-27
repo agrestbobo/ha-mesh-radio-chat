@@ -1,5 +1,6 @@
 """Czat i karty w prawdziwej przeglądarce, z serwerem na niby. Wymaga playwright."""
 
+from datetime import datetime, timedelta
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -10,6 +11,7 @@ import unittest
 from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).parents[1]
+SIX_DAYS_AGO = f"{datetime.now() - timedelta(days=6):%d.%m}"
 SHOTS = Path(sys.argv.pop()) if len(sys.argv) > 1 and sys.argv[-1].startswith("/") else None
 
 
@@ -1243,7 +1245,16 @@ class BrowserTest(unittest.TestCase):
         self.assertEqual(clocks.locator(".note2").count(), 5)
         clocks.get_by_role("button", name="Pokaż wszystkie (9)").click()
         self.assertEqual(clocks.locator(".note2").count(), 9)
-        clocks.locator("text=zegar wyzerowany, prawdopodobnie restart ok. 6 dni temu").wait_for()
+        clocks.locator(f"text=zegar wyzerowany, prawdopodobnie restart {SIX_DAYS_AGO}").wait_for()
+        words = page.evaluate("""async () => {
+            const { startText } = await import('/custom_components/mesh_radio_chat/frontend/zegar.js?v=t'), midnight = new Date();
+            midnight.setHours(0, 0, 0, 0);
+            const since = (Date.now() - midnight) / 1000;
+            return [startText(since - 1), startText(since + 3600), startText(500 * 86400)];
+        }""")
+        self.assertRegex(words[0], r"^dziś ok\. 00:0\d$")
+        self.assertEqual(words[1], "wczoraj ok. 23:00")
+        self.assertRegex(words[2], r"^\d\d\.\d\d\.20\d\d$")
         check.locator("text=Zamilkli: 0").wait_for()
         check.locator("text=spieszy o 2 dni").wait_for()
         check.locator("text=spóźnia się o 15 min").wait_for()
@@ -1314,7 +1325,7 @@ class BrowserTest(unittest.TestCase):
         page.get_by_role("button", name="Kopiuj raport dla adminów").click()
         report = page.get_by_label("Kopiuj raport dla adminów").last.input_value()
         for text in (
-            "Las Południe (EE55): zegar wyzerowany, prawdopodobnie restart ok. 6 dni temu",
+            f"Las Południe (EE55): zegar wyzerowany, prawdopodobnie restart {SIX_DAYS_AGO}",
             "Komin (BB22): spieszy o 2 dni",
             "A4B1: Komin, Dolina",
             "Las (7C01): co ok. 2 godz.",

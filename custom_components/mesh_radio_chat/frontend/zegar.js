@@ -10,8 +10,17 @@ export const span = (sec) => {
   return size < 172800 ? `${number(size / 3600)} ${t("hoursShort")}` : `${number(size / 86400)} ${t("u_d")}`;
 };
 
+// Kiedy ruszył zegar: dziś i wczoraj z godziną, żeby było widać, co padło razem, wcześniej sama data
+export const startText = (ago) => {
+  const at = Date.now() / 1000 - ago, now = new Date(), then = new Date(at * 1000), yesterday = new Date();
+  yesterday.setDate(yesterday.getDate() - 1);
+  const word = then.toDateString() === now.toDateString() ? "today" : then.toDateString() === yesterday.toDateString() ? "yesterday" : "";
+  if (word) return `${t(word).toLowerCase()} ${t("zgAbout")} ${W.clock(at)}`;
+  return then.toLocaleDateString(W.locale(), { day: "2-digit", month: "2-digit", ...(then.getFullYear() !== now.getFullYear() && { year: "numeric" }) });
+};
+
 // Różnica zegara słowami. Widać tylko datę sprzed lat, więc restart jest wnioskiem
-export const offText = ({ off, reset }) => (typeof reset === "number" ? `${t("zgReset")} ${span(reset)}${t("zgAgo")}` : `${t(off > 0 ? "tfFast" : "tfSlow")} ${span(off)}`);
+export const offText = ({ off, reset }) => (typeof reset === "number" ? `${t("zgReset")} ${startText(reset)}` : `${t(off > 0 ? "tfFast" : "tfSlow")} ${span(off)}`);
 
 // run(polecenie, dane) idzie w radio, ask(napis, działanie, pytanie) pyta przed wykonaniem
 export const clockParts = (client, relay, run, ask) => {
