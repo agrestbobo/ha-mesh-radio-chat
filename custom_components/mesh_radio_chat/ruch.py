@@ -294,6 +294,11 @@ class Traffic:
                 for count, at, about in sorted(sums["again"], key=lambda row: -row[0])[:_TOP]
             ]
             ranks[span]["both"], ranks[span]["all"] = sums["both"], sums["all"]
+            start = (now // _PART - _PARTS[span] + 1) * _PART
+            ranks[span]["from"] = max(self.since, start)
+            ranks[span]["heard"] = round(
+                sum(row["air"] for hour, row in self.hours.items() if int(hour) * HOUR >= start)
+            )
         return {
             "node": station.tag,
             "since": self.since,
@@ -335,9 +340,15 @@ class Traffic:
         same = [{"code": code, "names": sorted(found)[:4]} for code, found in codes.items() if len(found) > 1]
         return {
             "clock": sorted(clock, key=lambda row: -abs(row["off"]))[:_LISTED],
-            "clocks": len(clock),
+            "counts": {
+                "clock": len(clock),
+                "often": len(often),
+                "same": len(same),
+                "new": len(new),
+                "quiet": len(quiet),
+            },
             "often": sorted(often, key=lambda row: row["every"])[:_LISTED],
-            "new": sorted(new, key=lambda row: -row["t"])[:_TOP],
+            "new": sorted(new, key=lambda row: -row["t"])[:_LISTED],
             "quiet": sorted(quiet, key=lambda row: -row["t"])[:_LISTED],
             "same": sorted(same, key=lambda row: row["code"])[:_LISTED],
         }

@@ -929,7 +929,7 @@ class ChatTest(unittest.IsolatedAsyncioTestCase):
         )
         self.assertIsNone(found["busy"])  # po kilku sekundach nasłuchu jeszcze nie wiadomo
         self.assertEqual(found["hours"][-1][2:4], [11, 3])
-        self.assertEqual((found["check"]["clocks"], found["check"]["clock"][0]["name"]), (1, "Wieża Nowa"))
+        self.assertEqual((found["check"]["counts"]["clock"], found["check"]["clock"][0]["name"]), (1, "Wieża Nowa"))
         self.assertAlmostEqual(found["check"]["clock"][0]["off"], -7200, delta=2)
         self.assertEqual(found["check"]["new"][0]["name"], "Wieża Nowa")
         # Treść wiadomości nigdzie nie zostaje

@@ -61,8 +61,8 @@ Meshtastic i MeshCom w tym samym czacie. Dziś działa MeshCore.
   - **Czy jest tłok:** zajętość eteru teraz, a na wykresie doba, tydzień albo miesiąc. Po kilku dniach także zwykle najspokojniejsza godzina. Na życzenie powiadomienie, gdy zrobi się tłok.
   - **Co zajmuje eter:** kanały, ogłoszenia, odpytywanie, wiadomości prywatne i powtórki.
   - **Rankingi po 10 za dobę i 7 dni:** kto najwięcej zajmuje eter, najczęściej się ogłasza i najwięcej odpytuje, najaktywniejsi i najruchliwsze kanały, najczęściej powtarzane, skąd i dokąd, najbardziej zapracowane przekaźniki.
-  - **Na żywo:** ostatnie pakiety opisane zwykłym językiem.
-  - **Warto sprawdzić:** źle ustawione zegary, przekaźniki o takim samym skrócie, zbyt częste ogłoszenia, nowi i zamilkli. Z tego powstaje raport do skopiowania dla administratorów sieci i krótka wiadomość do czatu, którą wysyłasz sam.
+  - **Na żywo:** ostatnie pakiety opisane zwykłym językiem, z wyjaśnieniem, czym jest każdy rodzaj.
+  - **Warto sprawdzić:** źle ustawione zegary, przekaźniki o takim samym skrócie, zbyt częste ogłoszenia, nowi i zamilkli. Przy każdej pozycji jest liczba i pięć najważniejszych, a przycisk pokazuje resztę. Z tego powstaje raport do skopiowania dla administratorów sieci i krótka wiadomość do czatu, którą wysyłasz sam.
   - **Odtwórz na mapie:** jak pakiety wędrowały w wybranej godzinie.
   - **Dwa węzły:** przy kilku węzłach widać, ile pakietów słyszą wspólnie.
   - **Nadawca nie zawsze jest znany:** pakiet prywatny podaje jawnie tylko pierwszy bajt klucza, więc czat pisze wtedy „prawdopodobnie” albo „nieznany”. Treści wiadomości widok nie pokazuje ani nie zapisuje.

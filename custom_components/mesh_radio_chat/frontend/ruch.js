@@ -18,7 +18,8 @@ const CSS = `${W.CSS}${W.PAGE}
 .card>.sec:first-child{border-top:0;padding-top:0;margin-top:0}.target{display:flex;flex-wrap:wrap;gap:8px}.target .field{flex:1 1 180px;width:auto}
 .found{display:flex;flex-wrap:wrap;gap:8px}.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px 16px}.facts b{display:block;font-weight:500}
 textarea.field{width:100%;box-sizing:border-box;min-height:140px;padding:10px 12px;font:13px/1.4 monospace}
-.fact{padding:7px 0;overflow-wrap:anywhere}.fact .muted{display:block}`;
+.fact{padding:7px 0;overflow-wrap:anywhere}.fact .muted{display:block}
+.note2{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:7px 0;overflow-wrap:anywhere}.note2>span:first-child>span{display:block}.note2>b{flex:none;font-weight:500;max-width:62%;text-align:right}.check h3{color:var(--primary-text-color);font-size:16px}`;
 
 const number = (value, digits = 0) => value.toLocaleString(W.locale(), { maximumFractionDigits: digits });
 const span = (sec) => {
@@ -33,7 +34,7 @@ const time = (sec) => (sec < 60 ? `${Math.round(sec)} s` : sec < 100 * 60 ? `${n
 export const who = (row) => {
   if (!row) return "";
   if (row.name) return row.name;
-  if (row.maybe) return !row.count ? `${t("tfUnknown")} (${row.code})` : row.count === 1 ? `${t("tfMaybe")} ${row.maybe[0]}` : row.count === 2 ? row.maybe.join(` ${t("tfOr")} `) : `${row.count} ${t("tfPossible")} (${row.code})`;
+  if (row.maybe) return !row.count ? `${t("tfUnknown")} (${row.code})` : row.count === 1 ? `${t("tfMaybe")} ${row.maybe[0]}` : row.count === 2 ? row.maybe.join(` ${t("tfOr")} `) : `${t("tfOneOf")} ${row.count} (${row.code})`;
   return row.code ? `${t("tfUnknown")} (${row.code})` : "";
 };
 const channel = (value) => (value.startsWith("#:") ? value.slice(2) : `${t("tfNoKey")} (${value.slice(2)})`);
@@ -41,11 +42,12 @@ const TYPES = { 0: "tfAsk", 1: "tfAnswer", 2: "tfPrivate", 3: "tfAck", 4: "tfAdv
 export const line = (row) => {
   const name = who(row.who), near = !name && row.near ? `${t("tfNear")} ${row.near}` : "";
   const to = who(row.to), head = row.channel ? `${t("tfChannel")} ${channel(row.channel)}` : t(TYPES[row.type] || "tfElse");
-  return `${head}${name || near ? `: ${name || near}` : ""}${to && name ? ` → ${to}` : ""}`;
+  if (to && name) return `${head}, ${t("tfFrom")}: ${name}, ${t("tfTo")}: ${to}`;
+  return `${head}${name || near ? `: ${name || near}` : ""}`;
 };
 
 class Traffic extends HTMLElement {
-  constructor() { super(); this.attachShadow({ mode: "open" }); this._rank = "air"; this._span = "week"; this._kind = "all"; this._rows = []; this._view = "day"; this._relay = null; this._own = []; }
+  constructor() { super(); this.attachShadow({ mode: "open" }); this._rank = "air"; this._span = "week"; this._kind = "all"; this._rows = []; this._view = "day"; this._relay = null; this._own = []; this._wide = new Set(); }
 
   setup(client) { this._client = client; if (this.isConnected) this._start(); }
   connectedCallback() { if (this._client) this._start(); }
@@ -58,6 +60,7 @@ class Traffic extends HTMLElement {
     [this._crowd, this._kinds, this._ranks, this._feed, this._check, this._pair, this._again] = Array.from({ length: 7 }, card);
     this._error = el("p", { class: "error", role: "alert" });
     this._pair.hidden = true;
+    this._check.classList.add("check");
     this._pick = el("section", { class: "card" });
     this._one = el("section", { class: "card", hidden: true });
     this.shadowRoot.replaceChildren(el("style", {}, CSS), el("main", {}, el("div", { class: "col" }, this._pick, this._error, this._one, this._crowd, this._kinds, this._ranks), el("div", { class: "col" }, this._feed, this._check, this._pair, this._again)));
@@ -269,7 +272,7 @@ class Traffic extends HTMLElement {
   // ---- rankingi ----
 
   _drawRanks() {
-    const list = this._data.ranks[this._span][this._rank], period = Math.min(this._span === "day" ? DAY : 7 * DAY, Math.max(HOUR, Date.now() / 1000 - this._data.since));
+    const list = this._data.ranks[this._span][this._rank], period = Math.min(this._span === "day" ? DAY : 7 * DAY, Math.max(HOUR, Date.now() / 1000 - this._data.since)), { from, heard } = this._data.ranks[this._span];
     const area = (row) => `${row.area ? `${t("tfNear")} ` : ""}${row.name}`;
     const rows = list.map((row) => {
       const value = row.v;
@@ -277,12 +280,13 @@ class Traffic extends HTMLElement {
       if (this._rank === "way") return { name: `${area(row.from)} → ${area(row.to)}`, value, text: number(value) };
       if (this._rank === "again") return { name: line(row), sub: `${W.when(row.t)} ${W.clock(row.t)}`, value, text: `${number(value)}×` };
       const every = this._rank === "advert" && value > 1 && `${t("tfEvery")} ${span(period / value)}`;
-      return { name: who(row.who), sub: every, value, text: this._rank === "air" ? time(value) : `${number(value)}${this._rank === "talk" ? "" : "×"}` };
+      return { name: who(row.who), sub: every, value, text: this._rank === "air" ? `${heard ? number((100 * value) / heard, 1) : 0}% · ${time(value)}` : `${number(value)}${this._rank === "talk" ? "" : "×"}` };
     });
     const select = (value, options, change, label) => el("select", { class: "field", "aria-label": label, onchange: (ev) => { change(ev.target.value); this._drawRanks(); } }, options.map(([id, name]) => el("option", { value: id, selected: id === value }, name)));
     this._ranks.replaceChildren(el("h2", {}, t("tfRanks")),
       el("div", { class: "ask" }, select(this._rank, RANKS.map((id) => [id, t(`tfr_${id}`)]), (id) => { this._rank = id; }, t("tfRanks")), select(this._span, [["week", t("tfWeek")], ["day", t("tfOneDay")]], (id) => { this._span = id; }, t("tfPeriod"))),
       el("p", { class: "muted" }, t(`tfh_${this._rank}`)),
+      el("p", { class: "muted" }, `${t("tfSinceWhen")} ${W.when(from) === W.clock(from) ? "" : `${W.when(from)}, `}${W.clock(from)}.${this._rank === "air" ? ` ${t("tfHeardAll")} ${time(heard)} ${t("tfWithin")} ${span(Date.now() / 1000 - from)}`.replace(/\.?$/, ".") : ""}`),
       rows.length ? this._bars(rows) : el("p", {}, t("tfNothingYet")));
   }
 
@@ -290,9 +294,10 @@ class Traffic extends HTMLElement {
 
   _drawFeed() {
     this._list = el("div", { class: "lines feed", tabindex: 0, role: "group", "aria-label": t("tfLive") });
-    const chips = el("div", { class: "pills" }, ["all", ...KINDS].map((kind) => el("button", { class: "chip", type: "button", "aria-pressed": String(kind === this._kind), onclick: (ev) => { this._kind = kind; for (const chip of chips.children) chip.setAttribute("aria-pressed", String(chip === ev.currentTarget)); this._drawRows(); } }, t(kind === "all" ? "all" : `tfk_${kind}`))));
+    const about = () => t(this._kind === "all" ? "tfLiveHelp" : `tfd_${this._kind}`), help = el("p", { class: "muted" }, about());
+    const chips = el("div", { class: "pills" }, ["all", ...KINDS].map((kind) => el("button", { class: "chip", type: "button", "aria-pressed": String(kind === this._kind), onclick: (ev) => { this._kind = kind; for (const chip of chips.children) chip.setAttribute("aria-pressed", String(chip === ev.currentTarget)); help.textContent = about(); this._drawRows(); } }, t(kind === "all" ? "all" : `tfk_${kind}`))));
     const pause = el("button", { class: "b", type: "button", "aria-pressed": "false", onclick: () => { this._paused = !this._paused; pause.textContent = t(this._paused ? "tfGo" : "tfPause"); pause.setAttribute("aria-pressed", String(!!this._paused)); if (!this._paused) this._live(); } }, t("tfPause"));
-    this._feed.replaceChildren(el("div", { class: "row" }, el("h2", {}, t("tfLive")), pause), el("p", { class: "muted" }, t("tfLiveHelp")), chips, this._list);
+    this._feed.replaceChildren(el("div", { class: "row" }, el("h2", {}, t("tfLive")), pause), chips, help, this._list);
     this._drawRows();
   }
 
@@ -304,14 +309,17 @@ class Traffic extends HTMLElement {
   // ---- warto sprawdzić ----
 
   _drawCheck() {
-    const { clock, clocks, often, new: fresh, quiet, same } = this._data.check;
-    const list = (title, help, rows) => W.part(title, el("p", { class: "muted" }, help), rows.length ? el("div", { class: "lines" }, rows.map(([name, text]) => el("div", { class: "fact" }, name, el("span", { class: "muted" }, text)))) : el("p", {}, t("tfFine")));
+    const { counts, clock, often, new: fresh, quiet, same } = this._data.check;
+    // Najpierw pięć najważniejszych. Rozwinięta lista zostaje taka także po odświeżeniu
+    const list = (id, title, help, rows) => W.part(`${title}: ${counts[id]}`, el("p", { class: "muted" }, help),
+      rows.length ? el("div", { class: "lines" }, rows.slice(0, this._wide.has(id) ? rows.length : 5).map(([name, value]) => el("div", { class: "note2" }, el("span", {}, name), el("b", {}, value)))) : el("p", {}, t("tfFine")),
+      rows.length > 5 && !this._wide.has(id) && el("div", {}, el("button", { class: "b", type: "button", onclick: () => { this._wide.add(id); this._drawCheck(); } }, `${t("tfShowAll")} (${rows.length})`)));
     this._check.replaceChildren(el("h2", {}, t("tfCheck")),
-      list(`${t("tfClock")}${clocks ? `: ${clocks}` : ""}`, t("tfClockHelp"), clock.slice(0, 10).map((row) => [row.name, `${t(row.off > 0 ? "tfFast" : "tfSlow")} ${span(row.off)}`])),
-      list(t("tfOften"), t("tfOftenHelp"), often.slice(0, 10).map((row) => [row.name, `${t("tfEvery")} ${span(row.every)}`])),
-      list(t("tfSame"), t("tfSameHelp"), same.slice(0, 10).map((row) => [row.names.join(", "), `${t("tfCode")} ${row.code.toUpperCase()}`])),
-      list(t("tfNew"), t("tfNewHelp"), fresh.map((row) => [row.name, `${t("tfSince")} ${W.when(row.t)}`])),
-      list(t("tfQuiet"), t("tfQuietHelp"), quiet.slice(0, 10).map((row) => [row.name, `${t("rbHeardAt")} ${W.when(row.t)}`])),
+      list("clock", t("tfClock"), t("tfClockHelp"), clock.map((row) => [row.name, `${t(row.off > 0 ? "tfFast" : "tfSlow")} ${span(row.off)}`])),
+      list("often", t("tfOften"), t("tfOftenHelp"), often.map((row) => [row.name, `${t("tfEvery")} ${span(row.every)}`])),
+      list("same", t("tfSame"), t("tfSameHelp"), same.map((row) => [row.names.map((name) => el("span", {}, name)), row.code.toUpperCase()])),
+      list("new", t("tfNew"), t("tfNewHelp"), fresh.map((row) => [row.name, `${t("tfSince")} ${W.when(row.t)}`])),
+      list("quiet", t("tfQuiet"), t("tfQuietHelp"), quiet.map((row) => [row.name, `${t("rbHeardAt")} ${W.when(row.t)}`])),
       this._forAdmins());
   }
 

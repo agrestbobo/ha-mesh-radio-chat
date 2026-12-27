@@ -35,19 +35,13 @@ async def _async_resources(hass: HomeAssistant) -> Any | None:
 
 
 def _own(resources: Any) -> list[dict[str, Any]]:
-    return [
-        item
-        for item in resources.async_items()
-        if str(item.get("url", "")).split("?")[0] == _URL
-    ]
+    return [item for item in resources.async_items() if str(item.get("url", "")).split("?")[0] == _URL]
 
 
 async def async_serve_card(hass: HomeAssistant) -> None:
     """Podaj plik karty tak, żeby przeglądarka go zapamiętała."""
     path = Path(__file__).parent / "frontend" / _FILE
-    await hass.http.async_register_static_paths(
-        [StaticPathConfig(_URL, str(path), True)]
-    )
+    await hass.http.async_register_static_paths([StaticPathConfig(_URL, str(path), True)])
 
 
 async def async_add_resource(hass: HomeAssistant) -> None:
