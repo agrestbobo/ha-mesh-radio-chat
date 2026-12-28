@@ -6,6 +6,7 @@ python3 tests/przegladarka/zrzuty.py /tmp/x     zapisuje gdzie indziej
 
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+import json
 from pathlib import Path
 import re
 import sys
@@ -75,6 +76,9 @@ def main():
     server = ThreadingHTTPServer(("127.0.0.1", 0), partial(Quiet, directory=ROOT))
     threading.Thread(target=server.serve_forever, daemon=True).start()
     source = sample((ROOT / "tests/przegladarka/serwer.js").read_text())
+    # W stopce Pomocy ma być prawdziwy numer wersji
+    version = json.loads((ROOT / "custom_components/mesh_radio_chat/manifest.json").read_text())["version"]
+    html = (ROOT / "tests/przegladarka/index.html").read_text().replace("?v=t", f"?v={version}")
     with sync_playwright() as play:
         browser = play.chromium.launch()
 
@@ -82,6 +86,7 @@ def main():
             page = browser.new_page(viewport={"width": width, "height": height}, device_scale_factor=1.5)
             page.set_default_timeout(5000)
             page.route("**/serwer.js", lambda route: route.fulfill(body=source, content_type="text/javascript"))
+            page.route("**/index.html*", lambda route: route.fulfill(body=html, content_type="text/html"))
             page.goto(f"http://127.0.0.1:{server.server_port}/tests/przegladarka/index.html?{query}")
             page.wait_for_function("window.gotowe === true")
             page.wait_for_timeout(400)
