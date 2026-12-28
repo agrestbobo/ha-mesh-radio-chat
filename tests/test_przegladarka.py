@@ -279,7 +279,7 @@ class BrowserTest(unittest.TestCase):
         )
         self.assertEqual(style, ["rgb(255, 255, 170)", "rgb(17, 17, 17)"])
         self.page.get_by_role("button", name="Przywróć kolory z motywu").click()
-        self.section("Powiadomienia")
+        self.section("Powiadomienia na telefon")
         self.page.locator(".prefs label", has_text="Powiadom: Rodzina").locator("input").uncheck()
         self.page.wait_for_timeout(100)
         self.assertEqual(self.calls("prefs")[-1]["prefs"]["notify"]["convs"], {"mc:c:Rodzina": False})
@@ -912,6 +912,16 @@ class BrowserTest(unittest.TestCase):
         page.locator("text=dla Twojego konta").scroll_into_view_if_needed()
         self.shot("telefon_konta")
         page.get_by_role("button", name="Ustaw, o czym powiadamiać").click()
+        page.locator(".prefs .secs>button[aria-expanded=true]", has_text="Powiadomienia na telefon").wait_for()
+
+    def test_phone_link_narrow(self):
+        """Na telefonie „Mój czat” potrzebuje otwartej rozmowy, więc przejście ją otwiera."""
+        self.open("", 390, 844)
+        page = self.page
+        page.evaluate(
+            "document.querySelector('mesh-radio-chat-panel')._root"
+            ".dispatchEvent(new CustomEvent('mesh-radio-chat-notify'))"
+        )
         page.locator(".prefs .secs>button[aria-expanded=true]", has_text="Powiadomienia na telefon").wait_for()
 
     def test_map(self):

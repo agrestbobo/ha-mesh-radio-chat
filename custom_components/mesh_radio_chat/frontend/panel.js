@@ -189,7 +189,7 @@ class Panel extends HTMLElement {
     this.shadowRoot.replaceChildren(el("style", {}, CSS), this._root);
     this._talk.setup(this._client, this._embed ? this._options = {} : { onWrite: (person) => this._writeTo(person), onMessages: (name) => this._showMessagesOf(name) });
     // Inna zakładka przygotowała tekst: wpisz go w pole, wysyła człowiek
-    this._root.addEventListener("mesh-radio-chat-notify", () => { this._switch("chat"); W.openPart("mine", "notify"); if (this._prefs.hidden) this._mine.click(); else this._drawPrefs(); });
+    this._root.addEventListener("mesh-radio-chat-notify", () => { W.openPart("mine", "notify"); this._openMine(); });
     this._root.addEventListener("mesh-radio-chat-write", ({ detail }) => { this._switch("chat"); this._go(detail.conv); this._talk.write(detail.text); });
     this._layout();
     this._switch(!["chat", "help"].includes(this._tab) && !this._admin ? "chat" : this._tab);
@@ -227,7 +227,7 @@ class Panel extends HTMLElement {
     if (!answer.ok) throw new Error(answer.statusText);
     box.replaceChildren(await buildManual({
       parts: parse(await answer.text()), admin: this._admin, open, texts: { search: t("helpSearch"), none: t("helpNone") }, foot: `Mesh Radio Chat + Bot ${this._client.state.version || LOADED}`,
-      go: (id) => { this._switch(id === "mine" ? "chat" : id); if (id === "mine" && this._prefs.hidden) this._mine.click(); },
+      go: (id) => (id === "mine" ? this._openMine() : this._switch(id)),
     }));
   }
 
@@ -236,6 +236,13 @@ class Panel extends HTMLElement {
     const on = nodes.filter((node) => node.online).length;
     return el("span", { class: "node", title: nodes.map((node) => `${node.name}: ${t(node.online ? "online" : "offline")}`).join("\n") }, el("span", { class: `dot${on === nodes.length ? " on" : ""}` }),
       nodes.length > 1 ? `${t("nodesOn")}: ${on} / ${nodes.length}` : t(on ? "online" : "offline"));
+  }
+
+  // Na telefonie „Mój czat” jest nad rozmową, więc jakaś musi być otwarta
+  _openMine() {
+    this._switch("chat");
+    if (this._narrow && !this._current && this._first()) this._go(this._first().id);
+    if (this._prefs.hidden) this._mine.click(); else this._drawPrefs();
   }
 
   _switch(tab) {
