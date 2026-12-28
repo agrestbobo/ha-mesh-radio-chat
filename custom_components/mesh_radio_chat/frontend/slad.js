@@ -12,7 +12,7 @@ export const SLAD_CSS = `
 .way .leg{border-left:4px solid var(--q);margin-left:11px;min-height:40px}.way .txt{display:flex;align-items:center;flex-wrap:wrap;gap:0 6px;font-size:14px}.way b{font-weight:500;overflow-wrap:anywhere}
 .finder{display:flex;flex-direction:column;gap:8px}.finder .hits{max-height:228px;overflow-y:auto;border:1px solid var(--divider-color);border-radius:10px}.finder .hits p{margin:0;padding:10px 12px}
 .finder .hits button{display:block;width:100%;min-height:44px;padding:6px 12px;text-align:left;background:none;border:0;border-left:3px solid transparent;overflow-wrap:anywhere}.finder .hits button+button{border-top:1px solid var(--divider-color)}.finder .hits button span{display:block}.finder .hits [aria-pressed=true]{border-left-color:var(--primary-color);background:var(--secondary-background-color)}
-.known{border-color:var(--divider-color);overflow-wrap:anywhere}.known b{font-weight:500}.known .link{padding:8px 0 0}
+.known{overflow-wrap:anywhere}.known b{font-weight:500}.known .link{padding:8px 0 0}
 .works{border:1px solid var(--primary-color);border-radius:10px;padding:10px 12px}`;
 
 // Pole szukania i lista pod nim. Lista ma stałą wysokość, więc to, co niżej, nie skacze

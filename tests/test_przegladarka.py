@@ -897,6 +897,23 @@ class BrowserTest(unittest.TestCase):
         page.locator("text=Gotowe ✓").wait_for()
         self.assertEqual((self.calls("relay")[-1]["action"], self.calls("relay")[-1]["value"]), ("clock", 1))
 
+    def test_phone_link(self):
+        """Przy cudzym koncie sam opis, przy własnym przejście prosto do przełączników."""
+        self.open()
+        page = self.page
+        page.get_by_role("tab", name="Ustawienia").click()
+        self.section("Konta")
+        page.get_by_role("button", name="Ala", exact=True).click()
+        page.get_by_label("Telefon do powiadomień").select_option(label="Galaxy A56 (Ala)")
+        page.locator("text=przyjdą wiadomości dla konta Ala").wait_for()
+        self.assertEqual(page.get_by_role("button", name="Ustaw, o czym powiadamiać").count(), 0)
+        page.get_by_role("button", name="Robert", exact=True).click()
+        page.get_by_label("Telefon do powiadomień").select_option(label="Galaxy A56 (Ala)")
+        page.locator("text=dla Twojego konta").scroll_into_view_if_needed()
+        self.shot("telefon_konta")
+        page.get_by_role("button", name="Ustaw, o czym powiadamiać").click()
+        page.locator(".prefs .secs>button[aria-expanded=true]", has_text="Powiadomienia na telefon").wait_for()
+
     def test_map(self):
         self.tab_node()
         page = self.page
