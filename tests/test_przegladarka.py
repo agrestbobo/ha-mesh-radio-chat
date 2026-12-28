@@ -442,7 +442,7 @@ class BrowserTest(unittest.TestCase):
         page.get_by_role("button", name="Kolega", exact=True).last.click()
         menu.get_by_role("button", name="Pokaż wiadomości tej osoby").wait_for()
         page.locator(".person >> text=Wczytuję").wait_for(state="detached")
-        self.assertEqual(menu.get_by_role("button").count(), 2)
+        self.assertEqual(menu.get_by_role("button").count(), 3)
         page.keyboard.press("Escape")
         # Osoba, której węzeł jeszcze nie słyszał
         page.locator("input[type=search]").first.fill("")
