@@ -285,11 +285,22 @@ class Conversation extends HTMLElement {
     const hide = !this.conv.private && name && el("button", { class: "b", type: "button", title: t("hidePersonHelp"), onclick: async () => {
       try { await this._client.setPrefs({ hide: gone ? prefs.hide.filter((item) => item !== name) : [...(prefs.hide || []), name] }); this._closePerson(); } catch (err) { report(W.problem(err)); }
     } }, gone ? t("show") : t("hidePerson"), !gone && el("span", { class: "muted" }, el("br"), t("hidePersonHelp")));
+    let map = null, last = [];
     const show = (...parts) => {
       if (this._person !== person) return;
-      box.replaceChildren(...[...parts, messages, hide, error].filter(Boolean));
+      last = parts;
+      box.replaceChildren(...[...parts, map, messages, hide, error].filter(Boolean));
       box.scrollIntoView({ block: "nearest" });
     };
+    // Bez znanego miejsca nie ma też przycisku
+    this._client.call("route", { conv: this._id, message: msg.i }).then((route) => {
+      if (!route.where) return;
+      map = el("button", { class: "b", type: "button", onclick: async () => {
+        const { openPlace } = await import(`./trasa.js${V}`);
+        openPlace(this.shadowRoot, this._client, route, name);
+      } }, t("rtShow"), route.where.kind === "near" && el("span", { class: "muted" }, ` (${t("whAbout")})`));
+      show(...last);
+    }).catch(() => {});
     if (!this._client.state.user.admin) { show(); return; }
     show(el("span", { class: "muted" }, t("loading")));
     let people;

@@ -76,5 +76,24 @@ class RecordTest(unittest.TestCase):
         self.assertTrue(self.ranges.load(None))
 
 
+class WhereTest(unittest.TestCase):
+    """Gdzie jest nadawca: advert, pierwszy przekaźnik albo nic."""
+
+    def where(self, codes, places, count=1, sender=None):
+        book = types.SimpleNamespace(who=lambda code: {"count": count}, name_of=lambda code: "Las")
+        ranges = zasieg.Ranges(types.SimpleNamespace(book=book))
+        ranges._sender = lambda msg: sender
+        found = ranges._where({"s": "Ola"}, codes, places, (52.0, 17.0))
+        return found and (found["kind"], found["name"])
+
+    def test_where(self):
+        spot = (52.1, 17.1)
+        self.assertEqual(self.where(["aa11"], [spot], sender=spot), ("exact", "Ola"))
+        self.assertEqual(self.where(["aa11", "bb22"], [spot, None]), ("near", "Las"))
+        self.assertIsNone(self.where(["aa"], [spot], count=2), "kod pasuje do kilku")
+        self.assertIsNone(self.where(["aa11", "bb22"], [None, spot]), "drugi przekaźnik nadawcy nie słyszał")
+        self.assertIsNone(self.where([], []))
+
+
 if __name__ == "__main__":
     unittest.main()

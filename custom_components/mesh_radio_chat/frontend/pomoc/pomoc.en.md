@@ -156,6 +156,10 @@ Announces your node to the whole network. The other person needs it to add you. 
 
 Opens a private conversation with that person.
 
+### Where this person is: Show on the map
+
+Shows the position this person gives in their advert. When there is none, the button says “approximate” and the map shows the first repeater on this message’s route, because it heard the person directly. There is no button when the chat knows neither place or is not sure which repeater it was. Transmits nothing.
+
 ### Show messages from this person
 
 Lists all their messages from the conversations you can see. You can narrow them by date.

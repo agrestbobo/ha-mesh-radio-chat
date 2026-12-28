@@ -156,6 +156,10 @@ Ogłasza Twój węzeł w całej sieci. Druga osoba potrzebuje tego, żeby mogła
 
 Otwiera rozmowę prywatną z tą osobą.
 
+### Gdzie jest ta osoba: Pokaż na mapie
+
+Pokazuje położenie, które ta osoba podaje w swoim advercie. Gdy go nie podaje, przycisk ma dopisek „przybliżone”, a na mapie jest pierwszy przekaźnik z trasy tej wiadomości, bo on usłyszał ją wprost. Przycisku nie ma, gdy czat nie zna żadnego z tych miejsc albo nie wie na pewno, który to przekaźnik. Niczego nie nadaje.
+
 ### Pokaż wiadomości tej osoby
 
 Wypisuje na liście po lewej wszystkie jej wiadomości z rozmów, które widzisz. Możesz je zawęzić datami.

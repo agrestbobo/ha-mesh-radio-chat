@@ -24,8 +24,17 @@ class Route extends MapDialog {
     const { stops, parts } = segments(route);
     this._stops = stops.filter((stop) => stop.place);
     this._places = this._stops.map((stop) => stop.place);
-    this._parts = parts;
+    // Gdzie jest osoba: same punkty, bo linia udawałaby drogę wiadomości
+    const { where } = route;
+    this._parts = route.only ? [] : parts;
     const full = (stop) => (stop.end === "sender" ? `${stop.name} (${t(stop.goal ? "drGoal" : "rtSender")})` : stop.end === "me" ? `${stop.name} (${t("rtMe")})` : stop.name);
+    if (route.only) {
+      const far = where.km == null ? "" : `${W.distance(["line", where.km])} ${t("kmFromMe")}`;
+      this._open(client, t("whTitle"), title, [el("div", {}, where.kind === "near" ? `${t("whNear")} ${where.name}${far && `, ${far}`}.` : t("whExact")),
+        where.kind === "exact" && far && el("div", {}, far), where.kind === "near" && el("p", { class: "muted" }, t("whNearHelp"))]);
+      this._start();
+      return;
+    }
     this._open(client, t("rtTitle"), title, [route.km && el("div", {}, W.distance(route.km, true)),
       el("ol", { class: "stops" }, stops.map((stop) => el("li", {}, full(stop), !stop.place && el("span", { class: "muted" }, t("rtNoPlace"))))),
       typeof route.snr === "number" && client.state.prefs.signal && el("div", {}, `${t("rtLast")}: `, W.snr(route.snr, client.state, route.node)),
@@ -58,6 +67,11 @@ class Route extends MapDialog {
   }
 }
 if (!customElements.get("mesh-radio-chat-route")) customElements.define("mesh-radio-chat-route", Route);
+
+export const openPlace = (host, client, route, title) => {
+  const { where, me } = route, near = where.kind === "near";
+  openRoute(host, client, { only: true, where, me, sender: { name: where.name, place: near ? null : where.place }, relays: near ? [{ name: where.name, place: where.place }] : [], km: null }, title);
+};
 
 export const openRoute = (host, client, route, title) => {
   const view = document.createElement("mesh-radio-chat-route");

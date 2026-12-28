@@ -60,11 +60,11 @@ export const hass = ({ admin = true, empty = false, language = "pl" } = {}) => {
   const gone = new Set();
   const book = { heard: 412, map: 0, at: null, error: "", busy: false };
   const bot = { on: false, mode: location.search.includes("tryb") ? "full" : "", skip: ["bot", "bocik"], keep: 200, rules: [] }, log = [{ t: now - 900, r: "r1", c: "mc:c:#test", s: "Wędrowiec", h: 6, m: "🤖 @[Wędrowiec] ACK 12:01, 6 hopów" }, { t: now - 800, r: "r1", c: "mc:c:#test", s: "Wędrowiec", h: 6, x: "person" }, ...Array.from({ length: 30 }, (_, i) => ({ t: now - 90000 - i * 600, r: "r1", c: "mc:c:#test", s: `Wieża ${i}`, h: 14, x: "hops" }))].map((x) => ({ ...x, o: x.x ? "skipped" : "done" }));
-  const route = { sender: { name: "Kolega", place: null }, relays: [{ name: "Las", place: [50.35, 19.1] }, { name: "7c", place: null }, { name: "Komin", place: [50.2, 19.6] }, { name: "Wieża Północ", place: [50.12, 19.9] }], me: { name: "WEZEL", place: [50.06, 19.94] }, km: ["least", 86.4], snr: -6, node: "aaaaaa" };
+  const route = { sender: { name: "Kolega", place: null }, relays: [{ name: "Las", place: [50.35, 19.1] }, { name: "7c", place: null }, { name: "Komin", place: [50.2, 19.6] }, { name: "Wieża Północ", place: [50.12, 19.9] }], me: { name: "WEZEL", place: [50.06, 19.94] }, where: { kind: "near", name: "Las", place: [50.35, 19.1], km: 68.1 }, km: ["least", 86.4], snr: -6, node: "aaaaaa" };
   let trials = [{ id: "t1", label: "przy ścianie", conv: "mc:c:#test", name: "#test", t: now - 7200, count: 5, sent: 5, heard: 2, state: "done", relays: [{ name: "Komin", count: 2, snr: -9 }] }];
   const commands = {
     relay_who: ({ code }) => ({ code, ...(code === "Las" ? { count: 1, found: [{ name: "Las", key: "bb3300000000", heard: true, km: 23.4 }] } : code === "7c" ? { count: 11, found: Array.from({ length: 8 }, (_, i) => ({ name: `Szczyt ${i + 1}`, key: `7c${i}`, heard: false })) } : { count: 0, found: [] }) }),
-    route: () => route,
+    route: () => ({ ...route, ...(window.whereIs !== undefined ? { where: window.whereIs } : {}) }),
     usage: () => ({ version: "0.11.0", files: 562345, data: 1123456, uptime: 18000, work: 12.3, boot: 3.21, messages: 742, chats: 18, packets: 9400, heard: 398, map: 4754, at: now - 9000, map_size: 61234567, busy: false }),
     backup: ({ action, value, key }) => {
       const item = key ? relay.copy : copy;

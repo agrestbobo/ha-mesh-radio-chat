@@ -73,6 +73,7 @@ class Ranges:
         sure = odleglosc.sure(self._sender(msg), codes, places, station.node.place)
         return {
             "sender": {"name": msg["s"], "place": self._sender(msg)},
+            "where": self._where(msg, codes, sure, station.node.place),
             "relays": [
                 {"name": self._chat.book.name_of(code), "place": place} for code, place in zip(codes, sure, strict=True)
             ],
@@ -81,6 +82,21 @@ class Ranges:
             "snr": msg.get("d"),
             "node": station.tag,
         }
+
+    def _where(
+        self,
+        msg: dict[str, Any],
+        codes: list[str],
+        places: list[odleglosc.Place | None],
+        me: odleglosc.Place | None,
+    ) -> dict[str, Any] | None:
+        """Gdzie jest nadawca: z advertu albo w zasięgu pierwszego przekaźnika, bo ten słyszał go wprost."""
+        kind, name, place = "exact", msg["s"], self._sender(msg)
+        if place is None and codes and places[0] and self._chat.book.who(codes[0])["count"] == 1:
+            kind, name, place = "near", self._chat.book.name_of(codes[0]), places[0]
+        if place is None:
+            return None
+        return {"kind": kind, "name": name, "place": place, "km": round(odleglosc.km(place, me), 1) if me else None}
 
     # ---- rekordy ----
 

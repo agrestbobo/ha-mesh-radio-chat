@@ -431,7 +431,7 @@ class BrowserTest(unittest.TestCase):
         page.get_by_role("button", name="Rowerzysta", exact=True).last.click()
         menu.locator("text=Tak nazywa się kilka osób").wait_for()
         self.assertEqual(menu.count(), 1)
-        self.assertEqual(menu.get_by_role("button").count(), 6)
+        self.assertEqual(menu.get_by_role("button").count(), 7)  # z „Pokaż na mapie”
         page.keyboard.press("Escape")
         menu.get_by_role("button", name="Pokaż wiadomości tej osoby").click()
         page.locator(".item", has_text="Rowerzysta: Wiadomość 60").wait_for()
@@ -1445,6 +1445,30 @@ class BrowserTest(unittest.TestCase):
         self.shot("rekordy")
         self.page.locator(".chip", has_text="#test").click()
         self.assertEqual(self.calls("settings")[-1], {"settings": {"records_skip": ["mc:c:#test"]}})
+
+    def test_where_is_sender(self):
+        """Położenie z advertu, przybliżenie z pierwszego przekaźnika albo brak przycisku."""
+        self.open()
+        page = self.page
+        self.item("#okolica").click()
+        who, menu = page.locator(".who").first, page.locator(".person")
+        who.click()
+        button = menu.get_by_role("button", name="Pokaż na mapie (przybliżone)")
+        button.wait_for()
+        self.shot("menu_osoby")
+        button.click()
+        page.locator("dialog >> text=W zasięgu przekaźnika Las, ok. 68 km od Twojego węzła.").wait_for()
+        self.assertEqual((page.locator("dialog circle").count(), page.locator("dialog line").count()), (2, 0))
+        self.shot("gdzie_osoba")
+        page.keyboard.press("Escape")
+        for where, count in (("{ kind: 'exact', name: 'Kominiarz', place: [50.2, 19.6], km: 28.4 }", 1), ("null", 0)):
+            page.evaluate(f"window.whereIs = {where}")
+            who.click()
+            menu.wait_for(state="detached")
+            who.click()
+            menu.locator("text=Wczytuję").wait_for(state="detached")
+            page.wait_for_timeout(150)
+            self.assertEqual(menu.get_by_role("button", name="Pokaż na mapie", exact=True).count(), count)
 
     def test_back_closes_map(self):
         """Na telefonie „wstecz” zamyka mapę, a dopiero następne wraca do listy."""
