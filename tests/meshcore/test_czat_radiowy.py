@@ -24,7 +24,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 from tests.support.fake_radio import FakeRadio
 
 from homeassistant.config_entries import ConfigEntryState
-from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.setup import async_setup_component
 
 FRIEND, TOWER = "ab" * 32, "aa11" + "0" * 60
@@ -114,6 +114,25 @@ async def test_channels_and_contacts(world):
     assert chat.station().node.relays == {TOWER: "Wieża"}
     assert [person["name"] for person in chat.station().node.people()] == ["Kolega"]
     assert chat.station().node.node_name == "WEZEL"
+
+
+async def test_status_without_an_event(hass, world, hass_admin_user, monkeypatch):
+    """Po zerwaniu Wi-Fi MeshCore wczytuje się od nowa bez zdarzenia. Zostaje tylko zmiana czujnika."""
+    chat, coordinator, _ = world
+    entry_id = coordinator.config_entry.entry_id
+    entry = hass.config_entries.async_get_entry(entry_id)
+    status = er.async_get(hass).async_get_or_create(
+        "sensor", DOMAIN, f"{entry_id}_node_status", config_entry=entry, suggested_object_id="stan_wezla"
+    )
+    hass.states.async_set(status.entity_id, "online")
+    await chat._async_tick(None)
+    seen, wait = [], asyncio.sleep
+    chat.async_subscribe(hass_admin_user, seen.append)
+    monkeypatch.setattr("custom_components.mesh_radio_chat.chat.asyncio.sleep", lambda _time: wait(0))
+    for state, online in (("offline", False), ("unavailable", False), ("online", True)):
+        hass.states.async_set(status.entity_id, state)
+        await hass.async_block_till_done()
+        assert [row["online"] for row in seen[-1]["nodes"]] == [online]
 
 
 async def test_receiving(hass, world, hass_admin_user):

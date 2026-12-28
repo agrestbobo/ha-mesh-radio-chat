@@ -201,6 +201,18 @@ class ChatTest(unittest.IsolatedAsyncioTestCase):
         page = self.chat.async_messages(ALA, "mc:c:Rodzina", None)["messages"]
         self.assertEqual(page[-1]["r"], ["Wieża", "cc33"])
 
+    async def test_lost_link_without_an_event(self):
+        """MeshCore wczytany od nowa nie zgłasza połączenia, a strona i tak ma pokazać prawdę."""
+        told, seen = [], self.got["ala"]
+        self.chat._notifier.async_link = lambda node: told.append(node.online)
+        for online in (False, True):
+            self.node.online = online
+            await self.chat._async_tick(None)
+            self.assertEqual([row["online"] for row in seen[-1]["nodes"]], [online])
+        self.assertEqual((told, len(seen)), ([False, True], 2))
+        await self.chat._async_tick(None)
+        self.assertEqual(len(seen), 2)  # bez zmian nic nie wysyła
+
     async def test_admin_hears_about_failed_messages(self):
         told = []
 

@@ -15,7 +15,11 @@ import uuid
 from homeassistant.auth.models import User
 from homeassistant.core import CALLBACK_TYPE, Context, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
-from homeassistant.helpers.event import async_call_later, async_track_time_interval
+from homeassistant.helpers.event import (
+    async_call_later,
+    async_track_state_change_event,
+    async_track_time_interval,
+)
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
@@ -112,6 +116,9 @@ class Chat:
         self._unsubs: list[CALLBACK_TYPE] = []
         self._notifier: Notifier | None = None
         self._settling: CALLBACK_TYPE | None = None
+        self._followed: set[str] = set()  # czujniki stanu węzłów
+        self._unfollow: CALLBACK_TYPE | None = None
+        self._links: dict[str, bool] = {}  # stan węzłów, który widzą strony
         self._stopped = False
 
     # ---- węzły ----
@@ -246,6 +253,8 @@ class Chat:
             )
         self._unsubs.append(async_track_time_interval(self.hass, self._async_tick, timedelta(seconds=_TICK)))
         await self._refresh(True)
+        self._follow()
+        self._links = {item.tag: item.node.online for item in self.stations.values()}
         if self._recount:
             self.ranges.recount(self._messages)
         self._settle()
@@ -264,6 +273,9 @@ class Chat:
         if self._settling:
             self._settling()
             self._settling = None
+        if self._unfollow:
+            self._unfollow()
+            self._unfollow = None
         self._send_all({"type": "stopped"})
         if self._notifier:
             self._notifier.async_close()
@@ -524,6 +536,32 @@ class Chat:
         self.hass.async_create_task(self._async_link(station))
 
     @callback
+    def _follow(self) -> None:
+        """Czujnik stanu węzła. Po przerwie integracja MeshCore bywa wczytana od nowa i zdarzenie „connected” ginie."""
+        found = {station.node.async_entities().get("node_status"): station for station in self.stations.values()}
+        found.pop(None, None)
+        if set(found) == self._followed:
+            return
+        if self._unfollow:
+            self._unfollow()
+        self._followed = set(found)
+
+        @callback
+        def changed(event: Any) -> None:
+            self._on_link(found[event.data["entity_id"]], {})
+
+        self._unfollow = async_track_state_change_event(self.hass, list(found), changed) if found else None
+
+    @callback
+    def _moved(self) -> bool:
+        """Czy węzeł połączył się albo zniknął od ostatniego pokazanego stanu."""
+        moved = [item for item in self.stations.values() if self._links.get(item.tag) != item.node.online]
+        for station in moved:
+            if self._notifier:
+                self._notifier.async_link(station.node)
+        return bool(moved)
+
+    @callback
     def _settle(self, step: int = 0) -> None:
         """Po starcie MeshCore zna tylko 4 kanały, a resztę wczytuje z węzła, więc sprawdź kilka razy."""
         if self._settling:
@@ -534,7 +572,8 @@ class Chat:
 
         async def check(_now: Any) -> None:
             self._settling = None
-            if await self._refresh(True):
+            changed = await self._refresh(True)
+            if self._moved() or changed:
                 self.async_reset()
             if not self._settling:
                 self._settle(step + 1)
@@ -559,7 +598,9 @@ class Chat:
         self._sweep(time.time())
         if time.time() - self._traffic_at >= _HOURLY:
             await self._save_traffic()
-        if await self._refresh():
+        changed = await self._refresh()
+        self._follow()
+        if self._moved() or changed:
             self.async_reset()
         for name, hours in self.watch.check(time.time()):
             if self._notifier:
@@ -767,6 +808,8 @@ class Chat:
     @callback
     def async_reset(self, user_id: str | None = None) -> None:
         """Wyślij pełny stan, gdy zmieniło się coś więcej niż jedna wiadomość."""
+        if user_id is None:
+            self._links = {item.tag: item.node.online for item in self.stations.values()}
         for send, user in list(self._listeners.items()):
             if user_id in (None, user.id):
                 send(self.async_state(user))
