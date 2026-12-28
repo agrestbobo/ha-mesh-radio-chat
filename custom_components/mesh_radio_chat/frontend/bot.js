@@ -273,7 +273,7 @@ class Bot extends Page {
     const everyone = el("p", { class: "muted" }, t("publicNote"));
     const consent = el("input", { type: "checkbox", checked: !!rule.open, onchange: (ev) => set("open", ev.target.checked) });
     const loud = el("div", { class: "warn red" }, el("b", {}, t("bpHead")), el("span", {}, t("bpText")), el("label", {}, consent, t("bpAgree")));
-    const mark = () => { loud.hidden = !rule.chats.some(isOpen); if (loud.hidden) consent.checked = rule.open = false; everyone.hidden = !(rule.direct && !rule.people.length) && !rule.chats.some(isPublic); people.hidden = !rule.direct; };
+    const mark = () => { loud.hidden = !rule.chats.some(isOpen); loud.className = loud.hidden ? "" : "warn red"; if (loud.hidden) consent.checked = rule.open = false; everyone.hidden = !(rule.direct && !rule.people.length) && !rule.chats.some(isPublic); people.hidden = !rule.direct; };
     const channels = [...new Set([...state.convs.map((conv) => conv.id), ...rule.chats])].filter((id) => id.startsWith("mc:c:") && !(rule.action && isPublic(id)));
     const people = el("div", { class: "stack" });
     const chip = (name, on, change) => el("button", { class: "chip", type: "button", "aria-pressed": String(on), onclick: (ev) => { const now = ev.currentTarget.getAttribute("aria-pressed") !== "true"; ev.currentTarget.setAttribute("aria-pressed", String(now)); change(now); mark(); this._changed(); } }, name);
