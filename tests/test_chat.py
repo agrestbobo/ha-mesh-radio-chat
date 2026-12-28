@@ -869,10 +869,18 @@ class ChatTest(unittest.IsolatedAsyncioTestCase):
         fresh.load(kept)
         self.assertEqual(set(fresh.seen), {"cc33", "bb22", "dd44", "9999", "cc330000"})
         fresh.trim(now + 8 * 86400)
-        self.assertEqual(fresh.data(), {"seen": {}, "direct": {}, "ways": {}})
+        self.assertEqual(fresh.data(), {"seen": {}, "direct": {}, "ways": {}, "tails": {}})
         # Pierwsze uruchomienie bierze trasy z historii
         fresh.learn([{"t": now, "p": ["cc33", "bb22"], "d": 3, "w": "aaaaaa"}, {"t": now, "o": True}], "aaaaaa", now)
         self.assertEqual((set(fresh.seen), fresh.direct), ({"cc33", "bb22"}, {"bb22": [now, 3]}))
+        # Droga do przekaźnika z dowolnego pakietu. Słyszany wprost nie ma nikogo po drodze
+        las, komin = "cc33" + "0" * 60, "bb22" + "0" * 60
+        self.assertEqual((fresh.way(las, self.chat.book), fresh.way(komin, self.chat.book)), (["bb22"], []))
+        self.assertIsNone(fresh.way("dd44" + "0" * 60, self.chat.book))
+        fresh.learn([{"t": now + 9, "p": ["cc33", "dd44", "bb22"], "w": "aaaaaa"}], "aaaaaa", now + 9)
+        self.assertEqual(fresh.way(las, self.chat.book), ["bb22"], "kopia dłuższą drogą")
+        fresh.learn([{"t": now + 300, "p": ["cc33", "dd44", "bb22"], "w": "aaaaaa"}], "aaaaaa", now + 300)
+        self.assertEqual(fresh.way(las, self.chat.book), ["bb22", "dd44"])
 
     async def test_traffic(self):
         """Ruch w sieci: tłok, nadawcy, powtórki, zegary, odtwarzanie i zapis."""

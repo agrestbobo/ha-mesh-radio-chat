@@ -212,7 +212,7 @@ class Chat:
             station.radio.data = radios.get(tag, {})
             if saved := (history.get("network") or {}).get(tag):
                 station.network.load(saved)
-            else:
+            if not station.network.tails:
                 for messages in self._messages.values():
                     station.network.learn(messages, tag, time.time())
         traffic = await self._traffic.async_load() or {}

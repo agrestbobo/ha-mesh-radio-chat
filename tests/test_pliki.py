@@ -72,19 +72,68 @@ class FilesTest(unittest.TestCase):
                 used |= set(re.findall(r'\bt\("(\w+)"\)', code[start.start() : end]))
         # Przyciski, które mówią same za siebie, dopiski i pytania o potwierdzenie
         obvious = set(
-            "back cancel sure cdSure cdChatSure cdHelp copySure trSure drCopied tfCopied tfCopySelf tfShortNone "
-            "hidePersonHelp known kmFromMe notAdded noNew sending help menu reload retry modeClose modeAsk modeTip "
-            "lessAccounts moreAccounts logOlder rbMore nmAll tfShowAll rtIn rtOut sortTitle riskMark "
-            "ruleOff addToNode rwMany rwMap rwMore rwNone kpDot".split()
+            [
+                "back",
+                "cancel",
+                "sure",
+                "cdSure",
+                "cdChatSure",
+                "cdHelp",
+                "copySure",
+                "trSure",
+                "drCopied",
+                "tfCopied",
+                "tfCopySelf",
+                "tfShortNone",
+                "hidePersonHelp",
+                "known",
+                "kmFromMe",
+                "notAdded",
+                "noNew",
+                "sending",
+                "help",
+                "menu",
+                "reload",
+                "retry",
+                "modeClose",
+                "modeAsk",
+                "modeTip",
+                "lessAccounts",
+                "moreAccounts",
+                "logOlder",
+                "rbMore",
+                "nmAll",
+                "tfShowAll",
+                "rtIn",
+                "rtOut",
+                "sortTitle",
+                "riskMark",
+                "ruleOff",
+                "addToNode",
+                "rwMany",
+                "rwMap",
+                "rwMore",
+                "rwNone",
+                "kpDot",
+            ]
         )
-        clean = lambda text: re.sub(r"[*`„”“]", "", text).lower().rstrip(" .:…")
+
+        def clean(text):
+            return re.sub(r"[*`„”“]", "", text).lower().rstrip(" .:…")
+
         parts = []
         for name in ("pl", "en"):
             texts = dict(re.findall(r'(\w+): "([^"]*)"', source[source.index(f"const {name} = {{") :].split("\n};")[0]))
             manual = (FRONT / f"pomoc/pomoc.{name}.md").read_text()
             missing = {texts[key] for key in used - obvious if key in texts and clean(texts[key]) not in clean(manual)}
             self.assertEqual(missing, set(), f"brak opisu w pomoc.{name}.md")
-            parts.append([(line.split()[0], re.findall(r"\{.*?\}", line)) for line in manual.splitlines() if line.startswith("#")])
+            parts.append(
+                [
+                    (line.split()[0], re.findall(r"\{.*?\}", line))
+                    for line in manual.splitlines()
+                    if line.startswith("#")
+                ]
+            )
         self.assertEqual(parts[0], parts[1], "pomoc po polsku i po angielsku ma inne działy")
 
     def test_no_map_in_tag_names(self):

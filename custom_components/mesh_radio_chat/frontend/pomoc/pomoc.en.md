@@ -443,7 +443,7 @@ Sends a packet that goes to a repeater and returns the same way. You see SNR for
 
 ### Automatic
 
-The chat uses the route remembered by the node, or the one the repeater’s last advert came by.
+The chat uses the route remembered by the node, or the one packets recently came by through this repeater.
 
 ### I choose
 

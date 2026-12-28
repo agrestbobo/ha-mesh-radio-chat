@@ -64,13 +64,13 @@ class Tracer:
             raise NetworkError("trace_relay")
         return found
 
-    async def _find(self, key: str, network: Network, own: bool) -> list[str]:
-        """Droga do celu: zapamiętana w węźle, z ostatniego ogłoszenia albo znaleziona teraz."""
+    async def _find(self, key: str, book: Book, network: Network, own: bool) -> list[str]:
+        """Droga do celu: zapamiętana w węźle, z ostatnich pakietów albo znaleziona teraz."""
         contact = self._node.contacts[key]
         if contact.get("added_to_node") and (codes := _codes(contact, "out_path_hash_mode", 1)) is not None:
             return codes
-        if way := network.ways.get(key[:12]):
-            return list(reversed(way[1]))
+        if (way := network.way(key, book)) is not None:
+            return way
         # Odpowie tylko przekaźnik, do którego węzeł jest zalogowany. Pytanie idzie przez całą sieć
         if own and contact.get("added_to_node"):
             try:
@@ -93,9 +93,10 @@ class Tracer:
         target = self._relay(key)
         keys = None if chosen is None else [self._relay(item) for item in chosen]
         self._last = time.monotonic()
-        codes = await self._find(target, network, own) if keys is None else keys
+        codes = await self._find(target, book, network, own) if keys is None else keys
         # Jeden bajt na przekaźnik: dłuższe skróty w tym pakiecie zawodzą w prawdziwych sieciach
         way = [code[:2] for code in codes]
+        tried = " → ".join(book.name_of(code) for code in [*codes, target])
         tag = random.randint(1, 0x7FFFFFFF)
         waiting = self._waiting[tag] = asyncio.get_running_loop().create_future()
         start = time.monotonic()
@@ -105,13 +106,10 @@ class Tracer:
             limit = hint / 800 if isinstance(hint, int | float) else 20
             data = await asyncio.wait_for(waiting, min(max(limit, _WAIT[0]), _WAIT[1]))
         except TimeoutError as err:
-            raise NetworkError("trace_lost") from err
+            raise NetworkError("trace_lost", tried) from err
         finally:
             del self._waiting[tag]
             self._last = time.monotonic()
-        snr = [row.get("snr") for row in data.get("path") or [] if isinstance(row, dict)]
-        if len(snr) != 2 * len(way) + 2 or any(not isinstance(value, int | float) for value in snr):
-            raise NetworkError("trace_lost")
 
         def stop(code: str) -> dict[str, Any]:
             # Najpierw kontakty węzła: baza poznaje nowy przekaźnik dopiero po chwili
@@ -121,6 +119,9 @@ class Tracer:
             place = odleglosc.place(contact) or book.place(full)
             return {"name": str(contact.get("adv_name") or book.name_of(code)), "place": place}
 
+        snr = [row.get("snr") for row in data.get("path") or [] if isinstance(row, dict)]
+        if len(snr) != 2 * len(way) + 2 or any(not isinstance(value, int | float) for value in snr):
+            raise NetworkError("trace_lost", tried)
         relays = [stop(code) for code in codes]
         return {
             "stops": [*relays, stop(target), *reversed(relays)],

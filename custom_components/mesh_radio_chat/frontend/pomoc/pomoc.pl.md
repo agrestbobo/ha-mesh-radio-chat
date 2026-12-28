@@ -443,7 +443,7 @@ Wysyła pakiet, który idzie do przekaźnika i wraca tą samą drogą. Widać SN
 
 ### Automatycznie
 
-Czat użyje drogi zapamiętanej w węźle albo tej, którą przyszło ostatnie ogłoszenie przekaźnika.
+Czat użyje drogi zapamiętanej w węźle albo tej, którą ostatnio przyszły pakiety przez ten przekaźnik.
 
 ### Wybieram sam
 

@@ -398,6 +398,7 @@ async def test_trace(hass, world):
     coordinator._merged_contacts = None
     await station.node.async_refresh(True)
     station.network.ways.clear()
+    station.network.tails.clear()
     advert = {"route_typename": "FLOOD", "payload_type": 4, "adv_type": 2, "adv_key": TOWER, "path_hash_size": 2}
     for path in ("cc33bb22", "bb22"):
         fire_raw_event(
@@ -412,6 +413,7 @@ async def test_trace(hass, world):
     got = await station.tracer.async_run(TOWER[:12], None, chat.book, station.network)
     assert [stop["name"] for stop in got["stops"]] == ["Komin", "Wieża", "Komin"]
     station.network.ways.clear()
+    station.network.tails.clear()
     station.tracer._last = -1000
     with pytest.raises(Exception, match="") as error:
         await station.tracer.async_run(TOWER[:12], None, chat.book, station.network)

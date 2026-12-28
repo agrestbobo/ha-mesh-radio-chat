@@ -39,7 +39,7 @@ export class TraceCard {
       this.wait(PAUSE);
     } catch (err) {
       this.result = null;
-      this.error = err?.code === "trace_wait" ? "" : W.problem(err);
+      this.error = err?.code === "trace_lost" && err.message ? `${W.problem(err)} ${t("drTried")}: ${err.message}.` : W.problem(err);
       this.wait(err?.code === "trace_wait" ? Number(err.message) || PAUSE : ["trace_lost", "trace_no_way"].includes(err?.code) ? PAUSE : 0);
     }
     this.busy = false;
