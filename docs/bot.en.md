@@ -39,7 +39,7 @@ The `{distance}` insert tells how far the message came from, e.g. “about 86 km
 | nothing certain | leaves the distance out, the rest of the reply stays |
 
 - **The number is approximate.** Senders rarely share their position, so it is usually counted from the first repeater.
-- **Where repeater positions come from:** their adverts, and also the official map when it is on (Repeaters → Base and map). When a code on the route matches several repeaters, the bot does not guess.
+- **Where repeater positions come from:** their adverts, and also the official map when it is on (Repeaters → Database and map). When a code on the route matches several repeaters, the bot does not guess.
 - **Your position** is used only if your node broadcasts it itself, rounded to whole kilometres. If you hide it, the route is counted only to the last repeater.
 
 ## Code
