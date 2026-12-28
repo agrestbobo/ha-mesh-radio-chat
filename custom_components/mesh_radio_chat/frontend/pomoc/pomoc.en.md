@@ -53,6 +53,10 @@ Messages are in Home Assistant’s files and its backups. They go to no service.
 
 List filters. “New” shows conversations with unread messages, without muted ones. “Private” means conversations with people and channels with a secret key.
 
+### Icon before the name
+
+A person means a conversation with one contact. A group means a channel with a secret key. A megaphone means a channel anyone in the network can read.
+
 ### Search messages
 
 Searches from two letters, in the text and sender names, in every conversation you can see. Clicking a result opens the conversation at that message and outlines it for a moment. Shows the 60 newest results.

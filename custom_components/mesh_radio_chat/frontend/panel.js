@@ -25,7 +25,7 @@ section.talk{flex:1;min-width:0;display:flex;flex-direction:column;min-height:0}
 .group{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:40px}.group:not(:first-child){margin-top:4px}.fold{display:flex;align-items:center;gap:8px;background:none;border:0;padding:8px 0;font-size:14px;font-weight:500;color:var(--secondary-text-color)}.fold:disabled{opacity:1}.item[draggable=true]{cursor:grab}.item.over{border-color:var(--primary-color);border-style:dashed}
 .item{text-align:left;background:var(--ha-card-background,var(--card-background-color));border:1px solid var(--divider-color);border-radius:12px;padding:10px 14px;display:flex;flex-direction:column;gap:4px;width:100%;min-height:44px;justify-content:center}
 .item[aria-current=true]{border-color:var(--primary-color)}.item.alarm{background:var(--c-alarm);color:var(--c-alarm-text)}.item.alarm .muted{color:inherit}
-.top{display:flex;align-items:center;gap:8px;width:100%}.top b{font-weight:500;overflow-wrap:anywhere}.unread .top b{font-weight:700}.top time{margin-left:auto;font-size:13px;color:var(--secondary-text-color);flex:none}.alarm .top time{color:inherit}
+.top{display:flex;align-items:center;gap:8px;width:100%}.kind{display:flex;flex:none;color:var(--secondary-text-color)}.kind svg{width:18px;height:18px;fill:currentColor}.alarm .kind{color:inherit}.top b{font-weight:500;overflow-wrap:anywhere}.unread .top b{font-weight:700}.top time{margin-left:auto;font-size:13px;color:var(--secondary-text-color);flex:none}.alarm .top time{color:inherit}
 .preview{font-size:14px;line-height:1.4;color:var(--secondary-text-color);overflow-wrap:anywhere}.alarm .preview{color:inherit}
 .center{margin:auto;padding:24px;max-width:420px;text-align:center;line-height:1.5}
 .prefs{padding:12px 16px;border-bottom:1px solid var(--divider-color);background:var(--ha-card-background,var(--card-background-color));overflow-y:auto;max-height:70vh}.prefs .set{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:6px 32px;align-items:start}.prefs>.foot{display:flex;justify-content:flex-end;padding-top:12px}${W.PARTS_CSS}
@@ -293,7 +293,7 @@ class Panel extends HTMLElement {
       const changed = this._embed && this._options.writable !== writable;
       if (this._embed) this._options.writable = writable;
       this._name.textContent = conv.name;
-      this._kind.textContent = t(conv.private ? "directChat" : conv.name === this._client.state.alarm.channel ? "alarmChannel" : conv.public ? "publicChannel" : "privateChannel");
+      this._kind.textContent = t(W.kindOf(conv, this._client.state));
       if (this._talk._id !== id || !this._narrow || changed || target) this._talk.open(id, target);
     }
     if (!this._prefs.hidden) this._drawPrefs();
@@ -371,7 +371,7 @@ class Panel extends HTMLElement {
     const muted = W.modeOf(state.prefs, conv) === "muted", alarm = W.alarmFresh(state, conv);
     const preview = conv.last && !muted && (conv.unread || alarm || !state.prefs.collapse);
     return el("button", { class: `item${conv.unread && !muted ? " unread" : ""}${alarm ? " alarm" : ""}`, type: "button", "aria-current": String(conv.id === this._shown), onclick: () => this._go(conv.id) },
-      el("span", { class: "top" }, el("b", {}, conv.name), muted && el("span", { class: "muted" }, t("muted")), el("time", {}, conv.last ? W.when(conv.last.t) : ""), conv.unread > 0 && el("span", { class: `badge${muted ? " quiet" : ""}`, "aria-label": W.newCount(conv.unread) }, String(conv.unread))),
+      el("span", { class: "top" }, W.kindSign(conv, state), el("b", {}, conv.name), muted && el("span", { class: "muted" }, t("muted")), el("time", {}, conv.last ? W.when(conv.last.t) : ""), conv.unread > 0 && el("span", { class: `badge${muted ? " quiet" : ""}`, "aria-label": W.newCount(conv.unread) }, String(conv.unread))),
       preview && el("span", { class: "preview" }, `${W.author(conv.last, state.user.id)}: ${W.body(conv.last)}`));
   }
 
@@ -398,9 +398,9 @@ class Panel extends HTMLElement {
   }
 
   _results() {
-    const me = this._client.state.user.id;
+    const { state } = this._client, me = state.user.id;
     const rows = this._found.map(({ conv, msg }) => el("button", { class: "item", type: "button", onclick: () => this._go(conv, msg.i) },
-      el("span", { class: "top" }, el("b", {}, this._client.conv(conv)?.name || conv), el("time", {}, `${W.when(msg.t)}${W.when(msg.t) === W.clock(msg.t) ? "" : ` ${W.clock(msg.t)}`}`)),
+      el("span", { class: "top" }, this._client.conv(conv) && W.kindSign(this._client.conv(conv), state), el("b", {}, this._client.conv(conv)?.name || conv), el("time", {}, `${W.when(msg.t)}${W.when(msg.t) === W.clock(msg.t) ? "" : ` ${W.clock(msg.t)}`}`)),
       el("span", { class: "preview" }, `${W.author(msg, me)}: ${W.body(msg)}`)));
     if (rows.length >= 60) rows.push(el("p", { class: "muted" }, t("manyFound")));
     return rows.length ? rows : [el("p", { class: "muted" }, t("empty"))];

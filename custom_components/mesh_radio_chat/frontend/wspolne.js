@@ -526,12 +526,25 @@ export class Client {
   setPrefs(prefs) { return this.call("prefs", { prefs }); }
 }
 
-// Megafon przy kanale publicznym
-export const horn = () => {
-  const node = document.createElementNS("http://www.w3.org/2000/svg", "svg"), path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+// Znaki rozmów z Material Design Icons, tych samych, których używa Home Assistant
+const SIGNS = {
+  horn: "M12 8H4a2 2 0 0 0-2 2v4a2 2 0 0 0 2 2h1v4a1 1 0 0 0 1 1h2a1 1 0 0 0 1-1v-4h3l5 4V4l-5 4m9.5 4c0 1.71-.96 3.26-2.5 4V8c1.53.75 2.5 2.3 2.5 4z",
+  person: "M12,4A4,4 0 0,1 16,8A4,4 0 0,1 12,12A4,4 0 0,1 8,8A4,4 0 0,1 12,4M12,14C16.42,14 20,15.79 20,18V20H4V18C4,15.79 7.58,14 12,14Z",
+  group: "M12,5.5A3.5,3.5 0 0,1 15.5,9A3.5,3.5 0 0,1 12,12.5A3.5,3.5 0 0,1 8.5,9A3.5,3.5 0 0,1 12,5.5M5,8C5.56,8 6.08,8.15 6.53,8.42C6.38,9.85 6.8,11.27 7.66,12.38C7.16,13.34 6.16,14 5,14A3,3 0 0,1 2,11A3,3 0 0,1 5,8M19,8A3,3 0 0,1 22,11A3,3 0 0,1 19,14C17.84,14 16.84,13.34 16.34,12.38C17.2,11.27 17.62,9.85 17.47,8.42C17.92,8.15 18.44,8 19,8M5.5,18.25C5.5,16.18 8.41,14.5 12,14.5C15.59,14.5 18.5,16.18 18.5,18.25V20H5.5V18.25M0,20V18.5C0,17.11 1.89,15.94 4.45,15.6C3.86,16.28 3.5,17.22 3.5,18.25V20H0M24,20H20.5V18.25C20.5,17.22 20.14,16.28 19.55,15.6C22.11,15.94 24,17.11 24,18.5V20Z",
+};
+const sign = (id) => {
+  const NS = "http://www.w3.org/2000/svg", node = document.createElementNS(NS, "svg"), path = document.createElementNS(NS, "path");
   node.setAttribute("viewBox", "0 0 24 24");
   node.setAttribute("aria-hidden", "true");
-  path.setAttribute("d", "M12 8H4a2 2 0 0 0-2 2v4a2 2 0 0 0 2 2h1v4a1 1 0 0 0 1 1h2a1 1 0 0 0 1-1v-4h3l5 4V4l-5 4m9.5 4c0 1.71-.96 3.26-2.5 4V8c1.53.75 2.5 2.3 2.5 4z");
+  path.setAttribute("d", SIGNS[id]);
   node.append(path);
   return node;
+};
+// Megafon przy kanale publicznym
+export const horn = () => sign("horn");
+// Rodzaj rozmowy: osoba, kanał prywatny albo kanał, który czyta każdy. Nazwa rodzaju w dymku i dla czytnika ekranu
+export const kindOf = (conv, state) => (conv.private ? "directChat" : conv.name === state.alarm.channel ? "alarmChannel" : conv.public ? "publicChannel" : "privateChannel");
+export const kindSign = (conv, state) => {
+  const kind = kindOf(conv, state);
+  return el("span", { class: "kind", role: "img", title: t(kind), "aria-label": t(kind) }, sign({ directChat: "person", privateChannel: "group" }[kind] || "horn"));
 };

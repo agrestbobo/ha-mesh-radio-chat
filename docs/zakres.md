@@ -4,7 +4,7 @@ Lista funkcji jest w [README](../README.md), a opis każdego przycisku w czacie,
 
 ## Czat
 
-- Lista rozmów: nowe z podglądem, reszta w jednym wierszu. Filtr: wszystkie, nowe, prywatne. Kanał zwykły, wyciszony lub ukryty.
+- Lista rozmów: nowe z podglądem, reszta w jednym wierszu. Ikona przed nazwą odróżnia osobę, kanał prywatny i kanał, który czyta każdy. Filtr: wszystkie, nowe, prywatne. Kanał zwykły, wyciszony lub ukryty.
 - Pisanie: ikonki (grupy, ostatnie, moje) i licznik bajtów na żywo, z podpisem konta i `@[nazwa]`.
 - Stan własnej wiadomości: czeka, ile przekaźników powtórzyło i które, dostarczona. Przy braku powtórzenia lub potwierdzenia „Wyślij ponownie”.
 - Przy odpowiedzi bota nazwa węzła, który ją nadał („Bot przez …”). Przy kilku węzłach także przy wiadomościach domowników. W szczegółach węzeł i reguła bota.

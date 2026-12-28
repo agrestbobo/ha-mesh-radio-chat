@@ -53,6 +53,10 @@ Wiadomości są w plikach Home Assistanta i w jego kopiach zapasowych. Nie trafi
 
 Filtry listy. „Nowe” pokazuje rozmowy z nieprzeczytanymi, bez wyciszonych. „Prywatne” to rozmowy z osobami i kanały z tajnym kluczem.
 
+### Ikona przed nazwą
+
+Postać to rozmowa z jedną osobą. Grupa postaci to kanał z tajnym kluczem. Megafon to kanał, który czyta każdy w sieci.
+
 ### Szukaj w wiadomościach
 
 Szuka od dwóch liter, w treści i nazwach nadawców, we wszystkich rozmowach, które widzisz. Kliknięcie wyniku otwiera rozmowę na tej wiadomości i na chwilę ją obrysowuje. Pokazuje 60 najnowszych wyników.
