@@ -68,6 +68,48 @@ class BrowserTest(unittest.TestCase):
     def item(self, name):
         return self.page.locator("aside .item", has=self.page.locator(f".top b:text-is('{name}')"))
 
+    def test_help(self):
+        """Pomoc otwiera się na dziale zakładki, szuka bez polskich liter i prowadzi do zakładek."""
+        self.open()
+        help_button = self.page.get_by_role("button", name="Pomoc")
+        help_button.click()
+        self.page.get_by_role("heading", name="Czat", exact=True).wait_for()
+        self.assertEqual(self.page.get_by_role("tab").count(), 0)
+        self.page.locator("summary", has_text="Usuń kontakt").click()
+        self.page.locator(".man dl", has_text="Nadaje w radiu").locator("text=wszystkie konta").first.wait_for()
+        self.shot("pomoc-czat")
+        self.section("O integracji")
+        self.shot("pomoc-o-integracji")
+        self.page.get_by_role("searchbox").fill("usun kontakt")
+        first = self.page.locator(".man .found summary").first
+        self.assertIn("Usuń kontakt", first.inner_text())
+        self.shot("pomoc-szukaj")
+        self.page.get_by_role("searchbox").fill("")
+        self.page.locator("summary", has_text="Pierwsze kroki").click()
+        self.page.locator(".man .to", has_text="Ustawienia → Konta").click()
+        self.page.get_by_role("tab", name="Ustawienia", selected=True).wait_for()
+        help_button.click()
+        self.page.get_by_role("heading", name="Ustawienia", exact=True).wait_for()
+        self.page.locator("header").get_by_role("button", name="Ustawienia").click()
+        self.page.get_by_role("tab", name="Ustawienia", selected=True).wait_for()
+
+    def test_help_household(self):
+        """Zwykłe konto nie widzi opisów dla administratora."""
+        self.open("domownik")
+        self.page.get_by_role("button", name="Pomoc").click()
+        self.page.locator(".man").wait_for()
+        text = self.page.locator(".man").evaluate("e => e.textContent")
+        for word in ("Usuń kontakt", "Pilnuj zegara", "Usuń kanał z węzła"):
+            self.assertNotIn(word, text.replace("Cofnięcie: „Usuń kontakt”", ""))
+        self.assertIn("Ukryj tę osobę", text)
+
+    def test_help_english_phone(self):
+        self.open("jezyk=en", width=390)
+        self.page.get_by_role("button", name="Help").click()
+        self.page.get_by_role("heading", name="Chat", exact=True).wait_for()
+        self.page.locator("summary", has_text="Remove the contact").click()
+        self.shot("pomoc-telefon")
+
     def test_private_repeats(self):
         """Liczba kopii, etap wysyłki i ustawienia ponawiania."""
         self.open()

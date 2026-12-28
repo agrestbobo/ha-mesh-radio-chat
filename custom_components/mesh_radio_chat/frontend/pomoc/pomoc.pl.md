@@ -1,0 +1,731 @@
+# O integracji {#about}
+> co to jest, instalacja, pierwsze kroki
+
+Czat z sieci MeshCore w Home Assistancie: kanały, rozmowy prywatne, węzły, przekaźniki i bot. Wiadomości idą przez radio, bez internetu. Radio obsługuje integracja MeshCore, a ta daje do niej wygodny widok.
+
+Projekt nieoficjalny, robiony we współpracy z AI. [Co nowego](https://github.com/agrestbobo/ha-mesh-radio-chat/releases) · [GitHub](https://github.com/agrestbobo/ha-mesh-radio-chat) · [Zgłoś błąd](https://github.com/agrestbobo/ha-mesh-radio-chat/issues)
+
+## Pierwsze kroki {admin}
+
+1. Podłącz węzeł w integracji MeshCore. Kanały i kontakty pojawią się tu same.
+2. W [Ustawienia → Konta](#settings) wybierz osobę i zaznacz kanały, które ma widzieć. Bez tego zwykłe konto nie widzi nic.
+3. Tam też nadaj podpis i wybierz telefon, jeśli ta osoba chce powiadomień.
+4. W [Węzłach](#node) zrób kopię węzła według wskazówek z karty „Kopia węzła”. Bez niej zepsutego węzła nie odtworzysz.
+5. Bot jest wyłączony, dopóki go nie [ustawisz](#bot).
+
+## Instalacja na innym Home Assistancie {admin}
+
+1. Najpierw zainstaluj i połącz z węzłem integrację MeshCore, w wersji 3.0 lub nowszej.
+2. **Ustawienia → Marketplace → Dodaj z linku**, wklej `https://github.com/agrestbobo/ha-mesh-radio-chat` i zainstaluj. W Home Assistancie starszym niż 2026.11 zrób to w HACS, w niestandardowych repozytoriach.
+3. Uruchom ponownie Home Assistanta.
+4. **Ustawienia → Urządzenia oraz usługi → Dodaj integrację → Mesh Radio Chat + Bot** i wybierz węzeł.
+
+Najstarszy obsługiwany Home Assistant to 2025.8.
+
+## Aktualizacja {admin}
+
+Zainstaluj nową wersję i uruchom ponownie Home Assistanta. Historia, konta, ustawienia i reguły bota zostają. Otwarte strony odświeżą się same, a jeśli ktoś akurat pisze, zobaczy pasek z przyciskiem „Odśwież”.
+
+Przed każdą nową wersją czat zachowuje kopię ustawień. Przywrócisz ją w [Ustawienia → Integracja](#settings).
+
+## Kto co widzi
+
+- **Administrator** Home Assistanta widzi wszystkie kanały i rozmowy prywatne oraz zakładki Bot, Węzły, Przekaźniki i Ustawienia.
+- **Zwykłe konto** widzi tylko kanały, które zaznaczył administrator, i sam czat.
+- Nowy kanał widzi najpierw tylko administrator.
+
+To wygoda, a nie zabezpieczenie przed domownikami: konto w Home Assistancie ma też inne drogi do MeshCore.
+
+## Kilka węzłów w jednym czacie {admin}
+
+Kolejny węzeł dodaj najpierw w integracji MeshCore. Potem: **Ustawienia → Urządzenia oraz usługi → Mesh Radio Chat + Bot → menu z trzema kropkami → Zmień konfigurację**. Wiadomość usłyszana przez dwa węzły pokaże się raz.
+
+## Gdzie są wiadomości i co łączy się z internetem
+
+Wiadomości są w plikach Home Assistanta i w jego kopiach zapasowych. Nie trafiają do żadnej usługi. Z internetem łączą się tylko: pytanie o dokładny czas raz na dobę, lista przekaźników z oficjalnej mapy (jeśli ją włączysz) i podkład mapy (jeśli go włączysz).
+
+# Czat {#chat}
+> rozmowy, wiadomości, menu osoby
+
+## Lista rozmów
+
+### Wszystkie, Nowe, Prywatne
+
+Filtry listy. „Nowe” pokazuje rozmowy z nieprzeczytanymi, bez wyciszonych. „Prywatne” to rozmowy z osobami i kanały z tajnym kluczem.
+
+### Szukaj w wiadomościach
+
+Szuka od dwóch liter, w treści i nazwach nadawców, we wszystkich rozmowach, które widzisz. Kliknięcie wyniku otwiera rozmowę na tej wiadomości i na chwilę ją obrysowuje. Pokazuje 60 najnowszych wyników.
+
+### Daty
+
+Otwiera pola „Od” i „Do”. Zawęża wyszukiwanie do wybranych dni. Bez wpisanego słowa pokaże wszystkie wiadomości z tych dni. Drugie kliknięcie czyści daty.
+
+### Grupy: Prywatne, Publiczne, Testowe
+
+Kliknięcie nazwy grupy zwija ją lub rozwija. Napis po prawej, „najnowsze” albo „własna kolejność”, przełącza sposób układania. Przy własnej kolejności rozmowy przeciągniesz myszą. Świeża wiadomość z kanału alarmowego jest zawsze na samej górze, na czerwono.
+
+:: Kto zobaczy: tylko Ty
+
+### Oznacz wszystkie jako przeczytane
+
+Zeruje liczniki nowych we wszystkich rozmowach. Wiadomości zostają.
+
+:: Kto zobaczy: tylko Ty
+:: Cofnięcie: nie da się
+
+### Nowa rozmowa lub osoba {admin}
+
+Pokazuje osoby, które usłyszał węzeł. Dodaną klikasz, żeby napisać. Niedodaną najpierw dodasz do węzła. Kogoś nie ma na liście? Pojawi się, gdy wyśle swoje ogłoszenie (advert).
+
+## Pisanie
+
+### Pole „Napisz” i Wyślij
+
+Wysyła wiadomość na otwarty kanał albo do osoby. Licznik pokazuje, ile bajtów zajmuje razem z podpisem: „ą” to 2, a ikonka zwykle 4. Za długiej wiadomości nie wyślesz. Niewysłany tekst zostaje, gdy przejdziesz do innej rozmowy.
+
+:: Kto zobaczy: każdy na tym kanale. Kanał z # i Public czyta cała sieć
+:: Cofnięcie: nie da się, wiadomości w radiu nie można odwołać
+:: Nadaje w radiu: tak
+
+### Ikonki
+
+Otwiera zestaw ikonek: ostatnio używane, Twoje własne i gotowe grupy. Własne wpiszesz w „Mój czat”.
+
+### Nadaje
+
+Widać go tylko przy kilku węzłach. Wybiera, z którego węzła pójdą Twoje wiadomości w tej rozmowie.
+
+## Przy wiadomości
+
+### Hopy, odebrane wprost, szczegóły
+
+Kliknięcie rozwija: trasę przez przekaźniki, odległość, siłę odbioru (SNR) i mapę. Kliknięcie nazwy przekaźnika w trasie mówi, kto to i skąd czat go zna.
+
+### Pokaż na mapie
+
+Rysuje drogę wiadomości przez przekaźniki o znanym położeniu. Kropkowana linia oznacza, że pomiędzy był przekaźnik, którego położenia czat nie zna.
+
+### Odpowiedz
+
+Wstawia nazwę tej osoby na początek pola do pisania. Niczego nie wysyła.
+
+### Kopiuj
+
+Kopiuje samą treść wiadomości do schowka.
+
+### Powtórzyły przekaźniki, dostarczono, brak potwierdzenia
+
+Stan Twojej wiadomości. Na kanale widać, które przekaźniki ją powtórzyły. „Nikt nie powtórzył” nie znaczy, że nikt nie odebrał: ktoś w pobliżu mógł usłyszeć ją wprost. W rozmowie prywatnej „dostarczono” to potwierdzenie od urządzenia odbiorcy.
+
+### Wyślij ponownie
+
+Nadaje tę samą wiadomość jeszcze raz. Pojawia się, gdy nikt jej nie powtórzył albo odbiorca nie potwierdził.
+
+:: Nadaje w radiu: tak
+
+### Wcześniejsze wiadomości
+
+Dokłada na górę następną porcję starszych wiadomości.
+
+### Usuń z historii {admin}
+
+W szczegółach wiadomości. Kasuje jedną wiadomość z Home Assistanta. U innych ludzi w sieci zostaje.
+
+:: Kto zobaczy: wszystkie konta
+:: Cofnięcie: nie da się
+
+## Menu osoby
+
+Kliknij nazwę nad wiadomością.
+
+### Dodaj kontakt {admin}
+
+Zapisuje osobę w węźle, żeby można było do niej napisać prywatnie. Gdy tak samo nazywa się kilka osób, wybierz według klucza.
+
+:: Kto zobaczy: wszystkie konta, bo węzeł jest wspólny
+:: Cofnięcie: „Usuń kontakt”
+
+### Wyślij advert {admin}
+
+Ogłasza Twój węzeł w całej sieci. Druga osoba potrzebuje tego, żeby mogła dodać Ciebie. Po użyciu przycisk odpoczywa minutę, bo każde ogłoszenie powtarza cała sieć.
+
+:: Nadaje w radiu: tak
+
+### Napisz prywatnie {admin}
+
+Otwiera rozmowę prywatną z tą osobą.
+
+### Pokaż wiadomości tej osoby
+
+Wypisuje na liście po lewej wszystkie jej wiadomości z rozmów, które widzisz. Możesz je zawęzić datami.
+
+### Ukryj tę osobę
+
+Jej wiadomości znikają na kanałach, nie liczą się do nowych i nie dają powiadomień. Nic się nie kasuje. Pod rozmową widać, ile jest ukrytych, a „Pokaż” na chwilę je przywraca. Liczy się nazwa, więc po jej zmianie osoba znów będzie widoczna. Dotyczy to też kanału alarmowego.
+
+:: Kto zobaczy: tylko Ty
+:: Cofnięcie: Mój czat → Ukryte osoby → Pokaż
+
+### Usuń kontakt {admin}
+
+Kasuje osobę z listy w węźle. Nie napiszesz do niej prywatnie, dopóki jej znów nie dodasz. Jej wiadomości na kanałach dalej widać, a rozmowa prywatna zostaje w historii. Kontakt może wrócić sam, gdy węzeł usłyszy jego ogłoszenie, jeśli w Węzłach działa samo dodawanie.
+
+:: Kto zobaczy: wszystkie konta
+:: Cofnięcie: dodaj ponownie, gdy węzeł usłyszy tę osobę
+:: Nadaje w radiu: nie
+
+# Mój czat {#mine}
+> wygląd i powiadomienia, tylko u Ciebie
+
+Przycisk w prawym górnym rogu rozmowy. Te ustawienia zmieniają czat tylko na Twoim koncie, na wszystkich Twoich urządzeniach.
+
+## Wygląd
+
+### Wielkość tekstu
+
+Zmienia rozmiar treści wiadomości, od 14 do 24 pikseli.
+
+### Hopy, trasa i SNR przy wiadomości
+
+Wyłączone chowa szczegóły techniczne. Zostaje treść i godzina.
+
+### Odległość przy wiadomości
+
+Pokazuje, z jak daleka mniej więcej przyszła wiadomość. Liczy się po przekaźnikach, zwykle od pierwszego z nich.
+
+### Kolor siły odbioru
+
+Kropka przy SNR: zielona mocny, żółta dobry, pomarańczowa słaby, czerwona na granicy. Dotyczy tylko ostatniego odcinka, do Twojego węzła.
+
+### Kolory: moje, cudze, nowe, alarm
+
+Własne kolory dymków. **Przywróć kolory z motywu** cofa wszystkie naraz.
+
+### Moje ikonki, rozdzielone spacją
+
+Wpisane tu ikonki dostaną własną grupę pod przyciskiem Ikonki.
+
+## Lista i liczniki
+
+### Zwijaj rozmowy bez nowych
+
+Rozmowa bez nieprzeczytanych zajmuje jeden wiersz, bez podglądu treści.
+
+### Enter wysyła wiadomość
+
+Działa tylko na komputerze. Nową linię zrobisz przez Shift + Enter. Na telefonie i tablecie Enter zawsze robi nową linię.
+
+### Na start pokazuj
+
+Który filtr listy jest włączony po otwarciu czatu.
+
+### Liczba nowych w menu bocznym
+
+Co liczyć przy nazwie „Czat radiowy”: wszystko, co nie jest wyciszone, tylko prywatne i alarmowe, tylko prywatne albo nic.
+
+### Ta rozmowa: zwykły, wyciszony, ukryty
+
+- **Zwykły:** liczy się do nowych.
+- **Wyciszony:** jest na końcu listy i nie liczy się do nowych.
+- **Ukryty:** znika z listy. Wróci przez „Ukryte rozmowy → Pokaż”. Ukryty kanał alarmowy pokaże się mimo to, gdy przyjdzie na nim wiadomość.
+
+### Miejsce na liście, wyżej i niżej
+
+Przesuwa rozmowę albo całą grupę na liście. Działa jak przeciąganie, ale także na telefonie.
+
+### W grupie testowych
+
+Przenosi kanał publiczny do grupy „Testowe”, na start zwiniętej.
+
+### Ukryte rozmowy i Ukryte osoby
+
+Listy tego, co schowałeś. **Pokaż** przywraca.
+
+## Powiadomienia na telefon
+
+Widać je, gdy administrator przypisał Ci telefon. Z powiadomienia możesz od razu odpisać albo oznaczyć wiadomość jako przeczytaną.
+
+### Powiadom: wiadomości prywatne {admin}
+
+O każdej wiadomości prywatnej do węzła.
+
+### Powiadom, gdy ktoś napisze nazwę węzła
+
+Gdy w treści na kanale, który widzisz, padnie nazwa Waszego węzła.
+
+### Powiadom: kanał alarmowy
+
+O każdej wiadomości z kanału wybranego przez administratora jako alarmowy.
+
+### Powiadom: nazwa kanału
+
+Osobno dla otwartego kanału. Kanały prywatne powiadamiają od razu, publiczne dopiero po włączeniu.
+
+### Powiadom o braku węzła i gdy wiadomość nie wyszła {admin}
+
+O tym, że węzeł przestał działać, i o Twoich wiadomościach, których nie udało się wysłać.
+
+## Usuwanie
+
+### Usuń rozmowę {admin}
+
+Widać przy otwartej rozmowie prywatnej. Kasuje całą jej historię z Home Assistanta. Kontakt w węźle zostaje, a nowa wiadomość od tej osoby zacznie rozmowę od początku.
+
+:: Kto zobaczy: znika dla wszystkich kont
+:: Cofnięcie: nie da się
+
+# Bot {#bot} {admin}
+> reguły, tryby, bezpieczeństwo
+
+Bot odpowiada na słowa, które wybierzesz, a jeśli pozwolisz, steruje domem. Po instalacji jest wyłączony. [Pełne zasady z przykładami](https://github.com/agrestbobo/ha-mesh-radio-chat/blob/main/docs/bot.md)
+
+## Bot odpowiada
+
+Główny wyłącznik. Wyłączony bot nic nie nadaje, a reguły zostają.
+
+## Tryb: Tylko odpowiada, Steruje ostrożnie, Steruje bez ograniczeń
+
+- **Tylko odpowiada:** odpisuje na słowa, niczym nie steruje.
+- **Steruje ostrożnie:** światła, sceny, ogrzewanie i podobne. Bramy i rolety tylko z kodem i na kanale z tajnym kluczem. Zamki i alarm są niedostępne.
+- **Steruje bez ograniczeń:** wszystko, a przy ryzykownych rzeczach pyta o zgodę.
+
+Reguły, które nie pasują do nowego trybu, wyłączą się, ale nie znikną.
+
+## Dodaj regułę
+
+**Gotowa: odpowiedź na test**, **Pusta reguła** i **Przykład: włącz światło** zaczynają nową regułę. Nic nie działa, dopóki jej nie zapiszesz i nie włączysz.
+
+## Gdzie słucha
+
+Kanały, na których reguła działa, i wiadomości prywatne. Przy sterowaniu nie ma tu kanałów publicznych, bo tam pisać może każdy.
+
+**Public** wymaga osobnej zgody. Bot odezwie się tam najwyżej raz na 5 minut na regułę.
+
+## Od kogo prywatnie
+
+Bez zaznaczenia odpowiedź może dostać każdy, kto napisze prywatnie, ale sterować nie może nikt. Liczy się klucz urządzenia, a nie nazwa. Zgubione urządzenie trzeba odznaczyć.
+
+## Kiedy reaguje i Na co reaguje
+
+Frazy po przecinku, wystarczy jedna. Liczą się polskie litery, a nie liczy się wielkość liter i znak na końcu. Polecenie sterujące musi być całą wiadomością.
+
+## Co robi, Czynność i Wypróbuj teraz
+
+Wybierasz urządzenie, scenę, skrypt albo automatyzację i to, co ma zrobić. **Wypróbuj teraz** wykona to naprawdę, ale nic nie nada w radio.
+
+## Kod
+
+Własny, 4–8 cyfr, dopisywany na końcu polecenia. Widzą go wszyscy na kanale, więc nie używaj PIN-u do alarmu ani telefonu. Po 5 złych kodach w ciągu godziny reguła milknie. **Usuń kod** zdejmuje go z reguły.
+
+## Sprawdź skutek
+
+Bot poczeka, aż wybrana encja pokaże oczekiwany stan, np. czujnik otwarcia bramy, i dopiero odpowie „potwierdzone”. „Nic nie rób, jeśli stan już się zgadza” chroni bramę na jeden przycisk przed zamknięciem otwartej.
+
+## Odpowiedź i wstawki
+
+Przyciski z plusem wstawiają do tekstu nadawcę, godzinę, hopy, trasę, SNR albo odległość. W „+ stan z Home Assistanta” wybierasz encję, a **Wstaw stan** dokłada jej stan. Poniżej widać podgląd i długość. Za długą odpowiedź bot sam skraca.
+
+## Limity tej reguły
+
+- **Odpowiadaj do:** ilu hopów. Wyżej: odpowie też dalekim nadawcom.
+- **Czekaj losowo do:** żeby nie nadać razem z innym botem.
+- **Przerwa między odpowiedziami** i **Najwięcej na dobę:** osobno na każdym kanale.
+- **Ta sama osoba najwcześniej po:** 0 oznacza bez czekania.
+- **Najdłuższa odpowiedź:** krótsza ma większą szansę dojść.
+
+## Odpowiada z węzła
+
+Widać przy kilku węzłach. Na start odpowiada ten, który usłyszał pytanie.
+
+## Zapisz regułę, Powiel regułę, Usuń regułę
+
+Zapisanie od razu działa na żywo. Powielenie tworzy kopię bez kodu i bez zgód na ryzyko. Usunięcie pyta o potwierdzenie i nie da się go cofnąć.
+
+## Nie odpowiadaj nadawcom z tekstem w nazwie
+
+Chroni przed dwoma botami, które odpowiadałyby sobie bez końca. Bot pomija też wiadomości zaczynające się od 🤖.
+
+## Dziennik i Wyczyść dziennik
+
+Co bot zrobił, a czego nie i dlaczego. Filtrujesz według reguły i wyniku, a „Cały dziennik tej reguły” w regule otwiera go od razu przefiltrowany. Wyczyszczenie usuwa wpisy, ale limity reguł liczą się dalej.
+
+# Węzły {#node} {admin}
+> mój węzeł, kontakty, trasa, próba zasięgu
+
+## Kopia węzła
+
+### Przypominaj o kopii
+
+Wyłącza przypomnienie i czerwoną kropkę przy nazwie zakładki.
+
+### Zrobiłem kopię dzisiaj
+
+Zapisuje datę kopii, którą zrobiłeś w aplikacji MeshCore. Sam czat kopii nie robi. Od tej daty pilnuje, czy coś się zmieniło, np. doszedł kanał.
+
+## Mój węzeł
+
+### Nazwa
+
+Zmienia nazwę, pod którą widzą Cię inni. Encje w Home Assistancie zachowają starą.
+
+:: Kto zobaczy: cała sieć, po następnym ogłoszeniu
+
+### Moc i antena
+
+Suwak „Moc nadawania” ustawia moc w węźle. Pod suwakiem czat liczy moc promieniowaną z anteną i mówi, czy mieści się w limicie. **Podaj antenę i kabel** otwiera pola do tego rachunku, a **Ustaw moc najwyżej na** ustawia dopuszczalną wartość.
+
+### Zapisz pozycję, Wybierz z mapy, Wstaw z Home Assistanta
+
+Położenie węzła. „Wybierz z mapy” i „Wstaw z Home Assistanta” tylko wypełniają pola, a zapisuje dopiero „Zapisz pozycję”. Od pozycji zależą odległości w czacie.
+
+### Podawaj pozycję w advertach
+
+Włączone: każdy w sieci zobaczy na mapie, gdzie jest węzeł. Wyłączone: pozycja zostaje w węźle, a czat nie pokaże odległości, bo mogłyby ją zdradzić.
+
+### Dodawaj usłyszane kontakty same
+
+- **Wszystkie:** węzeł zapisuje każdego, kogo usłyszy.
+- **Tylko osoby:** lista nie zapełnia się przekaźnikami, a ich nazwy w trasach dalej widać.
+- **Żadnych:** dodajesz ręcznie, a usunięci nie wracają sami.
+
+### Ustaw zegar
+
+Wpisuje do węzła czas z Home Assistanta. Od niego zależą godziny wysłania u odbiorców.
+
+### Wyślij advert
+
+Ogłasza Twój węzeł w sieci. Wystarczy raz na jakiś czas.
+
+:: Nadaje w radiu: tak
+
+### Restart węzła
+
+Uruchamia węzeł ponownie. Przez kilkanaście sekund czat jest niepołączony, a wiadomości z tego czasu mogą przepaść.
+
+### Powiadom o braku węzła po
+
+Ile minut czekać, zanim telefon dostanie wiadomość, że węzeł nie działa.
+
+## Siła odbioru
+
+Wykres SNR najczęściej słyszanych przekaźników z 24 godzin, 3 albo 7 dni. Im wyżej, tym lepiej. Dobre do porównania anteny lub miejsca.
+
+## Kontakty
+
+### Zapisane i Usłyszane
+
+„Zapisane” są w pamięci węzła. „Usłyszane” węzeł tylko słyszał w eterze. Filtry i kolejność dotyczą otwartej listy.
+
+### Dodaj
+
+Zapisuje usłyszanego w węźle.
+
+### Szczegóły (strzałka)
+
+Pokazuje klucz i przyciski: „Sprawdź trasę” przy przekaźniku, „Pokaż na mapie”, gdy podaje położenie, i „Usuń kontakt” przy zapisanym.
+
+### Niesłyszane od i Zaznacz
+
+Zaznacza przekaźniki i inne urządzenia, których nie słychać od wybranego czasu. Osób nie zaznacza, a przekaźników dodanych w MeshCore nie da się wybrać.
+
+### Usuń zaznaczone
+
+Kasuje wybrane kontakty z węzła, po potwierdzeniu. Historia rozmów zostaje.
+
+:: Cofnięcie: dodaj ponownie, gdy węzeł ich usłyszy
+
+## Sprawdź trasę
+
+Wysyła pakiet, który idzie do przekaźnika i wraca tą samą drogą. Widać SNR każdego odcinka i najsłabszy z nich. SNR podaje ten, kto odebrał.
+
+:: Nadaje w radiu: tak, najwyżej raz na 30 sekund
+
+### Automatycznie
+
+Czat użyje drogi zapamiętanej w węźle albo tej, którą przyszło ostatnie ogłoszenie przekaźnika.
+
+### Wybieram sam
+
+Układasz kolejność przekaźników od swojego węzła do celu. Bez żadnego pakiet idzie prosto do celu. **Usuń z trasy** wyjmuje przekaźnik.
+
+### Kopiuj wynik
+
+Kopiuje odcinki i ich SNR jako tekst, np. do wysłania opiekunowi przekaźnika.
+
+### Pakiet nie wrócił
+
+Któryś odcinek jest za słaby, przekaźnik nie przekazał próby albo skrót jego klucza ma też ktoś inny. Spróbuj jeszcze raz albo inną drogą.
+
+## Próba zasięgu
+
+### Zacznij próbę
+
+Wysyła kilka krótkich wiadomości na wybrany kanał i liczy, które przekaźniki je powtórzyły. Zrób próbę przed zmianą anteny i po niej, a potem porównaj. Na Public się nie da.
+
+:: Kto zobaczy: każdy na wybranym kanale
+:: Nadaje w radiu: tak, tyle razy, ile ustawisz
+
+### Przerwij
+
+Zatrzymuje próbę. Wynik do tej chwili zostaje.
+
+# Przekaźniki {#relays} {admin}
+> zarządzanie, baza i mapa, ruch w sieci
+
+## Moje przekaźniki
+
+Tylko te, które dodasz w integracji MeshCore przez „Add Repeater Station”. Hasło zostaje tam, czat go nie zna.
+
+### Odczytaj i Odczytaj ponownie
+
+Pyta przekaźnik o stan, sąsiadów albo ustawienia. Każde ustawienie to osobne pytanie przez radio, więc odczyt może trwać kilka minut.
+
+:: Nadaje w radiu: tak
+
+### Ustawienia przekaźnika
+
+Nazwa, moc, pozycja, przekazywanie, ogłoszenia, limity hopów, skrót trasy i wykrywanie pętli. Po każdej zmianie czat odczytuje wartość z przekaźnika i dopiero wtedy pisze „Potwierdzone”.
+
+- **Adverty:** co ile przekaźnik sam ogłasza się w całej sieci i osobno sąsiadom.
+- **Przekazuj wiadomości do hopów:** pakietów po większej liczbie skoków już nie powtarza. „Bez regionu” to osobny limit dla wiadomości bez regionu.
+
+**Przekazywanie: Wyłącz** sprawia, że przekaźnik nikomu nie pomaga, choć nadal odpowiada. **Włącz** to przywraca.
+
+:: Nadaje w radiu: tak
+
+### Regiony
+
+Włączone regiony są przekazywane dalej. „Usuń” kasuje region z przekaźnika.
+
+### Zegar i polecenia
+
+- **Sprawdź zegar:** pyta o czas i pokazuje różnicę.
+- **Ustaw zegar:** działa, gdy przekaźnik się spóźnia.
+- **Napraw zegar:** gdy spieszy. Zeruje zegar, uruchamia przekaźnik ponownie i ustawia czas. Przez około minutę nie działa.
+- **Pilnuj zegara:** czat sam ustawi zegar spóźniony o ponad 2 minuty, najwyżej raz na dobę.
+
+### Wyślij advert i Advert do sąsiadów
+
+Pierwszy ogłasza przekaźnik w całej sieci, drugi tylko tym, którzy słyszą go wprost.
+
+### Zaloguj ponownie
+
+Użyj, gdy przekaźnik przestał odpowiadać. Hasło bierze z integracji MeshCore.
+
+### Restart przekaźnika
+
+Uruchamia go ponownie. Przez chwilę nie przekazuje wiadomości innych.
+
+### Mam zapisany klucz
+
+Zapisuje datę, od której masz kopię klucza prywatnego przekaźnika. Klucz odczytasz tylko kablem USB, więc zrób to przed montażem.
+
+## Baza i mapa
+
+### Pilnuj i Nie pilnuj
+
+Powiadomi Cię, gdy przekaźnik ucichnie na dłużej, niż ustawisz, i gdy znów się odezwie. **Dobierz** ustawia czas według tego, jak często naprawdę go słychać.
+
+### Mapa sieci
+
+Przekaźniki znane z ostatniego tygodnia. Kolor mówi, jak dobrze słychać te, które docierają wprost. „Pokaż trasy z ostatniej godziny” rysuje, kto komu podawał. „Ukryj milczące” chowa niesłyszane od doby.
+
+### Rekordy zasięgu
+
+Najdłuższa droga wiadomości: dziś, w tym miesiącu i w ogóle. **Wyczyść rekordy** zaczyna liczenie od nowa i nie da się tego cofnąć.
+
+### Pamiętaj usłyszane przekaźniki
+
+Z tej bazy pochodzą nazwy w trasach. Po wyłączeniu czat zna tylko te, które ma teraz integracja MeshCore, i pyta, co z zebranymi: „Zostaw na później” albo „Usuń zebrane”.
+
+### Pobieraj też z oficjalnej mapy i Pobierz teraz
+
+Dokłada nazwy i położenia z map.meshcore.io dla wybranego obszaru. Pobiera około 60 MB. Położenie domu nie jest nigdzie wysyłane.
+
+### Usuń całą bazę
+
+Kasuje zapamiętane nazwy i położenia. Nazwy zapisane przy wiadomościach zostają, a przekaźniki znane integracji MeshCore wrócą same.
+
+## Ruch w sieci
+
+Opisuje to, co słyszy Twój węzeł, a nie całą sieć. Niczego nie nadaje.
+
+### Co pokazać
+
+Cała sieć albo jeden przekaźnik: ile pakietów przez niego przeszło, od kogo je dostaje i komu podaje. Przy Twoim przekaźniku są też jego własne liczniki.
+
+### Czy jest tłok
+
+Zajętość eteru teraz i na wykresie z doby, tygodnia lub miesiąca. **Powiadom, gdy zrobi się tłok** wysyła wiadomość administratorom, najwyżej raz na 6 godzin.
+
+### Rankingi
+
+Kto najwięcej zajmuje eter, najczęściej się ogłasza, najwięcej odpytuje, które kanały są najruchliwsze i skąd dokąd idą wiadomości. Wysoko bywa też dobrze położony przekaźnik, więc to nie lista winnych.
+
+### Na żywo i Zatrzymaj
+
+Ostatnie pakiety, bez treści wiadomości. „Zatrzymaj” zatrzymuje samą listę, a statystyki liczą się dalej.
+
+### Warto sprawdzić
+
+Złe zegary, takie same skróty, zbyt częste ogłoszenia, nowi i zamilkli.
+
+### Dla opiekunów przekaźników
+
+**Kopiuj raport dla adminów** kopiuje zestawienie do schowka. **Przygotuj krótką wiadomość** wpisuje skrót do pola w wybranej rozmowie, a wysyłasz go sam.
+
+### Pokaż mapę ruchu
+
+Rysuje na mapie, jak pakiety wędrowały w wybranej godzinie, do doby wstecz. **Odtwarzaj** pokazuje je po kolei.
+
+# Ustawienia {#settings} {admin}
+> konta, kanały, rozmowy, historia
+
+## Konta
+
+### Dostęp do kanałów
+
+Zaznacz, co widzi dana osoba. Zmiana działa od razu.
+
+### Podpis
+
+Tekst dopisywany na początku wiadomości z tego konta, np. „Anna:”. Bez niego inni nie wiedzą, kto z domowników pisze.
+
+### Nadaje przez węzeł
+
+Widać przy kilku węzłach. Konto z wybranym węzłem nadaje tylko przez niego. Gdy ten nie działa, wiadomość nie pójdzie innym.
+
+### Telefon do powiadomień
+
+Telefon z aplikacją Home Assistant. Szczegóły każdy ustawia sobie w „Mój czat”.
+
+### Ukryj to konto na liście
+
+Porządkuje tylko tę listę. Uprawnienia się nie zmieniają.
+
+## Kanały
+
+### Region
+
+Wiadomość z regionem przekazują dalej tylko przekaźniki, które mają go ustawiony. Zły region oznacza, że może nigdzie nie dotrzeć. **Region dla nowych kanałów** dotyczy tych, które nie mają własnego.
+
+### Mała historia
+
+Dla kanałów, na których dużo się dzieje. Mają osobny, mniejszy limit wiadomości i na start są wyciszone.
+
+### Nowy kanał: Publiczny (#)
+
+Klucz wynika z nazwy, więc taki kanał czyta każdy, kto ją zna. Małe litery bez polskich znaków, cyfry i myślniki.
+
+### Nowy kanał: Prywatny (z kluczem)
+
+Klucz weź z aplikacji MeshCore od osoby, która ma ten kanał. Trafia prosto do węzła: czat go nie zapisuje, nie pokazuje i nie zostawia w zdarzeniach Home Assistanta.
+
+### Usuń kanał z węzła
+
+Kanał znika z węzła, a konta tracą do niego dostęp. Historia zostaje, chyba że zaznaczysz „Usuń też historię rozmowy”.
+
+:: Kto zobaczy: znika dla wszystkich kont
+:: Cofnięcie: kanał z # dodasz od nowa. Prywatnego bez klucza nie odzyskasz
+
+## Rozmowy
+
+### Kanał alarmowy i Wyróżniaj wiadomość przez
+
+Wiadomości z tego kanału są na czerwono na samej górze listy, przez wybraną liczbę godzin. Każdy może też dostać z niego powiadomienie.
+
+### Próby wysłania
+
+Ile razy ponowić wiadomość prywatną bez potwierdzenia. Ostatnia próba idzie wszystkimi drogami. 1 oznacza bez ponawiania.
+
+### Łącz powtórzone wiadomości
+
+Ta sama wiadomość prywatna ponowiona w ciągu 30 minut pokaże się raz, z liczbą powtórzeń.
+
+## Historia
+
+### Trzymaj wiadomości przez i Najwięcej wiadomości
+
+Starsze usuwają się same, tylko z Home Assistanta. Po zmniejszeniu nadmiar znika od razu i nie da się go odzyskać.
+
+## Integracja
+
+### Kopia ustawień: Przywróć
+
+Wraca do ustawień, kont i reguł bota sprzed aktualizacji. Obecne stają się kopią, więc można do nich wrócić. Historii rozmów to nie zmienia.
+
+### Stan integracji i Kopiuj
+
+Ile zajmuje miejsca i pracy. „Kopiuj” przygotuje dane do zgłoszenia, bez nazw, treści i położeń.
+
+## Przywróć domyślne
+
+Przy suwaku wraca do zalecanej wartości, podanej pod nim. Dotyczy tylko tego jednego suwaka.
+
+# Karty na dashboard {#cards}
+> cztery karty i ich opcje
+
+**Edytuj dashboard → Dodaj kartę** i wpisz „czat”. Karta pokazuje tylko to, do czego konto ma dostęp.
+
+## Czat radiowy – cały czat
+
+Lista kanałów i rozmowa, jak w menu bocznym. Możesz ustawić kanał startowy, powrót do niego po kilku minutach bez dotykania i kanały, na których wolno pisać. Dobra na tablet na ścianie. Wysokość 0 oznacza do dołu ekranu.
+
+## Czat radiowy – nowe wiadomości
+
+Liczba nowych i ostatnie wiadomości. **Gdy nie ma nowych** może się schować. **Dokąd prowadzi dotknięcie:** puste otwiera pełny czat, a wybrana zakładka dashboardu otworzy się od razu na właściwym kanale.
+
+## Czat radiowy – rozmowa
+
+Jeden kanał lub kontakt. **Pisanie** wyłączone zostawia samo czytanie.
+
+## Czat radiowy – węzeł i radio
+
+Stan węzła, bateria, szum i wykres siły odbioru przekaźników.
+
+## Nie ma karty na liście
+
+Odśwież stronę klawiszami Ctrl + F5. W aplikacji na telefonie zamknij ją i otwórz ponownie. Przy dashboardzie w pliku YAML dodaj zasób `/mesh_radio_chat_karta/karty.js`, typ `module`.
+
+# Coś nie działa? {#trouble}
+> najczęstsze kłopoty
+
+## Nie widzę żadnego kanału
+
+Administrator musi zaznaczyć Ci kanały w Ustawieniach czatu, w części Konta.
+
+## Węzeł niepołączony
+
+- Sprawdź zasilanie i Wi-Fi albo kabel węzła.
+- W **Ustawienia → Urządzenia oraz usługi → MeshCore** wczytaj integrację ponownie.
+- Aplikacja MeshCore połączona z tym samym węzłem może zająć połączenie. Z oprogramowaniem 1.19 lub nowszym może działać obok przez Bluetooth.
+
+## Nikt nie powtórzył mojej wiadomości
+
+Żaden przekaźnik nie usłyszał jej albo czat nie usłyszał powtórki. Sprawdź region kanału: zły region zatrzymuje wiadomość na pierwszym przekaźniku. Potem antenę i jej miejsce.
+
+## Wiadomość prywatna nie dochodzi
+
+Obie osoby muszą mieć się nawzajem w kontaktach. Wyślij swój advert i poproś o to samo.
+
+## W trasie jest kod zamiast nazwy
+
+Czat nie usłyszał jeszcze ogłoszenia tego przekaźnika albo skrót pasuje do kilku. Pomaga włączenie oficjalnej mapy w **Przekaźniki → Baza i mapa**.
+
+## Nie przychodzą powiadomienia
+
+- Administrator musi przypisać Ci telefon w Ustawieniach, w części Konta.
+- W „Mój czat” sprawdź, co jest włączone. Kanały publiczne na start nie powiadamiają.
+- W telefonie sprawdź, czy aplikacja Home Assistant może wysyłać powiadomienia.
+
+## Przekaźnik nie odpowiada
+
+Może być poza zasięgiem. Kliknij „Zaloguj ponownie” i odczytaj jeszcze raz. Zły zegar przekaźnika też blokuje polecenia.
+
+## Skróty: hop, SNR, advert, flood
+
+- **Hop:** jeden skok przez przekaźnik.
+- **SNR:** o ile sygnał jest mocniejszy od szumu. Wyżej znaczy lepiej, a LoRa odbiera też poniżej zera.
+- **Advert:** ogłoszenie węzła, dzięki któremu inni go widzą.
+- **Flood:** wysłanie wszystkimi drogami naraz.

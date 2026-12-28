@@ -58,6 +58,35 @@ class FilesTest(unittest.TestCase):
         for service in {name for names in actions.values() for name in names}:
             self.assertEqual(texts.count(f" s_{service}: "), 2, service)
 
+    def test_help_covers_buttons(self):
+        """Każdy przycisk ma opis w Pomocy, w obu językach. Nowy bez opisu zatrzymuje wydanie."""
+        source = (FRONT / "wspolne.js").read_text()
+        used = set()
+        for file in set(FRONT.glob("*.js")) - {FRONT / "wspolne.js", FRONT / "podrecznik.js"}:
+            code = file.read_text()
+            for start in re.finditer(r'el\("button"', code):
+                depth, end = 1, start.end()
+                while depth:
+                    depth += {"(": 1, ")": -1}.get(code[end], 0)
+                    end += 1
+                used |= set(re.findall(r'\bt\("(\w+)"\)', code[start.start() : end]))
+        # Przyciski, które mówią same za siebie, dopiski i pytania o potwierdzenie
+        obvious = set(
+            "back cancel sure cdSure cdChatSure cdHelp copySure trSure drCopied tfCopied tfCopySelf tfShortNone "
+            "hidePersonHelp known kmFromMe notAdded noNew sending help menu reload retry modeClose modeAsk modeTip "
+            "lessAccounts moreAccounts logOlder rbMore nmAll tfShowAll rtIn rtOut sortTitle riskMark "
+            "ruleOff addToNode rwMany rwMap rwMore rwNone kpDot".split()
+        )
+        clean = lambda text: re.sub(r"[*`„”“]", "", text).lower().rstrip(" .:…")
+        parts = []
+        for name in ("pl", "en"):
+            texts = dict(re.findall(r'(\w+): "([^"]*)"', source[source.index(f"const {name} = {{") :].split("\n};")[0]))
+            manual = (FRONT / f"pomoc/pomoc.{name}.md").read_text()
+            missing = {texts[key] for key in used - obvious if key in texts and clean(texts[key]) not in clean(manual)}
+            self.assertEqual(missing, set(), f"brak opisu w pomoc.{name}.md")
+            parts.append([(line.split()[0], re.findall(r"\{.*?\}", line)) for line in manual.splitlines() if line.startswith("#")])
+        self.assertEqual(parts[0], parts[1], "pomoc po polsku i po angielsku ma inne działy")
+
     def test_no_map_in_tag_names(self):
         # Kiosk Satellite uznaje znacznik z „-map” za mapę i blokuje przesuwanie ekranów
         for file in FRONT.glob("*.js"):

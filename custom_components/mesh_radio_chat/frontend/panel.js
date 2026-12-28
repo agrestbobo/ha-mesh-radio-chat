@@ -33,6 +33,7 @@ section.talk{flex:1;min-width:0;display:flex;flex-direction:column;min-height:0}
 input[type=color]{width:52px;height:36px;padding:3px;border:1px solid var(--divider-color);border-radius:8px;background:none;cursor:pointer}
 .menu{display:none}.narrow .menu{display:block}.narrow aside{width:100%;border:0}.narrow .talk{display:none}.narrow.open aside{display:none}.narrow.open .talk{display:flex}.back{display:none}.narrow .back{display:block}
 .narrow nav{order:9;flex:0 0 100%}.narrow nav{overflow-x:auto}.narrow nav button{flex:1 0 auto;padding:0 10px}.narrow h1{flex:1}.narrow.open header{display:none}
+.help{flex:none}.narrow .help{padding:0 12px}.scroll:has(.man){padding:0}
 .root{display:contents}
 :host([embed]){height:100%;background:none}:host([embed]) header,:host([embed]) .few{display:none}`;
 
@@ -190,7 +191,7 @@ class Panel extends HTMLElement {
     // Inna zakładka przygotowała tekst: wpisz go w pole, wysyła człowiek
     this._root.addEventListener("mesh-radio-chat-write", ({ detail }) => { this._switch("chat"); this._go(detail.conv); this._talk.write(detail.text); });
     this._layout();
-    this._switch(this._tab !== "chat" && !this._admin ? "chat" : this._tab);
+    this._switch(!["chat", "help"].includes(this._tab) && !this._admin ? "chat" : this._tab);
     if (!this._embed) this._fromAddress();
     else if (!this._linked()) this._show(this._startId());
   }
@@ -205,9 +206,25 @@ class Panel extends HTMLElement {
     const tab = (id, name = id) => el("button", { type: "button", role: "tab", "aria-selected": String(this._tab === id), onclick: () => this._switch(id) }, t(name), state.backup?.[id] && el("span", { class: "todo", role: "img", "aria-label": t("kpDot"), title: t("kpDot") }));
     this._header1.replaceChildren(
       el("button", { class: "menu", type: "button", "aria-label": t("menu"), onclick: () => this.dispatchEvent(new Event("hass-toggle-menu", { bubbles: true, composed: true })) }, icon("M4 6h16M4 12h16M4 18h16")),
-      el("h1", {}, t("title")), ...(state.user.admin ? [el("nav", { role: "tablist" }, tab("chat"), tab("bot"), tab("node", "nodeTab"), tab("relays"), tab("settings"))] : [el("span", { style: "flex:1" })]),
-      this._nodes(),
+      el("h1", {}, t(this._tab === "help" ? "help" : "title")), ...(state.user.admin && this._tab !== "help" ? [el("nav", { role: "tablist" }, tab("chat"), tab("bot"), tab("node", "nodeTab"), tab("relays"), tab("settings"))] : [el("span", { style: "flex:1" })]),
+      this._nodes(), ...(this._embed ? [] : [this._helpButton()]),
     );
+  }
+
+  _helpButton() {
+    const open = this._tab === "help", name = open ? `← ${t(this._before === "chat" ? "backToChat" : this._before === "node" ? "nodeTab" : this._before)}` : this._narrow ? "?" : `? ${t("help")}`;
+    return el("button", { class: "b help", type: "button", "aria-label": open ? name.slice(2) : t("help"), onclick: () => this._switch(open ? this._before : "help") }, name);
+  }
+
+  // Pomoc otwiera się na dziale zakładki, z której ktoś przyszedł
+  async _help(box) {
+    const open = this._before === "chat" && !this._prefs.hidden ? "mine" : this._before;
+    const [{ buildManual, parse }, answer] = await Promise.all([import(`./podrecznik.js${V}`), fetch(new URL(`./pomoc/pomoc.${W.locale()}.md${V}`, import.meta.url))]);
+    if (!answer.ok) throw new Error(answer.statusText);
+    box.replaceChildren(await buildManual({
+      parts: parse(await answer.text()), admin: this._admin, open, texts: { search: t("helpSearch"), none: t("helpNone") }, foot: `Mesh Radio Chat + Bot ${this._client.state.version || LOADED}`,
+      go: (id) => { this._switch(id === "mine" ? "chat" : id); if (id === "mine" && this._prefs.hidden) this._mine.click(); },
+    }));
   }
 
   _nodes() {
@@ -218,8 +235,13 @@ class Panel extends HTMLElement {
   }
 
   _switch(tab) {
+    if (tab === "help" && this._tab !== "help") this._before = this._tab;
     this._tab = tab;
-    if (tab !== "chat") {
+    if (tab === "help") {
+      const box = el("div", { class: "scroll" }, el("p", { class: "center muted" }, t("loading")));
+      this._body.replaceChildren(box);
+      this._help(box).catch((err) => { console.error("Pomoc:", err); box.replaceChildren(el("p", { class: "center muted" }, t("helpFailed"))); });
+    } else if (tab !== "chat") {
       const settings = document.createElement(`mesh-radio-chat-${tab}`);
       settings.setup(this._client);
       this._body.replaceChildren(el("div", { class: "scroll" }, settings));

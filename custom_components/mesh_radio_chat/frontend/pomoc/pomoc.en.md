@@ -1,0 +1,731 @@
+# About {#about}
+> what it is, installation, first steps
+
+Chat from the MeshCore network in Home Assistant: channels, private conversations, nodes, repeaters and a bot. Messages travel by radio, without the internet. The MeshCore integration runs the radio, this one adds a comfortable view.
+
+An unofficial project, written together with AI. [What’s new](https://github.com/agrestbobo/ha-mesh-radio-chat/releases) · [GitHub](https://github.com/agrestbobo/ha-mesh-radio-chat) · [Report a bug](https://github.com/agrestbobo/ha-mesh-radio-chat/issues)
+
+## First steps {admin}
+
+1. Connect a node in the MeshCore integration. Channels and contacts appear here by themselves.
+2. In [Settings → Accounts](#settings) pick a person and tick the channels they may see. Without it a regular account sees nothing.
+3. Set a signature there too, and a phone if that person wants notifications.
+4. In [Nodes](#node) make a backup following the “Node backup” card. Without it a broken node cannot be rebuilt.
+5. The bot is off until you [set it up](#bot).
+
+## Installing on another Home Assistant {admin}
+
+1. First install the MeshCore integration, version 3.0 or newer, and connect it to a node.
+2. **Settings → Marketplace → Add from link**, paste `https://github.com/agrestbobo/ha-mesh-radio-chat` and install. In Home Assistant older than 2026.11 use HACS, custom repositories.
+3. Restart Home Assistant.
+4. **Settings → Devices & services → Add integration → Mesh Radio Chat + Bot** and pick the node.
+
+The oldest supported Home Assistant is 2025.8.
+
+## Updating {admin}
+
+Install the new version and restart Home Assistant. History, accounts, settings and bot rules are kept. Open pages refresh themselves; someone who is typing sees a bar with a “Refresh” button.
+
+Before each new version the chat keeps a copy of its settings. Restore it in [Settings → Integration](#settings).
+
+## Who sees what
+
+- A Home Assistant **administrator** sees all channels and private conversations, and the tabs Bot, Nodes, Repeaters and Settings.
+- A **regular account** sees only the channels ticked by an administrator, and only the chat.
+- A new channel is first visible only to administrators.
+
+This is convenience, not protection from people at home: a Home Assistant account has other ways to reach MeshCore.
+
+## Several nodes in one chat {admin}
+
+Add the next node to the MeshCore integration first. Then: **Settings → Devices & services → Mesh Radio Chat + Bot → three-dot menu → Reconfigure**. A message heard by two nodes is shown once.
+
+## Where messages are kept and what uses the internet
+
+Messages are in Home Assistant’s files and its backups. They go to no service. Only these use the internet: asking for the exact time once a day, the repeater list from the official map (if you turn it on) and the map background (if you turn it on).
+
+# Chat {#chat}
+> conversations, messages, person menu
+
+## The list
+
+### All, New, Private
+
+List filters. “New” shows conversations with unread messages, without muted ones. “Private” means conversations with people and channels with a secret key.
+
+### Search messages
+
+Searches from two letters, in the text and sender names, in every conversation you can see. Clicking a result opens the conversation at that message and outlines it for a moment. Shows the 60 newest results.
+
+### Dates
+
+Opens “From” and “To”. Limits the search to those days. With no word typed it lists all messages from those days. A second click clears the dates.
+
+### Groups: Private, Public, Test
+
+Click a group name to fold or unfold it. The word on the right, “newest” or “own order”, switches how it is sorted. In your own order you drag conversations with the mouse. A fresh message from the alarm channel is always at the very top, in red.
+
+:: Who sees it: only you
+
+### Mark all as read
+
+Clears the unread counts in all conversations. The messages stay.
+
+:: Who sees it: only you
+:: Undo: not possible
+
+### New conversation or person {admin}
+
+Shows people heard by the node. Click an added one to write. Add the others to the node first. Someone missing? They appear once they send an advert.
+
+## Writing
+
+### The “Write” field and Send
+
+Sends the message to the open channel or person. The counter shows how many bytes it takes with your signature: an accented letter is 2, an icon usually 4. A message that is too long cannot be sent. Unsent text stays when you open another conversation.
+
+:: Who sees it: everyone on that channel. The whole network reads # channels and Public
+:: Undo: not possible, a radio message cannot be recalled
+:: Transmits: yes
+
+### Emoji
+
+Opens icons: recent ones, your own and ready-made groups. Add your own in “My chat”.
+
+### Sends via
+
+Visible only with several nodes. Chooses which node sends your messages in this conversation.
+
+## Next to a message
+
+### Hops, received directly, details
+
+A click unfolds the route through repeaters, distance, signal (SNR) and the map. Clicking a repeater in the route tells who it is and how the chat knows it.
+
+### Show on the map
+
+Draws the message’s way through repeaters with a known position. A dotted line means there was a repeater in between whose position is unknown.
+
+### Reply
+
+Puts that person’s name at the start of the text field. Sends nothing.
+
+### Copy
+
+Copies just the text of the message.
+
+### Repeated by, delivered, no confirmation
+
+The state of your message. On a channel you see which repeaters repeated it. “Nobody repeated it” does not mean nobody received it: someone nearby may have heard it directly. In a private conversation “delivered” is a confirmation from the other device.
+
+### Send again
+
+Transmits the same message once more. Appears when nobody repeated it or the other side did not confirm.
+
+:: Transmits: yes
+
+### Earlier messages
+
+Adds the next batch of older messages at the top.
+
+### Delete from history {admin}
+
+In the message details. Deletes one message from Home Assistant. Other people in the network still have it.
+
+:: Who sees it: all accounts
+:: Undo: not possible
+
+## Person menu
+
+Click the name above a message.
+
+### Add contact {admin}
+
+Saves the person on the node so you can write to them privately. When several people share a name, choose by key.
+
+:: Who sees it: all accounts, the node is shared
+:: Undo: “Remove the contact”
+
+### Send advert {admin}
+
+Announces your node to the whole network. The other person needs it to add you. The button rests for a minute after use, because the whole network repeats every advert.
+
+:: Transmits: yes
+
+### Write privately {admin}
+
+Opens a private conversation with that person.
+
+### Show messages from this person
+
+Lists all their messages from the conversations you can see. You can narrow them by date.
+
+### Hide this person
+
+Their messages disappear from channels, are not counted as new and give no notifications. Nothing is deleted. Below the conversation you see how many are hidden, and “Show” brings them back for a moment. It goes by name, so after a rename the person is visible again. It also applies to the alarm channel.
+
+:: Who sees it: only you
+:: Undo: My chat → Hidden people → Show
+
+### Remove the contact {admin}
+
+Deletes the person from the node’s list. You cannot write to them privately until you add them again. Their channel messages stay visible and the private conversation stays in history. The contact may return by itself when the node hears their advert, if automatic adding is on in Nodes.
+
+:: Who sees it: all accounts
+:: Undo: add again once the node hears that person
+:: Transmits: no
+
+# My chat {#mine}
+> look and notifications, only for you
+
+The button in the top right corner of a conversation. These settings change the chat only for your account, on all your devices.
+
+## Look
+
+### Text size
+
+Changes the size of message text, from 14 to 24 pixels.
+
+### Hops, route and SNR next to messages
+
+Off hides the technical details. The text and time stay.
+
+### Distance next to messages
+
+Shows roughly how far away a message came from. It is counted along repeaters, usually from the first one.
+
+### Signal colour
+
+A dot next to SNR: green strong, yellow good, orange weak, red on the edge. It is only about the last leg, to your node.
+
+### Colours: mine, others’, new, alarm
+
+Your own bubble colours. **Restore theme colours** undoes them all.
+
+### My icons, separated by spaces
+
+Icons typed here get their own group under the Emoji button.
+
+## List and counters
+
+### Collapse conversations without new messages
+
+A conversation with nothing unread takes one line, without a preview.
+
+### Enter sends the message
+
+On a computer only. Shift + Enter makes a new line. On phones and tablets Enter always makes a new line.
+
+### Show at start
+
+Which list filter is on when the chat opens.
+
+### Number of new messages in the sidebar
+
+What to count next to “Radio chat”: everything not muted, private and alarm, private only, or nothing.
+
+### This conversation: normal, muted, hidden
+
+- **Normal:** counts as new.
+- **Muted:** at the end of the list, not counted.
+- **Hidden:** disappears from the list. Bring it back in “Hidden conversations → Show”. A hidden alarm channel still appears when a message arrives.
+
+### Place on the list, up and down
+
+Moves a conversation or a whole group. Like dragging, but works on a phone too.
+
+### In the test group
+
+Moves a public channel to the “Test” group, folded at start.
+
+### Hidden conversations and Hidden people
+
+What you have put away. **Show** brings it back.
+
+## Phone notifications
+
+Visible once an administrator assigned you a phone. You can reply or mark as read straight from the notification.
+
+### Notify: private messages {admin}
+
+About every private message to the node.
+
+### Notify when someone writes the node name
+
+When your node’s name appears on a channel you can see.
+
+### Notify: alarm channel
+
+About every message on the channel chosen as the alarm channel.
+
+### Notify: channel name
+
+Separately for the open channel. Private channels notify from the start, public ones only after you turn it on.
+
+### Notify about a missing node and failed messages {admin}
+
+When the node stops working, and about your messages that could not be sent.
+
+## Deleting
+
+### Delete the conversation {admin}
+
+Visible in an open private conversation. Deletes its whole history from Home Assistant. The contact stays on the node, and a new message from that person starts the conversation afresh.
+
+:: Who sees it: it disappears for all accounts
+:: Undo: not possible
+
+# Bot {#bot} {admin}
+> rules, modes, safety
+
+The bot replies to words you choose and, if you allow it, controls the home. It is off after installation. [Full rules with examples](https://github.com/agrestbobo/ha-mesh-radio-chat/blob/main/docs/bot.en.md)
+
+## The bot replies
+
+The main switch. When off, the bot transmits nothing and the rules stay.
+
+## Mode: Only replies, Controls carefully, Controls without limits
+
+- **Only replies:** answers words, controls nothing.
+- **Controls carefully:** lights, scenes, heating and the like. Gates and covers only with a code and on a channel with a secret key. Locks and the alarm are unavailable.
+- **Controls without limits:** everything, asking for consent for risky things.
+
+Rules that do not fit the new mode are turned off, not deleted.
+
+## Add a rule
+
+The ready-made reply to a test, the empty rule and the light example each start a new rule. Nothing works until you save it and turn it on.
+
+## Where it listens
+
+Channels the rule works on, and private messages. When controlling, public channels are not offered, because anyone can write there.
+
+**Public** needs separate consent. The bot speaks there at most once every 5 minutes per rule.
+
+## Who may write privately
+
+With nobody chosen, anyone who writes privately can get a reply, but nobody can control. The device key counts, not the name. Untick a lost device.
+
+## When and what it reacts to
+
+Phrases separated by commas, one is enough. Accents count, letter case and the final mark do not. A control command must be the whole message.
+
+## What it does, Action and Try it now
+
+Choose a device, scene, script or automation and what it should do. **Try it now** really does it, but transmits nothing.
+
+## Code
+
+Your own, 4–8 digits, added at the end of the command. Everyone on the channel sees it, so do not use your alarm or phone PIN. After 5 wrong codes within an hour the rule goes silent. **Remove code** takes it off the rule.
+
+## Check the result
+
+The bot waits until the chosen entity shows the expected state, e.g. a gate sensor, and only then replies “confirmed”. “Do nothing if the state already matches” protects a one-button gate from closing when open.
+
+## Reply and inserts
+
+Buttons with a plus insert the sender, time, hops, route, SNR or distance. In “+ Home Assistant state” choose an entity, and **Insert state** adds its state. Below you see a preview and the length. The bot shortens a reply that is too long.
+
+## Limits of this rule
+
+- **Reply up to:** how many hops. Higher: distant senders get a reply too.
+- **Wait randomly up to:** so it does not transmit together with another bot.
+- **Pause between replies** and **Most per day:** separately on each channel.
+- **Same person again after:** 0 means no waiting.
+- **Longest reply:** a shorter one is more likely to arrive.
+
+## Replies from node
+
+Visible with several nodes. By default the one that heard the question replies.
+
+## Save rule, Duplicate rule, Delete rule
+
+Saving takes effect at once. Duplicating makes a copy without the code and without risk consents. Deleting asks first and cannot be undone.
+
+## Do not reply to senders with this text in the name
+
+Protects from two bots answering each other forever. The bot also skips messages starting with 🤖.
+
+## Log and Clear the log
+
+What the bot did or did not do, and why. Filter by rule and result, or click “Whole log of this rule” in a rule. Clearing removes the entries, but rule limits still count.
+
+# Nodes {#node} {admin}
+> my node, contacts, route, range test
+
+## Node backup
+
+### Remind me about the backup
+
+Turns off the reminder and the red dot next to the tab name.
+
+### I made a backup today
+
+Saves the date of the backup you made in the MeshCore app. The chat does not make it. From then on it watches for changes, e.g. a new channel.
+
+## My node
+
+### Name
+
+Changes the name others see. Entities in Home Assistant keep the old one.
+
+:: Who sees it: the whole network, after the next advert
+
+### Power and antenna
+
+The slider sets the transmit power on the node. Below, the chat works out the radiated power with your antenna and whether it is within the limit. **Enter antenna and cable** opens the fields for it, and **Set power to at most** sets the allowed value.
+
+### Save position, Pick on the map, Use the Home Assistant position
+
+The node’s position. “Pick on the map” and “Use the Home Assistant position” only fill in the fields; “Save position” saves them. Distances in the chat depend on it.
+
+### Include the position in adverts
+
+On: everyone in the network sees the node on the map. Off: the position stays on the node and the chat shows no distances, because they could reveal it.
+
+### Add heard contacts automatically
+
+- **All:** the node saves everyone it hears.
+- **People only:** the list does not fill up with repeaters; their names still show in routes.
+- **None:** you add them yourself, and removed ones do not return.
+
+### Set clock
+
+Writes Home Assistant’s time to the node. The sending time others see depends on it.
+
+### Send advert
+
+Announces your node. Once in a while is enough.
+
+:: Transmits: yes
+
+### Restart node
+
+Restarts the node. For a dozen seconds the chat is disconnected and messages from that time may be lost.
+
+### Notify about a missing node after
+
+How many minutes to wait before the phone is told the node is not working.
+
+## Signal strength
+
+SNR chart of the most often heard repeaters for 24 hours, 3 or 7 days. Higher is better. Good for comparing an antenna or a place.
+
+## Contacts
+
+### Saved and Heard
+
+“Saved” are in the node’s memory. “Heard” were only heard on the air. Filters and sorting apply to the open list.
+
+### Add
+
+Saves a heard one on the node.
+
+### Details (arrow)
+
+Shows the key and buttons: “Check the route” for a repeater, “Show on the map” if it gives a position, and “Remove the contact” for a saved one.
+
+### Not heard for and Select
+
+Selects repeaters and other devices not heard for the chosen time. People are not selected, and repeaters added in MeshCore cannot be.
+
+### Remove selected
+
+Deletes the chosen contacts from the node, after confirmation. Conversation history stays.
+
+:: Undo: add again once the node hears them
+
+## Check the route
+
+Sends a packet that goes to a repeater and returns the same way. You see SNR for every leg and which is weakest. SNR is reported by whoever received it.
+
+:: Transmits: yes, at most once every 30 seconds
+
+### Automatic
+
+The chat uses the route remembered by the node, or the one the repeater’s last advert came by.
+
+### I choose
+
+You arrange the repeaters from your node to the target. With none, the packet goes straight there. **Remove from the route** takes a repeater out.
+
+### Copy the result
+
+Copies the legs and their SNR as text, e.g. to send to the repeater’s keeper.
+
+### The packet did not return
+
+A leg is too weak, a repeater did not pass it on, or another one shares its short key. Try again or use another way.
+
+## Range test
+
+### Start the test
+
+Sends a few short messages on the chosen channel and counts which repeaters repeated them. Do it before and after changing an antenna, then compare. Not possible on Public.
+
+:: Who sees it: everyone on the chosen channel
+:: Transmits: yes, as many times as you set
+
+### Stop
+
+Ends the test. The result so far stays.
+
+# Repeaters {#relays} {admin}
+> managing, base and map, network traffic
+
+## My repeaters
+
+Only those you add in the MeshCore integration with “Add Repeater Station”. The password stays there; the chat does not know it.
+
+### Read and Read again
+
+Asks the repeater for its state, neighbours or settings. Each setting is a separate question by radio, so it may take a few minutes.
+
+:: Transmits: yes
+
+### Repeater settings
+
+Name, power, position, forwarding, adverts, hop limits, route hash and loop detection. After each change the chat reads the value back and only then says “Confirmed”.
+
+- **Adverts:** how often the repeater announces itself to the whole network, and separately to its neighbours.
+- **Repeat messages up to hops:** packets that made more jumps are not repeated. “Without region” is a separate limit for messages without a region.
+
+**Forwarding: Turn off** means the repeater helps nobody, though it still answers. **Turn on** brings it back.
+
+:: Transmits: yes
+
+### Regions
+
+Regions that are on are passed on. “Remove” deletes a region from the repeater.
+
+### Clock and commands
+
+- **Check the clock:** asks for the time and shows the difference.
+- **Set clock:** works when the repeater is slow.
+- **Repair clock:** when it is fast. Resets the clock, restarts the repeater and sets the time. It is down for about a minute.
+- **Watch the clock:** the chat itself sets a clock more than 2 minutes slow, at most once a day.
+
+### Send advert and Advert to neighbours
+
+The first announces the repeater to the whole network, the second only to those who hear it directly.
+
+### Log in again
+
+Use it when the repeater stopped answering. The password comes from the MeshCore integration.
+
+### Restart repeater
+
+Restarts it. For a moment it passes on nobody’s messages.
+
+### I have the key saved
+
+Saves the date since when you have a copy of the repeater’s private key. It can be read only over USB, so do it before mounting.
+
+## Base and map
+
+### Watch and Stop watching
+
+Tells you when a repeater goes silent for longer than you set, and when it is back. **Set to** sets the time from how often it is really heard.
+
+### Network map
+
+Repeaters known from the last week. The colour tells how well those heard directly come in. “Show routes from the last hour” draws who passed to whom. “Hide silent” hides those not heard for a day.
+
+### Range records
+
+The longest way of a message: today, this month and ever. **Clear records** starts over and cannot be undone.
+
+### Remember heard repeaters
+
+Names in routes come from this base. When off, the chat knows only those the MeshCore integration has now, and asks about the collected ones: “Keep for later” or “Delete collected”.
+
+### Also download from the official map and Download now
+
+Adds names and positions from map.meshcore.io for the chosen area. Downloads about 60 MB. Your home position is sent nowhere.
+
+### Delete the whole base
+
+Deletes remembered names and positions. Names saved with messages stay, and repeaters known to the MeshCore integration return by themselves.
+
+## Network traffic
+
+Describes what your node hears, not the whole network. It transmits nothing.
+
+### What to show
+
+The whole network or one repeater: how many packets passed through it, who it gets them from and who it passes them to. For your own repeater you also see its counters.
+
+### Is it crowded
+
+How busy the air is now and on a chart for a day, a week or a month. **Notify when it gets crowded** tells administrators, at most once every 6 hours.
+
+### Rankings
+
+Who takes the most air time, sends adverts most often, polls most, which channels are busiest and where messages go. A well-placed repeater is often high up, so this is not a list of culprits.
+
+### Live and Pause
+
+The latest packets, without message text. “Pause” stops only the list; statistics keep counting.
+
+### Worth checking
+
+Wrong clocks, identical hashes, too frequent adverts, new and silent ones.
+
+### For repeater keepers
+
+**Copy the report for admins** puts a summary on the clipboard. **Prepare a short message** writes a shorter one into the text field of the chosen conversation, and you send it yourself.
+
+### Show the traffic map
+
+Replays on a map how packets travelled in the chosen hour, up to a day back.
+
+# Settings {#settings} {admin}
+> accounts, channels, conversations, history
+
+## Accounts
+
+### Channel access
+
+Tick what the person sees. It works at once.
+
+### Signature
+
+Text added before messages from this account, e.g. “Anna:”. Without it others do not know who at home is writing.
+
+### Sends through node
+
+Visible with several nodes. An account with a chosen node sends only through it. When that node is down, the message does not go through another.
+
+### Phone for notifications
+
+A phone with the Home Assistant app. Everyone sets the details in “My chat”.
+
+### Hide this account on the list
+
+Only tidies this list. Permissions do not change.
+
+## Channels
+
+### Region
+
+A message with a region is passed on only by repeaters that have it set. With a wrong region it may reach nobody. **Region for new channels** applies to those without their own.
+
+### Small history
+
+For busy channels. They have their own, smaller message limit and are muted at start.
+
+### New channel: Public (#)
+
+The key comes from the name, so anyone who knows the name can read it. Lower-case letters, digits and hyphens.
+
+### New channel: Private (with a key)
+
+Take the key from the MeshCore app of someone who has the channel. It goes straight to the node: the chat does not store it, show it or leave it in Home Assistant’s events.
+
+### Remove from the node
+
+The channel disappears from the node and accounts lose access to it. The history stays unless you tick “Delete the conversation history too”.
+
+:: Who sees it: it disappears for all accounts
+:: Undo: a # channel can be added again. A private one is lost without its key
+
+## Conversations
+
+### Alarm channel and Highlight a message for
+
+Messages from this channel are red at the very top of the list for the chosen number of hours. Everyone can also get a notification from it.
+
+### Sending attempts
+
+How many times to repeat an unconfirmed private message. The last attempt goes all ways. 1 means no repeating.
+
+### Merge repeated messages
+
+The same private message repeated within 30 minutes is shown once, with the number of repeats.
+
+## History
+
+### Keep messages for and Most messages
+
+Older ones are deleted by themselves, only from Home Assistant. Lowering a limit deletes the surplus at once, for good.
+
+## Integration
+
+### Settings copy: Restore
+
+Goes back to the settings, accounts and bot rules from before the update. The current ones become a copy, so you can return. Conversation history does not change.
+
+### Integration status and Copy
+
+How much space and work it takes. “Copy” prepares data for a bug report, without names, texts and positions.
+
+## Restore default
+
+Next to a slider it returns to the recommended value shown below it. It affects only that slider.
+
+# Dashboard cards {#cards}
+> four cards and their options
+
+**Edit dashboard → Add card** and type “chat”. A card shows only what the account may see.
+
+## Radio chat – full chat
+
+The channel list and conversation, as in the sidebar. You can set the first channel, a return to it after a few idle minutes and the channels where writing is allowed. Good for a wall tablet. Height 0 means to the bottom of the screen.
+
+## Radio chat – new messages
+
+The number of new messages and the latest ones. **When there is nothing new** it can hide. **Where a tap leads:** empty opens the full chat, a chosen dashboard view opens at the right channel.
+
+## Radio chat – conversation
+
+One channel or contact. With **Writing** off it is read-only.
+
+## Radio chat – node and radio
+
+Node state, battery, noise and a chart of repeater signal.
+
+## The card is not on the list
+
+Refresh the page with Ctrl + F5. In the phone app close it and open it again. For a YAML dashboard add the resource `/mesh_radio_chat_karta/karty.js`, type `module`.
+
+# Something wrong? {#trouble}
+> common problems
+
+## I see no channels
+
+An administrator must tick channels for you in the chat settings, in Accounts.
+
+## Node disconnected
+
+- Check the node’s power and its Wi-Fi or cable.
+- In **Settings → Devices & services → MeshCore** reload the integration.
+- The MeshCore app connected to the same node may take over the connection. With firmware 1.19 or newer it can work next to the chat over Bluetooth.
+
+## Nobody repeated my message
+
+No repeater heard it, or the chat did not hear the repeat. Check the channel’s region: a wrong one stops the message at the first repeater. Then the antenna and its place.
+
+## A private message does not arrive
+
+Both people must have each other in their contacts. Send your advert and ask for theirs.
+
+## A route shows a code instead of a name
+
+The chat has not heard that repeater’s advert yet, or the code matches several. Turning on the official map in **Repeaters → Base and map** helps.
+
+## No notifications
+
+- An administrator must assign you a phone in Settings, in Accounts.
+- In “My chat” check what is on. Public channels do not notify at start.
+- On the phone check that the Home Assistant app may send notifications.
+
+## The repeater does not answer
+
+It may be out of range. Click “Log in again” and read once more. A wrong repeater clock also blocks commands.
+
+## Terms: hop, SNR, advert, flood
+
+- **Hop:** one jump through a repeater.
+- **SNR:** how much stronger the signal is than the noise. Higher is better, and LoRa receives below zero too.
+- **Advert:** a node’s announcement that lets others see it.
+- **Flood:** sending all possible ways at once.

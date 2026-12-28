@@ -869,7 +869,7 @@ class ChatTest(unittest.IsolatedAsyncioTestCase):
         fresh.load(kept)
         self.assertEqual(set(fresh.seen), {"cc33", "bb22", "dd44", "9999", "cc330000"})
         fresh.trim(now + 8 * 86400)
-        self.assertEqual(fresh.data(), {"seen": {}, "direct": {}})
+        self.assertEqual(fresh.data(), {"seen": {}, "direct": {}, "ways": {}})
         # Pierwsze uruchomienie bierze trasy z historii
         fresh.learn([{"t": now, "p": ["cc33", "bb22"], "d": 3, "w": "aaaaaa"}, {"t": now, "o": True}], "aaaaaa", now)
         self.assertEqual((set(fresh.seen), fresh.direct), ({"cc33", "bb22"}, {"bb22": [now, 3]}))

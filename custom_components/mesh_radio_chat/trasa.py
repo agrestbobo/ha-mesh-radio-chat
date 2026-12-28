@@ -78,9 +78,9 @@ class Tracer:
             except NetworkError as err:
                 raise NetworkError("trace_no_way") if err.code == "no_reply" else err from err
             # Węzeł nie mówi, na które pytanie to odpowiedź
-            if key.startswith(str(found.get("pubkey_pre") or "-")):
-                if (codes := _codes(found, "out_path_hash_len", 0)) is not None:
-                    return codes
+            codes = _codes(found, "out_path_hash_len", 0)
+            if codes is not None and key.startswith(str(found.get("pubkey_pre") or "-")):
+                return codes
         raise NetworkError("trace_no_way")
 
     async def async_run(
