@@ -14,10 +14,10 @@ const { t, el } = W;
 const CSS = `${W.CSS}${W.PAGE}${SLAD_CSS}
 .pair{display:grid;grid-template-columns:1fr 1fr;gap:8px}.save{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
 .facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}.facts span{display:block}.facts b{font-weight:500;overflow-wrap:anywhere}
-.people{max-height:420px;overflow-y:auto;border:1px solid var(--divider-color);border-radius:10px}
+.people{max-height:min(520px,65vh);overflow-y:auto;border:1px solid var(--divider-color);border-radius:10px}
 .person+.person{border-top:1px solid var(--divider-color)}.person .line{display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:10px;align-items:center;padding:6px 4px 6px 12px}.person .line.heard{grid-template-columns:minmax(0,1fr) auto auto;gap:4px}.person label{cursor:pointer;padding:4px 0}
 .people input{width:18px;height:18px;margin:0;accent-color:var(--primary-color)}.people span{overflow-wrap:anywhere}.person .more{background:none;border:0;min-width:44px;min-height:44px;color:var(--secondary-text-color)}.person .about{display:flex;flex-direction:column;gap:10px;padding:4px 12px 12px}
-.seg{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--divider-color);border-radius:10px;overflow:hidden}.seg button{background:none;border:0;min-height:44px}.seg button+button{border-left:1px solid var(--divider-color)}.seg [aria-pressed=true]{background:var(--primary-color);color:var(--mrc-on-primary,var(--text-primary-color,#fff));font-weight:500}
+.find{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:8px}.seg{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--divider-color);border-radius:10px;overflow:hidden}.seg button{background:none;border:0;min-height:44px}.seg button+button{border-left:1px solid var(--divider-color)}.seg [aria-pressed=true]{background:var(--primary-color);color:var(--mrc-on-primary,var(--text-primary-color,#fff));font-weight:500}
 h3{margin:8px 0 0;font-size:15px;font-weight:500;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;border-top:1px solid var(--divider-color);padding-top:12px}h3 .muted{font-weight:400}h3:first-child{border:0;padding:0;margin:0}
 table{width:100%;border-collapse:collapse;font-size:14px}td{padding:6px 0;border-top:1px solid var(--divider-color)}td:not(:first-child){text-align:right;white-space:nowrap;padding-left:12px}
 .brief{display:flex;align-items:center;gap:4px 12px;flex-wrap:wrap}.erp b{font-weight:500}.over{color:var(--error-color,#c62828)}summary{cursor:pointer;padding:10px 0;color:var(--primary-color)}
@@ -250,13 +250,12 @@ class Node extends Page {
     const row = (item) => {
       const open = this._opened === item.key, id = `c-${item.key}`;
       const text = el("span", {}, item.name, el("br"), el("span", { class: "muted" }, line(item)));
-      const more = el("button", { class: "more", type: "button", "aria-expanded": String(open), "aria-label": `${t("ctMore")}: ${item.name}`, onclick: () => { this._opened = open ? null : item.key; const top = list.scrollTop; this._drawContacts(); this._contactCard.querySelector(".people").scrollTop = top; } }, open ? "▴" : "▾");
+      const more = el("button", { class: "more", type: "button", "aria-expanded": String(open), "aria-label": `${t("ctMore")}: ${item.name}`, onclick: () => { this._opened = open ? null : item.key; const top = list.scrollTop; this._drawContacts(); const now = this._contactCard.querySelector(".people"); now.scrollTop = top; now.querySelector(".about")?.scrollIntoView({ block: "nearest" }); } }, open ? "▴" : "▾");
       const box = heard ? null : el("input", { id, type: "checkbox", disabled: item.own, checked: this._chosen.has(item.key), onchange: (ev) => { if (ev.target.checked) this._chosen.add(item.key); else this._chosen.delete(item.key); buttons(); } });
       return el("div", { class: "person" }, el("div", { class: `line${heard ? " heard" : ""}` }, box, heard ? text : el("label", { for: id }, text), heard && el("button", { class: "b", type: "button", "aria-label": `${t("ctAdd")}: ${item.name}`, onclick: (ev) => add(item, ev.currentTarget) }, t("ctAdd")), more),
         open && el("div", { class: "about" }, el("p", { class: "muted" }, `${t("key")}: ${item.key.match(/.{4}/g).join(" ")}${item.place ? "" : ` · ${t("ctNoPlace")}`}`),
-          el("div", { class: "pills" }, item.type === 2 && el("button", { class: "b", type: "button", onclick: () => this._trace(item) }, t("trTitle")),
-            item.place && el("button", { class: "b", type: "button", onclick: () => map(item).catch(() => {}) }, t("rtShow")),
-            heard && el("button", { class: "b", type: "button", onclick: (ev) => add(item, ev.currentTarget) }, t("ctAddLong")))));
+          el("div", { class: "pills" }, item.type === 2 && el("button", { class: "b", type: "button", onclick: () => this._trace(item) }, t("drTitle")),
+            item.place && el("button", { class: "b", type: "button", onclick: () => map(item).catch(() => {}) }, t("rtShow")))));
     };
     list.replaceChildren(...rows.map(row));
     buttons();
@@ -273,7 +272,7 @@ class Node extends Page {
     this._contactCard.replaceChildren(...[el("h2", {}, t("contacts")), el("div", { class: "seg" }, view("saved", "ctSaved"), view("heard", "ctHeard")),
       el("p", { class: "muted" }, heard ? t("ctHeardHelp") : `${t("inNode")}: ${mine.length}${this._info?.max_contacts ? ` / ${this._info.max_contacts}` : ""}. ${t("contactsHelp")}`),
       el("div", { class: "pills" }, [["all", "all"], ["people", "kPeople"], ["relays", "relays"], ["other", "kOther"]].map(([id, name]) => el("button", { class: "chip", type: "button", "aria-pressed": String(id === this._filter), onclick: () => { this._filter = id; this._chosen.clear(); this._drawContacts(); } }, `${t(name)} ${count(mine, id)}`))),
-      el("div", { class: "pair" }, field, sort),
+      el("div", { class: "find" }, field, sort),
       !heard && el("div", { class: "save" }, el("select", { class: "field", "aria-label": t("notHeardFor"), onchange: (ev) => { this._days = Number(ev.target.value); } }, [7, 14, 30, 90].map((days) => el("option", { value: days, selected: days === this._days }, `${t("notHeardFor")} ${days} ${t("u_d")}`))), el("button", { class: "b", type: "button", onclick: old }, t("choose"))),
       !heard && el("p", { class: "muted" }, t("chooseHelp")),
       rows.length ? list : el("p", { class: "muted" }, t("empty")), remove, status].filter(Boolean));

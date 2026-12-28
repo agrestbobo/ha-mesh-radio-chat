@@ -14,7 +14,7 @@ export const SLAD_CSS = `
 // Jeden wynik na dwa razy krótszy tekst: do wysłania komuś albo zapisania
 export const traceText = (result, target) => {
   const names = [result.me.name, ...result.stops.map((stop) => stop.name), result.me.name];
-  return [`${t("trTitle")}: ${target}, ${W.when(result.t)} ${W.sameDay(result.t, Date.now() / 1000) ? "" : W.clock(result.t)}`.trim(),
+  return [`${t("drTitle")}: ${target}, ${W.when(result.t)} ${W.sameDay(result.t, Date.now() / 1000) ? "" : W.clock(result.t)}`.trim(),
     ...result.snr.map((snr, i) => `${names[i]} → ${names[i + 1]}: SNR ${W.decimal(snr)} dB`)].join("\n");
 };
 
@@ -55,7 +55,7 @@ export class TraceCard {
   label() {
     const left = Math.ceil(((this.until || 0) - Date.now()) / 1000);
     this.go.disabled = this.busy || left > 0;
-    this.go.textContent = this.busy ? t("trRunning") : left > 0 ? `${t("trAgain")} ${left} s` : t(this.result || this.error ? "trOnce" : "trGo");
+    this.go.textContent = this.busy ? t("drRunning") : left > 0 ? `${t("drAgain")} ${left} s` : t(this.result || this.error ? "drOnce" : "drGo");
   }
 
   move(index, step) {
@@ -66,20 +66,20 @@ export class TraceCard {
 
   draw() {
     const { target, path, busy } = this;
-    const pick = (auto) => el("button", { class: "chip", type: "button", disabled: busy, "aria-pressed": String(this.auto === auto), onclick: () => { this.auto = auto; this.draw(); } }, t(auto ? "trAuto" : "trPick"));
+    const pick = (auto) => el("button", { class: "chip", type: "button", disabled: busy, "aria-pressed": String(this.auto === auto), onclick: () => { this.auto = auto; this.draw(); } }, t(auto ? "drAuto" : "drPick"));
     const left = this.relays.filter((item) => item.key !== target.key && path.at(-1)?.key !== item.key);
     const steps = el("div", { class: "steps" }, path.map((item, i) => el("div", { class: "step" }, `${i + 1}.`, el("span", {}, item.name),
       el("button", { type: "button", disabled: busy || !i, "aria-label": `${t("up")}: ${item.name}`, onclick: () => this.move(i, -1) }, "↑"),
       el("button", { type: "button", disabled: busy || i === path.length - 1, "aria-label": `${t("down")}: ${item.name}`, onclick: () => this.move(i, 1) }, "↓"),
-      el("button", { type: "button", disabled: busy, "aria-label": `${t("trDrop")}: ${item.name}`, onclick: () => this.move(i, 0) }, "✕"))),
-    path.length < MOST && el("select", { class: "field", disabled: busy, "aria-label": t("trAdd"), onchange: (ev) => { path.push(this.relays.find((item) => item.key === ev.target.value)); this.draw(); } },
-      el("option", { value: "" }, t("trAdd")), left.map((item) => el("option", { value: item.key }, item.name))));
+      el("button", { type: "button", disabled: busy, "aria-label": `${t("drDrop")}: ${item.name}`, onclick: () => this.move(i, 0) }, "✕"))),
+    path.length < MOST && el("select", { class: "field", disabled: busy, "aria-label": t("drAdd"), onchange: (ev) => { path.push(this.relays.find((item) => item.key === ev.target.value)); this.draw(); } },
+      el("option", { value: "" }, t("drAdd")), left.map((item) => el("option", { value: item.key }, item.name))));
     this.go = el("button", { class: "b", type: "button", onclick: () => this.run() });
     this.root.replaceChildren(...[
-      el("div", { class: "row" }, el("h2", {}, `${t("trTitle")}: ${target.name}`), el("button", { class: "b", type: "button", disabled: busy, onclick: () => { this.stop(); this.close(); } }, t("close"))),
+      el("div", { class: "row" }, el("h2", {}, `${t("drTitle")}: ${target.name}`), el("button", { class: "b", type: "button", disabled: busy, onclick: () => { this.stop(); this.close(); } }, t("close"))),
       el("div", { class: "pills" }, pick(true), pick(false)),
-      el("p", { class: "muted" }, t(this.auto ? (target.added ? "trAutoHelp" : "e_trace_add") : path.length ? "trOrder" : "trStraight")),
-      !this.auto && steps, this.go, el("p", { class: "muted" }, t("trHelp")),
+      el("p", { class: "muted" }, t(this.auto ? (target.added ? "drAutoHelp" : "e_trace_add") : path.length ? "drOrder" : "drStraight")),
+      !this.auto && steps, this.go, el("p", { class: "muted" }, t("drHelp")),
       el("p", { class: "error", role: "alert" }, this.error || ""), ...(this.result ? this.shown() : [])].filter(Boolean));
     this.label();
     if (this.auto && !target.added) this.go.disabled = true;
@@ -90,8 +90,8 @@ export class TraceCard {
     const half = (stops.length - 1) / 2, weakest = snr.indexOf(Math.min(...snr));
     const names = [me, ...stops, me];
     const way = el("div", { class: "way" }, names.flatMap((stop, i) => {
-      const end = i === 0 || i === names.length - 1, note = i - 1 === half ? "trGoal" : !end && i - 1 > half ? "trBack" : "";
-      return [...(i ? [el("div", { class: "leg", style: `--q:${W.SIGNAL[W.signal(snr[i - 1], state, this.node)]}` }), el("div", { class: "txt" }, W.snr(snr[i - 1], state, this.node), i - 1 === weakest && snr.length > 1 && el("span", { class: "muted" }, t("trWeak")))] : []),
+      const end = i === 0 || i === names.length - 1, note = i - 1 === half ? "drGoal" : !end && i - 1 > half ? "drBack" : "";
+      return [...(i ? [el("div", { class: "leg", style: `--q:${W.SIGNAL[W.signal(snr[i - 1], state, this.node)]}` }), el("div", { class: "txt" }, W.snr(snr[i - 1], state, this.node), i - 1 === weakest && snr.length > 1 && el("span", { class: "muted" }, t("drWeak")))] : []),
         el("div", { class: `n${end ? " end" : ""}` }), el("div", {}, el("b", {}, end ? stop.name || t("myNode") : stop.name), note && el("span", { class: "muted" }, ` ${t(note)}`))];
     }));
     const note = el("p", { class: "muted", role: "status" });
@@ -99,9 +99,9 @@ export class TraceCard {
       const { openRoute } = await import(`./trasa.js${V}`);
       openRoute(this.root.getRootNode(), this.client, { sender: { ...stops[half], goal: true }, relays: stops.slice(half + 1), me, node: this.node }, this.target.name);
     };
-    return [el("div", { class: "works", role: "status" }, el("b", { style: "font-weight:500" }, t("trWorks")), el("div", { class: "muted" }, `${t("trTime")} ${W.decimal((result.ms / 1000).toFixed(1))} s · ${W.clock(result.t)}`)), way,
-      el("p", { class: "muted" }, t("trWho")),
-      el("div", { class: "pills" }, el("button", { class: "b", type: "button", onclick: () => W.copy(traceText(result, this.target.name), note) }, t("trCopy")),
+    return [el("div", { class: "works", role: "status" }, el("b", { style: "font-weight:500" }, t("drWorks")), el("div", { class: "muted" }, `${t("drTime")} ${W.decimal((result.ms / 1000).toFixed(1))} s · ${W.clock(result.t)}`)), way,
+      el("p", { class: "muted" }, t("drWho")),
+      el("div", { class: "pills" }, el("button", { class: "b", type: "button", onclick: () => W.copy(traceText(result, this.target.name), note) }, t("drCopy")),
         el("button", { class: "b", type: "button", onclick: () => map().catch(() => {}) }, t("rtShow"))), note];
   }
 }

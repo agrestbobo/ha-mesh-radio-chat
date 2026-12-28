@@ -38,19 +38,24 @@ Meshtastic i MeshCom w tym samym czacie. Dziś działa MeshCore.
 
 ## Wszystkie funkcje
 
-- **Czat w menu bocznym:** kanały i rozmowy prywatne prosto z węzła, wyszukiwanie, licznik nowych, grupy Prywatne, Publiczne i Testowe z wybraną kolejnością.
+- **Czat w menu bocznym:** kanały i rozmowy prywatne prosto z węzła, licznik nowych, grupy Prywatne, Publiczne i Testowe z wybraną kolejnością.
 - **Liczba nowych przy nazwie w menu bocznym:** każdy wybiera, czy liczyć wszystkie, prywatne i alarmowe, tylko prywatne, czy nic.
-- **Menu osoby:** kliknij nazwę nad wiadomością, żeby dodać kontakt, wysłać swój advert, napisać prywatnie albo zobaczyć jej wiadomości.
+- **Menu osoby:** kliknij nazwę nad wiadomością, żeby dodać kontakt, wysłać swój advert, napisać prywatnie, zobaczyć jej wiadomości albo ją ukryć.
+- **Ukrywanie osoby:** jej wiadomości znikają na kanałach, bez liczników i powiadomień, tylko u Ciebie. Nic się nie kasuje, a „Pokaż” pod rozmową na chwilę je przywraca.
+- **Wyszukiwanie:** po słowach, osobie i dniach. Kliknięcie wyniku otwiera rozmowę dokładnie na tej wiadomości.
 - **Kilka węzłów** w jednym czacie, bez powtórzonych wiadomości. Administrator może przypisać kontu konkretny węzeł.
 - **Jeden węzeł, cała rodzina:** każdy pisze ze swojego konta, a pozostali widzą to jako nową wiadomość, nawet gdy nadajecie z tego samego węzła.
 - **Osobny czat dla każdego konta Home Assistanta:** administrator wybiera, które kanały widzi dana osoba, i ustawia jej podpis. Nowy kanał widzi najpierw tylko administrator. To wygoda, a nie zabezpieczenie przed domownikami: konto w Home Assistancie ma też inne drogi do MeshCore, np. jego akcje i dziennik.
-- **Pisanie:** ikonki, licznik znaków z podpisem i blokada za długiej wiadomości.
+- **Pisanie:** ikonki, licznik znaków z podpisem i blokada za długiej wiadomości. „Kopiuj” przy każdej wiadomości, a na komputerze może wysyłać Enter (do włączenia w „Mój czat”).
 - **Co stało się z wiadomością:** które przekaźniki ją powtórzyły albo czy odbiorca potwierdził. Jeśli nie, „Wyślij ponownie”.
 - **Ponawianie prywatnych:** bez potwierdzenia czat wysyła jeszcze raz, a ostatnią próbę wszystkimi drogami, i pokazuje, która to próba. Ta sama wiadomość przysłana kilka razy jest jedna, z liczbą powtórzeń.
+- **Kanały** (tylko administrator, Ustawienia → Kanały): dodawanie publicznych z `#` i prywatnych z kluczem oraz usuwanie. Klucz idzie prosto do węzła: czat go nie zapisuje, nie pokazuje i nie zostawia w zdarzeniach Home Assistanta.
 - **Regiony** osobno dla każdego kanału.
 - **Mój czat:** każdy ustawia sobie wielkość tekstu, kolory, kolejność i wyciszanie kanałów.
 - **Powiadomienia na telefon** z odpowiedzią: wiadomości prywatne, wybrane kanały, nazwa węzła w treści, kanał alarmowy, brak węzła, nieudana wysyłka. Włączają się po przypisaniu telefonu do konta.
 - **Węzły** (tylko administrator): nazwa, moc z obliczeniem mocy promieniowanej (ERP) i ostrzeżeniem o przekroczeniu limitu, pozycja (także z mapy), zegar, porządki w kontaktach, siła odbioru.
+- **Zapisane i usłyszane** (tylko administrator, zakładka Węzły): kontakty z węzła i wszyscy, których tylko słyszał, z typem, czasem, hopami i odległością. Usłyszanego dodasz jednym przyciskiem.
+- **Sprawdź trasę** (tylko administrator, przy przekaźniku w Kontaktach): pakiet idzie do celu i wraca, a czat pokazuje SNR każdego odcinka i zaznacza najsłabszy. Trasę znajdzie węzeł albo ułożysz ją sam. Najwyżej raz na 30 sekund. Funkcja nowa, jeszcze niesprawdzona na prawdziwym radiu.
 - **Przypomnienie o kopii** (tylko administrator): czerwona kropka i napis, gdy kopia węzła z aplikacji MeshCore jest nieaktualna albo nie masz zapisanego klucza przekaźnika. Osobny wyłącznik przy każdym urządzeniu.
 - **Przekaźniki** dodane w integracji MeshCore (tylko administrator, funkcja próbna): stan, sąsiedzi, ustawienia, regiony i polecenia. Po każdej zmianie integracja odczytuje ustawienie z przekaźnika i dopiero wtedy pokazuje „Potwierdzone”. Hasło przekaźnika zostaje w MeshCore.
 - **Zegar przekaźnika** (tylko administrator): czat pokazuje, czy zegar przekaźnika jest dobry, a po włączeniu „Pilnuj zegara” sam ustawia ten, który się spóźnia o ponad 2 minuty, najwyżej raz na dobę. Najpierw porównuje zegar Home Assistanta z serwerem czasu (w Polsce wzorzec Głównego Urzędu Miar, można wpisać własny) i sprawdza zegar węzła. Gdy zegar przekaźnika spieszy, dostajesz powiadomienie i przycisk „Napraw zegar”, bo cofnięcie wymaga ponownego uruchomienia przekaźnika.
