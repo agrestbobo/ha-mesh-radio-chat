@@ -110,6 +110,11 @@ def _words(value: Any, count: int = 20) -> list[str]:
     return list(dict.fromkeys(item for item in clean if item))[:count]
 
 
+def on_public(conv: str) -> bool:
+    """Wspólny kanał całej sieci."""
+    return (channel_name(conv) or "").strip().lower() == "public"
+
+
 def is_everyones(rule: dict[str, Any]) -> bool:
     """Czy odpowiedź może dostać obcy. Prywatnie też może napisać każdy."""
     return (rule["direct"] and not rule["people"]) or any(
@@ -124,6 +129,7 @@ def clean_action(action: Any) -> dict[str, str] | None:
     return {"entity": str(action.get("entity") or "")[:255], "service": str(action.get("service") or "")[:20]}
 
 
+PUBLIC_GAP = 300  # sekund. Na Public bot odzywa się rzadziej, bez względu na ustawienie reguły
 CHECK_WAIT = (5, 120, 30)  # sekundy: od, do, domyślnie
 
 
@@ -181,8 +187,9 @@ def clean_rule(rule: dict[str, Any]) -> dict[str, Any]:
         "id": re.sub(r"[^a-z0-9]", "", str(rule.get("id") or ""))[:12],
         "name": " ".join(str(rule.get("name") or "").split())[:40],
         "on": rule.get("on") is True,
-        # Public czytają wszyscy, także ludzie, którzy o bota nie prosili
-        "chats": [conv for conv in dict.fromkeys(chats) if (channel_name(conv) or "").lower() != "public"][:40],
+        "chats": list(dict.fromkeys(chats))[:40],
+        # Public czytają wszyscy, także ludzie, którzy o bota nie prosili, więc potrzebna jest osobna zgoda
+        "open": rule.get("open") is True and any(on_public(conv) for conv in chats),
         "direct": rule.get("direct") is True,
         "people": [key for key in _words(rule.get("people")) if re.fullmatch(r"[0-9a-f]{12}", key)],
         "node": str(rule.get("node") or "")[:12],
@@ -210,6 +217,8 @@ def problem(rule: dict[str, Any], device_class: Callable[[str], str | None]) -> 
         return "no_answer"
     if not rule["chats"] and not rule["direct"]:
         return "no_chats"
+    if not rule["open"] and any(on_public(conv) for conv in rule["chats"]):
+        return "public_ack"
     if any(
         name not in INSERTS.values() or (name == "state") != bool(entity) for name, entity in tokens(rule["answer"])
     ):
@@ -300,6 +309,7 @@ def allowed_now(
 ) -> str | None:
     """Limity reguły. Zwraca nazwę limitu, który zatrzymał odpowiedź."""
     limits = rule["limits"]
+    pause = max(limits["gap"], PUBLIC_GAP) if on_public(conv) else limits["gap"]
     # Prywatnie od każdego: limit wspólny, bo nowy klucz to nowa rozmowa
     anyone = conv.startswith("mc:d:") and not rule["people"]
     mine = [
@@ -309,7 +319,7 @@ def allowed_now(
         and not row.get("x")
         and (row["c"] == conv or (anyone and row["c"].startswith("mc:d:")))
     ]
-    if any(max(0, now - row["t"]) < limits["gap"] for row in mine):
+    if any(max(0, now - row["t"]) < pause for row in mine):
         return "gap"
     if any(max(0, now - row["t"]) < limits["person"] * 60 for row in mine if row["s"] == sender):
         return "person"

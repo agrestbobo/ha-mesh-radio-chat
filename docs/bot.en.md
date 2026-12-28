@@ -18,7 +18,7 @@ After a mode change, rules that no longer fit are turned off, not deleted. Each 
 
 ## What the bot never does, in any mode
 
-- It does not write on the Public channel.
+- It does not write on the Public channel without separate consent in the rule. With consent it speaks there at most once every 5 minutes per rule.
 - It does not carry out commands from Public or from channels with `#`. Anyone can write there, and everyone would see the code.
 - On public channels, and privately to people who are not chosen, it does not tell about people, locations, locks, doors, windows, motion, the alarm, cameras or the calendar. It cannot recognise your own helper such as “someone is home”, so do not put one in such replies.
 - It does not reply to another bot: it skips senders with the given text in the name and messages starting with 🤖.

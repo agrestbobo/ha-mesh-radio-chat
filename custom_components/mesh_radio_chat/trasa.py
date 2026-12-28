@@ -103,7 +103,9 @@ class Tracer:
             raise NetworkError("trace_lost")
 
         def stop(code: str) -> dict[str, Any]:
-            full = code if len(code) > 8 else book.only(code)
+            # Najpierw kontakty węzła: baza poznaje nowy przekaźnik dopiero po chwili
+            known = [full for full in self._node.relays if full.startswith(code)]
+            full = known[0] if len(known) == 1 else book.only(code)
             contact = self._node.contacts.get(full or "") or {}
             place = odleglosc.place(contact) or book.place(full)
             return {"name": str(contact.get("adv_name") or book.name_of(code)), "place": place}

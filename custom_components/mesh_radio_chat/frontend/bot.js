@@ -37,6 +37,7 @@ const HELP = "https://github.com/agrestbobo/ha-mesh-radio-chat/blob/main/docs/";
 const CODE = "•", KEEP = [50, 100, 200, 500, 1000], PAGE_ROWS = 20;
 const services = (entity) => ACTIONS[domainOf(entity)] || [];
 const serviceName = (entity, service) => t(/^(scene|script)\./.test(entity) ? "s_start" : `s_${service}`);
+const isOpen = (id) => id.toLowerCase() === "mc:c:public";
 const isPublic = (id) => { const name = id.slice(5); return name.startsWith("#") || name.toLowerCase() === "public"; };
 const token = (name) => `{${W.locale() === "pl" ? INSERTS[name] : name}}`;
 const list = (text) => text.split(",").map((word) => word.trim()).filter(Boolean);
@@ -270,8 +271,10 @@ class Bot extends Page {
     const rule = this._rule, { state } = this._client;
     const set = (key, value) => { rule[key] = value; this._changed(); };
     const everyone = el("p", { class: "muted" }, t("publicNote"));
-    const mark = () => { everyone.hidden = !(rule.direct && !rule.people.length) && !rule.chats.some(isPublic); people.hidden = !rule.direct; };
-    const channels = [...new Set([...state.convs.map((conv) => conv.id), ...rule.chats])].filter((id) => id.startsWith("mc:c:") && id.toLowerCase() !== "mc:c:public" && !(rule.action && isPublic(id)));
+    const consent = el("input", { type: "checkbox", checked: !!rule.open, onchange: (ev) => set("open", ev.target.checked) });
+    const loud = el("div", { class: "warn red" }, el("b", {}, t("bpHead")), el("span", {}, t("bpText")), el("label", {}, consent, t("bpAgree")));
+    const mark = () => { loud.hidden = !rule.chats.some(isOpen); if (loud.hidden) consent.checked = rule.open = false; everyone.hidden = !(rule.direct && !rule.people.length) && !rule.chats.some(isPublic); people.hidden = !rule.direct; };
+    const channels = [...new Set([...state.convs.map((conv) => conv.id), ...rule.chats])].filter((id) => id.startsWith("mc:c:") && !(rule.action && isPublic(id)));
     const people = el("div", { class: "stack" });
     const chip = (name, on, change) => el("button", { class: "chip", type: "button", "aria-pressed": String(on), onclick: (ev) => { const now = ev.currentTarget.getAttribute("aria-pressed") !== "true"; ev.currentTarget.setAttribute("aria-pressed", String(now)); change(now); mark(); this._changed(); } }, name);
     mark();
@@ -297,7 +300,7 @@ class Bot extends Page {
       el("section", { class: "card" }, el("button", { class: "link back", type: "button", onclick: () => { if (this._leave()) { this._idle(); this._drawMain(); } } }, `← ${t("rules")}`), el("div", {}, el("span", { class: "muted" }, t("ruleOf")), el("h2", {}, rule.name || t("newRule")))),
       this._fold("where", t("foldWhere"), () => `${rule.words.join(", ") || "–"} → ${this._where(rule) || "–"}`,
         el("label", { class: "stack" }, t("ruleName"), el("input", { class: "field", type: "text", value: rule.name, maxLength: 40, oninput: (ev) => set("name", ev.target.value) })),
-        el("div", { class: "stack" }, t("whereHears"), el("div", { class: "pills" }, channels.map((id) => chip(id.slice(5), rule.chats.includes(id), (on) => { rule.chats = on ? [...rule.chats, id] : rule.chats.filter((item) => item !== id); })), chip(t("directRule"), rule.direct, (on) => { rule.direct = on; }))), people, everyone,
+        el("div", { class: "stack" }, t("whereHears"), el("div", { class: "pills" }, channels.map((id) => chip(id.slice(5), rule.chats.includes(id), (on) => { rule.chats = on ? [...rule.chats, id] : rule.chats.filter((item) => item !== id); })), chip(t("directRule"), rule.direct, (on) => { rule.direct = on; }))), people, loud, everyone,
         state.nodes.length > 1 && el("label", { class: "stack" }, t("fromNode"), el("select", { class: "field", onchange: (ev) => set("node", ev.target.value) }, [["", t("nodeHeard")], ...state.nodes.map((node) => [node.tag, node.name])].map(([value, name]) => el("option", { value, selected: value === rule.node }, name)))),
         !rule.action && el("label", { class: "stack" }, t("whenReacts"), el("select", { class: "field", onchange: (ev) => set("match", ev.target.value) }, [["whole", "mWhole"], ["start", "mStart"], ["contains", "mContains"]].map(([value, name]) => el("option", { value, selected: value === rule.match }, t(name))))),
         el("label", { class: "stack" }, t("wordsComma"), el("input", { class: "field", type: "text", value: rule.words.join(", "), oninput: (ev) => set("words", list(ev.target.value)) }), el("span", { class: "muted" }, t("wordsHelp")))),
@@ -307,7 +310,7 @@ class Bot extends Page {
         W.part(null, el("div", { class: "row" }, el("span", {}, t("preview")), this._size), this._out, this._why, rule.action && el("p", { class: "muted" }, t("resultHelp")), el("p", { class: "muted" }, t("tooLongCut"))))),
       this._fold("limits", t("ruleLimits"), () => [this._limitText("hops", rule.limits.hops), this._limitText("delay", rule.limits.delay), this._limitText("day", rule.limits.day)].join(" · "), el("div", { class: "split" }, limits)),
       this._recent,
-      el("section", { class: "card foot" }, this._note, el("div", { class: "pills" }, el("button", { class: "go", type: "button", onclick: () => this._store() }, t("saveRule")), rule.id && el("button", { class: "b", type: "button", onclick: () => this._open({ ...rule, id: "", code: "", ack: "", name: `${rule.name} (${t("copyOf")})`.slice(0, 40) }) }, t("copyRule")), rule.id && this._ask(t("deleteRule"), () => this._drop(), t("deleteRuleSure")))),
+      el("section", { class: "card foot" }, this._note, el("div", { class: "pills" }, el("button", { class: "go", type: "button", onclick: () => this._store() }, t("saveRule")), rule.id && el("button", { class: "b", type: "button", onclick: () => this._open({ ...rule, id: "", code: "", ack: "", open: false, name: `${rule.name} (${t("copyOf")})`.slice(0, 40) }) }, t("copyRule")), rule.id && this._ask(t("deleteRule"), () => this._drop(), t("deleteRuleSure")))),
     ].filter(Boolean));
     this._loadRecent();
     this._preview();

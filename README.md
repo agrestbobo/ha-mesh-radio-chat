@@ -111,7 +111,7 @@ Zakres i kolejność prac: [docs/zakres.md](docs/zakres.md).
 
 Integracja niczego nie nadaje sama, dopóki nie włączysz bota. Wiadomość, advert, polecenie do przekaźnika i próba zasięgu wychodzą dopiero po kliknięciu. Niepotwierdzoną wiadomość prywatną czat ponawia najwyżej dwa razy (można to wyłączyć).
 
-Bot nigdy nie pisze na Public. Na kanałach publicznych i w wiadomościach prywatnych nie poda osób, lokalizacji, zamków, drzwi, okien, ruchu ani alarmu.
+Na Public bot pisze dopiero po osobnej zgodzie przy regule, najwyżej raz na 5 minut na regułę. Na kanałach publicznych i w wiadomościach prywatnych nie poda osób, lokalizacji, zamków, drzwi, okien, ruchu ani alarmu.
 
 ## Węzeł, Home Assistant i aplikacja w telefonie
 

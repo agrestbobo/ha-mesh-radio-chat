@@ -38,9 +38,23 @@ class RulesTest(unittest.TestCase):
         clean = rule(
             chats=["mc:c:Public", "mc:c:public", "mc:c:#test", "mc:d:abc"], limits={"gap": -5, "delay": 1, "day": 9999}
         )
-        self.assertEqual(clean["chats"], ["mc:c:#test"])
+        self.assertEqual(clean["chats"], ["mc:c:Public", "mc:c:public", "mc:c:#test"])
         self.assertEqual((clean["limits"]["gap"], clean["limits"]["delay"], clean["limits"]["day"]), (0, 5, 300))
         self.assertEqual(clean["words"], ["test", "ping"])
+
+    def test_public_needs_consent(self):
+        """Public tylko po zgodzie, rzadziej i nigdy ze sterowaniem."""
+        self.assertEqual(R.problem(rule(chats=["mc:c:Public"]), lambda _: None), "public_ack")
+        agreed = rule(chats=["mc:c:Public", "mc:c:#test"], open=True, limits={"gap": 0, "person": 0})
+        self.assertIsNone(R.problem(agreed, lambda _: None))
+        self.assertFalse(rule(chats=["mc:c:#test"], open=True)["open"])
+        self.assertEqual(R.problem({**agreed, "answer": "{encja:person.ola}"}, lambda _: None), "secret")
+        for conv, result in (("mc:c:Public", "gap"), ("mc:c:#test", None)):
+            log = [{"r": agreed["id"], "c": conv, "s": "Ola", "t": 1000}]
+            self.assertEqual(R.allowed_now(agreed, log, conv, "Ala", 1200, 0), result)
+            self.assertIsNone(R.allowed_now(agreed, log, conv, "Ala", 1301, 0))
+        steer = rule(chats=["mc:c:Public"], open=True, action={"entity": "light.a", "service": "turn_on"})
+        self.assertEqual(R.action_problem(steer, "full", {"light"}), "control_public")
 
     def test_problems(self):
         classes = {"binary_sensor.drzwi": "door", "sensor.t": "temperature"}.get

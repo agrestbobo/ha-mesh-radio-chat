@@ -18,7 +18,7 @@ Po zmianie trybu reguły, które przestały pasować, wyłączają się, ale nie
 
 ## Czego bot nie zrobi w żadnym trybie
 
-- Nie napisze na kanale Public.
+- Nie napisze na kanale Public bez osobnej zgody przy regule. Po zgodzie odezwie się tam najwyżej raz na 5 minut na regułę.
 - Nie wykona polecenia z Public ani z kanału z `#`. Pisać tam może każdy, a kod zobaczyliby wszyscy.
 - Nie poda na kanale publicznym ani prywatnie niezaznaczonym osobom: osób, lokalizacji, zamków, drzwi, okien, ruchu, alarmu, kamer i kalendarza. Własnego pomocnika, np. „ktoś jest w domu”, nie rozpozna, więc nie wstawiaj go do takich odpowiedzi.
 - Nie odpowie innemu botowi: pomija nadawców z podanym tekstem w nazwie i wiadomości zaczynające się od 🤖.
