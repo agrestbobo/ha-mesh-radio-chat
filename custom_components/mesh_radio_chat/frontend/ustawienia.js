@@ -144,12 +144,12 @@ class Settings extends HTMLElement {
     say("integration", version ? `${t("copyVersion")} ${version}` : "");
   }
 
-  // Liczy się dopiero po rozwinięciu
+  // Liczy się dopiero, gdy ktoś otworzy ten dział
   _usageCard() {
     const pl = W.locale() === "pl", box = el("div");
     import(`./stan.js${V}`).then(({ card, tools }) => {
       const { number, at, size, unit } = tools(pl);
-      box.replaceChildren(card({ pl, ha: this._client.hass.config?.version || "?", open: this._usageOpen, onopen: (open) => { this._usageOpen = open; }, load: () => this._client.call("usage"), extra: (state) => [
+      box.replaceChildren(card({ pl, ha: this._client.hass.config?.version || "?", load: () => this._client.call("usage"), extra: (state) => [
         [t("usMessages"), `${number(state.messages)} (${number(state.chats)} ${unit(state.chats, t("usChat"), t("usChats"), t("usChatsMany"))})`],
         [t("usPackets"), `${number(state.packets / Math.max(1 / 60, state.uptime / 3600))} ${t("usHour")}`],
         [t("usRelays"), `${t("usHeard")} ${number(state.heard)}, ${t("usFromMap")} ${number(state.map)}`],

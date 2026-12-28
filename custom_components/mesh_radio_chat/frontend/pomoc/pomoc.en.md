@@ -415,7 +415,7 @@ SNR chart of the most often heard repeaters for 24 hours, 3 or 7 days. Higher is
 
 ## Check the route
 
-Choose a repeater from the list or click “Check the route” next to it in Contacts. A packet goes there and returns the same way. You see SNR for every leg and which is weakest. SNR is reported by whoever received it.
+Find a repeater by name or the start of its key and click it on the list, or use “Check the route” next to it in Contacts. The result appears below the list. A packet goes there and returns the same way. You see SNR for every leg and which is weakest. SNR is reported by whoever received it.
 
 :: Transmits: yes, at most once every 30 seconds
 
@@ -450,7 +450,7 @@ Ends the test. The result so far stays.
 
 ## Power and antenna
 
-The slider sets the transmit power on the node. Below, the chat works out the radiated power with your antenna and whether it is within the limit. **Enter antenna and cable** opens the fields for it, and **Set power to at most** sets the allowed value.
+The slider sets the transmit power on the node. Below, the chat works out the radiated power with your antenna and whether it is within the limit. For that, enter the device, antenna gain and cable below. When the power is too high, the chat says what to set.
 
 ## Position
 
@@ -529,6 +529,10 @@ Saves the date since when you have a copy of the repeater’s private key. It ca
 
 ## Base and map
 
+### Search and Sort on the repeater list
+
+Searches by name and the start of the key. Order: heard most recently, heard longest ago, by name or nearest. Those without that information come last.
+
 ### Watch and Stop watching
 
 Tells you when a repeater goes silent for longer than you set, and when it is back. **Set to** sets the time from how often it is really heard.
@@ -539,7 +543,7 @@ Repeaters known from the last week. The colour tells how well those heard direct
 
 ### Range records
 
-The longest way of a message: today, this month and ever. **Clear records** starts over and cannot be undone.
+The five longest ways of a message: today, this month and ever. Each sender has one place on the list, with their best result. **Clear records** starts over and cannot be undone.
 
 ### Remember heard repeaters
 
@@ -579,7 +583,7 @@ Wrong clocks, identical hashes, too frequent adverts, new and silent ones.
 
 ### For repeater keepers
 
-**Copy the report for admins** puts a summary on the clipboard. **Prepare a short message** writes a shorter one into the text field of the chosen conversation, and you send it yourself.
+In the same section, below the list of things to check. **Copy the report for admins** puts a summary on the clipboard. **Prepare a short message** writes a shorter one into the text field of the chosen conversation, and you send it yourself.
 
 ### Show the traffic map
 

@@ -387,8 +387,10 @@ async def test_distance(hass, chat, hass_ws_client, monkeypatch):
     assert [item["name"] for item in route["relays"]] == ["Góra", "Las"]
     assert route["relays"][0]["place"] == [50.0, 20.0]
     records = (await ask(admin, "records"))["result"]
-    assert {key: item["km"] for key, item in records.items()} == {"day": 71.5, "month": 71.5, "best": 71.5}
-    assert records["best"]["name"] == "#okolica"
+    assert {key: [row["km"] for row in rows] for key, rows in records.items()} == dict.fromkeys(
+        ("day", "month", "best"), [71.5]
+    )
+    assert records["best"][0]["name"] == "#okolica"
     main._add(conv, {"s": "Ktoś", "m": "krótkie skróty", "h": 2, "p": ["cc", "dd"], "r": ["x", "y"]}, station.tag)
     assert (await ask(admin, "records", clear=True))["result"] == {}
     main.ranges.recount(main._messages)

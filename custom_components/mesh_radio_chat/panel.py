@@ -500,11 +500,12 @@ async def _relay_book(chat: Chat, connection: websocket_api.ActiveConnection, ms
     {
         vol.Optional("text", default=""): vol.All(str, vol.Length(max=60)),
         vol.Optional("start", default=0): vol.All(int, vol.Range(min=0)),
+        vol.Optional("order", default="new"): vol.In(("new", "old", "name", "near")),
     },
     admin=True,
 )
 async def _relay_list(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
-    return chat.book.rows(msg["text"], msg["start"])
+    return chat.book.rows(msg["text"], msg["start"], msg["order"], chat.station().node.place)
 
 
 @_command("relay_forget", {vol.Required("what"): vol.Any(vol.In(("all", "heard")), _KEY)}, admin=True)

@@ -5,11 +5,28 @@ const { t, el } = W;
 const PAUSE = 30, MOST = 8;
 
 export const SLAD_CSS = `
+.trace>.card+.card{border-top:1px solid var(--divider-color);padding-top:16px;margin-top:16px}
 .steps{display:flex;flex-direction:column;gap:8px}.step{display:flex;align-items:center;gap:4px;border:1px solid var(--divider-color);border-radius:10px;padding:0 4px 0 12px;min-height:44px}.step span{flex:1;min-width:0;overflow-wrap:anywhere}
 .step button{background:none;border:0;min-width:40px;min-height:44px;color:var(--secondary-text-color)}
 .way{display:grid;grid-template-columns:26px minmax(0,1fr);margin:0}.way .n{width:18px;height:18px;border-radius:50%;background:var(--primary-color);margin:2px 4px}.way .n.end{background:none;border:3px solid var(--primary-color)}
 .way .leg{border-left:4px solid var(--q);margin-left:11px;min-height:40px}.way .txt{display:flex;align-items:center;flex-wrap:wrap;gap:0 6px;font-size:14px}.way b{font-weight:500;overflow-wrap:anywhere}
+.finder{display:flex;flex-direction:column;gap:8px}.finder .hits{max-height:228px;overflow-y:auto;border:1px solid var(--divider-color);border-radius:10px}.finder .hits p{margin:0;padding:10px 12px}
+.finder .hits button{display:block;width:100%;min-height:44px;padding:6px 12px;text-align:left;background:none;border:0;border-left:3px solid transparent;overflow-wrap:anywhere}.finder .hits button+button{border-top:1px solid var(--divider-color)}.finder .hits button span{display:block}.finder .hits [aria-pressed=true]{border-left-color:var(--primary-color);background:var(--secondary-background-color)}
 .works{border:1px solid var(--primary-color);border-radius:10px;padding:10px 12px}`;
+
+// Pole szukania i lista pod nim. Lista ma stałą wysokość, więc to, co niżej, nie skacze
+export const finder = ({ label, about, pick }) => {
+  let rows = [], chosen = "", locked = false;
+  const field = el("input", { class: "field", type: "search", placeholder: t("drFind"), "aria-label": label, oninput: () => draw() });
+  const hits = el("div", { class: "hits", role: "group", "aria-label": label });
+  const draw = () => {
+    const text = field.value.trim().toLowerCase(), found = rows.filter((item) => item.name.toLowerCase().includes(text) || item.key.startsWith(text)), top = hits.scrollTop;
+    field.disabled = locked;
+    hits.replaceChildren(...(found.length ? found.map((item) => el("button", { type: "button", disabled: locked, "aria-pressed": String(item.key === chosen), onclick: () => pick(item) }, item.name, el("span", { class: "muted" }, about(item)))) : [el("p", { class: "muted" }, t("drNoFound"))]));
+    hits.scrollTop = top;
+  };
+  return { root: el("div", { class: "finder" }, field, hits), update(change) { ({ rows, chosen, locked } = { rows, chosen, locked, ...change }); draw(); }, clear() { field.value = ""; } };
+};
 
 // Jeden wynik na dwa razy krótszy tekst: do wysłania komuś albo zapisania
 export const traceText = (result, target) => {
@@ -20,10 +37,11 @@ export const traceText = (result, target) => {
 
 export class TraceCard {
   // call(name, data) pyta węzeł wybrany na stronie
-  constructor({ client, call, node, target, relays, close }) {
+  constructor({ client, call, node, target, relays, about, close }) {
     Object.assign(this, { client, call, node, target, relays, close });
     this.auto = true;
     this.path = [];
+    this.more = finder({ label: t("drAdd"), about, pick: (item) => { this.path.push(item); this.more.clear(); this.draw(); } });
     this.root = el("section", { class: "card" });
     this.draw();
   }
@@ -72,8 +90,8 @@ export class TraceCard {
       el("button", { type: "button", disabled: busy || !i, "aria-label": `${t("up")}: ${item.name}`, onclick: () => this.move(i, -1) }, "↑"),
       el("button", { type: "button", disabled: busy || i === path.length - 1, "aria-label": `${t("down")}: ${item.name}`, onclick: () => this.move(i, 1) }, "↓"),
       el("button", { type: "button", disabled: busy, "aria-label": `${t("drDrop")}: ${item.name}`, onclick: () => this.move(i, 0) }, "✕"))),
-    path.length < MOST && el("select", { class: "field", disabled: busy, "aria-label": t("drAdd"), onchange: (ev) => { path.push(this.relays.find((item) => item.key === ev.target.value)); this.draw(); } },
-      el("option", { value: "" }, t("drAdd")), left.map((item) => el("option", { value: item.key }, item.name))));
+    path.length < MOST && el("span", {}, t("drAdd")), path.length < MOST && this.more.root);
+    this.more.update({ rows: left, locked: busy });
     this.go = el("button", { class: "b", type: "button", onclick: () => this.run() });
     this.root.replaceChildren(...[
       el("div", { class: "row" }, el("h2", {}, `${t("drTitle")}: ${target.name}`), el("button", { class: "b", type: "button", disabled: busy, onclick: () => { this.stop(); this.close(); } }, t("close"))),

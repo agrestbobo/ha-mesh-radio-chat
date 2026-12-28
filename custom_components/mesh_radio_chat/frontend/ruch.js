@@ -70,14 +70,13 @@ class Traffic extends HTMLElement {
     this._pick = el("section", { class: "card" });
     this._one = card();
     this._parts = W.parts("traffic", [["one", t("ndOne"), this._one], ["crowd", t("tfCrowd"), this._crowd], ["kinds", t("tfKinds"), this._kinds], ["ranks", t("tfRanks"), this._ranks], ["feed", t("tfLive"), this._feed],
-      ["check", t("tfCheck"), this._check], ["admins", t("tfAdmins"), this._admins], ["pair", t("tfPair"), this._pair], ["again", t("tfReplay"), this._again]]);
+      ["check", t("tfCheck"), this._check, this._admins], ["pair", t("tfPair"), this._pair], ["again", t("tfReplay"), this._again]]);
     this._parts.status("feed", t("ndLive"));
     this._parts.status("again", t("ndReplay"));
-    this._parts.status("admins", t("ndReport"));
     this.shadowRoot.replaceChildren(el("style", {}, CSS), el("main", {}, this._pick, this._error, this._parts.root));
     this._parts.hide("one", true);
     this._crowd.append(el("p", { class: "muted" }, t("loading")));
-    for (const id of ["kinds", "ranks", "check", "admins", "pair", "again"]) this._parts.hide(id, true);
+    for (const id of ["kinds", "ranks", "check", "pair", "again"]) this._parts.hide(id, true);
     this._drawPick();
     this._drawFeed();
     this._load();
@@ -196,7 +195,7 @@ class Traffic extends HTMLElement {
     const hide = (ids, hidden) => { for (const id of ids) this._parts.hide(id, hidden); };
     hide(["one"], !one);
     hide(["crowd", "feed"], one);
-    hide(["kinds", "ranks", "check", "admins"], one || empty);
+    hide(["kinds", "ranks", "check"], one || empty);
     hide(["again"], empty);
     if (one) this._parts.status("one", this._relay.name);
   }
@@ -364,7 +363,7 @@ class Traffic extends HTMLElement {
     this._parts.status("check", all ? `${t("ndCount")}: ${all}` : t("tfFine"), counts.clock || counts.same ? "warn" : "ok");
   }
 
-  // ---- dla opiekunów przekaźników ----
+  // ---- dla opiekunów przekaźników, pod listą rzeczy do sprawdzenia ----
 
   _off(row) { return typeof row.reset === "number" ? `(${t("tfShortReset")})` : `${row.off > 0 ? "+" : "−"}${span(row.off)}`; }
 

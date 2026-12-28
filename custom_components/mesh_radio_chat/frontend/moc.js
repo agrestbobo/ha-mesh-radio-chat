@@ -80,16 +80,12 @@ export const powerBox = ({ client, id, model, radio, tx, max = 22, told = () => 
   const one = (value) => W.decimal(Math.round(value * 10) / 10);
   const mw = (value) => (value < 10 ? one(value) : String(Math.round(value)));
   const result = el("div", { class: "stack", role: "status" }), error = el("p", { class: "error", role: "alert" });
-  const fields = el("div", { class: "stack", hidden: true }), steps = el("p", { class: "muted" }), brief = el("span");
+  const fields = el("div", { class: "stack" }), steps = el("p", { class: "muted" });
   const cables = [["", t("erpNoCable")], ["rg174", "RG174 / RG316"], ["rg58", "RG58"], ["lmr200", "LMR-200 / H155"], ["lmr400", "LMR-400 / RF-10"], ["own", t("erpOwnLoss")]];
   let now = tx;
 
   const show = () => {
-    const found = power(setup, now), given = number(setup.gain) !== null && setup.device;
-    const cable = setup.cable === "own" ? number(setup.loss) && `${one(number(setup.loss))} dB` : setup.cable && number(setup.metres) && `${one(number(setup.metres))} m`;
-    brief.textContent = given ? [DEVICES[setup.device].name, `${t("erpAntenna")} ${one(number(setup.gain))} ${setup.unit === "dbd" ? "dBd" : "dBi"}`, cable && `${t("erpCableShort")} ${cable}`].filter(Boolean).join(", ") : "";
-    brief.hidden = !given;
-    edit.textContent = t(!fields.hidden ? "erpDone" : given ? "erpEdit" : "erpGive");
+    const found = power(setup, now);
     if (now === tx) told({ known: !!(found && band), over: !!(found && band && found.erp > toDbm(band.mw) + 0.005) });
     if (!found) { result.replaceChildren(el("span", { class: "muted" }, t(setup.device ? "erpNeed" : "erpDevice"))); steps.textContent = ""; return; }
     const over = band && found.erp > toDbm(band.mw) + 0.005;
@@ -103,7 +99,6 @@ export const powerBox = ({ client, id, model, radio, tx, max = 22, told = () => 
     result.replaceChildren(...parts);
     steps.textContent = `${t("erpSteps")}: ${one(found.out)} dBm${found.steps.map(([key, value]) => ` ${value < 0 ? "−" : "+"} ${W.decimal(Math.round(Math.abs(value) * 100) / 100)} ${t(key)}`).join("")} = ${one(found.erp)} dBm ERP`;
   };
-  const edit = el("button", { class: "link", type: "button", onclick: () => { fields.hidden = !fields.hidden; show(); } });
   const store = async () => {
     error.textContent = "";
     try { await client.call("settings", { settings: { antennas: { ...client.state.settings?.antennas, [id]: setup } } }); } catch (err) { error.textContent = W.problem(err); }
@@ -123,5 +118,5 @@ export const powerBox = ({ client, id, model, radio, tx, max = 22, told = () => 
   };
   draw();
   show();
-  return { box: el("div", { class: "stack erp" }, result, el("div", { class: "brief" }, brief, edit), fields, error), update: (value) => { now = value; show(); } };
+  return { box: el("div", { class: "stack erp" }, result, fields, error), update: (value) => { now = value; show(); } };
 };

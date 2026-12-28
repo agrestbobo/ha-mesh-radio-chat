@@ -105,6 +105,20 @@ class RelayTest(unittest.TestCase):
         self.book.forget(key("bb22")[:12], SET)
         self.assertEqual([row["name"] for row in self.book.rows("", 0)["rows"]], ["Wieża", "Góra"])
 
+    def test_list_order(self):
+        """Czego nie wiadomo, to na końcu, niezależnie od kolejności."""
+        near, far, silent = key("aa11"), key("bb22"), key("cc33")
+        self.book.learn({near: "Wieża", far: "Las"}, {near: 1, far: 5}, SET, {near: (50.1, 20.0), far: (52.0, 20.0)})
+        self.book.map = {silent: "Góra"}
+        order = lambda name: [row["name"] for row in self.book.rows("", 0, name, (50.0, 20.0))["rows"]]  # noqa: E731
+        self.assertEqual(order("new"), ["Las", "Wieża", "Góra"])
+        self.assertEqual(order("old"), ["Wieża", "Las", "Góra"])
+        self.assertEqual(order("name"), ["Góra", "Las", "Wieża"])
+        self.assertEqual(order("near"), ["Wieża", "Las", "Góra"])
+        rows = self.book.rows("", 0, "near", (50.0, 20.0))["rows"]
+        self.assertEqual((rows[0]["km"], "km" in rows[2]), (11.1, False))
+        self.assertNotIn("km", self.book.rows("", 0)["rows"][0])
+
     def test_areas(self):
         krakow, berlin, warsaw, prague, paris = (50.06, 19.94), (52.5, 13.4), (52.2, 21.0), (50.1, 14.4), (48.9, 2.3)
 

@@ -14,6 +14,7 @@ from homeassistant.core import CALLBACK_TYPE, HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.storage import Store
 
+from . import odleglosc
 from .const import DOMAIN, VERSION
 from .stan import METER
 
@@ -280,15 +281,28 @@ class Book:
         else:
             await self._store.async_remove()
 
-    def rows(self, text: str, start: int) -> dict[str, Any]:
-        """Jedna strona listy, od ostatnio słyszanych. Szuka w nazwie i na początku klucza."""
+    def rows(self, text: str, start: int, order: str = "new", me: tuple[float, float] | None = None) -> dict[str, Any]:
+        """Jedna strona listy. Szuka w nazwie i na początku klucza."""
         text = text.strip().lower()
         everything = [(key, row[0], row[1]) for key, row in self.heard.items()]
         everything += [(key, name, None) for key, name in self.map.items() if key not in self.heard]
         found = [item for item in everything if text in item[1].lower() or item[0].startswith(text)]
-        found.sort(key=lambda item: (item[2] is None, -(item[2] or 0), item[1].lower()))
+
+        def far(key: str) -> float | None:
+            return round(odleglosc.km(spot, me), 1) if me and (spot := self.place(key)) else None
+
+        # Czego nie wiadomo (nigdy nie słyszany, bez położenia), to na końcu
+        if order == "name":
+            found.sort(key=lambda item: item[1].lower())
+        elif order == "near":
+            away = {item[0]: far(item[0]) for item in found}
+            found.sort(key=lambda item: (away[item[0]] is None, away[item[0]] or 0, item[1].lower()))
+        else:
+            sign = 1 if order == "old" else -1
+            found.sort(key=lambda item: (item[2] is None, sign * (item[2] or 0), item[1].lower()))
         page = [
             {"key": key[:12], "name": name, "heard": heard, "map": key in self.map}
+            | ({"km": away} if (away := far(key)) is not None else {})
             for key, name, heard in found[start : start + _PAGE]
         ]
         return {"rows": page, "count": len(found)}

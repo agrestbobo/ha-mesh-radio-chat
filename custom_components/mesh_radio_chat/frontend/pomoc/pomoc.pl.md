@@ -415,7 +415,7 @@ Wykres SNR najczęściej słyszanych przekaźników z 24 godzin, 3 albo 7 dni. I
 
 ## Sprawdź trasę
 
-Wybierz przekaźnik z listy albo kliknij „Sprawdź trasę” przy nim w Kontaktach. Pakiet idzie do niego i wraca tą samą drogą. Widać SNR każdego odcinka i najsłabszy z nich. SNR podaje ten, kto odebrał.
+Znajdź przekaźnik po nazwie albo początku klucza i kliknij go na liście, albo użyj „Sprawdź trasę” przy nim w Kontaktach. Wynik pokazuje się pod listą. Pakiet idzie do niego i wraca tą samą drogą. Widać SNR każdego odcinka i najsłabszy z nich. SNR podaje ten, kto odebrał.
 
 :: Nadaje w radiu: tak, najwyżej raz na 30 sekund
 
@@ -425,7 +425,7 @@ Czat użyje drogi zapamiętanej w węźle albo tej, którą ostatnio przyszły p
 
 ### Wybieram sam
 
-Układasz kolejność przekaźników od swojego węzła do celu. Bez żadnego pakiet idzie prosto do celu. **Usuń z trasy** wyjmuje przekaźnik.
+Układasz kolejność przekaźników od swojego węzła do celu. Pod polem szukania klikasz kolejne. Bez żadnego pakiet idzie prosto do celu. **Usuń z trasy** wyjmuje przekaźnik.
 
 ### Kopiuj wynik
 
@@ -450,7 +450,7 @@ Zatrzymuje próbę. Wynik do tej chwili zostaje.
 
 ## Moc i antena
 
-Suwak „Moc nadawania” ustawia moc w węźle. Pod suwakiem czat liczy moc promieniowaną z anteną i mówi, czy mieści się w limicie. **Podaj antenę i kabel** otwiera pola do tego rachunku, a **Ustaw moc najwyżej na** ustawia dopuszczalną wartość.
+Suwak „Moc nadawania” ustawia moc w węźle. Pod suwakiem czat liczy moc promieniowaną z anteną i mówi, czy mieści się w limicie. Do rachunku wpisz niżej urządzenie, zysk anteny i kabel. Gdy moc jest za duża, czat podaje, jaką ustawić.
 
 ## Pozycja
 
@@ -529,6 +529,10 @@ Zapisuje datę, od której masz kopię klucza prywatnego przekaźnika. Klucz odc
 
 ## Baza i mapa
 
+### Szukaj i Sortuj na liście przekaźników
+
+Szuka po nazwie i początku klucza. Kolejność: ostatnio słyszane, najdawniej słyszane, według nazwy albo najbliższe. Na końcu są te, o których tego nie wiadomo.
+
 ### Pilnuj i Nie pilnuj
 
 Powiadomi Cię, gdy przekaźnik ucichnie na dłużej, niż ustawisz, i gdy znów się odezwie. **Dobierz** ustawia czas według tego, jak często naprawdę go słychać.
@@ -539,7 +543,7 @@ Przekaźniki znane z ostatniego tygodnia. Kolor mówi, jak dobrze słychać te, 
 
 ### Rekordy zasięgu
 
-Najdłuższa droga wiadomości: dziś, w tym miesiącu i w ogóle. **Wyczyść rekordy** zaczyna liczenie od nowa i nie da się tego cofnąć.
+Pięć najdłuższych dróg wiadomości: dziś, w tym miesiącu i w ogóle. Każdy nadawca ma na liście jedno miejsce, ze swoim najlepszym wynikiem. **Wyczyść rekordy** zaczyna liczenie od nowa i nie da się tego cofnąć.
 
 ### Pamiętaj usłyszane przekaźniki
 
@@ -579,7 +583,7 @@ Złe zegary, takie same skróty, zbyt częste ogłoszenia, nowi i zamilkli.
 
 ### Dla opiekunów przekaźników
 
-**Kopiuj raport dla adminów** kopiuje zestawienie do schowka. **Przygotuj krótką wiadomość** wpisuje skrót do pola w wybranej rozmowie, a wysyłasz go sam.
+W tym samym dziale, pod listą rzeczy do sprawdzenia. **Kopiuj raport dla adminów** kopiuje zestawienie do schowka. **Przygotuj krótką wiadomość** wpisuje skrót do pola w wybranej rozmowie, a wysyłasz go sam.
 
 ### Pokaż mapę ruchu
 

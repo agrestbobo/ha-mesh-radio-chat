@@ -611,7 +611,10 @@ class BrowserTest(unittest.TestCase):
         self.assertEqual(page.get_by_role("button", name="Automatycznie").get_attribute("aria-pressed"), "true")
         page.get_by_role("button", name="Wybieram sam").click()
         for key in ("bb2200000000", "aa1100000000"):
-            page.get_by_label("Dodaj przekaźnik po drodze").select_option(key)
+            page.get_by_role("searchbox", name="Dodaj przekaźnik po drodze").fill(key[:4])
+            hits = page.get_by_role("group", name="Dodaj przekaźnik po drodze").locator("button")
+            self.assertEqual(hits.count(), 1)
+            hits.click()
         page.get_by_role("button", name="wyżej: Wieża Północ").click()
         self.assertEqual(self.calls("trace"), [])
         page.get_by_role("button", name="Sprawdź trasę").last.click()
@@ -623,6 +626,15 @@ class BrowserTest(unittest.TestCase):
         self.assertTrue(page.get_by_role("button", name="Sprawdź jeszcze raz za").is_disabled())
         page.locator(".way").scroll_into_view_if_needed()
         self.shot("slad")
+        # Lista zostaje nad wynikiem: szukanie po nazwie i zmiana celu bez zamykania
+        page.get_by_role("searchbox", name="Dokąd").fill("pół")
+        goals = page.get_by_role("group", name="Dokąd").locator("button")
+        self.assertEqual(goals.count(), 1)
+        self.assertTrue(page.locator(".way").is_visible())
+        page.get_by_role("searchbox", name="Dokąd").fill("nie ma takiego")
+        page.locator("text=Nie ma takiego przekaźnika").wait_for()
+        page.get_by_role("searchbox", name="Dokąd").fill("")
+        self.shot("slad_lista")
         page.get_by_role("button", name="Pokaż na mapie").last.click()
         page.locator("dialog >> text=Dolina 2 (cel)").wait_for()
         page.keyboard.press("Escape")
@@ -936,8 +948,6 @@ class BrowserTest(unittest.TestCase):
         self.page.get_by_role("tab", name="Węzły").click()
         self.section("Moc i antena")
         self.page.locator("text=Wpisz zysk anteny, a policzę").wait_for()
-        self.assertFalse(self.page.get_by_label("Zysk anteny").is_visible())
-        self.page.get_by_role("button", name="Podaj antenę i kabel").click()
         self.page.get_by_label("Zysk anteny").fill("5")
         self.page.locator("b.over", has_text="Limit przekroczony o 2,5 dB. Ustaw moc najwyżej na 13 dBm.").wait_for()
         self.page.get_by_label("Kabel do anteny").select_option("rg58")
@@ -956,8 +966,6 @@ class BrowserTest(unittest.TestCase):
         self.assertEqual(
             (saved["device"], saved["cable"], saved["gain"], saved["plugs"]), ("heltec4", "rg58", "5", "2")
         )
-        self.page.get_by_role("button", name="Gotowe").click()
-        self.page.locator(".brief", has_text="Heltec V4, antena 5 dBi, kabel 6 mZmień").wait_for()
         self.page.locator(".in.on input[type=range]").first.evaluate(
             "x => { x.value = 22; x.dispatchEvent(new Event('input')); }"
         )
@@ -970,7 +978,6 @@ class BrowserTest(unittest.TestCase):
         self.section("Nazwa, moc i pozycja")
         self.page.locator("h3:visible", has_text="Ustawienia przekaźnika").get_by_role("button").click()
         self.page.locator("text=Wybierz urządzenie i wpisz zysk anteny").wait_for()
-        self.page.get_by_role("button", name="Podaj antenę i kabel").click()
         self.page.get_by_label("Urządzenie").select_option("station2")
         self.page.get_by_label("Zysk anteny").fill("8")
         self.page.locator("b.over", has_text="Limit przekroczony").wait_for()
@@ -1389,8 +1396,10 @@ class BrowserTest(unittest.TestCase):
         self.page.locator("nav button", has_text="Przekaźniki").click()
         self.page.locator("button", has_text="Baza").first.click()
         self.section("Rekordy zasięgu")
-        self.page.locator("text=Rekord: 143 km").wait_for()
-        self.page.locator("text=Dziś: jeszcze nic").wait_for()
+        best = self.page.locator(".top", has_text="W ogóle")
+        self.assertEqual(best.locator("li").count(), 5)
+        self.assertIn("143 km, Wędrowiec", best.locator("li").first.text_content())
+        self.assertIn("jeszcze nic", self.page.locator(".top", has_text="Dziś").text_content())
         self.shot("rekordy")
         self.page.locator(".chip", has_text="#test").click()
         self.assertEqual(self.calls("settings")[-1], {"settings": {"records_skip": ["mc:c:#test"]}})
@@ -1657,7 +1666,8 @@ class BrowserTest(unittest.TestCase):
         page = self.page
         page.evaluate("Object.defineProperty(navigator, 'clipboard', { value: undefined })")
         page.locator(".secs>button:visible", has_text="Rankingi").wait_for()
-        self.card("Dla opiekunów przekaźników")
+        self.section("Warto sprawdzić")
+        self.page.locator("h2", has_text="Dla opiekunów przekaźników").wait_for()
         page.get_by_role("button", name="Kopiuj raport dla adminów").click()
         report = page.get_by_label("Kopiuj raport dla adminów").last.input_value()
         for text in (
@@ -1913,18 +1923,17 @@ class BrowserTest(unittest.TestCase):
         self.open()
 
     def test_usage(self):
-        """Stan integracji liczy się dopiero po rozwinięciu i daje się skopiować."""
+        """Stan integracji liczy się dopiero po otwarciu działu i daje się skopiować."""
         for size in ((1280, 900), (400, 800)):
             self.open("", *size)
             if size[0] == 1280:
                 self.page.locator("nav button", has_text="Ustawienia").click()
             else:
                 self.page.locator("nav button", has_text="Ustawienia").last.click()
-            self.section("Integracja")
-            head = self.page.locator("summary", has_text="Stan integracji")
-            head.wait_for()
             self.assertEqual(self.calls("usage"), [])
-            head.click()
+            self.section("Integracja")
+            head = self.page.locator("h2", has_text="Stan integracji")
+            head.scroll_into_view_if_needed()
             self.page.locator("dd", has_text="12 s w ciągu 5 godz. (0,07% jednego rdzenia)").wait_for()
             self.page.locator("dd", has_text="742 (18 rozmów)").wait_for()
             self.page.locator("dd", has_text="1880 na godzinę").wait_for()

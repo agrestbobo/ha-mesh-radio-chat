@@ -204,7 +204,7 @@ class Chat:
         """Wczytaj dane i zacznij słuchać."""
         history = await self._history.async_load() or {}
         self._messages = history.get("messages", {})
-        self.ranges.records = history.get("records") or {}
+        self._recount = self.ranges.load(history.get("records"))
         self.watch.data = history.get("watch") or self.watch.data
         self.trials.load(history.get("trials") or [])
         radios = history.get("radios") or {self._first.tag: history.get("radio", {})}
@@ -246,7 +246,7 @@ class Chat:
             )
         self._unsubs.append(async_track_time_interval(self.hass, self._async_tick, timedelta(seconds=_TICK)))
         await self._refresh(True)
-        if not self.ranges.records:
+        if self._recount:
             self.ranges.recount(self._messages)
         self._settle()
         self._trim()

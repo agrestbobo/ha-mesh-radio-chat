@@ -7,7 +7,7 @@ const { powerBox } = await import(`./moc.js${V}`);
 await import(`./baza.js${V}`);
 await import(`./ruch.js${V}`);
 await import(`./proba.js${V}`);
-const { TraceCard, SLAD_CSS } = await import(`./slad.js${V}`);
+const { TraceCard, SLAD_CSS, finder } = await import(`./slad.js${V}`);
 const { relayRows } = await import(`./ustawienia.js${V}`);
 const { t, el } = W;
 
@@ -20,7 +20,7 @@ const CSS = `${W.CSS}${W.PAGE}${W.PARTS_CSS}${SLAD_CSS}
 .find{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:8px}.seg{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--divider-color);border-radius:10px;overflow:hidden}.seg button{background:none;border:0;min-height:44px}.seg button+button{border-left:1px solid var(--divider-color)}.seg [aria-pressed=true]{background:var(--primary-color);color:var(--mrc-on-primary,var(--text-primary-color,#fff));font-weight:500}
 h3{margin:8px 0 0;font-size:15px;font-weight:500;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;border-top:1px solid var(--divider-color);padding-top:12px}h3 .muted{font-weight:400}h3:first-child{border:0;padding:0;margin:0}
 table{width:100%;border-collapse:collapse;font-size:14px}td{padding:6px 0;border-top:1px solid var(--divider-color)}td:not(:first-child){text-align:right;white-space:nowrap;padding-left:12px}
-.brief{display:flex;align-items:center;gap:4px 12px;flex-wrap:wrap}.erp b{font-weight:500}.over{color:var(--error-color,#c62828)}summary{cursor:pointer;padding:10px 0;color:var(--primary-color)}
+.erp b{font-weight:500}.over{color:var(--error-color,#c62828)}summary{cursor:pointer;padding:10px 0;color:var(--primary-color)}
 .tidy{border-top:1px solid var(--divider-color)}.tidy>div{display:flex;flex-direction:column;gap:10px}.sort{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px;align-items:center}
 .views{max-width:1240px;margin:0 auto;padding:16px 16px 0}
 .how{margin:0;padding-left:22px;display:grid;gap:6px;line-height:1.45}.which{max-width:1240px;margin:0 auto;padding:16px 16px 0}
@@ -165,7 +165,7 @@ class Node extends Page {
     const card = () => el("section", { class: "card" }, el("p", { class: "muted" }, t("loading")));
     this._which = el("div", { class: "which" });
     [this._mine, this._powerCard, this._spot, this._auto, this._gone, this._signal, this._contactCard, this._copy] = Array.from({ length: 8 }, card);
-    this._traceBox = el("div", { class: "card" });
+    this._traceBox = el("div", { class: "trace" });
     this._trial = document.createElement("mesh-radio-chat-trial");
     this._trial.setAttribute("flat", "");
     const { settings } = this._client.state;
@@ -283,7 +283,7 @@ class Node extends Page {
     list.replaceChildren(...rows.map(row));
     buttons();
     const field = el("input", { class: "field", type: "search", value: this._find, placeholder: t("findContact"), "aria-label": t("findContact"), onchange: (ev) => { this._find = ev.target.value.trim(); this._drawContacts(); } });
-    const sort = el("label", { class: "sort" }, `${t("ctSort")}:`, el("select", { class: "field", onchange: (ev) => { this._sort[this._view] = ev.target.value; this._drawContacts(); } }, [["new", "ctNew"], ["old", "ctOld"], ["name", "ctName"], ["near", "ctNear"]].map(([id, name]) => el("option", { value: id, selected: id === this._sort[this._view] }, t(name)))));
+    const sort = el("label", { class: "sort" }, `${t("ctSort")}:`, el("select", { class: "field", onchange: (ev) => { this._sort[this._view] = ev.target.value; this._drawContacts(); } }, W.SORTING.map(([id, name]) => el("option", { value: id, selected: id === this._sort[this._view] }, t(name)))));
     const old = () => {
       this._chosen.clear();
       // Osób nie zaznaczamy: ktoś może rzadko nadawać, a kontakt jest potrzebny do rozmowy
@@ -302,19 +302,21 @@ class Node extends Page {
     this._list.status("contacts", room ? `${saved} ${t("ndOf")} ${room} ${t("ndPlaces")}` : `${t("inNode")}: ${saved}`, room ? (saved / room > 0.9 ? "warn" : "ok") : "");
   }
 
-  // Bez wybranego celu widać listę przekaźników do wyboru
+  // Lista przekaźników zostaje u góry, a wybrany przekaźnik i wynik są pod nią
   _drawTrace(target) {
     this._tracing?.stop();
     this._tracing = null;
-    const relays = (this._contacts || []).filter((item) => item.type === 2).sort(SORTS.name);
+    const now = Date.now() / 1000, relays = (this._contacts || []).filter((item) => item.type === 2).sort(SORTS.new);
+    const about = (item) => [item.heard ? `${t("heard")} ${ago(now - item.heard)}` : t("neverHeard"), item.km !== null && W.distance(["line", item.km])].filter(Boolean).join(" · ");
     this._list.status("route", target ? target.name : t("ndRoute"));
-    if (!target) {
-      this._traceBox.replaceChildren(el("h2", {}, t("drTitle")), el("p", { class: "muted" }, t("ndRouteHelp")),
-        el("label", { class: "stack" }, t("ndRouteTo"), el("select", { class: "field", disabled: !relays.length, onchange: (ev) => this._drawTrace(relays.find((item) => item.key === ev.target.value)) }, el("option", { value: "" }, t("ndRoutePick")), relays.map((item) => el("option", { value: item.key }, item.name)))));
-      return;
+    if (!this._goal || !this._traceBox.contains(this._goal.root)) {
+      this._goal = finder({ label: t("ndRouteTo"), about, pick: (item) => { this._drawTrace(item); this._tracing.root.scrollIntoView({ block: "nearest", behavior: "smooth" }); } });
+      this._traceBox.replaceChildren(el("section", { class: "card" }, el("h2", {}, t("drTitle")), el("p", { class: "muted" }, t("ndRouteHelp")), el("span", {}, t("ndRouteTo")), this._goal.root));
     }
-    this._tracing = new TraceCard({ client: this._client, call: (name, data) => this._call(name, data), node: this._tag, target, relays, close: () => this._drawTrace() });
-    this._traceBox.replaceChildren(this._tracing.root);
+    this._goal.update({ rows: relays, chosen: target?.key || "" });
+    const top = this._traceBox.firstChild;
+    if (target) this._tracing = new TraceCard({ client: this._client, call: (name, data) => this._call(name, data), node: this._tag, target, relays, about, close: () => this._drawTrace() });
+    this._traceBox.replaceChildren(top, ...(this._tracing ? [this._tracing.root] : []));
   }
 
   _trace(target) {

@@ -13,6 +13,7 @@ if TYPE_CHECKING:
     from .chat import Chat, Station
 
 PERIODS = ("day", "month", "best")
+TOP = 5
 
 
 class Ranges:
@@ -108,13 +109,35 @@ class Ranges:
             "c": conv,
             **{key: msg[key] for key in ("t", "s", "p", "h", "k", "w", "d") if key in msg},
         }
-        before = self.records.get("best")
+        best = self.records.get("best")
+        before = best["rows"][0]["km"] if best else None
+        who = self._who(row)
         for period, stamp in self._keys(msg["t"]).items():
             old = self.records.get(period)
-            newer = old is None or stamp > old["for"]
-            if newer or (stamp == old["for"] and row["km"] > old["km"]):
-                self.records[period] = {**row, "for": stamp}
-        return row if before and row["km"] > before["km"] else None
+            if old is None or stamp > old["for"]:
+                self.records[period] = {"for": stamp, "rows": [row]}
+            elif stamp == old["for"]:
+                # Jeden nadawca ma jedno miejsce. Przy remisie zostaje ten, kto był pierwszy
+                mine = next((item for item in old["rows"] if self._who(item) == who), None)
+                if mine and mine["km"] >= row["km"]:
+                    continue
+                rows = [*(item for item in old["rows"] if item is not mine), row]
+                old["rows"] = sorted(rows, key=lambda item: -item["km"])[:TOP]
+        return row if before is not None and row["km"] > before else None
+
+    @staticmethod
+    def _who(row: dict[str, Any]) -> str:
+        return row.get("k") or row["s"]
+
+    def load(self, saved: dict[str, Any] | None) -> bool:
+        """Wczytaj zapisane. Zwraca, czy trzeba dopełnić listę z historii."""
+        self.records = dict(saved or {})
+        # Do wersji 0.17 był jeden rekord na okres
+        old = [period for period in PERIODS if "km" in self.records.get(period, {})]
+        for period in old:
+            row = self.records[period]
+            self.records[period] = {"for": row["for"], "rows": [{k: v for k, v in row.items() if k != "for"}]}
+        return bool(old) or not self.records
 
     def recount(self, messages: dict[str, list[dict[str, Any]]]) -> None:
         """Policz z historii, np. gdy mapa podała położenia. Zapisane rekordy zostają."""
@@ -129,8 +152,8 @@ class Ranges:
     def listed(self) -> dict[str, Any]:
         """Do panelu. Wczorajszy rekord nie jest rekordem dnia."""
         now = self._keys(time.time())
-        rows = {period: row for period in PERIODS if (row := self.records.get(period)) and row["for"] == now[period]}
         return {
-            period: {**row, "name": self._chat.name_of(row["c"]), "route": self.route(row)}
-            for period, row in rows.items()
+            period: [{**row, "name": self._chat.name_of(row["c"]), "route": self.route(row)} for row in found["rows"]]
+            for period in PERIODS
+            if (found := self.records.get(period)) and found["for"] == now[period]
         }
