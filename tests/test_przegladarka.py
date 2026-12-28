@@ -320,10 +320,19 @@ class BrowserTest(unittest.TestCase):
         # Odświeżenie danych nie zamyka sekcji ani nie zmienia osoby
         self.assertEqual(self.page.get_by_role("button", name="Ala", exact=True).get_attribute("aria-pressed"), "true")
         self.section("Kanały")
-        self.page.locator("input[placeholder*='#krakow']").fill("Nowy")
+        field = self.page.locator("input[placeholder*='#krakow']")
+        for wrong in ("poznań", "dwa słowa"):
+            field.fill(wrong)
+            self.page.locator("text=bez polskich znaków, cyfry i myślniki, bez spacji").wait_for()
+            self.assertTrue(self.page.get_by_role("button", name="Dodaj", exact=True).is_disabled())
+        field.fill("Nowy")
         self.page.get_by_role("button", name="Dodaj", exact=True).click()
         self.page.locator("text=W węźle nie ma miejsca").wait_for()
         self.assertEqual(self.calls("node"), [{"action": "add_channel", "name": "#nowy"}])
+        # Powód stoi pod formularzem, a nazwa zostaje do poprawienia
+        self.assertEqual(field.input_value(), "Nowy")
+        gap = self.page.locator("text=W węźle nie ma miejsca").bounding_box()["y"] - field.bounding_box()["y"]
+        self.assertTrue(0 < gap < 160, gap)
 
     def test_settings_on_phone(self):
         self.open("", 390, 800)
@@ -650,6 +659,15 @@ class BrowserTest(unittest.TestCase):
         page.locator("text=Nie ma takiego przekaźnika").wait_for()
         page.get_by_role("searchbox", name="Dokąd").fill("")
         self.shot("slad_lista")
+        # Przerwa między próbami jest wspólna, więc po zmianie celu przycisk dalej odlicza
+        page.get_by_role("group", name="Dokąd").get_by_role("button", name="Wieża Północ").click()
+        self.assertTrue(page.get_by_role("button", name="Sprawdź trasę za").is_disabled())
+        page.get_by_role("group", name="Dokąd").get_by_role("button", name="Dolina 2").click()
+        page.locator(".known").wait_for()
+        page.evaluate("window.skok = Date.now; Date.now = () => window.skok() + 31000")
+        page.get_by_role("button", name="Sprawdź trasę", exact=True).last.click()
+        page.locator("text=Trasa działa").wait_for()
+        page.evaluate("Date.now = window.skok")
         page.get_by_role("button", name="Pokaż na mapie").last.click()
         page.locator("dialog >> text=Dolina 2 (cel)").wait_for()
         page.keyboard.press("Escape")
@@ -792,8 +810,26 @@ class BrowserTest(unittest.TestCase):
         page.get_by_label("Nazwa kanału, np. Rodzina").fill("Sąsiedzi")
         key = page.get_by_label("Klucz kanału, 32 znaki")
         self.assertEqual(key.get_attribute("type"), "password")
+        name, add = page.get_by_label("Nazwa kanału, np. Rodzina"), page.get_by_role("button", name="Dodaj", exact=True)
+        self.assertTrue(add.is_disabled())
+        page.locator("text=9 z 31 bajtów").wait_for()  # „Sąsiedzi” ma jedną polską literę
+        for wrong, text in (("ab" * 9, "18 z 32"), ("abxg", "Znak nr 3 jest niedozwolony"), ("0" * 32, "z samych zer"), ("ab" * 17, "34 z 32")):
+            key.fill(wrong)
+            page.locator(f"text={text}").wait_for()
+            self.assertTrue(add.is_disabled(), text)
+        self.shot("kanal_klucz")
         key.fill("ab" * 16)
-        page.get_by_role("button", name="Dodaj", exact=True).click()
+        for wrong, text in (("#jawny", "dodaj jako publiczny"), ("ż" * 16, "za długa"), ("Rodzina", "już jest w węźle")):
+            name.fill(wrong)
+            page.locator(f"text={text}").wait_for()
+            self.assertTrue(add.is_disabled(), text)
+        name.fill("Sąsiedzi")
+        # Zmiana stanu czatu nie kasuje niedokończonego formularza, nawet gdy kursor jest już gdzie indziej
+        page.evaluate("document.activeElement.blur()")
+        page.evaluate("window.meshRadioChat.setPrefs({ badge: 'all' })")
+        page.wait_for_timeout(100)
+        self.assertEqual(name.input_value(), "Sąsiedzi")
+        add.click()
         page.get_by_role("button", name="Dodaj ✓").wait_for()
         self.assertEqual(self.calls("node")[-1], {"action": "add_channel", "name": "Sąsiedzi", "secret": "ab" * 16})
         self.assertEqual(key.input_value(), "")

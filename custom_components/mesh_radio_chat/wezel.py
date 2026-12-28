@@ -61,6 +61,8 @@ def clean_name(value: Any) -> str:
 def new_channel(name: str, secret: Any = None) -> tuple[str, bytes | None]:
     """Nazwa i klucz nowego kanału. Kanał z # i Public klucza nie potrzebują."""
     name = " ".join(name.split())
+    if secret is not None and (name.startswith("#") or name.lower() == PUBLIC.lower()):
+        raise NetworkError("bad_channel")  # powstałby kanał, który czyta każdy
     if name.lower() == PUBLIC.lower():
         return PUBLIC, None
     if name.startswith("#"):
@@ -247,8 +249,9 @@ class Nodes:
 
     # ---- kontakty ----
 
-    def contacts(self) -> list[dict[str, Any]]:
-        """Kontakty zapisane w węźle i te, które tylko słyszał."""
+    def contacts(self, relayed: dict[str, float] | None = None) -> list[dict[str, Any]]:
+        """Kontakty zapisane w węźle i te, które tylko słyszał. relayed = kiedy przekaźnik podał dalej pakiet."""
+        relayed = relayed or {}
         own, me = set(self.tracked()), self._node.place
         return sorted(
             (
@@ -256,7 +259,7 @@ class Nodes:
                     "key": key[:12],
                     "name": str(item.get("adv_name") or key[:12]),
                     "type": item.get("type"),
-                    "heard": item.get("lastmod") or item.get("last_advert") or None,
+                    "heard": max(item.get("lastmod") or item.get("last_advert") or 0, int(relayed.get(key, 0))) or None,
                     "hops": hops if isinstance(hops := item.get("out_path_len"), int) and hops >= 0 else None,
                     "own": any(key.startswith(prefix) for prefix in own),
                     "added": bool(item.get("added_to_node")),

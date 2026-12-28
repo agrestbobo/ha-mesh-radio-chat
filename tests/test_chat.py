@@ -797,6 +797,11 @@ class ChatTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((last()["p"], last()["r"][0]), (["aa11", "bb22"], "Wieża"))
         self.assertNotIn("off", last())
         self.assertEqual((seen[-1]["type"], seen[-1]["p"]), ("update", ["aa11", "bb22"]))
+        # Wiadomość z czasów jednego węzła nie ma jego znacznika
+        message("bez znacznika")
+        del self.chat._messages["mc:c:#wlkp"][-1]["w"]  # noqa: SLF001
+        packet("bez znacznika", "aa11bb22")
+        self.assertEqual(last()["p"], ["aa11", "bb22"])
         # Pakiet bez odszyfrowanej treści niczego nie psuje
         payload = {"payload_type": 5, "decrypted": {"channel_hash": "aa"}}
         self.node.on["raw_event"]({"event_type": "EventType.RX_LOG_DATA", "payload": payload})
@@ -874,6 +879,15 @@ class ChatTest(unittest.IsolatedAsyncioTestCase):
         packet("", 7, payload_type=4, adv_type=2, adv_key="cc33" + "0" * 60)
         found = station.network.shown(self.chat, station, now)
         self.assertEqual(next(row for row in found["relays"] if row["name"] == "Las")["snr"], 7)
+        # „Słyszany” na liście kontaktów liczy też podane dalej pakiety
+        heard = station.network.heard(self.chat.book)
+        self.assertEqual(heard["cc33" + "0" * 60], max(station.network.seen[code] for code in ("cc33", "cc330000")))
+        self.assertTrue(all(len(key) == 64 for key in heard))
+        self.node.contacts["cc33" + "0" * 60] = {"adv_name": "Las", "type": 2, "lastmod": 5}
+        row = next(row for row in station.manager.contacts(heard) if row["name"] == "Las")
+        self.assertEqual(row["heard"], int(heard["cc33" + "0" * 60]))
+        self.assertEqual(next(row for row in station.manager.contacts() if row["name"] == "Las")["heard"], 5)
+        del self.node.contacts["cc33" + "0" * 60]
         # Trasy znikają po godzinie, a przekaźniki po tygodniu
         self.assertEqual(station.network.shown(self.chat, station, now + 2 * 3600)["links"], [])
         kept = station.network.data()

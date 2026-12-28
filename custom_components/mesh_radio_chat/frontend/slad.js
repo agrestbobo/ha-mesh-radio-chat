@@ -3,6 +3,8 @@ const V = new URL(import.meta.url).search;
 const W = await import(`./wspolne.js${V}`);
 const { t, el } = W;
 const PAUSE = 30, MOST = 8;
+// Kiedy węzeł przyjmie następną próbę. Przerwa jest wspólna dla wszystkich celów, więc zmiana celu jej nie kasuje
+const READY = new Map();
 
 export const SLAD_CSS = `
 .secs .trace>.card:not(:only-child){border:1px solid var(--divider-color);border-radius:12px;padding:14px}.secs .trace>.card+.card{margin-top:12px;background:var(--secondary-background-color)}
@@ -46,6 +48,7 @@ export class TraceCard {
     this.root = el("section", { class: "card" });
     this.draw();
     this.recall();
+    this.tick();
   }
 
   // Droga, której użyje „Automatycznie”. To pytanie do czatu, nic nie idzie w eter
@@ -74,15 +77,21 @@ export class TraceCard {
   }
 
   wait(seconds) {
+    READY.set(this.node, Date.now() + seconds * 1000);
+    this.tick();
+  }
+
+  get until() { return READY.get(this.node) || 0; }
+
+  tick() {
     clearInterval(this.timer);
-    this.until = Date.now() + seconds * 1000;
     this.timer = setInterval(() => { if (Date.now() >= this.until) clearInterval(this.timer); this.label(); }, 1000);
   }
 
   label() {
-    const left = Math.ceil(((this.until || 0) - Date.now()) / 1000);
+    const left = Math.ceil((this.until - Date.now()) / 1000);
     this.go.disabled = this.busy || left > 0 || (this.auto && !this.known?.source);
-    this.go.textContent = this.busy ? t("drRunning") : left > 0 ? `${t("drAgain")} ${left} s` : t(this.result || this.error ? "drOnce" : "drGo");
+    this.go.textContent = this.busy ? t("drRunning") : left > 0 ? `${t(this.result || this.error ? "drAgain" : "drWait")} ${left} s` : t(this.result || this.error ? "drOnce" : "drGo");
   }
 
   move(index, step) {

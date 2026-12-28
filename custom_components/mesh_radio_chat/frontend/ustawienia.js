@@ -4,7 +4,8 @@ const W = await import(`./wspolne.js${V}`);
 const { sections, SECTIONS_CSS } = await import(`./sekcje.js${V}`);
 const { t, el } = W;
 
-const CSS = `${W.CSS}${W.PAGE}
+const CSS = `
+.note:not(:empty){position:sticky;top:8px;z-index:3;margin:0 0 12px;padding:12px 14px;border-radius:12px;border:1px solid currentColor;background:var(--card-background-color)}${W.CSS}${W.PAGE}
 .drop{display:flex;flex-direction:column;gap:10px;padding:12px!important;background:var(--secondary-background-color);border-radius:10px}.drop label{display:flex;gap:8px;align-items:center;min-height:36px}.danger{color:var(--error-color,#c62828)}
 .channel .link{min-height:40px}.channel{display:grid;grid-template-columns:minmax(0,1fr) 120px auto auto;align-items:center;gap:12px;min-height:52px}.channel span{overflow-wrap:anywhere}
 .channel label{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--secondary-text-color)}
@@ -65,6 +66,24 @@ export const relayRows = (found, hours, state = window.meshRadioChat?.state, tag
     el("div", { class: "relays muted" }, el("span", {}, t("snrHourly")), W.SIGNAL.map((color, index) => el("div", {}, el("i", { class: "dash", style: `background:${color}` }), el("span", {}, `${index < 3 ? `${t("sigUp")} ${minus(levels[index])}` : `${t("sigDown")} ${minus(levels[2])}`} dB: ${t(`sig${index}`)}${index === 3 ? `, ${t("sigLoss")}` : ""}`))))];
 };
 
+// Nazwa i klucz nowego kanału według tych samych zasad, co w węźle. Klucza nie powtarzamy w opisie błędu, tylko miejsce znaku
+export const newChannel = (typed, key, state) => {
+  const secret = key !== null, text = typed.split(/\s+/).filter(Boolean).join(" "), low = text.toLowerCase(), size = W.bytes(text);
+  const name = secret ? text : !low || low.startsWith("#") || low === "public" ? low : `#${low}`;
+  const taken = state.nodes.length < 2 && state.convs.some((conv) => !conv.private && conv.writable && conv.name.toLowerCase() === name.toLowerCase());
+  const wrong = !text ? "" : secret ? (low.startsWith("#") || low === "public" ? t("chIsPublic") : size > 31 ? t("chTooLong") : "")
+    : low !== "public" && !/^#[a-z0-9-]{0,30}$/.test(name) ? t("chPlain") : "";
+  const count = secret && text ? `${size} ${t("ndOf")} 31 ${t("chBytes")}` : "", problem = wrong || (text && taken ? t("chTaken") : "");
+  const chars = (key || "").replace(/\s/g, ""), at = chars.search(/[^0-9a-f]/i), full = chars.length === 32;
+  const zeros = full && /^0+$/.test(chars), badKey = at >= 0 || chars.length > 32 || zeros;
+  return {
+    name,
+    ok: !!text && name !== "#" && !problem && (!secret || (full && !badKey)),
+    aboutName: [[count, problem].filter(Boolean).join(". "), !!problem],
+    aboutKey: [`${chars.length} ${t("ndOf")} 32${at >= 0 ? `. ${t("chBadSign").replace("%", at + 1)}` : zeros ? `. ${t("chZeros")}` : ""}`, badKey],
+  };
+};
+
 class Settings extends HTMLElement {
   constructor() {
     super();
@@ -83,13 +102,16 @@ class Settings extends HTMLElement {
     this._stop ||= this._client.listen((event) => {
       // Nie przerysowujemy pod palcami osoby, która właśnie coś wpisuje
       if (event.type !== "state") return;
-      if (!this.shadowRoot.activeElement?.matches("input:not([type=checkbox]),select")) this._load();
+      // ani nie kasujemy niedokończonego kanału, powodu odmowy i pytania o usunięcie
+      if (this.shadowRoot.querySelector(".drop") || this._writing?.()) { this._missed = true; this._states(); }
+      else if (!this.shadowRoot.activeElement?.matches("input:not([type=checkbox]),select")) this._load();
       else this._states();
     });
     this._load();
   }
 
   async _load() {
+    this._missed = false;
     try {
       this._accounts = await this._client.call("accounts");
       this._phones = await this._client.call("phones");
@@ -115,7 +137,7 @@ class Settings extends HTMLElement {
 
   _draw() {
     if (!this._client.state?.settings) return;
-    this._note = el("p", { class: "error", role: "alert" });
+    this._note = el("p", { class: "error note", role: "alert" });
     // Na początku konto, z którego ktoś patrzy
     this._account ||= this._accounts.find((item) => item.id === this._client.state.user.id) || this._accounts[0] || null;
     this._list = sections([
@@ -219,20 +241,41 @@ class Settings extends HTMLElement {
       W.part(t("sNewChannel"), this._newChannel(), el("p", { class: "muted" }, t("channelsHelp"))));
   }
 
+  // Błąd widać od razu przy polu, a nie dopiero po odmowie węzła
   _newChannel() {
     const box = el("div", { class: "stack", style: "gap:10px" });
     const draw = (secret) => {
       const label = t(secret ? "chName" : "channelName");
-      const name = el("input", { class: "field", placeholder: label, "aria-label": label, maxLength: 31, autocomplete: "off" });
+      const name = el("input", { class: "field", placeholder: label, "aria-label": label, maxLength: 31, autocomplete: "off", oninput: () => check() });
       // Klucz jest tylko w tym polu i znika zaraz po wysłaniu
-      const key = secret && el("input", { class: "field", type: "password", placeholder: t("chKey"), "aria-label": t("chKey"), maxLength: 48, autocomplete: "new-password", spellcheck: false });
-      const add = this._action(t("add"), () => {
-        const value = secret ? name.value.trim() : name.value.trim().toLowerCase(), given = key && key.value;
+      const key = secret && el("input", { class: "field", type: "password", placeholder: t("chKey"), "aria-label": t("chKey"), maxLength: 48, autocomplete: "new-password", spellcheck: false, oninput: () => check() });
+      const aboutName = el("p", { class: "muted", role: "status" }), aboutKey = secret && el("p", { class: "muted", role: "status" }), refused = el("p", { class: "error", role: "alert" });
+      const say = (node, text, bad) => { node.textContent = text; node.className = bad ? "error" : "muted"; };
+      const add = el("button", { class: "b", type: "button", onclick: async () => {
+        const data = { action: "add_channel", name: check().name, ...(secret && { secret: key.value }) };
         if (key) key.value = "";
-        return { action: "add_channel", name: secret || value.startsWith("#") || value === "public" ? value : `#${value}`, ...(secret && { secret: given }) };
-      });
+        add.disabled = true;
+        try {
+          await this._client.call("node", data);
+          name.value = "";
+          check();
+          add.textContent = `${t("add")} ✓`;
+          if (this._missed) this._load();
+        } catch (err) { check(); refused.textContent = W.problem(err); }
+      } }, t("add"));
+      const check = () => {
+        const found = newChannel(name.value, key ? key.value : null, this._client.state);
+        add.disabled = !found.ok;
+        add.textContent = t("add");
+        refused.textContent = "";
+        say(aboutName, ...found.aboutName);
+        if (key) say(aboutKey, ...found.aboutKey);
+        return found;
+      };
+      this._writing = () => !!(name.value || key?.value || refused.textContent);
       box.replaceChildren(el("div", { class: "pills" }, [false, true].map((kind) => el("button", { class: "chip", type: "button", "aria-pressed": String(kind === secret), onclick: () => draw(kind) }, t(kind ? "chSecret" : "chPublic")))),
-        ...(secret ? [name, el("div", { class: "add" }, key, add)] : [el("div", { class: "add" }, name, add)]), el("p", { class: "muted" }, t(secret ? "chKeyHelp" : "chPublicHelp")));
+        ...(secret ? [name, aboutName, el("div", { class: "add" }, key, add), aboutKey] : [el("div", { class: "add" }, name, add), aboutName]), refused, el("p", { class: "muted" }, t(secret ? "chKeyHelp" : "chPublicHelp")));
+      check();
     };
     draw(false);
     return box;
@@ -250,6 +293,8 @@ class Settings extends HTMLElement {
         // Kanał może być w kilku węzłach
         for (const node of conv.nodes) await this._client.call("node", { action: "remove_channel", name: conv.name, node, history: history.checked });
         this._message("");
+        row.nextElementSibling?.classList.contains("drop") && row.nextElementSibling.remove();
+        if (this._missed) this._load();
       } catch (err) { this._message(W.problem(err)); remove.disabled = false; }
     } }, `${t("chRemoveSure")}: ${conv.name}`);
     row.after(el("div", { class: "drop" }, el("p", {}, t(conv.public ? "chGone" : "chGoneSecret")), el("label", {}, history, ` ${t("chHistory")}`),

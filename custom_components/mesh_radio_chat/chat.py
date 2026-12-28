@@ -350,7 +350,7 @@ class Chat:
             return
         conv, now = logic.channel_id(name), time.time()
         for msg in self._messages.get(conv, [])[-10:]:
-            if msg.get("o") or msg.get("p") or msg["w"] != station.tag or now - msg["t"] > _LATE:
+            if msg.get("o") or msg.get("p") or msg.get("w", station.tag) != station.tag or now - msg["t"] > _LATE:
                 continue
             if path := self._overheard(station, conv, msg):
                 msg |= {"p": path, "r": [self.book.name_of(code) for code in path]}

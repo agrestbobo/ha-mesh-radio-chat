@@ -387,7 +387,7 @@ Restarts the node. For a dozen seconds the chat is disconnected and messages fro
 
 ### Saved and Heard
 
-“Saved” are in the node’s memory. “Heard” were only heard on the air. Filters and sorting apply to the open list.
+“Saved” are in the node’s memory. “Heard” were only heard on the air. Filters and sorting apply to the open list. “Heard” next to a repeater means its last advert or the last packet it passed on, whichever is later.
 
 ### Sort
 
@@ -642,11 +642,11 @@ For busy channels. They have their own, smaller message limit and are muted at s
 
 ### New channel: Public (#)
 
-The key comes from the name, so anyone who knows the name can read it. Lower-case letters, digits and hyphens.
+The key comes from the name, so anyone who knows the name can read it. Lower-case letters, digits and hyphens. “Add” works only when the name is correct.
 
 ### New channel: Private (with a key)
 
-Take the key from the MeshCore app of someone who has the channel. It goes straight to the node: the chat does not store it, show it or leave it in Home Assistant’s events.
+Take the key from the MeshCore app of someone who has the channel. It goes straight to the node: the chat does not store it, show it or leave it in Home Assistant’s events. The counter under the field shows how many of the 32 characters are typed and which one is not allowed. The name can have 31 bytes, a letter with an accent takes 2.
 
 ### Remove from the node
 

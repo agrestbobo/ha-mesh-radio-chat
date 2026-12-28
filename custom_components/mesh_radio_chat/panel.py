@@ -313,7 +313,7 @@ async def _backup(chat: Chat, connection: websocket_api.ActiveConnection, msg: d
 async def _contacts(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
     station = chat.station(msg.get("node"))
     await station.node.async_refresh(True)
-    return station.manager.contacts()
+    return station.manager.contacts(station.network.heard(chat.book))
 
 
 @_command("contacts_remove", {vol.Required("keys"): vol.All([_KEY], vol.Length(min=1, max=20)), **_NODE}, admin=True)

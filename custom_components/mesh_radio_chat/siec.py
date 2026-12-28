@@ -80,6 +80,14 @@ class Network:
         best = min((row for row in found if newest - row[0] <= DAY), key=lambda row: len(row[1]))
         return best[0], list(reversed(best[1]))
 
+    def heard(self, book: Book) -> dict[str, float]:
+        """Kiedy ostatnio słychać było pakiet podany przez przekaźnik. Skrót pasujący do kilku nic nie mówi."""
+        found: dict[str, float] = {}
+        for code, at in self.seen.items():
+            if key := book.only(code):
+                found[key] = max(at, found.get(key, 0))
+        return found
+
     def _note(self, codes: list[str], now: float, snr: float | None) -> None:
         for code in codes:
             self.seen[code] = now

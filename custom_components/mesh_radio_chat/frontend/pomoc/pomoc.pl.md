@@ -387,7 +387,7 @@ Uruchamia węzeł ponownie. Przez kilkanaście sekund czat jest niepołączony, 
 
 ### Zapisane i Usłyszane
 
-„Zapisane” są w pamięci węzła. „Usłyszane” węzeł tylko słyszał w eterze. Filtry i kolejność dotyczą otwartej listy.
+„Zapisane” są w pamięci węzła. „Usłyszane” węzeł tylko słyszał w eterze. Filtry i kolejność dotyczą otwartej listy. „Słyszany” przy przekaźniku to jego ostatni advert albo pakiet, który podał dalej, zależnie od tego, co było później.
 
 ### Sortuj
 
@@ -642,11 +642,11 @@ Dla kanałów, na których dużo się dzieje. Mają osobny, mniejszy limit wiado
 
 ### Nowy kanał: Publiczny (#)
 
-Klucz wynika z nazwy, więc taki kanał czyta każdy, kto ją zna. Małe litery bez polskich znaków, cyfry i myślniki.
+Klucz wynika z nazwy, więc taki kanał czyta każdy, kto ją zna. Małe litery bez polskich znaków, cyfry i myślniki. „Dodaj” działa dopiero, gdy nazwa jest poprawna.
 
 ### Nowy kanał: Prywatny (z kluczem)
 
-Klucz weź z aplikacji MeshCore od osoby, która ma ten kanał. Trafia prosto do węzła: czat go nie zapisuje, nie pokazuje i nie zostawia w zdarzeniach Home Assistanta.
+Klucz weź z aplikacji MeshCore od osoby, która ma ten kanał. Trafia prosto do węzła: czat go nie zapisuje, nie pokazuje i nie zostawia w zdarzeniach Home Assistanta. Licznik pod polem pokazuje, ile z 32 znaków jest wpisanych i który znak jest niedozwolony. Nazwa ma do 31 bajtów, polska litera zajmuje 2.
 
 ### Usuń kanał z węzła
 
