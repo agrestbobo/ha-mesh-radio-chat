@@ -6,6 +6,7 @@ await import(`./ustawienia.js${V}`);
 await import(`./wezel.js${V}`);
 await import(`./bot.js${V}`);
 const { t, el } = W;
+const TOUCH = ["pointerdown", "keydown", "input"];
 const LOADED = new URLSearchParams(V).get("v");
 
 const CSS = `${W.CSS}
@@ -31,7 +32,8 @@ section.talk{flex:1;min-width:0;display:flex;flex-direction:column;min-height:0}
 input[type=color]{width:52px;height:36px;padding:3px;border:1px solid var(--divider-color);border-radius:8px;background:none;cursor:pointer}
 .menu{display:none}.narrow .menu{display:block}.narrow aside{width:100%;border:0}.narrow .talk{display:none}.narrow.open aside{display:none}.narrow.open .talk{display:flex}.back{display:none}.narrow .back{display:block}
 .narrow nav{order:9;flex:0 0 100%}.narrow nav{overflow-x:auto}.narrow nav button{flex:1 0 auto;padding:0 10px}.narrow h1{flex:1}.narrow.open header{display:none}
-.root{display:contents}`;
+.root{display:contents}
+:host([embed]){height:100%;background:none}:host([embed]) header,:host([embed]) .few{display:none}`;
 
 const icon = (path) => {
   const holder = el("span", { style: "display:flex" });
@@ -46,6 +48,16 @@ class Panel extends HTMLElement {
     this.attachShadow({ mode: "open" });
     this._tab = "chat";
     this._back = () => this._fromAddress(true);
+    this._moved = () => this._linked();
+    this._touch = () => this._wait();
+  }
+
+  // Karta na dashboardzie: sam czat, bez nagłówka i zakładek. start: kanał startowy,
+  // back: po ilu minutach bez dotykania do niego wrócić (0 = nigdy), write: gdzie wolno pisać (puste = wszędzie)
+  set embed(value) {
+    this._embed = value;
+    this.toggleAttribute("embed", !!value);
+    if (this._built) this._show(this._startId());
   }
 
   set narrow(value) { this._narrow = value; this._layout(); }
@@ -65,12 +77,52 @@ class Panel extends HTMLElement {
     }
     if (this._client) this._start();
   }
-  disconnectedCallback() { this._stop?.(); this._stop = null; window.removeEventListener("popstate", this._back); }
+  disconnectedCallback() {
+    this._stop?.();
+    this._stop = null;
+    window.removeEventListener("popstate", this._back);
+    window.removeEventListener("location-changed", this._moved);
+    for (const type of TOUCH) this.removeEventListener(type, this._touch);
+    this._width?.disconnect();
+    clearTimeout(this._idle);
+  }
+
+  // Na wąskiej karcie początkiem jest lista
+  _startId() { return this._narrow || !this._client.conv(this._embed.start) ? null : this._embed.start; }
+
+  // Dotknięcie karty z nowymi wiadomościami podaje rozmowę w adresie. Adres zaraz czyścimy,
+  // żeby po powrocie na tę zakładkę znów był kanał startowy
+  _linked() {
+    let id = null;
+    try { id = decodeURIComponent(location.hash.slice(1)); } catch (err) { /* cudzy adres */ }
+    if (!id || !this._built || !this._client.conv(id)) return false;
+    history.replaceState(history.state, "", location.pathname + location.search);
+    this._show(id);
+    this._wait();
+    return true;
+  }
+
+  _wait() {
+    clearTimeout(this._idle);
+    if (this._embed.back > 0) this._idle = setTimeout(() => { if (this._current !== this._startId()) this._show(this._startId()); }, this._embed.back * 60000);
+  }
 
   _start() {
     if (this._stop) return;
     this._stop = this._client.listen((event) => this._event(event));
-    window.addEventListener("popstate", this._back);
+    if (this._embed) {
+      const fit = (width) => {
+        if (!width || width < 700 === !!this._narrow) return;
+        this.narrow = width < 700;
+        if (this._built) this._show(this._current ?? this._startId());
+      };
+      fit(this.getBoundingClientRect().width);
+      this._width = new ResizeObserver(([entry]) => fit(entry.contentRect.width));
+      this._width.observe(this);
+      window.addEventListener("location-changed", this._moved);
+      for (const type of TOUCH) this.addEventListener(type, this._touch);
+      if (this._built && !this._linked()) this._show(this._startId());
+    } else window.addEventListener("popstate", this._back);
     if (this._client.state) this._event({ type: "state" });
     else this._message(t(this._client.failed ? "noNode" : "loading"));
   }
@@ -114,22 +166,23 @@ class Panel extends HTMLElement {
     this._prefs = el("div", { class: "prefs", hidden: true });
     this._talk = document.createElement("mesh-radio-chat-conversation");
     this._pick = el("div", { class: "center muted" });
-    this._head = el("div", { class: "head" }, el("button", { class: "menu back", type: "button", "aria-label": t("back"), onclick: () => this._go(null) }, icon("M19 12H5M11 6l-6 6 6 6")), el("div", {}, this._name, this._kind), this._mine);
+    this._head = el("div", { class: "head" }, el("button", { class: "menu back", type: "button", "aria-label": t("back"), onclick: () => this._go(null) }, icon("M19 12H5M11 6l-6 6 6 6")), el("div", {}, this._name, this._kind), !this._embed && this._mine);
     this._body = el("div", { class: "body" });
     this._chat = [
-      el("aside", {}, this._filters, this._searchField, this._list,
+      el("aside", {}, this._filters, this._searchField, this._list, ...(this._embed ? [] : [
         el("button", { class: "b", type: "button", onclick: () => this._client.call("read").catch(() => {}) }, t("readAll")),
-        state.user.admin && el("button", { class: "b", type: "button", onclick: () => this._togglePeople() }, t("newChat")), this._people),
+        state.user.admin && el("button", { class: "b", type: "button", onclick: () => this._togglePeople() }, t("newChat")), this._people])),
       el("section", { class: "talk" }, this._head, this._prefs, this._pick, this._talk),
     ];
     this._root = el("div", { class: "root" }, this._header1, this._body);
     this.shadowRoot.replaceChildren(el("style", {}, CSS), this._root);
-    this._talk.setup(this._client, { onWrite: (person) => this._writeTo(person), onMessages: (name) => this._showMessagesOf(name) });
+    this._talk.setup(this._client, this._embed ? this._options = {} : { onWrite: (person) => this._writeTo(person), onMessages: (name) => this._showMessagesOf(name) });
     // Inna zakładka przygotowała tekst: wpisz go w pole, wysyła człowiek
     this._root.addEventListener("mesh-radio-chat-write", ({ detail }) => { this._switch("chat"); this._go(detail.conv); this._talk.write(detail.text); });
     this._layout();
     this._switch(this._tab !== "chat" && !this._admin ? "chat" : this._tab);
-    this._fromAddress();
+    if (!this._embed) this._fromAddress();
+    else if (!this._linked()) this._show(this._startId());
   }
 
   _layout() {
@@ -168,6 +221,7 @@ class Panel extends HTMLElement {
 
   // Adres pamięta rozmowę: działa „wstecz” na telefonie i wejście prosto z karty
   _go(id) {
+    if (this._embed) { this._show(id); return; }
     const address = id ? `#${encodeURIComponent(id)}` : location.pathname;
     if (id && this._current) history.replaceState(history.state, "", address);
     else history.pushState(history.state, "", address);
@@ -192,9 +246,12 @@ class Panel extends HTMLElement {
     this._pick.hidden = !!conv;
     this._pick.textContent = t(this._client.state.convs.length ? "pick" : "noAccess");
     if (conv) {
+      const writable = !this._embed?.write?.length || this._embed.write.includes(id);
+      const changed = this._embed && this._options.writable !== writable;
+      if (this._embed) this._options.writable = writable;
       this._name.textContent = conv.name;
       this._kind.textContent = t(conv.private ? "directChat" : conv.name === this._client.state.alarm.channel ? "alarmChannel" : conv.public ? "publicChannel" : "privateChannel");
-      if (this._talk._id !== id || !this._narrow) this._talk.open(id);
+      if (this._talk._id !== id || !this._narrow || changed) this._talk.open(id);
     }
     if (!this._prefs.hidden) this._drawPrefs();
     this._layout();
@@ -211,6 +268,8 @@ class Panel extends HTMLElement {
     // Nowa wiadomość w trakcie przeciągania nie może zabrać rozmowy spod kursora
     if (!this._built || this._tab !== "chat" || this._drag) return;
     const { state } = this._client;
+    // Na karcie z kilkoma kanałami filtry i szukanie tylko zabierają miejsce
+    for (const node of [this._filters, this._searchField]) node.classList.toggle("few", !!this._embed && state.convs.length < 6);
     this._filters.replaceChildren(...["all", "new", "private"].map((id) => el("button", { class: "chip", type: "button", "aria-pressed": String(this._filter === id), onclick: () => { this._filter = id; this._items(); } }, t(id))));
     const query = this._searchField.value.trim();
     if (query.length > 1 && this._found) { this._list.replaceChildren(...this._results()); return; }

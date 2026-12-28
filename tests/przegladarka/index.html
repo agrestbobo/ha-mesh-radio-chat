@@ -16,6 +16,13 @@ if (q.has("karty")) {
     const card = document.createElement(`mesh-radio-chat-${type}-card`);
     card.setConfig(config); card.hass = window.hass; box.append(card);
   }
+} else if (q.has("cala")) {
+  // Dwie zakładki dashboardu: karta z nowymi i cały czat. Na stronie jest zawsze jedna
+  await import(base + "karty.js?v=t");
+  const make = (type, config) => { const card = document.createElement(`mesh-radio-chat-${type}-card`); card.setConfig(config); card.hass = window.hass; return card; };
+  const views = { kuchnia: make("new", { to: "/tablet/czat" }), czat: make("full", { start: "mc:c:Rodzina", back: 2, only: ["mc:c:Rodzina"] }) };
+  const show = () => document.body.replaceChildren(document.querySelector("script") || "", views[location.pathname.endsWith("/czat") ? "czat" : "kuchnia"]);
+  addEventListener("location-changed", show); show();
 } else {
   // Tak jak Home Assistant: element i dane są na stronie, zanim wczyta się skrypt
   const panel = document.createElement("mesh-radio-chat-panel");

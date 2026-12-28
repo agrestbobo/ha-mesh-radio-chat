@@ -18,6 +18,9 @@
     last: ["Ile ostatnich wiadomości", "How many recent messages"], quiet: ["Pokazuj wyciszone osobno", "Show muted separately"],
     empty: ["Gdy nie ma nowych", "When there is nothing new"], tap: ["Dotknięcie otwiera czat", "Tap opens the chat"],
     conv: ["Kanał lub kontakt", "Channel or contact"], count: ["Ile wiadomości", "How many messages"], write: ["Pisanie", "Writing"], height: ["Wysokość", "Height"],
+    to: ["Dokąd prowadzi dotknięcie (puste = pełny czat)", "Where a tap leads (empty = the full chat)"],
+    start: ["Kanał startowy", "First channel"], back: ["Powrót do kanału startowego bez dotykania (0 = nigdy)", "Return to the first channel when idle (0 = never)"],
+    only: ["Pisanie tylko na (puste = wszędzie)", "Writing only on (empty = everywhere)"], tall: ["Wysokość (0 = do dołu ekranu)", "Height (0 = to the bottom of the screen)"],
     show: ["Co pokazać", "What to show"], node: ["Węzeł", "Node"], chart: ["Wykres przekaźników", "Repeater chart"], hours: ["Zakres wykresu", "Chart range"],
   };
   const list = (options, multiple = false) => ({ select: { options: options.map(([value, a, b]) => ({ value, label: say(a, b) })), mode: "dropdown", multiple } });
@@ -102,8 +105,10 @@
       this.dispatchEvent(new Event("card-visibility-changed", { bubbles: true, composed: true }));
     }
 
-    _open(id) {
-      history.pushState(null, "", `/mesh-radio-chat${id ? `#${encodeURIComponent(id)}` : ""}`);
+    _open(id, to) {
+      // Tylko widok tego Home Assistanta
+      const place = /^\/[^/\\]/.test(to || "") ? to.split("#")[0] : "/mesh-radio-chat";
+      history.pushState(null, "", `${place}${id ? `#${encodeURIComponent(id)}` : ""}`);
       window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } }));
     }
 
@@ -132,7 +137,7 @@ ha-card{display:flex;flex-direction:column;padding:14px 16px;height:100%;overflo
 mesh-radio-chat-conversation{flex:1;margin:0 -16px -14px}`;
 
   class NewCard extends Base {
-    static defaults = { look: "normal", chats: [], last: 1, quiet: true, empty: "hide", tap: true };
+    static defaults = { look: "normal", chats: [], last: 1, quiet: true, empty: "hide", tap: true, to: "" };
     static getStubConfig() { return { ...NewCard.defaults, empty: "text" }; }
     static getConfigForm() {
       return form([
@@ -141,6 +146,7 @@ mesh-radio-chat-conversation{flex:1;margin:0 -16px -14px}`;
         { name: "chats", selector: { select: { options: convs(), multiple: true, custom_value: true } } },
         { name: "empty", selector: list([["hide", "ukryj kartę", "hide the card"], ["text", "pokaż „Brak nowych”", "show “No new messages”"]]) },
         { name: "quiet", selector: { boolean: {} } }, { name: "tap", selector: { boolean: {} } },
+        { name: "to", selector: { navigation: {} } },
       ]);
     }
 
@@ -167,7 +173,7 @@ mesh-radio-chat-conversation{flex:1;margin:0 -16px -14px}`;
       const alarms = state.convs.filter((conv) => W.alarmFresh(state, conv) && conv.unread > 0);
       this._hide(!fresh.length && !alarms.length && config.empty === "hide" && !this.preview);
       const total = fresh.reduce((sum, conv) => sum + conv.unread, 0);
-      const go = (id) => (config.tap ? () => this._open(id) : null);
+      const go = (id) => (config.tap ? () => this._open(id, config.to) : null);
       const small = config.look === "small";
       const channels = fresh.filter((conv) => !alarms.includes(conv));
       const last = channels.filter((conv) => conv.last).sort((a, b) => b.last.t - a.last.t).slice(0, config.last);
@@ -214,6 +220,56 @@ mesh-radio-chat-conversation{flex:1;margin:0 -16px -14px}`;
       this._card(W.el("button", { class: "title", type: "button", onclick: () => this._open(conv.id) }, conv.name), this._talk);
       this.shadowRoot.querySelector("ha-card").style.height = `${config.height}px`;
       this._talk.open(conv.id);
+    }
+  }
+
+  // Cały czat jak w menu bocznym: lista kanałów i rozmowa. Ten sam element, tylko bez nagłówka i zakładek
+  class FullCard extends Base {
+    static defaults = { start: "", back: 2, only: [], tall: 0 };
+    static getStubConfig() { return { ...FullCard.defaults, tall: 600 }; }
+    static getConfigForm() {
+      return form([
+        { name: "start", selector: { select: { options: convs(), custom_value: true, mode: "dropdown" } } }, { name: "back", selector: slider(0, 30, "min") },
+        { name: "only", selector: { select: { options: convs(), multiple: true, custom_value: true } } }, { name: "tall", selector: slider(0, 1200, "px") },
+      ]);
+    }
+
+    getCardSize() { return Math.round((this._config?.tall || 600) / 50); }
+    getGridOptions() { return { columns: "full", min_columns: 6, rows: "auto" }; }
+    connectedCallback() { super.connectedCallback(); this._fit ||= () => this._size(); window.addEventListener("resize", this._fit); }
+    disconnectedCallback() { super.disconnectedCallback(); window.removeEventListener("resize", this._fit); }
+
+    async _update() {
+      if (!this._client || this._trouble()) { this._chat = null; return; }
+      const { start, back, only } = this._config;
+      const stamp = JSON.stringify([start, back, only]);
+      if (!this._chat) {
+        if (!customElements.get("mesh-radio-chat-panel")) {
+          try { await (this._panel ||= import(`${BASE}panel.js${V}`)); } catch (err) { this._panel = null; setTimeout(() => { if (this.isConnected) this._update(); }, 5000); return; }
+          if (this._chat || !this._client.state?.convs.length) return;
+        }
+        this._chat = document.createElement("mesh-radio-chat-panel");
+        this._chat.embed = { start, back, write: only };
+        this._chat.hass = this._hass;
+        this._stamp = stamp;
+        this._card(this._chat);
+        this.shadowRoot.querySelector("ha-card").style.padding = "0";
+      } else if (this._stamp !== stamp) {
+        this._stamp = stamp;
+        this._chat.embed = { start, back, write: only };
+      }
+      this._size();
+    }
+
+    // Do dołu ekranu liczymy od miejsca, w którym karta naprawdę stoi
+    _size() {
+      const card = this._chat && this.shadowRoot.querySelector("ha-card");
+      if (!card) return;
+      const { tall } = this._config;
+      requestAnimationFrame(() => {
+        const top = Math.max(0, Math.round(this.getBoundingClientRect().top + window.scrollY));
+        card.style.height = tall ? `${tall}px` : `max(300px,calc(100dvh - ${top}px - var(--safe-area-inset-bottom,0px)))`;
+      });
     }
   }
 
@@ -318,6 +374,7 @@ mesh-radio-chat-conversation{flex:1;margin:0 -16px -14px}`;
   for (const [type, card, a, b, helpA, helpB] of [
     ["mesh-radio-chat-new-card", NewCard, "Czat radiowy – nowe wiadomości", "Radio chat – new messages", "Liczba nowych wiadomości na Twoich kanałach.", "New messages on your channels."],
     ["mesh-radio-chat-conversation-card", ChatCard, "Czat radiowy – rozmowa", "Radio chat – conversation", "Jeden kanał z polem do pisania.", "One channel with a text field."],
+    ["mesh-radio-chat-full-card", FullCard, "Czat radiowy – cały czat", "Radio chat – full chat", "Lista kanałów i rozmowa, jak w menu bocznym.", "Channel list and conversation, as in the sidebar."],
     ["mesh-radio-chat-node-card", NodeCard, "Czat radiowy – węzeł i radio", "Radio chat – node and radio", "Stan węzła i siła odbioru przekaźników.", "Node state and repeater signal."],
   ]) {
     customElements.define(type, card);

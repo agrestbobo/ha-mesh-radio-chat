@@ -16,6 +16,7 @@ export const hass = ({ admin = true, empty = false, language = "pl" } = {}) => {
   const users = [{ id: "robert", name: "Robert", admin: true }, { id: "ala", name: "Ala" }, { id: "tablet", name: "Tablet" }];
   const prefs = { size: 16, details: true, collapse: true, distance: true, signal: true, map_tiles: false, filter: "all", badge: "all", modes: {}, order: [], test: ["mc:c:#test"], groups: ["private", "public", "test"], sort: {}, closed: ["test"], via: {}, colors: {}, icons: "📻 🏡", notify: { direct: true, mention: true, alarm: true, offline: true, convs: {} } };
   const read = Object.fromEntries(Object.keys(data).map((conv) => [conv, now - 30 * 60]));
+  if (location.search.includes("kuchnia")) settings.accounts.ala.channels.push("#emergency");
   const allowed = (conv) => admin || (settings.accounts[me].channels || []).some((name) => conv === `mc:c:${name}`);
   const sign = admin ? "" : "Ala:";
   const unread = (conv) => data[conv].filter((x) => x.t > read[conv] && (!x.o || (x.u && x.u !== me))).length;

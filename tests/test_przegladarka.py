@@ -1027,6 +1027,56 @@ class BrowserTest(unittest.TestCase):
         self.assertNotIn("Kolega", watched)
         self.shot("karta_bez_nowych")
 
+    def test_full_card(self):
+        """Tablet: dotknięcie alarmu otwiera właściwy kanał, potem karta wraca do Rodziny."""
+        self.open("cala&kuchnia&domownik", 1280, 740)
+        self.page.clock.install()
+        news = self.page.locator("mesh-radio-chat-new-card")
+        news.locator(".alarm").click()
+        full = self.page.locator("mesh-radio-chat-full-card")
+        full.locator("h2", has_text="#emergency").wait_for()
+        full.locator(".bubble", has_text="To tylko próba łączności").wait_for()
+        self.assertEqual(self.page.evaluate("location.pathname + location.hash"), "/tablet/czat")
+        self.assertIn({"conv": "mc:c:#emergency"}, [{"conv": c.get("conv")} for c in self.calls("read")])
+        self.shot("cala_emergency")
+        # Do czytania: bez pola i bez nagłówka z zakładkami
+        self.assertFalse(full.locator("textarea").is_visible())
+        self.assertFalse(full.locator("header").is_visible())
+        self.assertFalse(full.locator("input[type=search]").first.is_visible())
+        box = full.locator("ha-card").bounding_box()
+        self.assertAlmostEqual(box["y"] + box["height"], 740, delta=3)
+        # Każde dotknięcie liczy czas od nowa
+        self.page.clock.run_for(100_000)
+        full.locator(".bubble").first.click()
+        self.page.clock.run_for(100_000)
+        self.assertIn("#emergency", full.locator("h2").text_content())
+        self.page.clock.run_for(30_000)
+        self.assertEqual(full.locator("h2").text_content(), "Rodzina")
+        self.assertTrue(full.locator("textarea").is_visible())
+        self.shot("cala")
+        full.locator("textarea").fill("Obiad")
+        full.locator(".item", has_text="#emergency").click()
+        self.assertEqual(self.page.evaluate("location.pathname"), "/tablet/czat")
+        # Wyjście na inną zakładkę i powrót: znów Rodzina, z niedokończonym tekstem
+        leave = "(path) => { history.pushState(null, '', path); dispatchEvent(new CustomEvent('location-changed')); }"
+        self.page.evaluate(leave, "/tablet/kuchnia")
+        self.assertEqual(full.count(), 0)
+        self.page.evaluate(leave, "/tablet/czat")
+        self.assertEqual(full.locator("h2").text_content(), "Rodzina")
+        self.assertEqual(full.locator("textarea").input_value(), "Obiad")
+
+    def test_full_card_narrow(self):
+        """Wąska karta: najpierw lista, potem rozmowa z powrotem, bez zmiany adresu."""
+        self.open("cala&kuchnia&domownik", 390, 800)
+        self.page.evaluate("history.pushState(null, '', '/tablet/czat'); dispatchEvent(new CustomEvent('location-changed'))")
+        full = self.page.locator("mesh-radio-chat-full-card")
+        full.locator(".item", has_text="Rodzina").click()
+        full.locator("textarea").wait_for()
+        self.shot("cala_telefon")
+        full.get_by_role("button", name="Wróć do listy").click()
+        self.assertTrue(full.locator(".item", has_text="#emergency").is_visible())
+        self.assertFalse(full.locator("textarea").is_visible())
+
     def test_route_and_distance(self):
         """Odległość przy wiadomości, mapa trasy, rekordy i przewijanie po rozwinięciu."""
         self.open()
