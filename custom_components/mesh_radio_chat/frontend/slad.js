@@ -22,7 +22,7 @@ export class TraceCard {
   // call(name, data) pyta węzeł wybrany na stronie
   constructor({ client, call, node, target, relays, close }) {
     Object.assign(this, { client, call, node, target, relays, close });
-    this.auto = target.added;
+    this.auto = true;
     this.path = [];
     this.root = el("section", { class: "card" });
     this.draw();
@@ -78,11 +78,10 @@ export class TraceCard {
     this.root.replaceChildren(...[
       el("div", { class: "row" }, el("h2", {}, `${t("drTitle")}: ${target.name}`), el("button", { class: "b", type: "button", disabled: busy, onclick: () => { this.stop(); this.close(); } }, t("close"))),
       el("div", { class: "pills" }, pick(true), pick(false)),
-      el("p", { class: "muted" }, t(this.auto ? (target.added ? "drAutoHelp" : "e_trace_add") : path.length ? "drOrder" : "drStraight")),
+      el("p", { class: "muted" }, t(this.auto ? "drAutoHelp" : path.length ? "drOrder" : "drStraight")),
       !this.auto && steps, this.go, el("p", { class: "muted" }, t("drHelp")),
       el("p", { class: "error", role: "alert" }, this.error || ""), ...(this.result ? this.shown() : [])].filter(Boolean));
     this.label();
-    if (this.auto && !target.added) this.go.disabled = true;
   }
 
   shown() {

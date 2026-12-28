@@ -19,10 +19,21 @@ from .meshcore import MeshCore, NetworkError
 
 if TYPE_CHECKING:
     from .przekazniki import Book
+    from .siec import Network
 
 PAUSE = 30  # sekund między próbami
 HOPS = 8  # tyle przekaźników można wybrać po drodze
 _WAIT = (8, 45)  # sekund na powrót pakietu, od i do
+
+
+def _codes(data: dict[str, Any], size: str, more: int) -> list[str] | None:
+    """Skróty kolejnych przekaźników. None, gdy drogi nie ma albo jest uszkodzona."""
+    count, width = data.get("out_path_len"), 2 * ((data.get(size) or 0) + more or 1)
+    if not isinstance(count, int) or count < 0:
+        return None
+    path = str(data.get("out_path") or "").lower()
+    codes = [path[i : i + width] for i in range(0, width * count, width)]
+    return codes if all(len(code) == width for code in codes) else None
 
 
 class Tracer:
@@ -53,28 +64,28 @@ class Tracer:
             raise NetworkError("trace_relay")
         return found
 
-    async def _find(self, key: str) -> list[str]:
-        """Droga do celu: zapamiętana w węźle albo znaleziona teraz."""
+    async def _find(self, key: str, network: Network, own: bool) -> list[str]:
+        """Droga do celu: zapamiętana w węźle, z ostatniego ogłoszenia albo znaleziona teraz."""
         contact = self._node.contacts[key]
-        if not contact.get("added_to_node"):
-            raise NetworkError("trace_add")
-        count, size = contact.get("out_path_len"), (contact.get("out_path_hash_mode") or 0) + 1
-        path = contact.get("out_path")
-        if not isinstance(count, int) or count < 0:
+        if contact.get("added_to_node") and (codes := _codes(contact, "out_path_hash_mode", 1)) is not None:
+            return codes
+        if way := network.ways.get(key[:12]):
+            return list(reversed(way[1]))
+        # Odpowie tylko przekaźnik, do którego węzeł jest zalogowany. Pytanie idzie przez całą sieć
+        if own and contact.get("added_to_node"):
             try:
                 found = await self._node.async_command(f"send_path_discovery_sync {key}")
             except NetworkError as err:
                 raise NetworkError("trace_no_way") if err.code == "no_reply" else err from err
             # Węzeł nie mówi, na które pytanie to odpowiedź
-            if not key.startswith(str(found.get("pubkey_pre") or "-")):
-                raise NetworkError("trace_no_way")
-            count, size, path = found.get("out_path_len"), found.get("out_path_hash_len") or 1, found.get("out_path")
-        codes = [str(path or "")[i : i + 2 * size].lower() for i in range(0, 2 * size * (count or 0), 2 * size)]
-        if any(len(code) != 2 * size for code in codes):
-            raise NetworkError("trace_no_way")
-        return codes
+            if key.startswith(str(found.get("pubkey_pre") or "-")):
+                if (codes := _codes(found, "out_path_hash_len", 0)) is not None:
+                    return codes
+        raise NetworkError("trace_no_way")
 
-    async def async_run(self, key: str, chosen: list[str] | None, book: Book) -> dict[str, Any]:
+    async def async_run(
+        self, key: str, chosen: list[str] | None, book: Book, network: Network, own: bool = False
+    ) -> dict[str, Any]:
         """Wyślij próbę i poczekaj na jej powrót."""
         left = self._last + PAUSE - time.monotonic()
         if left > 0:
@@ -82,7 +93,7 @@ class Tracer:
         target = self._relay(key)
         keys = None if chosen is None else [self._relay(item) for item in chosen]
         self._last = time.monotonic()
-        codes = await self._find(target) if keys is None else keys
+        codes = await self._find(target, network, own) if keys is None else keys
         # Jeden bajt na przekaźnik: dłuższe skróty w tym pakiecie zawodzą w prawdziwych sieciach
         way = [code[:2] for code in codes]
         tag = random.randint(1, 0x7FFFFFFF)

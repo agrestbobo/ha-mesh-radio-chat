@@ -369,13 +369,13 @@ async def test_trace(hass, world):
         return Event(EventType.MSG_SENT, {"type": 0, "suggested_timeout": 4000})
 
     radio.script["send_trace"] = answer
-    got = await station.tracer.async_run(TOWER[:12], [second[:12]], chat.book)
+    got = await station.tracer.async_run(TOWER[:12], [second[:12]], chat.book, station.network)
     sent = next(call for call in radio.calls if call[0] == "send_trace")
     assert bytes(sent[4]) == bytes.fromhex("bbaabb")
     assert [stop["name"] for stop in got["stops"]] == ["Komin", "Wieża", "Komin"]
     assert got["snr"] == [3.5, 2.5, 1.5, 7.25]
     with pytest.raises(Exception, match="") as error:
-        await station.tracer.async_run(TOWER[:12], [], chat.book)
+        await station.tracer.async_run(TOWER[:12], [], chat.book, station.network)
     assert error.value.code == "trace_wait"
 
     # Automatycznie: droga zapamiętana w węźle, ze skrótami po 2 bajty
@@ -389,9 +389,33 @@ async def test_trace(hass, world):
     coordinator._merged_contacts = None  # MeshCore zapamiętuje połączoną listę
     await station.node.async_refresh(True)
     radio.calls.clear()
-    got = await station.tracer.async_run(TOWER[:12], None, chat.book)
+    got = await station.tracer.async_run(TOWER[:12], None, chat.book, station.network)
     assert bytes(next(call for call in radio.calls if call[0] == "send_trace")[4]) == bytes.fromhex("bbaabb")
     assert got["stops"][0]["name"] == "Komin"
+
+    # Cudzy, niezapisany przekaźnik: droga z jego ogłoszenia, najkrótsza z kopii
+    coordinator._contacts[TOWER] |= {"out_path_len": -1}
+    coordinator._merged_contacts = None
+    await station.node.async_refresh(True)
+    station.network.ways.clear()
+    advert = {"route_typename": "FLOOD", "payload_type": 4, "adv_type": 2, "adv_key": TOWER, "path_hash_size": 2}
+    for path in ("cc33bb22", "bb22"):
+        fire_raw_event(
+            hass,
+            coordinator.config_entry,
+            event_type=str(EventType.RX_LOG_DATA),
+            payload=advert | {"path": path, "path_len": len(path) // 4},
+        )
+    await hass.async_block_till_done()
+    assert station.network.ways[TOWER[:12]][1] == ["bb22"]
+    station.tracer._last = -1000
+    got = await station.tracer.async_run(TOWER[:12], None, chat.book, station.network)
+    assert [stop["name"] for stop in got["stops"]] == ["Komin", "Wieża", "Komin"]
+    station.network.ways.clear()
+    station.tracer._last = -1000
+    with pytest.raises(Exception, match="") as error:
+        await station.tracer.async_run(TOWER[:12], None, chat.book, station.network)
+    assert error.value.code == "trace_no_way"
 
 
 async def test_channel_with_key(hass, world, hass_admin_user):

@@ -546,9 +546,8 @@ class BrowserTest(unittest.TestCase):
         page.get_by_role("button", name="Szczegóły: Dolina 2").click()
         self.shot("uslyszane")
         page.get_by_role("button", name="Sprawdź trasę").click()
-        # Niezapisany: automatycznie się nie da, więc od razu wybór przekaźników
-        pick = page.get_by_role("button", name="Wybieram sam")
-        self.assertEqual(pick.get_attribute("aria-pressed"), "true")
+        self.assertEqual(page.get_by_role("button", name="Automatycznie").get_attribute("aria-pressed"), "true")
+        page.get_by_role("button", name="Wybieram sam").click()
         for key in ("bb2200000000", "aa1100000000"):
             page.get_by_label("Dodaj przekaźnik po drodze").select_option(key)
         page.get_by_role("button", name="wyżej: Wieża Północ").click()
@@ -565,8 +564,6 @@ class BrowserTest(unittest.TestCase):
         page.get_by_role("button", name="Pokaż na mapie").last.click()
         page.locator("dialog >> text=Dolina 2 (cel)").wait_for()
         page.keyboard.press("Escape")
-        page.get_by_role("button", name="Automatycznie").click()
-        self.assertGreater(page.locator("text=Dodaj go albo wybierz trasę sam").count(), 0)
         page.get_by_role("button", name="Dodaj: Dolina 2").click()
         page.get_by_role("button", name="Zapisane 27").wait_for()
         self.assertEqual(self.calls("node")[-1]["key"], "cc3300000000")
@@ -579,6 +576,7 @@ class BrowserTest(unittest.TestCase):
         page.get_by_role("button", name="Szczegóły: Komin", exact=True).click()
         self.shot("uslyszane_telefon")
         page.get_by_role("button", name="Sprawdź trasę").click()
+        page.get_by_role("button", name="Wybieram sam").click()
         page.get_by_role("button", name="Sprawdź trasę").last.click()
         page.locator("text=Pakiet nie wrócił").wait_for()
         wide = page.evaluate(

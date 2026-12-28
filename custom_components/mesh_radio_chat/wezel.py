@@ -157,7 +157,7 @@ class Nodes:
 
     async def async_backup(self, action: str, value: bool, key: str | None) -> None:
         """Zapamiętaj kopię zrobioną dzisiaj albo włącz i wyłącz przypominanie."""
-        if key is not None and key not in self._tracked():
+        if key is not None and key not in self.tracked():
             raise NetworkError("bad_value")
         if action == "remind":
             self.backups.remind(value, key)
@@ -172,7 +172,7 @@ class Nodes:
     def backup_due(self) -> dict[str, bool]:
         """Czy przy zakładce ma być kropka: węzeł, przekaźniki."""
         node = self.backups.shown()
-        keys = [self.backups.key_shown(key) for key in self._tracked()]
+        keys = [self.backups.key_shown(key) for key in self.tracked()]
         return {"node": node["due"] and node["remind"], "relays": any(row["due"] and row["remind"] for row in keys)}
 
     # ---- własny węzeł ----
@@ -249,7 +249,7 @@ class Nodes:
 
     def contacts(self) -> list[dict[str, Any]]:
         """Kontakty zapisane w węźle i te, które tylko słyszał."""
-        own, me = set(self._tracked()), self._node.place
+        own, me = set(self.tracked()), self._node.place
         return sorted(
             (
                 {
@@ -270,7 +270,7 @@ class Nodes:
 
     async def async_remove(self, keys: list[str]) -> int:
         """Usuń kontakty z węzła. Zwraca, ile się udało."""
-        own = self._tracked()
+        own = self.tracked()
         done = 0
         for key in keys:
             if any(prefix.startswith(key) or key.startswith(prefix) for prefix in own):
@@ -287,7 +287,7 @@ class Nodes:
 
     # ---- przekaźniki ----
 
-    def _tracked(self) -> dict[str, str]:
+    def tracked(self) -> dict[str, str]:
         """Przekaźniki dodane w integracji MeshCore: początek klucza i nazwa."""
         start = f"{self._node.entry_id}_repeater_"
         found = {}
@@ -302,7 +302,7 @@ class Nodes:
     def relays(self) -> list[dict[str, Any]]:
         """Przekaźniki, którymi można zarządzać, z ostatnim odczytem."""
         rows = []
-        for key, name in self._tracked().items():
+        for key, name in self.tracked().items():
             contact = self._node.contact(key) or {}
             hops = contact.get("out_path_len")
             rows.append(
@@ -351,7 +351,7 @@ class Nodes:
                 self._pending = None
 
     def _check(self, key: str) -> None:
-        if key not in self._tracked():
+        if key not in self.tracked():
             raise NetworkError("no_relay")
 
     async def async_relay_status(self, key: str) -> None:

@@ -16,6 +16,7 @@ _KEPT = 7 * DAY  # tyle dni przekaźnik zostaje na mapie po ostatnim znaku życi
 _LINKS = 3600  # sekund, z tylu są pokazane trasy
 _FAR = 150  # km. Dalszy skok to raczej ten sam skrót innego przekaźnika
 _ADVERT = 4  # rodzaj pakietu
+_SAME = 120  # sekund, w których dochodzą kopie jednego ogłoszenia
 _RELAYS = (2, 3)  # przekaźnik i serwer pokojów
 
 
@@ -26,6 +27,7 @@ class Network:
         """Zacznij od pustej."""
         self.seen: dict[str, float] = {}
         self.direct: dict[str, list[Any]] = {}  # skrót: [kiedy, SNR]
+        self.ways: dict[str, list[Any]] = {}  # początek klucza: [kiedy, skróty od przekaźnika do nas]
         self._links: dict[tuple[str, str], float] = {}  # „” to nasz węzeł
 
     def add(self, event: dict[str, Any], now: float) -> None:
@@ -35,6 +37,7 @@ class Network:
             return
         if "FLOOD" not in str(packet.get("route_typename")):
             return
+        self._way(packet, now)
         snr = packet.get("snr") if isinstance(packet.get("snr"), int | float) else None
         if not packet.get("path"):
             key = str(packet.get("adv_key") or "").lower()
@@ -44,6 +47,17 @@ class Network:
         # Skrót jednobajtowy pasuje do wielu przekaźników, więc nic nie mówi
         if (packet.get("path_hash_size") or 1) >= 2:
             self._note([code.lower() for code in hops_of(packet)], now, snr)
+
+    def _way(self, packet: dict[str, Any], now: float) -> None:
+        """Droga, którą przyszło ogłoszenie. Cudzy przekaźnik nie odpowiada na pytanie o trasę, a ogłasza się sam."""
+        key = str(packet.get("adv_key") or "").lower()[:12]
+        if packet.get("payload_type") != _ADVERT or packet.get("adv_type") not in _RELAYS or len(key) < 12:
+            return
+        codes = [code.lower() for code in hops_of(packet)]
+        old = self.ways.get(key)
+        # To samo ogłoszenie dochodzi kilkoma drogami, zostaje najkrótsza
+        if old is None or now - old[0] > _SAME or len(codes) < len(old[1]):
+            self.ways[key] = [now, codes]
 
     def _note(self, codes: list[str], now: float, snr: float | None) -> None:
         for code in codes:
@@ -66,15 +80,17 @@ class Network:
     def load(self, data: dict[str, Any]) -> None:
         """Z zapisanej historii."""
         self.seen, self.direct = data.get("seen") or {}, data.get("direct") or {}
+        self.ways = data.get("ways") or {}
 
     def data(self) -> dict[str, Any]:
         """Do zapisu. Trasy z ostatniej godziny zbierają się od nowa."""
-        return {"seen": self.seen, "direct": self.direct}
+        return {"seen": self.seen, "direct": self.direct, "ways": self.ways}
 
     def trim(self, now: float) -> None:
         """Usuń dawno niesłyszane."""
         self.seen = {code: at for code, at in self.seen.items() if now - at <= _KEPT}
         self.direct = {code: row for code, row in self.direct.items() if now - row[0] <= _KEPT}
+        self.ways = {key: row for key, row in self.ways.items() if now - row[0] <= _KEPT}
         self._links = {pair: at for pair, at in self._links.items() if now - at <= _LINKS}
 
     def shown(self, chat: Chat, station: Station, now: float) -> dict[str, Any]:

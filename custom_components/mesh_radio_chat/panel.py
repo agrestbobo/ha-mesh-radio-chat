@@ -331,7 +331,9 @@ async def _trace(chat: Chat, connection: websocket_api.ActiveConnection, msg: di
     """Sprawdź trasę do przekaźnika. Nadaje."""
     station = chat.station(msg.get("node"))
     await station.node.async_place()
-    return await station.tracer.async_run(msg["key"], msg.get("path"), chat.book)
+    return await station.tracer.async_run(
+        msg["key"], msg.get("path"), chat.book, station.network, msg["key"] in station.manager.tracked()
+    )
 
 
 @_command("relays", _NODE, admin=True)
