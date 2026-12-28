@@ -38,7 +38,10 @@ class Base extends HTMLElement {
     this._text = el("input", { class: "field", type: "search", placeholder: t("rbFind"), "aria-label": t("rbFind"), oninput: () => { clearTimeout(this._timer); this._timer = setTimeout(() => this._find(), 250); } });
     this._order = "new";
     const sort = el("label", { class: "sort" }, `${t("ctSort")}:`, el("select", { class: "field", onchange: (ev) => { this._order = ev.target.value; this._find(); } }, W.SORTING.map(([id, name]) => el("option", { value: id }, t(name)))));
-    this.shadowRoot.replaceChildren(el("style", {}, CSS), el("main", {}, el("div", { class: "pills", style: "margin-bottom:16px" }, el("button", { class: "b", type: "button", onclick: () => this._run(async () => { const { openNetwork } = await import(`./siec.js${V}`); await openNetwork(this.shadowRoot, this._client, (key) => key in this._settings.watch, (key, on) => this._guarded(key, on)); }) }, t("nmTitle"))), this._error, (this._parts = W.parts("base", [["list", t("ndAll"), el("section", { class: "card" }, el("h2", {}, t("ndAll")), el("div", { class: "find" }, this._text, sort), this._count, this._list, this._more)], ["guard", t("cuTitle"), this._guard], ["best", t("rcTitle"), this._best], ["names", t("rbTitle"), this._setup]])).root));
+    this._map = el("section", { class: "card" });
+    import(`./siec.js${V}`).then(({ networkBox }) => this._map.replaceChildren(networkBox(this.shadowRoot, this._client, (key) => key in this._settings.watch, (key, on) => this._guarded(key, on))), (err) => { this._error.textContent = W.problem(err); });
+    this.shadowRoot.replaceChildren(el("style", {}, CSS), el("main", {}, this._error, (this._parts = W.parts("base", [["map", t("nmTitle"), this._map], ["list", t("ndAll"), el("section", { class: "card" }, el("h2", {}, t("ndAll")), el("div", { class: "find" }, this._text, sort), this._count, this._list, this._more)], ["guard", t("cuTitle"), this._guard], ["best", t("rcTitle"), this._best], ["names", t("rbTitle"), this._setup]])).root));
+    this._parts.status("map", t("nmBrief"));
     this._run(async () => { this._book = await this._client.call("relay_book"); this._drawSetup(); await this._watch(); await this._records(); await this._find(); });
   }
 

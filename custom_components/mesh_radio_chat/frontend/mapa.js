@@ -25,6 +25,8 @@ dialog::backdrop{background:rgba(0,0,0,.55)}
 .map svg text{font-size:13px;font-weight:500;fill:#111;paint-order:stroke;stroke:#fff;stroke-width:4px;stroke-linejoin:round}
 .zoom{position:absolute;top:10px;right:10px;display:grid;gap:6px}.zoom button{width:44px;height:44px;font-size:22px;background:var(--card-background-color)}
 .by{position:absolute;right:0;bottom:0;background:rgba(255,255,255,.8);color:#222;font-size:11px;padding:1px 6px}.by a{color:#222}
+.wide{width:calc(100vw - 16px);max-height:calc(100dvh - 16px)}.wide .map{height:max(300px,calc(100dvh - 340px))}
+.inline .map{height:min(60vh,520px);border-radius:12px}.inline .head{padding:0 0 12px}.inline .body{padding:14px 0 0}@media (pointer:coarse){.inline .map{height:min(50vh,400px);touch-action:pan-y}}
 .body{padding:14px 16px;display:flex;flex-direction:column;gap:10px}.stops{margin:0;padding:0 0 0 26px;display:grid;gap:4px;line-height:1.4}.stops .muted{margin-left:6px}`;
 
 // Punkty podaje this._places, a rysuje je this._paint(obraz, położenie na ekranie, szerokość)
@@ -33,8 +35,10 @@ export class MapDialog extends HTMLElement {
 
   _open(client, name, title, body, style = "") {
     Object.assign(this, { _client: client, _title: name });
-    this._dialog = el("dialog", { "aria-label": name, onclose: () => this.remove(), onclick: (ev) => { if (ev.target === this._dialog) this._dialog.close(); } },
-      el("div", { class: "head" }, el("b", {}, title), el("button", { class: "b", type: "button", onclick: () => this._dialog.close() }, t("close"))),
+    // Mapa w dziale strony zamiast w okienku: bez zamykania, za to z powiększeniem
+    const larger = this._larger, props = larger ? { class: "inline" } : { class: this._wideView ? "wide" : "", "aria-label": name, onclose: () => this.remove(), onclick: (ev) => { if (ev.target === this._dialog) this._dialog.close(); } };
+    this._dialog = el(larger ? "div" : "dialog", props,
+      el("div", { class: "head" }, el("b", {}, title), el("button", { class: "b", type: "button", onclick: () => (larger ? larger() : this._dialog.close()) }, t(larger ? "nmFull" : "close"))),
       this._map = el("div", { class: "map" }),
       el("div", { class: "body" }, body,
         this._missing = el("p", { class: "muted", hidden: true }, t("rtNoTiles")),
@@ -45,6 +49,7 @@ export class MapDialog extends HTMLElement {
           client.setPrefs({ map_tiles: on }).catch(() => {});
         } }))));
     this.shadowRoot.replaceChildren(el("style", {}, CSS + style), this._dialog);
+    if (larger) return;
     this._dialog.showModal();
     this._remember();
   }
@@ -104,6 +109,7 @@ export class MapDialog extends HTMLElement {
   _fit(places = this._places) {
     const { clientWidth: w, clientHeight: h } = this._map, points = places.map(world);
     this._wide = w;
+    if (!w) return; // dział jest zwinięty, dopasuje się po otwarciu
     const range = (axis) => { const list = points.map((point) => point[axis]); return [Math.min(...list), Math.max(...list)]; };
     const [left, right] = range(0), [top, bottom] = range(1);
     this._center = [(left + right) / 2, (top + bottom) / 2];

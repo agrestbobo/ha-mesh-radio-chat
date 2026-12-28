@@ -539,7 +539,7 @@ Powiadomi Cię, gdy przekaźnik ucichnie na dłużej, niż ustawisz, i gdy znów
 
 ### Mapa sieci
 
-Przekaźniki znane z ostatniego tygodnia. Kolor mówi, jak dobrze słychać te, które docierają wprost. „Pokaż trasy z ostatniej godziny” rysuje, kto komu podawał. „Ukryj milczące” chowa niesłyszane od doby.
+Pierwszy dział na liście. Przekaźniki znane z ostatniego tygodnia. Kolor mówi, jak dobrze słychać te, które docierają wprost. „Pokaż trasy z ostatniej godziny” rysuje, kto komu podawał. „Ukryj milczące” chowa niesłyszane od doby. **Na cały ekran** powiększa mapę. Na telefonie w tym widoku przesuwasz ją palcem w każdą stronę, a w dziale tylko w bok, żeby dało się przewijać stronę.
 
 ### Rekordy zasięgu
 

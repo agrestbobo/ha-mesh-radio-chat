@@ -539,7 +539,7 @@ Tells you when a repeater goes silent for longer than you set, and when it is ba
 
 ### Network map
 
-Repeaters known from the last week. The colour tells how well those heard directly come in. “Show routes from the last hour” draws who passed to whom. “Hide silent” hides those not heard for a day.
+The first section on the list. Repeaters known from the last week. The colour tells how well those heard directly come in. “Show routes from the last hour” draws who passed to whom. “Hide silent” hides those not heard for a day. **Full screen** enlarges the map. On a phone you can drag it in any direction there, and only sideways in the section, so that the page can still scroll.
 
 ### Range records
 

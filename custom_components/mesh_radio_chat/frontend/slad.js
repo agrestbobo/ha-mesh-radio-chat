@@ -5,7 +5,7 @@ const { t, el } = W;
 const PAUSE = 30, MOST = 8;
 
 export const SLAD_CSS = `
-.trace>.card+.card{border-top:1px solid var(--divider-color);padding-top:16px;margin-top:16px}
+.secs .trace>.card:not(:only-child){border:1px solid var(--divider-color);border-radius:12px;padding:14px}.secs .trace>.card+.card{margin-top:12px;background:var(--secondary-background-color)}
 .steps{display:flex;flex-direction:column;gap:8px}.step{display:flex;align-items:center;gap:4px;border:1px solid var(--divider-color);border-radius:10px;padding:0 4px 0 12px;min-height:44px}.step span{flex:1;min-width:0;overflow-wrap:anywhere}
 .step button{background:none;border:0;min-width:40px;min-height:44px;color:var(--secondary-text-color)}
 .way{display:grid;grid-template-columns:26px minmax(0,1fr);margin:0}.way .n{width:18px;height:18px;border-radius:50%;background:var(--primary-color);margin:2px 4px}.way .n.end{background:none;border:3px solid var(--primary-color)}

@@ -62,8 +62,13 @@ class BrowserTest(unittest.TestCase):
     def section(self, name):
         """Otwórz dział. Na telefonie drugie kliknięcie by go zwinęło."""
         button = self.page.locator(".secs>button:visible", has_text=name).first
+        button.wait_for()
+        self.page.wait_for_timeout(100)  # wąski układ ustala się dopiero po narysowaniu
         if button.get_attribute("aria-expanded") != "true":
             button.click()
+
+    def button_full(self):
+        self.page.get_by_role("button", name="Na cały ekran").click()
 
     def calls(self, name):
         return self.page.evaluate("n => window.hass.calls.filter(c => c[0] === n).map(c => c[1])", name)
@@ -1449,11 +1454,12 @@ class BrowserTest(unittest.TestCase):
         page.go_back()
         page.locator("nav button", has_text="Przekaźniki").click()
         page.locator("button", has_text="Baza").first.click()
-        page.locator("button", has_text="Mapa sieci").click()
+        self.section("Mapa sieci")
+        self.button_full()
         page.locator("dialog .dot").first.wait_for()
         page.go_back()
         dialog.wait_for(state="detached")
-        self.assertTrue(page.locator("button", has_text="Mapa sieci").is_visible())
+        self.assertTrue(page.locator(".inline .dot").first.is_visible())
 
     def test_backup_reminder(self):
         """Kropka przy zakładce, czerwony napis, wyłącznik i potwierdzenie kopii."""
@@ -1494,15 +1500,18 @@ class BrowserTest(unittest.TestCase):
         self.open()
         self.page.locator("nav button", has_text="Przekaźniki").click()
         self.page.locator("button", has_text="Baza").first.click()
-        self.page.locator("button", has_text="Mapa sieci").click()
+        self.section("Mapa sieci")
+        self.page.locator(".inline .dot").nth(6).wait_for()
+        self.shot("siec-dzial")
+        self.button_full()
         dots = self.page.locator("dialog .dot")
         dots.nth(6).wait_for()
         colors = dots.evaluate_all("(list) => list.map((dot) => dot.getAttribute('fill')).sort()")
         self.assertEqual(colors, ["#1e88e5", "#43a047", "#43a047", "#9e9e9e", "#e53935", "#fb8c00", "#fbc02d"])
-        self.page.locator("text=Przekaźniki na mapie: 7. Bez pewnego położenia: 3.").wait_for()
+        self.page.locator("dialog >> text=Przekaźniki na mapie: 7. Bez pewnego położenia: 3.").wait_for()
         # Przekaźnik za ścianą nie chowa się pod znacznikiem węzła
         gap = """() => { const map = document.querySelector("mesh-radio-chat-panel"); const find = (root, sel) => { for (const node of root.querySelectorAll("*")) { if (node.matches(sel)) return node; const found = node.shadowRoot && find(node.shadowRoot, sel); if (found) return found; } };
-          const dot = find(map.shadowRoot, "[data-key=ab7700000000] .dot"), me = find(map.shadowRoot, "dialog svg rect");
+          const dot = find(map.shadowRoot, "dialog [data-key=ab7700000000] .dot"), me = find(map.shadowRoot, "dialog svg rect");
           return Math.hypot(dot.getAttribute("cx") - me.getAttribute("x") - 9, dot.getAttribute("cy") - me.getAttribute("y") - 9); }"""
         self.assertAlmostEqual(self.page.evaluate(gap), 26, 0)
         dots.nth(5).click(force=True)
@@ -1723,11 +1732,12 @@ class BrowserTest(unittest.TestCase):
         self.open("", 390, 844)
         self.page.locator("nav button", has_text="Przekaźniki").click()
         self.page.locator("button", has_text="Baza").first.click()
-        self.page.locator("button", has_text="Mapa sieci").click()
+        self.section("Mapa sieci")
+        self.button_full()
         self.page.locator("dialog .dot").first.wait_for()
         self.page.mouse.click(
             *self.page.evaluate("""() => {
-          const find = (root) => { for (const node of root.querySelectorAll("*")) { if (node.dataset?.key === "aa1100000000" && node.tagName === "g") return node; const found = node.shadowRoot && find(node.shadowRoot); if (found) return found; } };
+          const find = (root) => { for (const node of root.querySelectorAll("*")) { if (node.dataset?.key === "aa1100000000" && node.tagName === "g" && node.closest("dialog")) return node; const found = node.shadowRoot && find(node.shadowRoot); if (found) return found; } };
           const box = find(document).querySelector(".dot").getBoundingClientRect(); return [box.x + box.width / 2, box.y + box.height / 2]; }""")
         )
         self.page.locator("dialog .about b", has_text="Wieża Północ").wait_for()
@@ -1739,8 +1749,8 @@ class BrowserTest(unittest.TestCase):
         self.open("pusta")
         self.page.locator("nav button", has_text="Przekaźniki").click()
         self.page.locator("button", has_text="Baza").first.click()
-        self.page.locator("button", has_text="Mapa sieci").click()
-        self.page.locator("dialog >> text=Czat nie zna jeszcze położenia").wait_for()
+        self.section("Mapa sieci")
+        self.page.locator(".inline >> text=Czat nie zna jeszcze położenia").wait_for()
 
     def test_route_unknown(self):
         """Bez trasy jest powód, a po restarcie inny niż zwykle."""

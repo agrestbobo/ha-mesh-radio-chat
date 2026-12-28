@@ -65,6 +65,7 @@ class Traffic extends HTMLElement {
     this._node ??= nodes[0]?.tag;
     [this._crowd, this._kinds, this._ranks, this._feed, this._check, this._pair, this._again] = Array.from({ length: 7 }, card);
     this._admins = card();
+    this._admins.classList.add("do");
     this._error = el("p", { class: "error", role: "alert" });
     this._check.classList.add("check");
     this._pick = el("section", { class: "card" });

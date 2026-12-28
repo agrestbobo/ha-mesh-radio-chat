@@ -17,13 +17,13 @@ class NetworkMap extends MapDialog {
     const option = (key, text) => el("label", { class: "row" }, el("span", {}, text), el("input", { type: "checkbox", class: "sw", onchange: (ev) => { this[key] = ev.target.checked; this._refresh(); } }));
     this._error = el("p", { class: "error", role: "alert" });
     this._open(client, t("nmTitle"), t("nmTitle"), [
-      nodes.length > 1 && el("label", { class: "stack" }, t("nmNode"), el("select", { class: "field", onchange: (ev) => { this._node = ev.target.value; this._chosen = null; this._load(true); } }, nodes.map((node) => el("option", { value: node.tag }, node.name)))),
+      nodes.length > 1 && el("label", { class: "stack" }, t("nmNode"), el("select", { class: "field", onchange: (ev) => { this._node = ev.target.value; this._chosen = null; this._load(true); } }, nodes.map((node) => el("option", { value: node.tag, selected: node.tag === this._node }, node.name)))),
       el("div", { class: "legend" }, W.SIGNAL.map((color, level) => mark(color, t(`sig${level}`))), mark(FAR, t("nmFar")), mark(QUIET, t("nmQuiet"))),
       this._about = el("div", { class: "about", "aria-live": "polite" }),
       this._count = el("p", { class: "muted" }),
       option("_links", t("nmLinks")), option("_hide", t("nmHide")), this._error], CSS);
     await this._load(true);
-    this._timer = setInterval(() => this._load(), REFRESH);
+    this._timer = setInterval(() => this._map.clientWidth && this._load(), REFRESH);
   }
 
   _closed() { clearInterval(this._timer); }
@@ -124,8 +124,19 @@ class NetworkMap extends MapDialog {
 }
 if (!customElements.get("mesh-radio-chat-network")) customElements.define("mesh-radio-chat-network", NetworkMap);
 
-export const openNetwork = (host, client, watching, toggle) => {
+const openNetwork = (host, client, watching, toggle, node) => {
   const view = document.createElement("mesh-radio-chat-network");
+  Object.assign(view, { _wideView: true, _node: node });
   host.append(view);
   return view.show(client, watching, toggle);
+};
+
+// Mapa w dziale „Baza i mapa”. Dane pobiera dopiero, gdy ktoś go otworzy
+export const networkBox = (host, client, watching, toggle) => {
+  const view = document.createElement("mesh-radio-chat-network");
+  view._larger = () => openNetwork(host, client, watching, toggle, view._node).catch(() => {});
+  const seen = new IntersectionObserver((items) => { if (items.some((item) => item.isIntersecting)) { seen.disconnect(); view.show(client, watching, toggle).catch(() => {}); } });
+  view.style.cssText = "display:block;min-height:1px";
+  seen.observe(view);
+  return view;
 };
