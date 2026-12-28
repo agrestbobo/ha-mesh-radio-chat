@@ -153,8 +153,7 @@ class BrowserTest(unittest.TestCase):
         self.assertNotIn("#test", names)  # grupa testowa jest na start zwinięta
         self.assertIn("Kolega", names)
         self.assertEqual(self.page.locator("h2").first.text_content(), "Rodzina")
-        kind = lambda name: self.item(name).locator(".kind").get_attribute("title")
-        self.assertEqual([kind(name) for name in ("#emergency", "Kolega", "Rodzina", "Public")], ["Kanał alarmowy", "Rozmowa prywatna", "Kanał prywatny", "Kanał publiczny"])
+        self.assertEqual([self.item(name).locator(".kind").get_attribute("title") for name in ("#emergency", "Kolega", "Rodzina", "Public")], ["Kanał alarmowy", "Rozmowa prywatna", "Kanał prywatny", "Kanał publiczny"])
         chip = self.page.get_by_role("button", name="Wszystkie", exact=True)
         self.assertEqual(chip.evaluate("e => getComputedStyle(e).color"), "rgb(17, 17, 17)")
         self.shot("komputer")
