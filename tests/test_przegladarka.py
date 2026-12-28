@@ -60,7 +60,10 @@ class BrowserTest(unittest.TestCase):
             self.page.screenshot(path=SHOTS / f"{name}.png")
 
     def section(self, name):
-        self.page.locator(".secs>button", has_text=name).first.click()
+        """Otwórz dział. Na telefonie drugie kliknięcie by go zwinęło."""
+        button = self.page.locator(".secs>button:visible", has_text=name).first
+        if button.get_attribute("aria-expanded") != "true":
+            button.click()
 
     def calls(self, name):
         return self.page.evaluate("n => window.hass.calls.filter(c => c[0] === n).map(c => c[1])", name)
@@ -271,13 +274,16 @@ class BrowserTest(unittest.TestCase):
         )
         self.assertEqual(style, ["rgb(255, 255, 170)", "rgb(17, 17, 17)"])
         self.page.get_by_role("button", name="Przywróć kolory z motywu").click()
+        self.section("Powiadomienia")
         self.page.locator(".prefs label", has_text="Powiadom: Rodzina").locator("input").uncheck()
         self.page.wait_for_timeout(100)
         self.assertEqual(self.calls("prefs")[-1]["prefs"]["notify"]["convs"], {"mc:c:Rodzina": False})
-        self.page.locator(".prefs select").nth(2).select_option("hidden")
+        self.section("Ta rozmowa")
+        self.page.locator(".prefs .in.on select").first.select_option("hidden")
         self.page.wait_for_timeout(100)
         self.assertEqual(self.item("Rodzina").count(), 0)
-        self.page.get_by_role("button", name="Pokaż").click()
+        self.section("Ukryte")
+        self.page.locator(".prefs").get_by_role("button", name="Pokaż").click()
         self.page.wait_for_timeout(100)
         self.assertEqual(self.item("Rodzina").count(), 1)
 
@@ -326,14 +332,15 @@ class BrowserTest(unittest.TestCase):
         self.section("Konta")
         self.assertEqual(shown.count(), 1)
         self.assertTrue(self.page.get_by_role("button", name="Ala", exact=True).is_visible())
-        self.section("Konta")
+        self.page.locator(".secs>button", has_text="Konta").first.click()
         self.assertEqual(shown.count(), 0)
 
     def test_relay_base(self):
         self.open("", 1280, 1100)
         self.page.get_by_role("tab", name="Przekaźniki").click()
         self.page.get_by_role("button", name="Baza i mapa").click()
-        self.page.locator("text=Usłyszane: 412").wait_for()
+        self.section("Nazwy przekaźników")
+        self.page.locator("p:text-is('Usłyszane: 412')").wait_for()
         self.assertEqual(self.page.get_by_role("button", name="Pobierz teraz").count(), 0)
         self.page.get_by_label("Pobieraj też z oficjalnej mapy").select_option("near")
         self.page.locator("text=Odległość od domu: 200 km").wait_for()
@@ -342,6 +349,7 @@ class BrowserTest(unittest.TestCase):
         self.page.get_by_label("Usuwaj niesłyszane od").select_option("90")
         self.page.wait_for_timeout(150)
         self.assertEqual(self.calls("settings")[-1]["settings"], {"relay_days": 90})
+        self.section("Lista przekaźników")
         self.page.locator("text=50 / 62").wait_for()
         self.shot("baza")
         self.page.get_by_role("button", name="Pokaż więcej").click()
@@ -351,16 +359,18 @@ class BrowserTest(unittest.TestCase):
         self.page.get_by_role("button", name="Usuń", exact=True).click()
         self.page.locator(".entry:not(.best) button").last.click()
         self.page.locator("text=Nic nie znaleziono.").wait_for()
+        self.section("Nazwy przekaźników")
         # Wyłączenie pamięci pyta o to, co już zebrano
         self.page.get_by_label("Pamiętaj usłyszane przekaźniki").uncheck()
         self.page.get_by_role("button", name="Usuń zebrane").click()
-        self.page.locator("text=Usłyszane: 0").wait_for()
+        self.page.locator("p", has_text="Usłyszane: 0").wait_for()
         self.page.get_by_role("button", name="Usuń całą bazę").click()
         self.page.get_by_role("button", name="Na pewno usunąć całą bazę?").click()
         self.page.wait_for_timeout(100)
         self.assertEqual([call["what"] for call in self.calls("relay_forget")], ["bb2200000000", "heard", "all"])
         self.page.get_by_role("button", name="Moje przekaźniki").click()
-        self.page.locator("h3", has_text="Ustawienia przekaźnika").wait_for()
+        self.section("Nazwa, moc i pozycja")
+        self.page.locator("h3:visible", has_text="Ustawienia przekaźnika").wait_for()
 
     def test_node_next_to_message(self):
         bot = "hass.add('mc:c:#okolica', hass.message(0, 'WEZEL', 'ACK', { o: true, n: 'Bot', b: true, rn: 'Próba', w: 'aaaaaa', x: { by: [['Las', 1]], end: true } }))"
@@ -461,10 +471,12 @@ class BrowserTest(unittest.TestCase):
         self.assertEqual(self.names()[3:5], ["Public", "#okolica"])
         self.item("Rodzina").click()
         page.get_by_role("button", name="Mój czat").click()
+        self.section("Ta rozmowa")
         row = page.locator(".prefs .row", has_text="Rodzina: miejsce")
         row.get_by_role("button", name="niżej").click()
         page.wait_for_timeout(100)
         self.assertEqual(self.names()[1:3], ["Kolega", "Rodzina"])
+        self.section("Lista i liczniki")
         page.locator(".prefs .row", has_text="Testowe").get_by_role("button", name="wyżej").click()
         page.wait_for_timeout(100)
         self.assertEqual(self.calls("prefs")[-1]["prefs"], {"groups": ["private", "test", "public"]})
@@ -499,6 +511,7 @@ class BrowserTest(unittest.TestCase):
         page.get_by_role("tab", name="Węzły").click()
         self.shot("wezly")
         page.get_by_role("button", name="DZIALKA").click()
+        self.section("Kontakty")
         page.locator(".people").wait_for()
         self.assertEqual({call["node"] for call in self.calls("node_info")}, {"aaaaaa", "bbbbbb"})
         self.assertEqual(self.calls("contacts")[-1]["node"], "bbbbbb")
@@ -518,6 +531,7 @@ class BrowserTest(unittest.TestCase):
     def test_relay_chart(self):
         self.open()
         self.page.get_by_role("tab", name="Węzły").click()
+        self.section("Siła odbioru")
         chart = self.page.locator("svg[role=img]")
         chart.wait_for()
         for days in ("24 h", "3 dni", "7 dni"):
@@ -536,7 +550,7 @@ class BrowserTest(unittest.TestCase):
         self.open(*flags)
         self.page.get_by_role("tab", name="Węzły").click()
         self.page.get_by_role("heading", name="Mój węzeł").wait_for()
-        self.page.locator(".people").wait_for()
+        self.page.locator(".people").wait_for(state="attached")
 
     def test_my_node(self):
         self.tab_node()
@@ -546,8 +560,10 @@ class BrowserTest(unittest.TestCase):
         name.fill("NOWY")
         page.get_by_role("button", name="Zapisz", exact=True).click()
         page.locator("text=Zapisano ✓").wait_for()
+        self.section("Pozycja")
         page.get_by_role("button", name="Wstaw z Home Assistanta").click()
         page.get_by_role("button", name="Zapisz pozycję").click()
+        self.section("Kontakty")
         page.get_by_label("Dodawaj usłyszane kontakty same").select_option("people")
         page.wait_for_timeout(150)
         self.assertEqual(
@@ -558,6 +574,7 @@ class BrowserTest(unittest.TestCase):
                 {"name": "auto", "value": "people"},
             ],
         )
+        self.section("Stan i nazwa")
         reboot = page.get_by_role("button", name="Restart węzła")
         reboot.click()
         self.assertEqual(self.calls("node"), [])
@@ -565,6 +582,8 @@ class BrowserTest(unittest.TestCase):
     def test_contacts(self):
         self.tab_node()
         page = self.page
+        self.section("Kontakty")
+        page.locator("summary", has_text="Porządki").click()
         page.get_by_role("button", name="Zaznacz").click()
         # Bez osób i bez własnego przekaźnika
         page.get_by_role("button", name="Usuń zaznaczone (15)").click()
@@ -580,14 +599,15 @@ class BrowserTest(unittest.TestCase):
         """Usłyszane węzły: dodawanie i sprawdzenie trasy automatycznie i ręcznie."""
         self.tab_node()
         page = self.page
+        self.section("Kontakty")
         page.get_by_role("button", name="Usłyszane 6").click()
         rows = page.locator(".people .person")
         self.assertIn("Wieża Północ", rows.nth(1).text_content())
-        page.get_by_label("Kolejność").select_option("near")
+        page.get_by_label("Sortuj").select_option("near")
         self.assertIn("Wieża Północ", rows.first.text_content())
         page.get_by_role("button", name="Szczegóły: Dolina 2").click()
         self.shot("uslyszane")
-        page.get_by_role("button", name="Sprawdź trasę").click()
+        page.locator(".about").get_by_role("button", name="Sprawdź trasę").click()
         self.assertEqual(page.get_by_role("button", name="Automatycznie").get_attribute("aria-pressed"), "true")
         page.get_by_role("button", name="Wybieram sam").click()
         for key in ("bb2200000000", "aa1100000000"):
@@ -606,6 +626,7 @@ class BrowserTest(unittest.TestCase):
         page.get_by_role("button", name="Pokaż na mapie").last.click()
         page.locator("dialog >> text=Dolina 2 (cel)").wait_for()
         page.keyboard.press("Escape")
+        self.section("Kontakty")
         page.get_by_role("button", name="Dodaj: Dolina 2").click()
         page.get_by_role("button", name="Zapisane 27").wait_for()
         self.assertEqual(self.calls("node")[-1]["key"], "cc3300000000")
@@ -614,10 +635,11 @@ class BrowserTest(unittest.TestCase):
         self.open("", 390, 844)
         page = self.page
         page.get_by_role("tab", name="Węzły").click()
+        self.section("Kontakty")
         page.get_by_role("button", name="Usłyszane 6").click()
         page.get_by_role("button", name="Szczegóły: Komin", exact=True).click()
         self.shot("uslyszane_telefon")
-        page.get_by_role("button", name="Sprawdź trasę").click()
+        page.locator(".about").get_by_role("button", name="Sprawdź trasę").click()
         page.get_by_role("button", name="Wybieram sam").click()
         page.get_by_role("button", name="Sprawdź trasę").last.click()
         page.locator("text=Pakiet nie wrócił").wait_for()
@@ -644,6 +666,7 @@ class BrowserTest(unittest.TestCase):
         self.assertGreater(page.locator(".msg.dim").count(), 0)
         self.shot("ukryta_osoba")
         page.get_by_role("button", name="Mój czat").click()
+        self.section("Ukryte")
         page.locator(".prefs .row", has_text="Kominiarz").get_by_role("button").click()
         page.wait_for_timeout(100)
         self.assertEqual(self.calls("prefs")[-1]["prefs"]["hide"], [])
@@ -662,9 +685,10 @@ class BrowserTest(unittest.TestCase):
         page.locator(".person").get_by_role("button", name="Dodaj kontakt").wait_for()
         self.assertEqual(self.calls("contacts_remove")[0]["keys"], ["abcdefabcdef"])
         page.get_by_role("button", name="Mój czat").click()
+        self.section("Ta rozmowa")
         page.get_by_role("button", name="Usuń rozmowę: Kolega").click()
         # Ustawienia nie mogą na siebie zachodzić, także gdy jest ich dużo
-        clash = """() => { const boxes = [...document.querySelector('mesh-radio-chat-panel').shadowRoot.querySelectorAll('.prefs > *')].map((node) => [node.offsetLeft, node.offsetTop, node.offsetLeft + node.offsetWidth, node.offsetTop + Math.max(node.offsetHeight, node.scrollHeight)]);
+        clash = """() => { const boxes = [...document.querySelector('mesh-radio-chat-panel').shadowRoot.querySelectorAll('.prefs .in.on .set > *')].map((node) => [node.offsetLeft, node.offsetTop, node.offsetLeft + node.offsetWidth, node.offsetTop + Math.max(node.offsetHeight, node.scrollHeight)]);
           return boxes.some((a, i) => boxes.some((b, j) => i < j && a[0] < b[2] && b[0] < a[2] && a[1] < b[3] - 1 && b[1] < a[3] - 1)); }"""
         self.assertFalse(page.evaluate(clash))
         self.shot("usun_rozmowe")
@@ -674,6 +698,7 @@ class BrowserTest(unittest.TestCase):
         self.assertEqual(self.calls("forget"), [{"conv": "mc:d:abcdefabcdef"}])
         self.assertEqual(self.item("Kolega").count(), 0)
         page.get_by_role("tab", name="Węzły").click()
+        self.section("Kontakty")
         page.get_by_role("button", name="Szczegóły: Pokój").click()
         page.get_by_role("button", name="Usuń kontakt").click()
         page.get_by_role("button", name="Na pewno usunąć z węzła?").click()
@@ -766,18 +791,22 @@ class BrowserTest(unittest.TestCase):
     def test_relay(self):
         self.tab_relays()
         page = self.page
-        for number in range(3):
-            page.get_by_role("button", name="Odczytaj", exact=False).nth(number).click()
+        for name in ("Stan i polecenia", "Słyszy bezpośrednio", "Przekazywanie"):
+            self.section(name)
+            page.locator(".in.on h3").get_by_role("button").first.click()
             page.locator("text=Gotowe ✓").wait_for()
+        self.shot("przekaznik_przekazywanie")
         page.get_by_label("Wykrywanie pętli").select_option("minimal")
         page.locator("text=Potwierdzone ✓").wait_for()
         self.assertEqual(self.calls("relay")[-1]["name"], "loop.detect")
         slider = page.locator("label", has_text="Przekazuj wiadomości do hopów").locator("input[type=range]").first
         slider.evaluate("(node) => { node.value = 61; node.dispatchEvent(new Event('change')); }")
         page.locator("text=Przekaźnik zapisał inną wartość: 60 (miało być 61).").wait_for()
+        self.section("Regiony")
         page.get_by_label("okolica").check()
         page.locator("text=Gotowe ✓").wait_for()
         self.assertEqual(self.calls("relay")[-1]["value"], "on")
+        self.section("Stan i polecenia")
         page.get_by_role("button", name="Zaloguj ponownie").click()
         page.locator("text=Logowanie się nie udało").wait_for()
         self.shot("przekaznik")
@@ -788,6 +817,7 @@ class BrowserTest(unittest.TestCase):
         tiles = page.locator(".tile")
         self.assertEqual(tiles.locator("b").all_text_contents(), ["Maszt", "Przekaźnik 1", "Szopa"])
         tiles.nth(2).click()
+        self.section("Zegar")
         page.get_by_role("button", name="Ustaw zegar", exact=True).click()
         page.wait_for_timeout(200)
         call = self.calls("relay")[-1]
@@ -797,6 +827,7 @@ class BrowserTest(unittest.TestCase):
         """Zegar: pilnowanie, ustawienie i własny serwer czasu."""
         self.tab_relays()
         page = self.page
+        self.section("Zegar")
         card = page.locator("section.card", has=page.locator("h2:text-is('Zegar')"))
         card.locator("text=Spóźnia się o 3 min").wait_for()
         card.get_by_label("Pilnuj zegara").check()
@@ -818,7 +849,8 @@ class BrowserTest(unittest.TestCase):
         """Spieszy: tylko naprawa, i to po potwierdzeniu."""
         self.tab_relays("spieszy")
         page = self.page
-        page.locator("text=Spieszy o 2 dni").wait_for()
+        self.section("Zegar")
+        page.locator("p >> text=Spieszy o 2 dni").wait_for()
         self.assertEqual(page.get_by_role("button", name="Ustaw zegar").count(), 0)
         page.get_by_role("button", name="Napraw zegar").click()
         page.locator("text=Przez około minutę przekaźnik nie działa").wait_for()
@@ -832,6 +864,7 @@ class BrowserTest(unittest.TestCase):
         """Bez serwera czasu ustawienie wymaga zgody."""
         self.tab_relays("bezczasu")
         page = self.page
+        self.section("Zegar")
         page.locator("text=Serwer czasu nie odpowiada").wait_for()
         page.get_by_role("button", name="Ustaw zegar").click()
         self.assertEqual(self.calls("relay"), [])
@@ -844,6 +877,7 @@ class BrowserTest(unittest.TestCase):
         page = self.page
         page.evaluate("""customElements.define('ha-selector', class extends HTMLElement {
             connectedCallback() { this.style.cssText = 'display:block;height:200px;background:#456'; window.mapa = this; } })""")
+        self.section("Pozycja")
         page.get_by_role("button", name="Wybierz z mapy").click()
         page.wait_for_function("window.mapa")
         self.assertEqual(page.evaluate("mapa.value"), {"latitude": 50.06, "longitude": 19.94})
@@ -900,6 +934,7 @@ class BrowserTest(unittest.TestCase):
         self.assertEqual(found["guess"], ["heltec4", "tracker2", "plain", "plain", "station2", "", ""])
 
         self.page.get_by_role("tab", name="Węzły").click()
+        self.section("Moc i antena")
         self.page.locator("text=Wpisz zysk anteny, a policzę").wait_for()
         self.assertFalse(self.page.get_by_label("Zysk anteny").is_visible())
         self.page.get_by_role("button", name="Podaj antenę i kabel").click()
@@ -923,7 +958,7 @@ class BrowserTest(unittest.TestCase):
         )
         self.page.get_by_role("button", name="Gotowe").click()
         self.page.locator(".brief", has_text="Heltec V4, antena 5 dBi, kabel 6 mZmień").wait_for()
-        self.page.locator("input[type=range]").first.evaluate(
+        self.page.locator(".in.on input[type=range]").first.evaluate(
             "x => { x.value = 22; x.dispatchEvent(new Event('input')); }"
         )
         self.page.locator("b.over", has_text="Limit przekroczony").wait_for()
@@ -932,7 +967,8 @@ class BrowserTest(unittest.TestCase):
     def test_power_of_relay(self):
         self.open()
         self.page.get_by_role("tab", name="Przekaźniki").click()
-        self.page.locator("h3", has_text="Ustawienia przekaźnika").get_by_role("button").click()
+        self.section("Nazwa, moc i pozycja")
+        self.page.locator("h3:visible", has_text="Ustawienia przekaźnika").get_by_role("button").click()
         self.page.locator("text=Wybierz urządzenie i wpisz zysk anteny").wait_for()
         self.page.get_by_role("button", name="Podaj antenę i kabel").click()
         self.page.get_by_label("Urządzenie").select_option("station2")
@@ -1352,6 +1388,7 @@ class BrowserTest(unittest.TestCase):
         self.page.keyboard.press("Escape")
         self.page.locator("nav button", has_text="Przekaźniki").click()
         self.page.locator("button", has_text="Baza").first.click()
+        self.section("Rekordy zasięgu")
         self.page.locator("text=Rekord: 143 km").wait_for()
         self.page.locator("text=Dziś: jeszcze nic").wait_for()
         self.shot("rekordy")
@@ -1415,6 +1452,7 @@ class BrowserTest(unittest.TestCase):
         page, dots = self.page, self.page.locator("nav .todo")
         self.assertEqual(dots.count(), 2)
         page.locator("nav button", has_text="Węzły").click()
+        self.section("Kopia węzła")
         text = page.locator("p.state")
         text.wait_for()
         self.assertIn("nie ma kanału #krakow. Zmiany od tego dnia: moc. Zrób nową.", text.text_content())
@@ -1434,6 +1472,7 @@ class BrowserTest(unittest.TestCase):
         page.locator("p.state", has_text="aktualna").wait_for()
         self.assertEqual(dots.count(), 1)
         page.locator("nav button", has_text="Przekaźniki").click()
+        self.section("Kopia klucza")
         page.locator("text=Nie masz zapisanego klucza prywatnego.").wait_for()
         self.shot("kopia-klucza")
         page.locator("button", has_text="Mam zapisany klucz").click()
@@ -1484,6 +1523,9 @@ class BrowserTest(unittest.TestCase):
         self.page.locator("button", has_text="Ruch w sieci").click()
 
     def card(self, title):
+        """Dział „Ruchu w sieci”, od razu otwarty, jeśli jest na liście."""
+        if self.page.locator(".secs>button:visible", has_text=title).count():
+            self.section(title)
         return self.page.locator(
             "mesh-radio-chat-traffic section.card", has=self.page.locator(f"h2:text-is('{title}')")
         )
@@ -1491,6 +1533,7 @@ class BrowserTest(unittest.TestCase):
     def test_traffic(self):
         """Ruch w sieci: tłok, rankingi, podgląd, wskazówki i powiadomienie."""
         self._traffic()
+        self.page.locator(".secs>button:visible", has_text="Rankingi").wait_for()
         self.card("Czy jest tłok").locator("b:text-is('Spokojnie')").wait_for()
         self.assertEqual(self.card("Czy jest tłok").locator(".hours i").count(), 24)
         self.card("Czy jest tłok").locator("text=Zwykle najspokojniej").wait_for()
@@ -1546,7 +1589,7 @@ class BrowserTest(unittest.TestCase):
         check.locator("text=spieszy o 2 dni").wait_for()
         check.locator("text=spóźnia się o 15 min").wait_for()
         check.locator("text=A4B1").wait_for()
-        self.assertEqual(self.card("Dwa węzły").count(), 0)
+        self.assertFalse(self.card("Dwa węzły").is_visible())
         self.shot("ruch")
         self.card("Czy jest tłok").locator("input.sw").click()
         self.assertEqual(self.calls("settings")[-1], {"settings": {"traffic_notify": True}})
@@ -1554,12 +1597,14 @@ class BrowserTest(unittest.TestCase):
     def test_traffic_two_nodes_and_phone(self):
         """Na telefonie mieści się wszystko, a przy dwóch węzłach jest porównanie."""
         self._traffic("dwa", 390, 844)
+        self.page.locator(".secs>button:visible", has_text="Rankingi").wait_for()
         self.card("Dwa węzły").locator("text=42% wspólnych pakietów").wait_for()
         self.shot("ruch-telefon")
 
     def test_traffic_chart(self):
         """Doba, tydzień i miesiąc na obu wykresach."""
         self._traffic()
+        self.page.locator(".secs>button:visible", has_text="Rankingi").wait_for()
         kinds = self.card("Co zajmuje eter")
         for name, count in (("Doba", 24), ("Miesiąc", 30), ("Tydzień", 7)):
             kinds.get_by_role("button", name=name, exact=True).click()
@@ -1591,6 +1636,7 @@ class BrowserTest(unittest.TestCase):
         card.locator("text=odczytano").wait_for()
         self.assertEqual(self.calls("relay")[-1]["action"], "status")
         self.shot("ruch-przekaznik")
+        self.section("Odtwórz")
         page.locator("button", has_text="Pokaż mapę ruchu").click()
         page.locator("dialog .dot").first.wait_for()
         self.assertEqual(self.calls("traffic_replay")[-1]["key"], "000000000000")
@@ -1602,6 +1648,7 @@ class BrowserTest(unittest.TestCase):
         card.locator("text=Dolina").wait_for()
         self.assertEqual(card.get_by_role("button", name="Odczytaj").count(), 0)
         page.get_by_role("button", name="Cała sieć").click()
+        page.locator(".secs>button:visible", has_text="Rankingi").wait_for()
         self.card("Rankingi").wait_for()
 
     def test_traffic_for_admins(self):
@@ -1609,6 +1656,8 @@ class BrowserTest(unittest.TestCase):
         self._traffic()
         page = self.page
         page.evaluate("Object.defineProperty(navigator, 'clipboard', { value: undefined })")
+        page.locator(".secs>button:visible", has_text="Rankingi").wait_for()
+        self.card("Dla opiekunów przekaźników")
         page.get_by_role("button", name="Kopiuj raport dla adminów").click()
         report = page.get_by_label("Kopiuj raport dla adminów").last.input_value()
         for text in (
@@ -1640,6 +1689,8 @@ class BrowserTest(unittest.TestCase):
     def test_traffic_replay(self):
         """Odtwarzanie godziny na mapie."""
         self._traffic()
+        self.page.locator(".secs>button:visible", has_text="Rankingi").wait_for()
+        self.section("Odtwórz")
         self.page.locator("button", has_text="Pokaż mapę ruchu").click()
         self.page.locator("dialog .dot").nth(1).wait_for()
         bar = self.page.locator("dialog input[type=range]")
@@ -1724,12 +1775,17 @@ class BrowserTest(unittest.TestCase):
         self.open()
         self.page.locator("nav button", has_text="Przekaźniki").click()
         self.page.locator("button", has_text="Baza").first.click()
+        self.section("Czujka")
         self.page.locator("text=Nic jeszcze nie pilnujesz").wait_for()
+        self.section("Lista przekaźników")
         self.page.locator(".entry:not(.best)", has_text="Komin").get_by_role("button", name="Pilnuj").click()
+        self.section("Czujka")
         self.page.locator(".entry.best .error", has_text="milczy").wait_for()
         self.assertEqual(self.calls("settings")[-1], {"settings": {"watch": {"bb2200000000": 26}}})
         # Każdy ma własny czas, a „Dobierz” ustawia podpowiedziany
+        self.section("Lista przekaźników")
         self.page.locator(".entry:not(.best)", has_text="Wieża Północ").get_by_role("button", name="Pilnuj").click()
+        self.section("Czujka")
         self.page.locator("text=Po kilku dniach nasłuchu").wait_for()
         self.page.locator("text=Słychać go średnio co 9 godz., najdłuższa przerwa 31 godz.").wait_for()
         self.shot("czujka_czas")
@@ -1744,6 +1800,7 @@ class BrowserTest(unittest.TestCase):
         self.page.locator("text=Nic jeszcze nie pilnujesz").wait_for()
         self.page.locator("nav button", has_text="Węzły").click()
         self.page.locator("text=Aplikacja MeshCore może działać obok czatu").wait_for()
+        self.section("Próba zasięgu")
         self.page.get_by_label("Nazwa ustawienia").fill("maszt 7 m")
         self.assertEqual(self.page.locator("mesh-radio-chat-trial option", has_text="Public").count(), 0)
         self.page.get_by_role("button", name="Zacznij próbę").click()

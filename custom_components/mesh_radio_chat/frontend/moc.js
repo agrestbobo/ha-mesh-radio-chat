@@ -74,7 +74,7 @@ export const highest = (setup, band, max) => {
 
 const MORE = ["amp", "amp_max", "filter", "plugs"];
 
-export const powerBox = ({ client, id, model, radio, tx, max = 22 }) => {
+export const powerBox = ({ client, id, model, radio, tx, max = 22, told = () => {} }) => {
   const setup = { device: guessDevice(model), boost: "", gain: "", unit: "dbi", cable: "", metres: "", loss: "", amp: "", amp_max: "", filter: "", plugs: "", ...client.state.settings?.antennas?.[id] };
   const band = bandFor(radio, client.hass.config?.country);
   const one = (value) => W.decimal(Math.round(value * 10) / 10);
@@ -90,6 +90,7 @@ export const powerBox = ({ client, id, model, radio, tx, max = 22 }) => {
     brief.textContent = given ? [DEVICES[setup.device].name, `${t("erpAntenna")} ${one(number(setup.gain))} ${setup.unit === "dbd" ? "dBd" : "dBi"}`, cable && `${t("erpCableShort")} ${cable}`].filter(Boolean).join(", ") : "";
     brief.hidden = !given;
     edit.textContent = t(!fields.hidden ? "erpDone" : given ? "erpEdit" : "erpGive");
+    if (now === tx) told({ known: !!(found && band), over: !!(found && band && found.erp > toDbm(band.mw) + 0.005) });
     if (!found) { result.replaceChildren(el("span", { class: "muted" }, t(setup.device ? "erpNeed" : "erpDevice"))); steps.textContent = ""; return; }
     const over = band && found.erp > toDbm(band.mw) + 0.005;
     const parts = [el("b", { class: over ? "over" : "" }, `${t("erp")}: ${one(found.erp)} dBm ERP (${mw(toMw(found.erp))} mW)`)];

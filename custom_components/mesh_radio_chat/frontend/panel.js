@@ -28,12 +28,12 @@ section.talk{flex:1;min-width:0;display:flex;flex-direction:column;min-height:0}
 .top{display:flex;align-items:center;gap:8px;width:100%}.top b{font-weight:500;overflow-wrap:anywhere}.unread .top b{font-weight:700}.top time{margin-left:auto;font-size:13px;color:var(--secondary-text-color);flex:none}.alarm .top time{color:inherit}
 .preview{font-size:14px;line-height:1.4;color:var(--secondary-text-color);overflow-wrap:anywhere}.alarm .preview{color:inherit}
 .center{margin:auto;padding:24px;max-width:420px;text-align:center;line-height:1.5}
-.prefs{padding:12px 16px;border-bottom:1px solid var(--divider-color);background:var(--ha-card-background,var(--card-background-color));display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:4px 32px;grid-auto-rows:max-content;align-items:start;overflow-y:auto;max-height:60vh}
+.prefs{padding:12px 16px;border-bottom:1px solid var(--divider-color);background:var(--ha-card-background,var(--card-background-color));overflow-y:auto;max-height:70vh}.prefs .set{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:6px 32px;align-items:start}.prefs>.foot{display:flex;justify-content:flex-end;padding-top:12px}${W.PARTS_CSS}
 .stack{display:flex;flex-direction:column;gap:4px;padding:6px 0}.pair{display:flex;gap:6px}select.field{width:auto}
 input[type=color]{width:52px;height:36px;padding:3px;border:1px solid var(--divider-color);border-radius:8px;background:none;cursor:pointer}
 .menu{display:none}.narrow .menu{display:block}.narrow aside{width:100%;border:0}.narrow .talk{display:none}.narrow.open aside{display:none}.narrow.open .talk{display:flex}.back{display:none}.narrow .back{display:block}
 .narrow nav{order:9;flex:0 0 100%}.narrow nav{overflow-x:auto}.narrow nav button{flex:1 0 auto;padding:0 10px}.narrow h1{flex:1}.narrow.open header{display:none}
-.help{flex:none}.narrow .help{padding:0 12px}.scroll:has(.man){padding:0}
+.own{border:2px solid var(--primary-color);flex:none}.own[aria-pressed=true]{background:var(--primary-color);color:var(--mrc-on-primary,var(--text-primary-color,#fff))}.help{flex:none}.narrow .help{padding:0 12px}.scroll:has(.man){padding:0}
 .root{display:contents}
 :host([embed]){height:100%;background:none}:host([embed]) header,:host([embed]) .few{display:none}`;
 
@@ -173,7 +173,7 @@ class Panel extends HTMLElement {
     this._people = el("div", { class: "items", hidden: true });
     this._name = el("h2");
     this._kind = el("span", { class: "muted" });
-    this._mine = el("button", { class: "b", type: "button", "aria-pressed": "false", onclick: () => { this._prefs.hidden = !this._prefs.hidden; this._mine.setAttribute("aria-pressed", String(!this._prefs.hidden)); this._drawPrefs(); } }, t("mine"));
+    this._mine = el("button", { class: "b own", type: "button", "aria-pressed": "false", onclick: () => { this._prefs.hidden = !this._prefs.hidden; this._mine.setAttribute("aria-pressed", String(!this._prefs.hidden)); this._drawPrefs(); } }, t("mine"));
     this._prefs = el("div", { class: "prefs", hidden: true });
     this._talk = document.createElement("mesh-radio-chat-conversation");
     this._pick = el("div", { class: "center muted" });
@@ -496,26 +496,41 @@ class Panel extends HTMLElement {
       return W.toHex(values);
     };
     const hidden = state.convs.filter((item) => W.modeOf(prefs, item) === "hidden");
-    this._prefs.replaceChildren(...[
+    const box = (...rows) => el("div", { class: "set" }, rows.filter(Boolean));
+    const items = [["look", t("ndLook"), box(
       el("label", { class: "stack" }, size, el("input", { type: "range", min: 14, max: 24, value: prefs.size, oninput: (ev) => { size.textContent = `${t("size")}: ${ev.target.value} px`; }, onchange: (ev) => save({ size: Number(ev.target.value) }) })),
-      toggle("details", "showDetails"), toggle("distance", "showDistance", "showDistanceHelp"), toggle("signal", "showSignal", "showSignalHelp"), toggle("collapse", "collapse", "collapseHelp"), toggle("enter", "enterSend", "enterHelp"),
-      choice(t("startFilter"), prefs.filter, ["all", "new", "private"].map((id) => [id, t(id)]), (filter) => save({ filter })),
-      el("label", { class: "stack" }, el("span", {}, t("badge")), el("select", { class: "field", onchange: (ev) => save({ badge: ev.target.value }) }, ["all", "important", "private", "off"].map((id) => el("option", { value: id, selected: id === prefs.badge }, t(`b_${id}`)))), el("span", { class: "muted" }, t("badgeHelp"))),
-      conv && !this._client.extra.has(conv.id) && el("div", { class: "stack" }, choice(`${conv.name}: ${t("thisChat")}`, W.modeOf(prefs, conv), ["normal", "muted", "hidden"].map((id) => [id, t(id)]), (mode) => save({ modes: { ...prefs.modes, [conv.id]: mode } })), el("span", { class: "muted" }, t("modeHelp"))),
-      conv && !this._client.extra.has(conv.id) && el("div", { class: "row" }, el("span", {}, `${conv.name}: ${t("place")}`), arrows(move)),
-      conv?.public && el("label", { class: "row" }, el("span", {}, `${conv.name}: ${t("inTest")}`), el("input", { type: "checkbox", class: "sw", checked: group === "test", onchange: (ev) => save({ test: ev.target.checked ? [...prefs.test, conv.id] : prefs.test.filter((id) => id !== conv.id) }) })),
-      el("div", { class: "stack" }, el("span", {}, t("groups")), prefs.groups.map((id) => el("div", { class: "row" }, el("span", {}, t(`g_${id}`)), arrows((step) => moveGroup(id, step)))), el("span", { class: "muted" }, t("dragHelp"))),
-      ...(state.phone ? [["direct", "nDirect", state.user.admin], ["mention", "nMention", true], ["alarm", "nAlarm", state.convs.some((item) => item.name === state.alarm.channel)], ["offline", "nOffline", state.user.admin], ["failed", "nFailed", state.user.admin]]
-        .filter(([, , on]) => on).map(([key, label]) => el("label", { class: "row" }, el("span", {}, t(label)), el("input", { type: "checkbox", class: "sw", checked: prefs.notify[key] ?? true, onchange: (ev) => save({ notify: { ...prefs.notify, [key]: ev.target.checked } }) }))) : [el("p", { class: "muted stack" }, t("nNone"))]),
-      state.phone && conv && !conv.private && el("label", { class: "row" }, el("span", {}, `${t("nChannel")}: ${conv.name}`), el("input", { type: "checkbox", class: "sw", checked: prefs.notify.convs[conv.id] ?? !conv.public, onchange: (ev) => save({ notify: { ...prefs.notify, convs: { ...prefs.notify.convs, [conv.id]: ev.target.checked } } }) })),
+      toggle("details", "showDetails"), toggle("distance", "showDistance", "showDistanceHelp"), toggle("signal", "showSignal", "showSignalHelp"),
       ...["mine", "other", "new", "alarm"].map((key) => el("label", { class: "row" }, el("span", {}, `${t("color")}: ${t(`c_${key}`)}`), el("input", { type: "color", value: shown(key), onchange: (ev) => save({ colors: { ...prefs.colors, [key]: ev.target.value } }) }))),
       Object.keys(prefs.colors).length > 0 && el("button", { class: "b", type: "button", onclick: () => save({ colors: {} }) }, t("themeColors")),
       el("label", { class: "stack" }, el("span", {}, t("myIcons")), el("input", { class: "field", value: prefs.icons, maxLength: 300, placeholder: "📻 🏡 🎣", onchange: (ev) => save({ icons: ev.target.value }) })),
+    )], ["list", t("ndList"), box(
+      toggle("collapse", "collapse", "collapseHelp"), toggle("enter", "enterSend", "enterHelp"),
+      choice(t("startFilter"), prefs.filter, ["all", "new", "private"].map((id) => [id, t(id)]), (filter) => save({ filter })),
+      el("label", { class: "stack" }, el("span", {}, t("badge")), el("select", { class: "field", onchange: (ev) => save({ badge: ev.target.value }) }, ["all", "important", "private", "off"].map((id) => el("option", { value: id, selected: id === prefs.badge }, t(`b_${id}`)))), el("span", { class: "muted" }, t("badgeHelp"))),
+      el("div", { class: "stack" }, el("span", {}, t("groups")), prefs.groups.map((id) => el("div", { class: "row" }, el("span", {}, t(`g_${id}`)), arrows((step) => moveGroup(id, step)))), el("span", { class: "muted" }, t("dragHelp"))),
+    )], ["notify", t("ndNotify"), box(
+      ...(state.phone ? [["direct", "nDirect", state.user.admin], ["mention", "nMention", true], ["alarm", "nAlarm", state.convs.some((item) => item.name === state.alarm.channel)], ["offline", "nOffline", state.user.admin], ["failed", "nFailed", state.user.admin]]
+        .filter(([, , on]) => on).map(([key, label]) => el("label", { class: "row" }, el("span", {}, t(label)), el("input", { type: "checkbox", class: "sw", checked: prefs.notify[key] ?? true, onchange: (ev) => save({ notify: { ...prefs.notify, [key]: ev.target.checked } }) }))) : [el("p", { class: "muted stack" }, t("nNone"))]),
+      state.phone && conv && !conv.private && el("label", { class: "row" }, el("span", {}, `${t("nChannel")}: ${conv.name}`), el("input", { type: "checkbox", class: "sw", checked: prefs.notify.convs[conv.id] ?? !conv.public, onchange: (ev) => save({ notify: { ...prefs.notify, convs: { ...prefs.notify.convs, [conv.id]: ev.target.checked } } }) })),
+    )]];
+    if (conv && !this._client.extra.has(conv.id)) items.push(["talk", t("thisChat")[0].toUpperCase() + t("thisChat").slice(1), box(
+      el("div", { class: "stack" }, choice(`${conv.name}: ${t("thisChat")}`, W.modeOf(prefs, conv), ["normal", "muted", "hidden"].map((id) => [id, t(id)]), (mode) => save({ modes: { ...prefs.modes, [conv.id]: mode } })), el("span", { class: "muted" }, t("modeHelp"))),
+      el("div", { class: "row" }, el("span", {}, `${conv.name}: ${t("place")}`), arrows(move)),
+      conv?.public && el("label", { class: "row" }, el("span", {}, `${conv.name}: ${t("inTest")}`), el("input", { type: "checkbox", class: "sw", checked: group === "test", onchange: (ev) => save({ test: ev.target.checked ? [...prefs.test, conv.id] : prefs.test.filter((id) => id !== conv.id) }) })),
+      conv?.private && state.user.admin && el("div", { class: "stack" }, this._forget(conv), el("span", { class: "muted" }, t("cdChatHelp"))),
+    )]);
+    if (hidden.length || prefs.hide?.length) items.push(["put", t("ndPut"), box(
       prefs.hide?.length > 0 && el("div", { class: "stack" }, el("span", {}, t("hiddenPeople")), prefs.hide.map((name) => el("div", { class: "row" }, el("span", {}, name), el("button", { class: "chip", type: "button", onclick: () => save({ hide: prefs.hide.filter((item) => item !== name) }) }, t("show"))))),
       hidden.length > 0 && el("div", { class: "stack" }, el("span", {}, t("hiddenChats")), hidden.map((item) => el("div", { class: "row" }, el("span", {}, item.name), el("button", { class: "chip", type: "button", onclick: () => save({ modes: { ...prefs.modes, [item.id]: "normal" } }) }, t("show"))))),
-      conv?.private && state.user.admin && el("div", { class: "stack" }, this._forget(conv), el("span", { class: "muted" }, t("cdChatHelp"))),
-      el("button", { class: "b", type: "button", onclick: () => this._mine.click() }, t("close")),
-    ].filter(Boolean));
+    )]);
+    const list = W.parts("mine", items);
+    list.status("look", `${prefs.size} px`);
+    list.status("notify", state.phone ? "" : t("off"));
+    if (items.some(([id]) => id === "talk")) list.status("talk", conv.name);
+    if (items.some(([id]) => id === "put")) list.status("put", String(hidden.length + (prefs.hide?.length || 0)));
+    const top = this._prefs.scrollTop;
+    this._prefs.replaceChildren(list.root, el("div", { class: "foot" }, el("button", { class: "b", type: "button", onclick: () => this._mine.click() }, t("close"))));
+    this._prefs.scrollTop = top;
   }
 }
 if (!customElements.get("mesh-radio-chat-panel")) customElements.define("mesh-radio-chat-panel", Panel);

@@ -178,7 +178,7 @@ Deletes the person from the node’s list. You cannot write to them privately un
 # My chat {#mine}
 > look and notifications, only for you
 
-The button in the top right corner of a conversation. These settings change the chat only for your account, on all your devices.
+The framed button in the top right corner of a conversation. These are settings of the whole chat, only for your account, on all your devices. The exceptions are the “This conversation” section and one notification: they are about the open channel, shown by name.
 
 ## Look
 
@@ -224,24 +224,6 @@ Which list filter is on when the chat opens.
 
 What to count next to “Radio chat”: everything not muted, private and alarm, private only, or nothing.
 
-### This conversation: normal, muted, hidden
-
-- **Normal:** counts as new.
-- **Muted:** at the end of the list, not counted.
-- **Hidden:** disappears from the list. Bring it back in “Hidden conversations → Show”. A hidden alarm channel still appears when a message arrives.
-
-### Place on the list, up and down
-
-Moves a conversation or a whole group. Like dragging, but works on a phone too.
-
-### In the test group
-
-Moves a public channel to the “Test” group, folded at start.
-
-### Hidden conversations and Hidden people
-
-What you have put away. **Show** brings it back.
-
 ## Phone notifications
 
 Visible once an administrator assigned you a phone. You can reply or mark as read straight from the notification.
@@ -266,7 +248,17 @@ Separately for the open channel. Private channels notify from the start, public 
 
 When the node stops working, and about your messages that could not be sent.
 
-## Deleting
+## This conversation
+
+### Normal, muted, hidden
+
+- **Normal:** counts as new.
+- **Muted:** at the end of the list, not counted.
+- **Hidden:** disappears from the list. Bring it back in “Hidden conversations → Show”. A hidden alarm channel still appears when a message arrives.
+
+### Place on the list, up and down
+
+Moves a conversation on the list. Like dragging, but works on a phone too. Move whole groups in “List and counters”.
 
 ### Delete the conversation {admin}
 
@@ -274,6 +266,14 @@ Visible in an open private conversation. Deletes its whole history from Home Ass
 
 :: Who sees it: it disappears for all accounts
 :: Undo: not possible
+
+### In the test group
+
+Moves a public channel to the “Test” group, folded at start.
+
+## Hidden conversations and Hidden people
+
+This section appears once you hide something. **Show** brings it back.
 
 # Bot {#bot} {admin}
 > rules, modes, safety
@@ -351,43 +351,15 @@ Protects from two bots answering each other forever. The bot also skips messages
 What the bot did or did not do, and why. Filter by rule and result, or click “Whole log of this rule” in a rule. Clearing removes the entries, but rule limits still count.
 
 # Nodes {#node} {admin}
-> my node, contacts, route, range test
+> state, contacts, route, power, backup
 
-## Node backup
-
-### Remind me about the backup
-
-Turns off the reminder and the red dot next to the tab name.
-
-### I made a backup today
-
-Saves the date of the backup you made in the MeshCore app. The chat does not make it. From then on it watches for changes, e.g. a new channel.
-
-## My node
+## State and name
 
 ### Name
 
 Changes the name others see. Entities in Home Assistant keep the old one.
 
 :: Who sees it: the whole network, after the next advert
-
-### Power and antenna
-
-The slider sets the transmit power on the node. Below, the chat works out the radiated power with your antenna and whether it is within the limit. **Enter antenna and cable** opens the fields for it, and **Set power to at most** sets the allowed value.
-
-### Save position, Pick on the map, Use the Home Assistant position
-
-The node’s position. “Pick on the map” and “Use the Home Assistant position” only fill in the fields; “Save position” saves them. Distances in the chat depend on it.
-
-### Include the position in adverts
-
-On: everyone in the network sees the node on the map. Off: the position stays on the node and the chat shows no distances, because they could reveal it.
-
-### Add heard contacts automatically
-
-- **All:** the node saves everyone it hears.
-- **People only:** the list does not fill up with repeaters; their names still show in routes.
-- **None:** you add them yourself, and removed ones do not return.
 
 ### Set clock
 
@@ -403,19 +375,15 @@ Announces your node. Once in a while is enough.
 
 Restarts the node. For a dozen seconds the chat is disconnected and messages from that time may be lost.
 
-### Notify about a missing node after
-
-How many minutes to wait before the phone is told the node is not working.
-
-## Signal strength
-
-SNR chart of the most often heard repeaters for 24 hours, 3 or 7 days. Higher is better. Good for comparing an antenna or a place.
-
 ## Contacts
 
 ### Saved and Heard
 
 “Saved” are in the node’s memory. “Heard” were only heard on the air. Filters and sorting apply to the open list.
+
+### Sort
+
+Heard most recently, heard longest ago, by name or nearest. Each of the two lists keeps its own order.
 
 ### Add
 
@@ -425,9 +393,9 @@ Saves a heard one on the node.
 
 Shows the key and buttons: “Check the route” for a repeater, “Show on the map” if it gives a position, and “Remove the contact” for a saved one.
 
-### Not heard for and Select
+### Tidy up: Not heard for and Select
 
-Selects repeaters and other devices not heard for the chosen time. People are not selected, and repeaters added in MeshCore cannot be.
+Unfolds below the saved list. Selects repeaters and other devices not heard for the chosen time. People are not selected, and repeaters added in MeshCore cannot be.
 
 ### Remove selected
 
@@ -435,9 +403,19 @@ Deletes the chosen contacts from the node, after confirmation. Conversation hist
 
 :: Undo: add again once the node hears them
 
+### Add heard contacts automatically
+
+- **All:** the node saves everyone it hears.
+- **People only:** the list does not fill up with repeaters; their names still show in routes.
+- **None:** you add them yourself, and removed ones do not return.
+
+## Signal strength
+
+SNR chart of the most often heard repeaters for 24 hours, 3 or 7 days. Higher is better. Good for comparing an antenna or a place.
+
 ## Check the route
 
-Sends a packet that goes to a repeater and returns the same way. You see SNR for every leg and which is weakest. SNR is reported by whoever received it.
+Choose a repeater from the list or click “Check the route” next to it in Contacts. A packet goes there and returns the same way. You see SNR for every leg and which is weakest. SNR is reported by whoever received it.
 
 :: Transmits: yes, at most once every 30 seconds
 
@@ -470,12 +448,40 @@ Sends a few short messages on the chosen channel and counts which repeaters repe
 
 Ends the test. The result so far stays.
 
+## Power and antenna
+
+The slider sets the transmit power on the node. Below, the chat works out the radiated power with your antenna and whether it is within the limit. **Enter antenna and cable** opens the fields for it, and **Set power to at most** sets the allowed value.
+
+## Position
+
+### Save position, Pick on the map, Use the Home Assistant position
+
+The node’s position. “Pick on the map” and “Use the Home Assistant position” only fill in the fields; “Save position” saves them. Distances in the chat depend on it.
+
+### Include the position in adverts
+
+On: everyone in the network sees the node on the map. Off: the position stays on the node and the chat shows no distances, because they could reveal it.
+
+## Node backup
+
+### Remind me about the backup
+
+Turns off the reminder and the red dot next to the tab name.
+
+### I made a backup today
+
+Saves the date of the backup you made in the MeshCore app. The chat does not make it. From then on it watches for changes, e.g. a new channel.
+
+## Missing node notification
+
+How many minutes to wait before the phone is told the node is not working.
+
 # Repeaters {#relays} {admin}
 > managing, base and map, network traffic
 
 ## My repeaters
 
-Only those you add in the MeshCore integration with “Add Repeater Station”. The password stays there; the chat does not know it.
+Repeaters you manage. Only those you add in the MeshCore integration with “Add Repeater Station”. The password stays there; the chat does not know it.
 
 ### Read and Read again
 
@@ -483,7 +489,7 @@ Asks the repeater for its state, neighbours or settings. Each setting is a separ
 
 :: Transmits: yes
 
-### Repeater settings
+### Name, power and position, and Forwarding and adverts
 
 Name, power, position, forwarding, adverts, hop limits, route hash and loop detection. After each change the chat reads the value back and only then says “Confirmed”.
 

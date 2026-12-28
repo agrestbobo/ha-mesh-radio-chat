@@ -178,7 +178,7 @@ Kasuje osobę z listy w węźle. Nie napiszesz do niej prywatnie, dopóki jej zn
 # Mój czat {#mine}
 > wygląd i powiadomienia, tylko u Ciebie
 
-Przycisk w prawym górnym rogu rozmowy. Te ustawienia zmieniają czat tylko na Twoim koncie, na wszystkich Twoich urządzeniach.
+Przycisk w ramce, w prawym górnym rogu rozmowy. To ustawienia całego czatu, tylko na Twoim koncie, na wszystkich Twoich urządzeniach. Wyjątkiem jest dział „Ta rozmowa” i jedno powiadomienie: dotyczą otwartego kanału, podanego z nazwy.
 
 ## Wygląd
 
@@ -224,24 +224,6 @@ Który filtr listy jest włączony po otwarciu czatu.
 
 Co liczyć przy nazwie „Czat radiowy”: wszystko, co nie jest wyciszone, tylko prywatne i alarmowe, tylko prywatne albo nic.
 
-### Ta rozmowa: zwykły, wyciszony, ukryty
-
-- **Zwykły:** liczy się do nowych.
-- **Wyciszony:** jest na końcu listy i nie liczy się do nowych.
-- **Ukryty:** znika z listy. Wróci przez „Ukryte rozmowy → Pokaż”. Ukryty kanał alarmowy pokaże się mimo to, gdy przyjdzie na nim wiadomość.
-
-### Miejsce na liście, wyżej i niżej
-
-Przesuwa rozmowę albo całą grupę na liście. Działa jak przeciąganie, ale także na telefonie.
-
-### W grupie testowych
-
-Przenosi kanał publiczny do grupy „Testowe”, na start zwiniętej.
-
-### Ukryte rozmowy i Ukryte osoby
-
-Listy tego, co schowałeś. **Pokaż** przywraca.
-
 ## Powiadomienia na telefon
 
 Widać je, gdy administrator przypisał Ci telefon. Z powiadomienia możesz od razu odpisać albo oznaczyć wiadomość jako przeczytaną.
@@ -266,7 +248,17 @@ Osobno dla otwartego kanału. Kanały prywatne powiadamiają od razu, publiczne 
 
 O tym, że węzeł przestał działać, i o Twoich wiadomościach, których nie udało się wysłać.
 
-## Usuwanie
+## Ta rozmowa
+
+### Zwykły, wyciszony, ukryty
+
+- **Zwykły:** liczy się do nowych.
+- **Wyciszony:** jest na końcu listy i nie liczy się do nowych.
+- **Ukryty:** znika z listy. Wróci przez „Ukryte rozmowy → Pokaż”. Ukryty kanał alarmowy pokaże się mimo to, gdy przyjdzie na nim wiadomość.
+
+### Miejsce na liście, wyżej i niżej
+
+Przesuwa rozmowę na liście. Działa jak przeciąganie, ale także na telefonie. Całe grupy przesuniesz w dziale „Lista i liczniki”.
 
 ### Usuń rozmowę {admin}
 
@@ -274,6 +266,14 @@ Widać przy otwartej rozmowie prywatnej. Kasuje całą jej historię z Home Assi
 
 :: Kto zobaczy: znika dla wszystkich kont
 :: Cofnięcie: nie da się
+
+### W grupie testowych
+
+Przenosi kanał publiczny do grupy „Testowe”, na start zwiniętej.
+
+## Ukryte rozmowy i Ukryte osoby
+
+Dział pojawia się, gdy coś schowasz. **Pokaż** przywraca.
 
 # Bot {#bot} {admin}
 > reguły, tryby, bezpieczeństwo
@@ -351,43 +351,15 @@ Chroni przed dwoma botami, które odpowiadałyby sobie bez końca. Bot pomija te
 Co bot zrobił, a czego nie i dlaczego. Filtrujesz według reguły i wyniku, a „Cały dziennik tej reguły” w regule otwiera go od razu przefiltrowany. Wyczyszczenie usuwa wpisy, ale limity reguł liczą się dalej.
 
 # Węzły {#node} {admin}
-> mój węzeł, kontakty, trasa, próba zasięgu
+> stan, kontakty, trasa, moc, kopia
 
-## Kopia węzła
-
-### Przypominaj o kopii
-
-Wyłącza przypomnienie i czerwoną kropkę przy nazwie zakładki.
-
-### Zrobiłem kopię dzisiaj
-
-Zapisuje datę kopii, którą zrobiłeś w aplikacji MeshCore. Sam czat kopii nie robi. Od tej daty pilnuje, czy coś się zmieniło, np. doszedł kanał.
-
-## Mój węzeł
+## Stan i nazwa
 
 ### Nazwa
 
 Zmienia nazwę, pod którą widzą Cię inni. Encje w Home Assistancie zachowają starą.
 
 :: Kto zobaczy: cała sieć, po następnym ogłoszeniu
-
-### Moc i antena
-
-Suwak „Moc nadawania” ustawia moc w węźle. Pod suwakiem czat liczy moc promieniowaną z anteną i mówi, czy mieści się w limicie. **Podaj antenę i kabel** otwiera pola do tego rachunku, a **Ustaw moc najwyżej na** ustawia dopuszczalną wartość.
-
-### Zapisz pozycję, Wybierz z mapy, Wstaw z Home Assistanta
-
-Położenie węzła. „Wybierz z mapy” i „Wstaw z Home Assistanta” tylko wypełniają pola, a zapisuje dopiero „Zapisz pozycję”. Od pozycji zależą odległości w czacie.
-
-### Podawaj pozycję w advertach
-
-Włączone: każdy w sieci zobaczy na mapie, gdzie jest węzeł. Wyłączone: pozycja zostaje w węźle, a czat nie pokaże odległości, bo mogłyby ją zdradzić.
-
-### Dodawaj usłyszane kontakty same
-
-- **Wszystkie:** węzeł zapisuje każdego, kogo usłyszy.
-- **Tylko osoby:** lista nie zapełnia się przekaźnikami, a ich nazwy w trasach dalej widać.
-- **Żadnych:** dodajesz ręcznie, a usunięci nie wracają sami.
 
 ### Ustaw zegar
 
@@ -403,19 +375,15 @@ Ogłasza Twój węzeł w sieci. Wystarczy raz na jakiś czas.
 
 Uruchamia węzeł ponownie. Przez kilkanaście sekund czat jest niepołączony, a wiadomości z tego czasu mogą przepaść.
 
-### Powiadom o braku węzła po
-
-Ile minut czekać, zanim telefon dostanie wiadomość, że węzeł nie działa.
-
-## Siła odbioru
-
-Wykres SNR najczęściej słyszanych przekaźników z 24 godzin, 3 albo 7 dni. Im wyżej, tym lepiej. Dobre do porównania anteny lub miejsca.
-
 ## Kontakty
 
 ### Zapisane i Usłyszane
 
 „Zapisane” są w pamięci węzła. „Usłyszane” węzeł tylko słyszał w eterze. Filtry i kolejność dotyczą otwartej listy.
+
+### Sortuj
+
+Ostatnio słyszane, najdawniej słyszane, według nazwy albo najbliższe. Każda z dwóch list pamięta swoją kolejność.
 
 ### Dodaj
 
@@ -425,9 +393,9 @@ Zapisuje usłyszanego w węźle.
 
 Pokazuje klucz i przyciski: „Sprawdź trasę” przy przekaźniku, „Pokaż na mapie”, gdy podaje położenie, i „Usuń kontakt” przy zapisanym.
 
-### Niesłyszane od i Zaznacz
+### Porządki: Niesłyszane od i Zaznacz
 
-Zaznacza przekaźniki i inne urządzenia, których nie słychać od wybranego czasu. Osób nie zaznacza, a przekaźników dodanych w MeshCore nie da się wybrać.
+Rozwija się pod listą zapisanych. Zaznacza przekaźniki i inne urządzenia, których nie słychać od wybranego czasu. Osób nie zaznacza, a przekaźników dodanych w MeshCore nie da się wybrać.
 
 ### Usuń zaznaczone
 
@@ -435,9 +403,19 @@ Kasuje wybrane kontakty z węzła, po potwierdzeniu. Historia rozmów zostaje.
 
 :: Cofnięcie: dodaj ponownie, gdy węzeł ich usłyszy
 
+### Dodawaj usłyszane kontakty same
+
+- **Wszystkie:** węzeł zapisuje każdego, kogo usłyszy.
+- **Tylko osoby:** lista nie zapełnia się przekaźnikami, a ich nazwy w trasach dalej widać.
+- **Żadnych:** dodajesz ręcznie, a usunięci nie wracają sami.
+
+## Siła odbioru
+
+Wykres SNR najczęściej słyszanych przekaźników z 24 godzin, 3 albo 7 dni. Im wyżej, tym lepiej. Dobre do porównania anteny lub miejsca.
+
 ## Sprawdź trasę
 
-Wysyła pakiet, który idzie do przekaźnika i wraca tą samą drogą. Widać SNR każdego odcinka i najsłabszy z nich. SNR podaje ten, kto odebrał.
+Wybierz przekaźnik z listy albo kliknij „Sprawdź trasę” przy nim w Kontaktach. Pakiet idzie do niego i wraca tą samą drogą. Widać SNR każdego odcinka i najsłabszy z nich. SNR podaje ten, kto odebrał.
 
 :: Nadaje w radiu: tak, najwyżej raz na 30 sekund
 
@@ -470,12 +448,40 @@ Wysyła kilka krótkich wiadomości na wybrany kanał i liczy, które przekaźni
 
 Zatrzymuje próbę. Wynik do tej chwili zostaje.
 
+## Moc i antena
+
+Suwak „Moc nadawania” ustawia moc w węźle. Pod suwakiem czat liczy moc promieniowaną z anteną i mówi, czy mieści się w limicie. **Podaj antenę i kabel** otwiera pola do tego rachunku, a **Ustaw moc najwyżej na** ustawia dopuszczalną wartość.
+
+## Pozycja
+
+### Zapisz pozycję, Wybierz z mapy, Wstaw z Home Assistanta
+
+Położenie węzła. „Wybierz z mapy” i „Wstaw z Home Assistanta” tylko wypełniają pola, a zapisuje dopiero „Zapisz pozycję”. Od pozycji zależą odległości w czacie.
+
+### Podawaj pozycję w advertach
+
+Włączone: każdy w sieci zobaczy na mapie, gdzie jest węzeł. Wyłączone: pozycja zostaje w węźle, a czat nie pokaże odległości, bo mogłyby ją zdradzić.
+
+## Kopia węzła
+
+### Przypominaj o kopii
+
+Wyłącza przypomnienie i czerwoną kropkę przy nazwie zakładki.
+
+### Zrobiłem kopię dzisiaj
+
+Zapisuje datę kopii, którą zrobiłeś w aplikacji MeshCore. Sam czat kopii nie robi. Od tej daty pilnuje, czy coś się zmieniło, np. doszedł kanał.
+
+## Powiadomienie o braku węzła
+
+Ile minut czekać, zanim telefon dostanie wiadomość, że węzeł nie działa.
+
 # Przekaźniki {#relays} {admin}
 > zarządzanie, baza i mapa, ruch w sieci
 
 ## Moje przekaźniki
 
-Tylko te, które dodasz w integracji MeshCore przez „Add Repeater Station”. Hasło zostaje tam, czat go nie zna.
+Przekaźniki, którymi zarządzasz. Tylko te, które dodasz w integracji MeshCore przez „Add Repeater Station”. Hasło zostaje tam, czat go nie zna.
 
 ### Odczytaj i Odczytaj ponownie
 
@@ -483,7 +489,7 @@ Pyta przekaźnik o stan, sąsiadów albo ustawienia. Każde ustawienie to osobne
 
 :: Nadaje w radiu: tak
 
-### Ustawienia przekaźnika
+### Nazwa, moc i pozycja oraz Przekazywanie i adverty
 
 Nazwa, moc, pozycja, przekazywanie, ogłoszenia, limity hopów, skrót trasy i wykrywanie pętli. Po każdej zmianie czat odczytuje wartość z przekaźnika i dopiero wtedy pisze „Potwierdzone”.
 

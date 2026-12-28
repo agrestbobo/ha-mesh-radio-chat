@@ -1,8 +1,8 @@
 // Zakładki „Węzeł” i „Przekaźniki”, tylko dla administratora.
 const V = new URL(import.meta.url).search;
 const W = await import(`./wspolne.js${V}`);
-const { copyParts } = await import(`./kopia.js${V}`);
-const { clockParts } = await import(`./zegar.js${V}`);
+const { copyParts, copyBrief } = await import(`./kopia.js${V}`);
+const { clockParts, offText } = await import(`./zegar.js${V}`);
 const { powerBox } = await import(`./moc.js${V}`);
 await import(`./baza.js${V}`);
 await import(`./ruch.js${V}`);
@@ -11,7 +11,7 @@ const { TraceCard, SLAD_CSS } = await import(`./slad.js${V}`);
 const { relayRows } = await import(`./ustawienia.js${V}`);
 const { t, el } = W;
 
-const CSS = `${W.CSS}${W.PAGE}${SLAD_CSS}
+const CSS = `${W.CSS}${W.PAGE}${W.PARTS_CSS}${SLAD_CSS}
 .pair{display:grid;grid-template-columns:1fr 1fr;gap:8px}.save{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
 .facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}.facts span{display:block}.facts b{font-weight:500;overflow-wrap:anywhere}
 .people{max-height:min(520px,65vh);overflow-y:auto;border:1px solid var(--divider-color);border-radius:10px}
@@ -21,6 +21,7 @@ const CSS = `${W.CSS}${W.PAGE}${SLAD_CSS}
 h3{margin:8px 0 0;font-size:15px;font-weight:500;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;border-top:1px solid var(--divider-color);padding-top:12px}h3 .muted{font-weight:400}h3:first-child{border:0;padding:0;margin:0}
 table{width:100%;border-collapse:collapse;font-size:14px}td{padding:6px 0;border-top:1px solid var(--divider-color)}td:not(:first-child){text-align:right;white-space:nowrap;padding-left:12px}
 .brief{display:flex;align-items:center;gap:4px 12px;flex-wrap:wrap}.erp b{font-weight:500}.over{color:var(--error-color,#c62828)}summary{cursor:pointer;padding:10px 0;color:var(--primary-color)}
+.tidy{border-top:1px solid var(--divider-color)}.tidy>div{display:flex;flex-direction:column;gap:10px}.sort{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px;align-items:center}
 .views{max-width:1240px;margin:0 auto;padding:16px 16px 0}
 .how{margin:0;padding-left:22px;display:grid;gap:6px;line-height:1.45}.which{max-width:1240px;margin:0 auto;padding:16px 16px 0}
 .tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,230px),1fr));gap:10px}.tile{text-align:left;display:flex;flex-direction:column;gap:2px;padding:12px 14px;border-radius:12px;border:2px solid var(--divider-color);background:var(--ha-card-background,var(--card-background-color));overflow-wrap:anywhere}
@@ -163,15 +164,24 @@ class Node extends Page {
     this._opened = null;
     const card = () => el("section", { class: "card" }, el("p", { class: "muted" }, t("loading")));
     this._which = el("div", { class: "which" });
-    [this._mine, this._signal, this._contactCard, this._copy] = [card(), card(), card(), card()];
-    this.shadowRoot.replaceChildren(el("style", {}, CSS), this._which, el("main", {}, el("div", { class: "col" }, this._copy, this._mine, this._trial = document.createElement("mesh-radio-chat-trial")), el("div", { class: "col" }, this._signal, this._contactCard, this._traceBox = el("div"))));
+    [this._mine, this._powerCard, this._spot, this._auto, this._gone, this._signal, this._contactCard, this._copy] = Array.from({ length: 8 }, card);
+    this._traceBox = el("div", { class: "card" });
+    this._trial = document.createElement("mesh-radio-chat-trial");
+    this._trial.setAttribute("flat", "");
+    const { settings } = this._client.state;
+    this._list = W.parts("node", [["state", t("ndState"), this._mine], ["contacts", t("contacts"), this._contactCard, this._auto], ["signal", t("signal"), this._signal],
+      ["route", t("drTitle"), this._traceBox], ["trial", t("trTitle"), this._trial], ["power", t("sPower"), this._powerCard], ["position", t("sPosition"), this._spot], ["copy", t("kpTitle"), this._copy],
+      ...(settings ? [["missing", t("sMissing"), this._gone]] : [])]);
+    this._list.status("trial", t("ndTrial"));
+    this.shadowRoot.replaceChildren(el("style", {}, CSS), this._which, el("main", {}, this._list.root));
     this._trial.setup(this._client, this._client.state.nodes.length > 1 ? this._tag : undefined);
     this._choice();
+    this._drawTrace();
     // Osobno, żeby brak odpowiedzi na jedno pytanie nie zabrał reszty strony
     this._part(this._copy, t("kpTitle"), () => this._loadCopy());
-    this._part(this._mine, t("myNode"), async () => { this._info = await this._call("node_info"); this._drawMine(); });
+    this._part(this._mine, t("myNode"), async () => { this._info = await this._call("node_info"); this._drawMine(); if (this._contacts) this._drawContacts(); });
     this._part(this._signal, t("signal"), async () => { this._rows = await this._call("radio", { hours: this._hours }); this._drawSignal(); });
-    this._part(this._contactCard, t("contacts"), async () => { this._contacts = await this._call("contacts"); this._drawContacts(); });
+    this._part(this._contactCard, t("contacts"), async () => { this._contacts = await this._call("contacts"); this._drawContacts(); this._drawTrace(); });
   }
 
   // Odpowiedź na pytanie o węzeł, z którego już przełączono, przepada
@@ -183,37 +193,47 @@ class Node extends Page {
   async _loadCopy(action = "show", value = true) {
     const copy = await this._call("backup", { action, value });
     this._copy.replaceChildren(...copyParts(copy, (...data) => this._loadCopy(...data)));
+    this._list.status("copy", copyBrief(copy), copy.due ? (copy.remind ? "bad" : "") : "ok");
   }
 
   // ---- mój węzeł ----
 
+  // Każdy dział ma własny napis „zapisane” albo powód, dla którego się nie udało
   _drawMine() {
-    const { _info: info } = this, { settings } = this._client.state;
-    const note = el("p", { class: "error", role: "alert" }), done = el("p", { class: "muted", role: "status" });
-    const send = async (run) => {
-      this._mine.classList.add("busy");
-      try { await run(); this._drawMine(); this._mine.querySelector("[role=status]").textContent = `${t("saved")} ✓`; } catch (err) { note.textContent = W.problem(err); }
-      this._mine.classList.remove("busy");
+    const { _info: info, _list: list } = this, { settings } = this._client.state;
+    const send = async (card, run) => {
+      card.classList.add("busy");
+      try { await run(); this._drawMine(); card.querySelector("[role=status].done").textContent = `${t("saved")} ✓`; } catch (err) { card.querySelector("[role=alert].fail").textContent = W.problem(err); }
+      card.classList.remove("busy");
     };
-    const save = (name, value) => send(async () => { this._info = await this._call("node_set", { name, value }); });
-    const order = (action) => send(() => this._call("node", { action }));
+    const save = (card, name, value) => send(card, async () => { this._info = await this._call("node_set", { name, value }); });
+    const fill = (card, ...parts) => card.replaceChildren(...[...parts, el("p", { class: "muted done", role: "status" }), el("p", { class: "error fail", role: "alert" })].filter(Boolean));
+    const [mine, power, spot, auto, gone] = [this._mine, this._powerCard, this._spot, this._auto, this._gone];
     const [freq, bw, sf, cr] = info.radio;
-    const offBy = Math.abs(info.drift ?? 0);
-    const power = powerBox({ client: this._client, id: this._tag, model: info.model, radio: info.radio, tx: info.tx, max: info.tx_max || 22 });
-    this._mine.replaceChildren(...[
-      el("h2", {}, t("myNode")), el("p", { class: "muted" }, t("oneClient")),
+    const offBy = Math.abs(info.drift ?? 0), clock = info.drift === null ? "–" : offBy < 5 ? t("clockOk") : `${t("clockOff")} ${offBy < 60 ? `${offBy} s` : span(offBy)}`;
+    const node = this._client.state.nodes.find((item) => item.tag === this._tag);
+    fill(mine, el("h2", {}, t("myNode")),
       el("div", { class: "facts" }, [[t("model"), info.model || "–"], [t("version"), info.version || "–"], [t("key"), info.key], [t("radioSet"), `${num(freq, "MHz")}, ${num(bw, "kHz")}, SF${sf}, CR 4/${cr}`]].map(([name, value]) => el("span", {}, el("span", { class: "muted" }, name), el("b", {}, value)))),
-      el("p", { class: "muted" }, t("radioHelp")),
-      W.part(t("nodeName"), this._text(t("nodeName"), info.name, (value) => save("name", value), t("nodeNameHelp"))),
-      W.part(t("sPower"), this._slide(t("tx"), info.tx, "dBm", 1, info.tx_max || 22, (value) => save("tx", value), t("txHelp"), power.update), power.box),
-      W.part(t("sPosition"), this._place(info.lat, info.lon, (value) => save("position", value)),
-      el("label", { class: "row" }, el("span", {}, t("share"), el("span", { class: "muted" }, el("br"), t("shareHelp"))), el("input", { type: "checkbox", class: "sw", checked: info.share, onchange: (ev) => save("share", ev.target.checked) }))),
-      W.part(t("contacts"), this._pick(t("auto"), info.auto, [["all", t("autoAll")], ["people", t("autoPeople")], ["none", t("autoNone")], ...(info.auto === "other" ? [["other", t("autoOther")]] : [])], (value) => value !== "other" && save("auto", value), t("autoHelp"))),
-      W.part(t("sClock"), el("div", { class: "row" }, el("span", {}, `${t("clock")}: ${info.drift === null ? "–" : offBy < 5 ? t("clockOk") : `${t("clockOff")} ${offBy < 60 ? `${offBy} s` : span(offBy)}`}`), el("button", { class: "b", type: "button", onclick: () => save("clock") }, t("setClock"))),
-      el("div", { class: "pills" }, W.advertButton(this._client, (text) => { note.textContent = text; }, this._tag), this._ask(t("reboot"), () => order("reboot"), t("rebootSure"))),
+      el("p", { class: "muted" }, t("radioHelp")), el("p", { class: "muted" }, t("oneClient")),
+      W.part(t("nodeName"), this._text(t("nodeName"), info.name, (value) => save(mine, "name", value), t("nodeNameHelp"))),
+      W.part(t("sClock"), el("div", { class: "row" }, el("span", {}, `${t("clock")}: ${clock}`), el("button", { class: "b", type: "button", onclick: () => save(mine, "clock") }, t("setClock"))),
+      el("div", { class: "pills" }, W.advertButton(this._client, (text) => { mine.querySelector(".fail").textContent = text; }, this._tag), this._ask(t("reboot"), () => send(mine, () => this._call("node", { action: "reboot" })), t("rebootSure"))),
       el("p", { class: "muted" }, t("advertHelp"))),
-      settings && W.part(t("sMissing"), this._slide(t("offlineAfter"), settings.offline, "min", 1, 60, (value) => send(() => this._client.call("settings", { settings: { offline: value } })))),
-      W.part(null, el("p", { class: "muted" }, t("nodeHelp"))), done, note].filter(Boolean));
+      W.part(null, el("p", { class: "muted" }, t("nodeHelp"))));
+    list.status("state", node?.online === false ? t("offline") : `${info.name}${info.drift === null ? "" : `, ${t("clock").toLowerCase()}: ${clock}`}`, node?.online === false ? "bad" : info.drift !== null && offBy >= 60 ? "warn" : "ok");
+
+    const box = powerBox({ client: this._client, id: this._tag, model: info.model, radio: info.radio, tx: info.tx, max: info.tx_max || 22, told: ({ over, known }) => list.status("power", `${this._info.tx} dBm${known ? `, ${t(over ? "ndOver" : "ndFits")}` : ""}`, over ? "bad" : known ? "ok" : "") });
+    fill(power, el("h2", {}, t("sPower")), this._slide(t("tx"), info.tx, "dBm", 1, info.tx_max || 22, (value) => save(power, "tx", value), t("txHelp"), box.update), box.box);
+
+    fill(spot, el("h2", {}, t("sPosition")), this._place(info.lat, info.lon, (value) => save(spot, "position", value)),
+      el("label", { class: "row" }, el("span", {}, t("share"), el("span", { class: "muted" }, el("br"), t("shareHelp"))), el("input", { type: "checkbox", class: "sw", checked: info.share, onchange: (ev) => save(spot, "share", ev.target.checked) })));
+    list.status("position", info.lat || info.lon ? t(info.share ? "ndShared" : "ndHidden") : t("ndNoPlace"));
+
+    fill(auto, this._pick(t("auto"), info.auto, [["all", t("autoAll")], ["people", t("autoPeople")], ["none", t("autoNone")], ...(info.auto === "other" ? [["other", t("autoOther")]] : [])], (value) => value !== "other" && save(auto, "auto", value), t("autoHelp")));
+
+    if (!settings) return;
+    fill(gone, el("h2", {}, t("sMissing")), this._slide(t("offlineAfter"), settings.offline, "min", 1, 60, (value) => send(gone, () => this._client.call("settings", { settings: { offline: value } }))));
+    list.status("missing", `${t("ndAfter")} ${settings.offline} min`);
   }
 
   _drawSignal() {
@@ -222,6 +242,8 @@ class Node extends Page {
         this._hours = hours;
         this._part(this._signal, t("signal"), async () => { this._rows = await this._call("radio", { hours }); this._drawSignal(); });
       } }, t(key)))), el("div", {}, relayRows(this._rows, this._hours)));
+    const best = this._rows.length && this._rows.reduce((one, two) => (two.snr > one.snr ? two : one));
+    this._list.status("signal", best ? `${t("ndBest")}: ${W.decimal(Math.round(best.snr * 10) / 10)} dB` : t("noRelays"));
   }
 
   // ---- kontakty ----
@@ -261,7 +283,7 @@ class Node extends Page {
     list.replaceChildren(...rows.map(row));
     buttons();
     const field = el("input", { class: "field", type: "search", value: this._find, placeholder: t("findContact"), "aria-label": t("findContact"), onchange: (ev) => { this._find = ev.target.value.trim(); this._drawContacts(); } });
-    const sort = el("select", { class: "field", "aria-label": t("ctSort"), onchange: (ev) => { this._sort[this._view] = ev.target.value; this._drawContacts(); } }, [["new", "ctNew"], ["old", "ctOld"], ["name", "ctName"], ["near", "ctNear"]].map(([id, name]) => el("option", { value: id, selected: id === this._sort[this._view] }, t(name))));
+    const sort = el("label", { class: "sort" }, `${t("ctSort")}:`, el("select", { class: "field", onchange: (ev) => { this._sort[this._view] = ev.target.value; this._drawContacts(); } }, [["new", "ctNew"], ["old", "ctOld"], ["name", "ctName"], ["near", "ctNear"]].map(([id, name]) => el("option", { value: id, selected: id === this._sort[this._view] }, t(name)))));
     const old = () => {
       this._chosen.clear();
       // Osób nie zaznaczamy: ktoś może rzadko nadawać, a kontakt jest potrzebny do rozmowy
@@ -274,17 +296,31 @@ class Node extends Page {
       el("p", { class: "muted" }, heard ? t("ctHeardHelp") : `${t("inNode")}: ${mine.length}${this._info?.max_contacts ? ` / ${this._info.max_contacts}` : ""}. ${t("contactsHelp")}`),
       el("div", { class: "pills" }, [["all", "all"], ["people", "kPeople"], ["relays", "relays"], ["other", "kOther"]].map(([id, name]) => el("button", { class: "chip", type: "button", "aria-pressed": String(id === this._filter), onclick: () => { this._filter = id; this._chosen.clear(); this._drawContacts(); } }, `${t(name)} ${count(mine, id)}`))),
       el("div", { class: "find" }, field, sort),
-      !heard && el("div", { class: "save" }, el("select", { class: "field", "aria-label": t("notHeardFor"), onchange: (ev) => { this._days = Number(ev.target.value); } }, [7, 14, 30, 90].map((days) => el("option", { value: days, selected: days === this._days }, `${t("notHeardFor")} ${days} ${t("u_d")}`))), el("button", { class: "b", type: "button", onclick: old }, t("choose"))),
-      !heard && el("p", { class: "muted" }, t("chooseHelp")),
-      rows.length ? list : el("p", { class: "muted" }, t("empty")), remove, status].filter(Boolean));
+      rows.length ? list : el("p", { class: "muted" }, t("empty")), remove, status,
+      !heard && el("details", { class: "tidy", open: !!this._tidy, ontoggle: (ev) => { this._tidy = ev.target.open; } }, el("summary", {}, t("ctTidy")), el("div", {}, el("div", { class: "save" }, el("select", { class: "field", "aria-label": t("notHeardFor"), onchange: (ev) => { this._days = Number(ev.target.value); } }, [7, 14, 30, 90].map((days) => el("option", { value: days, selected: days === this._days }, `${t("notHeardFor")} ${days} ${t("u_d")}`))), el("button", { class: "b", type: "button", onclick: old }, t("choose"))), el("p", { class: "muted" }, t("chooseHelp"))))].filter(Boolean));
+    const saved = all.filter((item) => item.added).length, room = this._info?.max_contacts;
+    this._list.status("contacts", room ? `${saved} ${t("ndOf")} ${room} ${t("ndPlaces")}` : `${t("inNode")}: ${saved}`, room ? (saved / room > 0.9 ? "warn" : "ok") : "");
+  }
+
+  // Bez wybranego celu widać listę przekaźników do wyboru
+  _drawTrace(target) {
+    this._tracing?.stop();
+    this._tracing = null;
+    const relays = (this._contacts || []).filter((item) => item.type === 2).sort(SORTS.name);
+    this._list.status("route", target ? target.name : t("ndRoute"));
+    if (!target) {
+      this._traceBox.replaceChildren(el("h2", {}, t("drTitle")), el("p", { class: "muted" }, t("ndRouteHelp")),
+        el("label", { class: "stack" }, t("ndRouteTo"), el("select", { class: "field", disabled: !relays.length, onchange: (ev) => this._drawTrace(relays.find((item) => item.key === ev.target.value)) }, el("option", { value: "" }, t("ndRoutePick")), relays.map((item) => el("option", { value: item.key }, item.name)))));
+      return;
+    }
+    this._tracing = new TraceCard({ client: this._client, call: (name, data) => this._call(name, data), node: this._tag, target, relays, close: () => this._drawTrace() });
+    this._traceBox.replaceChildren(this._tracing.root);
   }
 
   _trace(target) {
-    this._tracing?.stop();
-    const relays = this._contacts.filter((item) => item.type === 2).sort(SORTS.name);
-    this._tracing = new TraceCard({ client: this._client, call: (name, data) => this._call(name, data), node: this._tag, target, relays, close: () => this._traceBox.replaceChildren() });
-    this._traceBox.replaceChildren(this._tracing.root);
-    this._tracing.root.scrollIntoView({ block: "start", behavior: "smooth" });
+    this._drawTrace(target);
+    if (!W.isOpen("node", "route")) this._list.show("route");
+    this._tracing.root.scrollIntoView({ block: "nearest", behavior: "smooth" });
   }
 
   async _remove(status) {
@@ -312,7 +348,7 @@ class Relays extends Page {
     this._stop = this._client.listen((event) => { if (event.type === "relay") { this._merge(event.node, event.relays); this._draw(); } });
     this._card = el("section", { class: "card" }, el("p", { class: "muted" }, t("loading")));
     this._which = el("div", { class: "which" });
-    this._main = el("main", {}, el("div", { class: "col" }, this._card), el("div", { class: "col" }));
+    this._main = el("main", {}, this._card);
     // Moje: zarządzanie dodanymi przekaźnikami, Baza: nazwy wszystkich usłyszanych
     const mine = el("div", {}, this._which, this._main), base = document.createElement("mesh-radio-chat-relay-base"), traffic = document.createElement("mesh-radio-chat-traffic");
     const tab = (name, part) => el("button", { class: "chip", type: "button", "aria-pressed": String(part === mine), onclick: (ev) => { for (const chip of ev.currentTarget.parentElement.children) chip.setAttribute("aria-pressed", String(chip === ev.currentTarget)); this._shown.replaceChildren(part); } }, name);
@@ -340,11 +376,9 @@ class Relays extends Page {
 
   _draw() {
     const { nodes } = this._client.state;
-    const [left, right] = this._main.children;
     if (!this._relays.length) {
       this._which.hidden = true;
-      right.replaceChildren();
-      left.replaceChildren(el("section", { class: "card" }, el("h2", {}, t("relays")), el("p", {}, t("noRelay")), el("ol", { class: "muted" }, ["add1", "add2", "add3"].map((key) => el("li", {}, t(key))))));
+      this._main.replaceChildren(el("section", { class: "card" }, el("h2", {}, t("relays")), el("p", {}, t("noRelay")), el("ol", { class: "muted" }, ["add1", "add2", "add3"].map((key) => el("li", {}, t(key))))));
       return;
     }
     // Postęp odczytu nie może skasować wpisywanego tekstu
@@ -362,29 +396,46 @@ class Relays extends Page {
     const { status, neighbours, settings, regions, version } = relay;
     const values = settings?.v || {};
     const title = (key, part, action, label = part ? "refresh" : "readAll2") => el("h3", {}, el("span", {}, t(key), part && el("span", { class: "muted" }, ` · ${stamp(part.t)}`)), el("button", { class: "b", type: "button", onclick: () => run(action) }, t(label)));
-    // Po lewej to, co się odczytuje i zleca, po prawej to, co się ustawia
-    const box = () => el("section", { class: `card parts${busy ? " busy" : ""}` });
-    const [first, second, third] = [box(), box(), box()];
-    let body = first;
+    // Każdy dział to osobna karta. Odczyt ustawień jest wspólny, więc jego przycisk jest w każdym, którego dotyczy
+    const items = [], states = [];
+    let body;
     const add = (...parts) => body.append(...parts.filter(Boolean));
+    const part = (id, name, state = "", kind = "") => { body = el("section", { class: `card parts${busy ? " busy" : ""}` }); items.push([id, name, body]); states.push([id, state, kind]); };
+    const read = () => add(title("relaySettings", settings, "read"), !settings && el("p", { class: "muted" }, t("readHelp")));
 
+    const volt = status?.v.bat && num(Math.round(status.v.bat / 10) / 100, "V");
+    part("state", t("ndRelay"), status ? `${volt ? `${volt}, ` : ""}${stamp(status.t)}` : t("notRead"));
+    add(el("h2", {}, relay.name), el("p", { class: "muted" }, [`${t("key")} ${relay.key}`, relay.hops === null ? t("noRoute") : relay.hops ? W.hopCount(relay.hops) : t("direct"), nodes.length > 1 && `${t("viaNode")} ${nodeName(relay.node)}`, version && `${t("version")}: ${version.v}`].filter(Boolean).join(", ")));
     add(title("state", status, "status"));
     if (status) {
       const s = status.v;
       add(el("div", { class: "facts" }, [[t("battery"), num(s.bat && Math.round(s.bat / 10) / 100, "V")], [t("uptime"), s.uptime ? span(s.uptime) : "–"], [t("noise"), num(s.noise_floor, "dBm")], [t("lastSnr"), num(s.last_snr, "dB")], [t("received"), num(s.nb_recv)], [t("sentCount"), num(s.nb_sent)], [t("airtime"), s.uptime ? `${W.decimal(Math.round((s.airtime / s.uptime) * 1000) / 10)} %` : "–"]].map(([name, value]) => el("span", {}, el("span", { class: "muted" }, name), el("b", {}, value)))));
     }
+    add(el("h3", {}, t("orders")), el("div", { class: "pills" }, el("button", { class: "b", type: "button", onclick: () => run("advert") }, t("advert")), el("button", { class: "b", type: "button", onclick: () => run("zerohop") }, t("advertNear")), el("button", { class: "b", type: "button", onclick: () => run("login") }, t("login")), this._ask(t("rebootRelay"), () => run("reboot"), t("rebootSure"))), el("p", { class: "muted" }, t("loginHelp")));
+
+    part("near", t("neighbours"), neighbours ? `${t("ndCount")}: ${neighbours.v.length}` : t("notRead"));
     add(title("neighbours", neighbours, "neighbours"));
     if (neighbours) add(neighbours.v.length ? el("table", {}, neighbours.v.map((row) => el("tr", {}, el("td", {}, row.name), el("td", {}, typeof row.snr === "number" ? W.snr(row.snr, this._client.state, null, "") : "–"), el("td", { class: "muted" }, ago(row.ago))))) : el("p", { class: "muted" }, t("noNeighbours")));
 
-    body = second;
-    add(title("relaySettings", settings, "read"), el("p", { class: "muted" }, t("readHelp")));
-    if (version) add(el("p", { class: "muted" }, `${t("version")}: ${version.v}`));
     const power = values.tx !== undefined && powerBox({ client: this._client, id: relay.key, radio: this._radios[relay.node], tx: Number(values.tx) });
     const intervals = (list, unit) => [[0, t("off")], ...list.map((value) => [value, `${value} ${t(unit)}`])];
     const has = (name) => values[name] !== undefined;
+    if (relay.clock) {
+      part("clock", t("zgTitle"), relay.clock.off === null ? t("notRead") : relay.clock.bad ? offText(relay.clock) : t("zgGood"), relay.clock.off === null ? "" : relay.clock.bad ? "bad" : "ok");
+      add(...clockParts(this._client, relay, run, (...args) => this._ask(...args)));
+    }
+
+    part("basic", t("ndBasic"), has("tx") ? `${values.tx} dBm` : t("notRead"));
+    read();
     add(...[
       has("name") && W.part(t("nodeName"), this._text(t("nodeName"), values.name, set("name"), t("relayNameHelp"))),
       has("tx") && W.part(t("sPower"), this._slide(t("tx"), Number(values.tx), "dBm", 1, 22, set("tx"), t("txHelp"), power.update), power.box),
+      has("lat") && has("lon") && W.part(t("sPosition"), this._place(values.lat, values.lon, async (value) => { if (await run("set", { name: "lat", value: value.lat })) await run("set", { name: "lon", value: value.lon }); })),
+    ].filter(Boolean));
+
+    part("forward", t("ndForward"), has("repeat") ? `${t("repeat").toLowerCase()}: ${t(values.repeat === "on" ? "on" : "off")}` : t("notRead"), has("repeat") ? (values.repeat === "on" ? "ok" : "warn") : "");
+    read();
+    add(...[
       has("repeat") || has("flood.max") || has("flood.max.unscoped") || has("path.hash.mode") || has("loop.detect") ? W.part(t("sForward"),
         has("repeat") && el("div", { class: "row" }, el("span", {}, `${t("repeat")}: ${t(values.repeat === "on" ? "on" : "off")}`, el("span", { class: "muted" }, el("br"), t("repeatHelp"))), values.repeat === "on" ? this._ask(t("turnOff"), () => run("set", { name: "repeat", value: "off" }), t("repeatSure")) : el("button", { class: "b", type: "button", onclick: () => run("set", { name: "repeat", value: "on" }) }, t("turnOn"))),
         has("flood.max") && this._slide(t("floodMax"), Number(values["flood.max"]), "", 0, 64, set("flood.max"), t("floodMaxHelp")),
@@ -396,30 +447,29 @@ class Relays extends Page {
         has("flood.advert.interval") && this._pick(t("floodAdvert"), values["flood.advert.interval"], intervals([12, 24, 47, 72, 168], "u_h"), set("flood.advert.interval"), t("floodAdvertHelp")),
         has("advert.interval") && this._pick(t("nearAdvert"), values["advert.interval"], intervals([60, 120, 180, 240], "u_min"), set("advert.interval")),
       ) : null,
-      has("lat") && has("lon") && W.part(t("sPosition"), this._place(values.lat, values.lon, async (value) => { if (await run("set", { name: "lat", value: value.lat })) await run("set", { name: "lon", value: value.lon }); })),
     ].filter(Boolean));
 
-    if (regions) {
+    part("regions", t("relayRegions"), regions ? `${t("ndOn")}: ${regions.v.filter((item) => item.on).length}` : t("notRead"));
+    if (!regions) read();
+    else {
       const name = el("input", { class: "field", placeholder: t("regionName"), "aria-label": t("regionName"), maxLength: 30 });
       const change = (region, value) => run("region", { name: region, value });
-      body = third;
-      add(el("h3", {}, el("span", {}, t("relayRegions"), el("span", { class: "muted" }, ` · ${stamp(regions.t)}`))), el("p", { class: "muted" }, t("relayRegionsHelp")),
+      add(title("relayRegions", regions, "read"), el("p", { class: "muted" }, t("relayRegionsHelp")),
         el("div", { class: "lines" }, regions.v.map((item) => el("div", { class: "row" }, el("span", { style: `padding-left:${Math.min(4, item.level) * 14}px` }, item.name === "*" ? t("unscoped") : item.name),
           el("span", { class: "pills" }, item.name !== "*" && this._ask(t("remove"), () => change(item.name, "remove"), t("sureShort"), "link"), el("input", { type: "checkbox", class: "sw", "aria-label": item.name, checked: item.on, onchange: (ev) => change(item.name, ev.target.checked ? "on" : "off") }))))),
         el("div", { class: "save" }, name, el("button", { class: "b", type: "button", onclick: () => name.value.trim() && change(name.value.trim().replace(/^#/, "").toLowerCase(), "add") }, t("add"))));
     }
-    body = first;
-    add(el("h3", {}, t("orders")), el("div", { class: "pills" }, el("button", { class: "b", type: "button", onclick: () => run("advert") }, t("advert")), el("button", { class: "b", type: "button", onclick: () => run("zerohop") }, t("advertNear")), el("button", { class: "b", type: "button", onclick: () => run("login") }, t("login")), this._ask(t("rebootRelay"), () => run("reboot"), t("rebootSure"))), el("p", { class: "muted" }, t("loginHelp")));
-
     const note = el("p", { class: `note ${this._problem ? "error" : "muted"}`, role: "alert" }, busy ? t(this._busy === "clock_repair" ? "zgRepairing" : "waitingRelay") : this._problem || this._done || "");
-    first.prepend(el("h2", {}, relay.name), el("p", { class: "muted" }, [`${t("key")} ${relay.key}`, relay.hops === null ? t("noRoute") : relay.hops ? W.hopCount(relay.hops) : t("direct"), nodes.length > 1 && `${t("viaNode")} ${nodeName(relay.node)}`].filter(Boolean).join(", ")));
-    const copy = relay.copy && el("section", { class: "card parts" }, copyParts(relay.copy, async (does, value = true) => {
-      this._merge(relay.node, await this._client.call("backup", { node: relay.node, key: relay.key, action: does, value }));
-      this._draw();
-    }, true));
-    const clock = relay.clock && el("section", { class: `card parts${busy ? " busy" : ""}` }, clockParts(this._client, relay, run, (...args) => this._ask(...args)));
-    left.replaceChildren(...[copy, clock, first].filter(Boolean));
-    right.replaceChildren(second, ...(third.childElementCount ? [third] : []));
+    if (relay.copy) {
+      part("copy", t("kpKeyTitle"), relay.copy.at ? copyBrief(relay.copy) : t("ndNoKey"), relay.copy.at ? "ok" : relay.copy.remind ? "bad" : "");
+      add(...copyParts(relay.copy, async (does, value = true) => {
+        this._merge(relay.node, await this._client.call("backup", { node: relay.node, key: relay.key, action: does, value }));
+        this._draw();
+      }, true));
+    }
+    const list = W.parts("relay", items);
+    for (const state of states) list.status(...state);
+    this._main.replaceChildren(list.root);
     // Zawsze widoczne, bo przycisk bywa daleko od góry strony
     this._bar?.remove();
     this._bar = note.textContent ? el("div", { class: "bar" }, note) : null;

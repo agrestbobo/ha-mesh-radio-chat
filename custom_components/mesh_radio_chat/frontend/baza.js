@@ -3,7 +3,7 @@ const V = new URL(import.meta.url).search;
 const W = await import(`./wspolne.js${V}`);
 const { t, el } = W;
 
-const CSS = `${W.CSS}${W.PAGE}
+const CSS = `${W.CSS}${W.PAGE}${W.PARTS_CSS}
 .entry{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;padding:8px 0}.entry b{font-weight:500;overflow-wrap:anywhere}.entry span{display:block}.acts{display:flex;gap:14px}.guard{padding-bottom:12px}`;
 
 class Base extends HTMLElement {
@@ -34,7 +34,7 @@ class Base extends HTMLElement {
     this._count = el("p", { class: "muted", role: "status" });
     this._more = el("button", { class: "b", type: "button", hidden: true, onclick: () => this._find(this._rows.length) }, t("rbMore"));
     this._text = el("input", { class: "field", type: "search", placeholder: t("rbFind"), "aria-label": t("rbFind"), oninput: () => { clearTimeout(this._timer); this._timer = setTimeout(() => this._find(), 250); } });
-    this.shadowRoot.replaceChildren(el("style", {}, CSS), el("main", {}, el("div", { class: "col" }, this._guard, this._best, this._setup, this._error), el("div", { class: "col" }, el("section", { class: "card" }, el("div", { class: "row" }, el("h2", {}, t("rbBase")), el("button", { class: "b", type: "button", onclick: () => this._run(async () => { const { openNetwork } = await import(`./siec.js${V}`); await openNetwork(this.shadowRoot, this._client, (key) => key in this._settings.watch, (key, on) => this._guarded(key, on)); }) }, t("nmTitle"))), this._text, this._count, this._list, this._more))));
+    this.shadowRoot.replaceChildren(el("style", {}, CSS), el("main", {}, el("div", { class: "pills", style: "margin-bottom:16px" }, el("button", { class: "b", type: "button", onclick: () => this._run(async () => { const { openNetwork } = await import(`./siec.js${V}`); await openNetwork(this.shadowRoot, this._client, (key) => key in this._settings.watch, (key, on) => this._guarded(key, on)); }) }, t("nmTitle"))), this._error, (this._parts = W.parts("base", [["list", t("ndAll"), el("section", { class: "card" }, el("h2", {}, t("ndAll")), this._text, this._count, this._list, this._more)], ["guard", t("cuTitle"), this._guard], ["best", t("rcTitle"), this._best], ["names", t("rbTitle"), this._setup]])).root));
     this._run(async () => { this._book = await this._client.call("relay_book"); this._drawSetup(); await this._watch(); await this._records(); await this._find(); });
   }
 
@@ -54,6 +54,8 @@ class Base extends HTMLElement {
     this._guard.replaceChildren(...[el("h2", {}, t("cuTitle")), el("p", { class: "muted" }, t("cuHelp")),
       found.length ? el("div", { class: "lines" }, found.map(line)) : el("p", {}, t("cuNone")),
       found.length > 0 && el("p", { class: "muted" }, t("cuHoursHelp"))].filter(Boolean));
+    const quiet = found.filter((row) => row.quiet).length;
+    this._parts.status("guard", !found.length ? t("ndNone") : quiet ? `${t("cuQuiet")}: ${quiet}` : `${t("ndCount")}: ${found.length}`, found.length ? (quiet ? "bad" : "ok") : "");
   }
 
   _guarded(key, on) {
@@ -73,6 +75,7 @@ class Base extends HTMLElement {
         toggle("records_notify", "rcNotify"),
         el("div", { class: "stack" }, t("rcCount"), el("div", { class: "pills" }, channels.map((conv) => { const on = !settings.records_skip.includes(conv.id); return el("button", { class: "chip", type: "button", "aria-pressed": String(on), onclick: () => save({ records_skip: on ? [...settings.records_skip, conv.id] : settings.records_skip.filter((id) => id !== conv.id) }) }, conv.name); }))),
         el("div", {}, this._sure(t("rcClear"), t("rcClearSure"), () => this._run(() => this._records(true)))), el("p", { class: "muted" }, t("rcClearHelp"))] : [])].filter(Boolean));
+    this._parts.status("best", !settings.records ? t("off") : found.best ? `${Math.round(found.best.km)} km` : t("rcNone"));
   }
 
   async _run(run) {
@@ -117,6 +120,7 @@ class Base extends HTMLElement {
           el("button", { class: "b", type: "button", disabled: book.busy, onclick: () => this._run(async () => { this._book = await this._client.call("relay_book", { download: true }); this._drawSetup(); }) }, t("rbNow")))),
       W.part(null, el("div", {}, this._sure(t("rbClear"), t("rbClearSure"), () => this._forget("all"))), el("p", { class: "muted" }, t("rbClearHelp")))].filter(Boolean));
     ask.dataset.ask = "1";
+    this._parts.status("names", `${t("rbHeard").toLowerCase()}: ${book.heard}${settings.relay_map ? `, ${t("rbMap").toLowerCase()}: ${book.map}` : ""}`, book.error ? "warn" : "");
   }
 
   async _find(start = 0) {
@@ -126,6 +130,7 @@ class Base extends HTMLElement {
     if (turn !== this._turn) return;
     this._rows = start ? [...this._rows, ...found.rows] : found.rows;
     this._count.textContent = found.count ? `${this._rows.length} / ${found.count}` : t("rbEmpty");
+    if (!this._text.value) this._parts.status("list", `${t("ndCount")}: ${found.count}`);
     this._more.hidden = this._rows.length >= found.count;
     this._drawRows();
   }

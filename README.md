@@ -51,9 +51,9 @@ Meshtastic i MeshCom w tym samym czacie. Dziś działa MeshCore.
 - **Ponawianie prywatnych:** bez potwierdzenia czat wysyła jeszcze raz, a ostatnią próbę wszystkimi drogami, i pokazuje, która to próba. Ta sama wiadomość przysłana kilka razy jest jedna, z liczbą powtórzeń.
 - **Kanały** (tylko administrator, Ustawienia → Kanały): dodawanie publicznych z `#` i prywatnych z kluczem oraz usuwanie. Klucz idzie prosto do węzła: czat go nie zapisuje, nie pokazuje i nie zostawia w zdarzeniach Home Assistanta.
 - **Regiony** osobno dla każdego kanału.
-- **Mój czat:** każdy ustawia sobie wielkość tekstu, kolory, kolejność i wyciszanie kanałów.
+- **Mój czat:** każdy ustawia sobie wielkość tekstu, kolory, kolejność i wyciszanie kanałów. To, co dotyczy otwartego kanału, jest osobno, w dziale „Ta rozmowa”.
 - **Powiadomienia na telefon** z odpowiedzią: wiadomości prywatne, wybrane kanały, nazwa węzła w treści, kanał alarmowy, brak węzła, nieudana wysyłka. Włączają się po przypisaniu telefonu do konta.
-- **Węzły** (tylko administrator): nazwa, moc z obliczeniem mocy promieniowanej (ERP) i ostrzeżeniem o przekroczeniu limitu, pozycja (także z mapy), zegar, porządki w kontaktach, siła odbioru.
+- **Węzły** (tylko administrator), podzielone na działy ze stanem pod nazwą: nazwa, moc z obliczeniem mocy promieniowanej (ERP) i ostrzeżeniem o przekroczeniu limitu, pozycja (także z mapy), zegar, porządki w kontaktach, siła odbioru.
 - **Zapisane i usłyszane** (tylko administrator, zakładka Węzły): kontakty z węzła i wszyscy, których tylko słyszał, z typem, czasem, hopami i odległością. Usłyszanego dodasz jednym przyciskiem.
 - **Sprawdź trasę** (tylko administrator, przy przekaźniku w Kontaktach): pakiet idzie do celu i wraca, a czat pokazuje SNR każdego odcinka i zaznacza najsłabszy. Drogę czat zna z pakietów, które przeszły przez ten przekaźnik, albo układasz ją sam. Najwyżej raz na 30 sekund.
 - **Przypomnienie o kopii** (tylko administrator): czerwona kropka i napis, gdy kopia węzła z aplikacji MeshCore jest nieaktualna albo nie masz zapisanego klucza przekaźnika. Osobny wyłącznik przy każdym urządzeniu.

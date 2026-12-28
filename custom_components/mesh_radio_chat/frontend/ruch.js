@@ -8,8 +8,8 @@ const KINDS = ["chat", "advert", "poll", "private", "other"];
 const TINTS = { chat: "#3987e5", advert: "#d9762b", poll: "#9085e9", private: "#1fa87a", other: "#8b929c" };
 const RANKS = ["air", "advert", "poll", "talk", "channel", "again", "way", "work"];
 
-const CSS = `${W.CSS}${W.PAGE}
-.level{display:flex;justify-content:space-between;align-items:baseline;gap:8px 16px;flex-wrap:wrap}.level b{font-size:22px;font-weight:500}
+const CSS = `${W.CSS}${W.PAGE}${W.PARTS_CSS}
+main>.card{margin-bottom:16px}.level{display:flex;justify-content:space-between;align-items:baseline;gap:8px 16px;flex-wrap:wrap}.level b{font-size:22px;font-weight:500}
 .hours{display:flex;align-items:flex-end;gap:3px;height:96px}.hours i{flex:1;min-width:0;min-height:2px;border-radius:2px 2px 0 0;background:var(--c)}
 .hours i.mix{display:flex;flex-direction:column-reverse;overflow:hidden;gap:1px;background:none}.mix u{display:block;background:var(--t);min-height:0}
 .hue{display:inline-block;width:10px;height:10px;border-radius:3px;background:var(--t);margin-right:8px}
@@ -64,14 +64,20 @@ class Traffic extends HTMLElement {
     const { nodes } = this._client.state, card = () => el("section", { class: "card" });
     this._node ??= nodes[0]?.tag;
     [this._crowd, this._kinds, this._ranks, this._feed, this._check, this._pair, this._again] = Array.from({ length: 7 }, card);
+    this._admins = card();
     this._error = el("p", { class: "error", role: "alert" });
-    this._pair.hidden = true;
     this._check.classList.add("check");
     this._pick = el("section", { class: "card" });
-    this._one = el("section", { class: "card", hidden: true });
-    this.shadowRoot.replaceChildren(el("style", {}, CSS), el("main", {}, el("div", { class: "col" }, this._pick, this._error, this._one, this._crowd, this._kinds, this._ranks), el("div", { class: "col" }, this._feed, this._check, this._pair, this._again)));
+    this._one = card();
+    this._parts = W.parts("traffic", [["one", t("ndOne"), this._one], ["crowd", t("tfCrowd"), this._crowd], ["kinds", t("tfKinds"), this._kinds], ["ranks", t("tfRanks"), this._ranks], ["feed", t("tfLive"), this._feed],
+      ["check", t("tfCheck"), this._check], ["admins", t("tfAdmins"), this._admins], ["pair", t("tfPair"), this._pair], ["again", t("tfReplay"), this._again]]);
+    this._parts.status("feed", t("ndLive"));
+    this._parts.status("again", t("ndReplay"));
+    this._parts.status("admins", t("ndReport"));
+    this.shadowRoot.replaceChildren(el("style", {}, CSS), el("main", {}, this._pick, this._error, this._parts.root));
+    this._parts.hide("one", true);
     this._crowd.append(el("p", { class: "muted" }, t("loading")));
-    for (const part of [this._kinds, this._ranks, this._check, this._again]) part.hidden = true;
+    for (const id of ["kinds", "ranks", "check", "admins", "pair", "again"]) this._parts.hide(id, true);
     this._drawPick();
     this._drawFeed();
     this._load();
@@ -99,7 +105,8 @@ class Traffic extends HTMLElement {
     // Odświeżenie nie może zamknąć rozwiniętej listy
     if (this.shadowRoot.activeElement?.tagName !== "SELECT") this._drawRanks();
     // Przygotowany raport albo wybrana rozmowa nie mogą zniknąć przy odświeżeniu
-    if (!this._check.contains(this.shadowRoot.activeElement)) this._drawCheck();
+    this._drawCheck();
+    if (!this._admins.contains(this.shadowRoot.activeElement)) this._drawAdmins();
     this._drawPair();
     this._drawAgain();
   }
@@ -135,6 +142,7 @@ class Traffic extends HTMLElement {
       el("p", { class: "muted" }, usual.length >= 12 ? `${t("tfUsual")} ${text(usual[0][0])}. ${t("tfUsualBusy")} ${text(usual.at(-1)[0])}.` : t("tfLearning")),
       el("label", { class: "row" }, el("span", {}, t("tfNotify"), el("span", { class: "muted" }, el("br"), t("tfNotifyHelp"))), el("input", { class: "sw", type: "checkbox", checked: settings.traffic_notify, onchange: (ev) => this._client.call("settings", { settings: { traffic_notify: ev.target.checked } }).catch((err) => { this._error.textContent = W.problem(err); }) })),
       el("p", { class: "muted" }, t("tfHonest")));
+    this._parts.status("crowd", busy === null ? t("tfListening") : `${t(`tfLevel${this._level(busy)}`)}, ${W.decimal(busy)}%`, busy === null ? "" : ["ok", "warn", "bad"][this._level(busy)]);
   }
 
   // Słupki wykresu: 24 godziny albo 7 lub 30 dni liczonych od północy
@@ -185,10 +193,12 @@ class Traffic extends HTMLElement {
 
   _hide() {
     const empty = !this._data?.since, one = !!this._relay;
-    this._one.hidden = !one;
-    for (const part of [this._crowd, this._feed]) part.hidden = one;
-    for (const part of [this._kinds, this._ranks, this._check]) part.hidden = one || empty;
-    this._again.hidden = empty;
+    const hide = (ids, hidden) => { for (const id of ids) this._parts.hide(id, hidden); };
+    hide(["one"], !one);
+    hide(["crowd", "feed"], one);
+    hide(["kinds", "ranks", "check", "admins"], one || empty);
+    hide(["again"], empty);
+    if (one) this._parts.status("one", this._relay.name);
   }
 
   async _loadOwn() {
@@ -207,7 +217,7 @@ class Traffic extends HTMLElement {
     this._find = "";
     this._drawPick();
     this._hide();
-    if (relay) this._drawRelay();
+    if (relay) { this._drawRelay(); if (!W.isOpen("traffic", "one")) this._parts.show("one"); }
     this._load();
   }
 
@@ -288,6 +298,8 @@ class Traffic extends HTMLElement {
     });
     const scale = Math.max(10, ...bars.map((bar) => bar.busy)), rows = bars.flatMap((bar) => bar.rows), sums = add(rows), part = share(sums);
     const all = rows.reduce((sum, row) => sum + row[2], 0), again = rows.reduce((sum, row) => sum + row[3], 0);
+    const top = KINDS.reduce((one, two) => (sums[two] > sums[one] ? two : one));
+    this._parts.status("kinds", `${t("ndMost")}: ${t(`tfk_${top}`).toLowerCase()} ${part(top)}%`);
     const list = (sums) => { const one = share(sums); return KINDS.filter((kind) => sums[kind]).map((kind) => `${t(`tfk_${kind}`)} ${one(kind)}%`).join(", "); };
     const when = (at) => (view === "day" ? W.clock(at) : `${name(at)} ${date(at)}`);
     const draw = (bar) => el("i", { class: bar.rows.length ? "mix" : "", title: `${when(bar.at)}: ${bar.rows.length ? list(bar.sums) : t("tfNoData")}`, style: bar.rows.length ? `height:${Math.round((bar.busy / scale) * 100)}%` : "height:0;--c:var(--divider-color)" }, KINDS.map((kind) => el("u", { style: `flex:${bar.sums[kind]} 1 0;--t:${TINTS[kind]}`, hidden: !bar.sums[kind] })));
@@ -310,6 +322,7 @@ class Traffic extends HTMLElement {
       const every = this._rank === "advert" && value > 1 && `${t("tfEvery")} ${span(period / value)}`;
       return { name: who(row.who), sub: every, value, text: this._rank === "air" ? `${heard ? number((100 * value) / heard, 1) : 0}% · ${time(value)}` : `${number(value)}${this._rank === "talk" ? "" : "×"}` };
     });
+    this._parts.status("ranks", t(`tfr_${this._rank}`));
     this._ranks.replaceChildren(el("h2", {}, t("tfRanks")), this._views(this._span, (id) => { this._span = id; this._drawRanks(); }),
       el("select", { class: "field", "aria-label": t("tfRanks"), onchange: (ev) => { this._rank = ev.target.value; this._drawRanks(); } }, RANKS.map((id) => el("option", { value: id, selected: id === this._rank }, t(`tfr_${id}`)))),
       el("p", { class: "muted" }, t(`tfh_${this._rank}`)),
@@ -346,8 +359,9 @@ class Traffic extends HTMLElement {
       list("often", t("tfOften"), t("tfOftenHelp"), often.map((row) => [row.name, `${t("tfEvery")} ${span(row.every)}`])),
       list("same", t("tfSame"), t("tfSameHelp"), same.map((row) => [row.names.map((name) => el("span", {}, name)), row.code.toUpperCase()])),
       list("new", t("tfNew"), t("tfNewHelp"), fresh.map((row) => [row.name, `${t("tfSince")} ${W.when(row.t)}`])),
-      list("quiet", t("tfQuiet"), t("tfQuietHelp"), quiet.map((row) => [row.name, `${t("rbHeardAt")} ${W.when(row.t)}`])),
-      this._forAdmins());
+      list("quiet", t("tfQuiet"), t("tfQuietHelp"), quiet.map((row) => [row.name, `${t("rbHeardAt")} ${W.when(row.t)}`])));
+    const all = Object.values(counts).reduce((sum, count) => sum + count, 0);
+    this._parts.status("check", all ? `${t("ndCount")}: ${all}` : t("tfFine"), counts.clock || counts.same ? "warn" : "ok");
   }
 
   // ---- dla opiekunów przekaźników ----
@@ -373,7 +387,7 @@ class Traffic extends HTMLElement {
     return text();
   }
 
-  _forAdmins() {
+  _drawAdmins() {
     // Kanał Public jest dla wszystkich, więc takich uwag tam nie proponujemy
     const convs = this._client.state.convs.filter((conv) => conv.writable && conv.name.toLowerCase() !== "public");
     const note = el("p", { class: "muted", role: "status" }), place = el("div");
@@ -393,14 +407,14 @@ class Traffic extends HTMLElement {
       if (!text) { note.textContent = t("tfShortNone"); return; }
       this.dispatchEvent(new CustomEvent("mesh-radio-chat-write", { bubbles: true, composed: true, detail: { conv: conv.id, text } }));
     } }, t("tfShort"));
-    return W.part(t("tfAdmins"), el("p", { class: "muted" }, t("tfAdminsHelp")), el("div", {}, copy), place, convs.length > 0 && el("div", { class: "target" }, choose, write), note);
+    this._admins.replaceChildren(...[el("h2", {}, t("tfAdmins")), el("p", { class: "muted" }, t("tfAdminsHelp")), el("div", {}, copy), place, convs.length > 0 && el("div", { class: "target" }, choose, write), note].filter(Boolean));
   }
 
   // ---- dwa węzły ----
 
   _drawPair() {
     const { nodes } = this._client.state, { both, all } = this._data.ranks.week, others = nodes.filter((node) => node.tag !== this._data.node);
-    this._pair.hidden = !others.length || !!this._relay;
+    this._parts.hide("pair", !others.length || !!this._relay);
     if (!others.length) return;
     const me = W.nodeName(this._client.state, this._data.node);
     this._pair.replaceChildren(el("h2", {}, t("tfPair")), el("p", { class: "muted" }, t("tfPairHelp")),

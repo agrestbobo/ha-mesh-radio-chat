@@ -4,6 +4,7 @@ const W = await import(`./wspolne.js${V}`);
 const { t, el } = W;
 
 const CSS = `${W.CSS}${W.PAGE}
+:host([flat]) .card{background:none;border:0;border-radius:0;padding:0}
 .try{border-top:1px solid var(--divider-color);padding:12px 0;display:grid;gap:4px}.try .top{display:flex;justify-content:space-between;gap:12px;align-items:baseline}.try b{font-weight:500;overflow-wrap:anywhere}
 .bar{height:8px;border-radius:4px;background:var(--divider-color);overflow:hidden}.bar i{display:block;height:100%;background:var(--primary-color)}
 ul{margin:4px 0 0;padding:0;list-style:none;display:grid;gap:2px;font-size:14px}`;

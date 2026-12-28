@@ -15,6 +15,9 @@ const nodeText = (copy) => {
 };
 const keyText = (copy) => (copy.at ? `${t("kpKeySaved")} ${day(copy.at)}.` : t("kpKeyNone"));
 
+// Krótko, pod nazwą działu
+export const copyBrief = (copy) => (!copy.at ? t("ndNoCopy") : `${t("ndFrom")} ${day(copy.at)}, ${t(copy.due ? "ndOldCopy" : "kpFresh")}`);
+
 // act(action, value) zapisuje i rysuje kartę od nowa
 export const copyParts = (copy, act, relay = false) => {
   const problem = el("p", { class: "error", role: "alert" }), run = async (...data) => { problem.textContent = ""; try { await act(...data); } catch (err) { problem.textContent = W.problem(err); } };
