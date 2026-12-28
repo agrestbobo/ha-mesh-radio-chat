@@ -255,7 +255,8 @@ class Node extends Page {
       return el("div", { class: "person" }, el("div", { class: `line${heard ? " heard" : ""}` }, box, heard ? text : el("label", { for: id }, text), heard && el("button", { class: "b", type: "button", "aria-label": `${t("ctAdd")}: ${item.name}`, onclick: (ev) => add(item, ev.currentTarget) }, t("ctAdd")), more),
         open && el("div", { class: "about" }, el("p", { class: "muted" }, `${t("key")}: ${item.key.match(/.{4}/g).join(" ")}${item.place ? "" : ` · ${t("ctNoPlace")}`}`),
           el("div", { class: "pills" }, item.type === 2 && el("button", { class: "b", type: "button", onclick: () => this._trace(item) }, t("drTitle")),
-            item.place && el("button", { class: "b", type: "button", onclick: () => map(item).catch(() => {}) }, t("rtShow")))));
+            item.place && el("button", { class: "b", type: "button", onclick: () => map(item).catch(() => {}) }, t("rtShow")),
+            !heard && !item.own && this._ask(t("cdDrop"), () => { this._chosen = new Set([item.key]); return this._remove(status); }, t("cdSure")))));
     };
     list.replaceChildren(...rows.map(row));
     buttons();

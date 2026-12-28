@@ -40,7 +40,7 @@ Meshtastic i MeshCom w tym samym czacie. Dziś działa MeshCore.
 
 - **Czat w menu bocznym:** kanały i rozmowy prywatne prosto z węzła, licznik nowych, grupy Prywatne, Publiczne i Testowe z wybraną kolejnością.
 - **Liczba nowych przy nazwie w menu bocznym:** każdy wybiera, czy liczyć wszystkie, prywatne i alarmowe, tylko prywatne, czy nic.
-- **Menu osoby:** kliknij nazwę nad wiadomością, żeby dodać kontakt, wysłać swój advert, napisać prywatnie, zobaczyć jej wiadomości albo ją ukryć.
+- **Menu osoby:** kliknij nazwę nad wiadomością, żeby dodać kontakt, wysłać swój advert, napisać prywatnie, zobaczyć jej wiadomości, ukryć ją albo usunąć z kontaktów. Całą rozmowę prywatną administrator usunie w „Mój czat”.
 - **Ukrywanie osoby:** jej wiadomości znikają na kanałach, bez liczników i powiadomień, tylko u Ciebie. Nic się nie kasuje, a „Pokaż” pod rozmową na chwilę je przywraca.
 - **Wyszukiwanie:** po słowach, osobie i dniach. Kliknięcie wyniku otwiera rozmowę dokładnie na tej wiadomości.
 - **Kilka węzłów** w jednym czacie, bez powtórzonych wiadomości. Administrator może przypisać kontu konkretny węzeł.

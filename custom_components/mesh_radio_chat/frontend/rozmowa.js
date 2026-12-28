@@ -299,8 +299,23 @@ class Conversation extends HTMLElement {
     // Kto napisał prywatnie, ten ma już nasz klucz
     const advert = !(found.length && found.every((item) => item.knows)) && W.advertButton(this._client, report);
     if (advert && found.length) advert.append(el("span", { class: "muted" }, ` (${t("advertWhy")})`));
-    const draw = () => show(found.length > 1 && el("span", { class: "muted" }, t("samePerson")), ...found.map((item) => {
-      if (item.added) return !this.conv.private && this._options.onWrite && el("button", { class: "b", type: "button", onclick: () => { this._closePerson(); this._options.onWrite(item); } }, t("writeTo"), found.length > 1 && el("span", { class: "muted" }, ` (${t("key")} ${item.key.slice(0, 8)})`));
+    // Drugie kliknięcie potwierdza
+    const drop = (item) => {
+      let sure = false;
+      const button = el("button", { class: "b", type: "button", onclick: async () => {
+        if (!sure) { sure = true; button.firstChild.textContent = t("cdSure"); return; }
+        button.disabled = true;
+        report("");
+        try {
+          if (!await this._client.call("contacts_remove", { keys: [item.key], node: item.node })) throw { code: "failed" };
+          item.added = false;
+          draw();
+        } catch (err) { report(W.problem(err)); button.disabled = false; }
+      } }, el("span", {}, t("cdDrop")), found.length > 1 && el("span", { class: "muted" }, ` (${t("key")} ${item.key.slice(0, 8)})`), el("span", { class: "muted" }, el("br"), t("cdHelp")));
+      return button;
+    };
+    const draw = () => show(found.length > 1 && el("span", { class: "muted" }, t("samePerson")), ...found.flatMap((item) => {
+      if (item.added) return [!this.conv.private && this._options.onWrite && el("button", { class: "b", type: "button", onclick: () => { this._closePerson(); this._options.onWrite(item); } }, t("writeTo"), found.length > 1 && el("span", { class: "muted" }, ` (${t("key")} ${item.key.slice(0, 8)})`)), drop(item)];
       const button = el("button", { class: "b", type: "button", onclick: async () => {
         button.disabled = true;
         report("");

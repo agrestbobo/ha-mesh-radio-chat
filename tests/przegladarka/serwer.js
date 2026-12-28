@@ -116,7 +116,7 @@ export const hass = ({ admin = true, empty = false, language = "pl" } = {}) => {
     node_info: () => node,
     node_set: ({ name, value }) => { if (name === "position") Object.assign(node, value); else if (name === "clock") node.drift = 0; else node[name] = value; return node; },
     contacts: () => contacts,
-    contacts_remove: ({ keys }) => { for (const key of keys) contacts.splice(contacts.findIndex((x) => x.key === key), 1); return keys.length; },
+    contacts_remove: ({ keys }) => { for (const key of keys) { const at = contacts.findIndex((x) => x.key === key); if (at >= 0) contacts.splice(at, 1); } return keys.length; },
     relays: ({ node: tag }) => (location.search.includes("bezprzekaznika") ? [] : tag === "bbbbbb" ? [{ key: "dddddddddddd", name: "Maszt", hops: 2, status: fresh({ bat: 3980 }) }, { key: "eeeeeeeeeeee", name: "Szopa", hops: null, clock: late }] : [relay]),
     relay: async ({ action, ...rest }) => { await new Promise((done) => setTimeout(done, 60)); relayActions[action]?.(rest); return [action !== "set" ? relay : { ...relay, result: rest.name === "flood.max" ? { state: "other", got: "60", want: String(rest.value) } : { state: "same" } }]; },
     messages: ({ conv, before, until }) => { const end = before ? data[conv].findIndex((x) => x.i === before) : data[conv].length, start = Math.max(0, until ? data[conv].findIndex((x) => x.i === until) - 5 : end - 50); return { messages: data[conv].slice(start, end), more: start > 0 }; },
@@ -134,6 +134,7 @@ export const hass = ({ admin = true, empty = false, language = "pl" } = {}) => {
       if (action === "add_contact") for (const item of contacts) if (item.key === key) item.added = true;
       if (action === "remove_channel") { if (history) delete data[`mc:c:${name}`]; send(state()); }
     },
+    forget: ({ conv }) => { delete data[conv]; send(state()); },
     trace: async ({ key, path }) => {
       await new Promise((done) => setTimeout(done, 60));
       if (path && !path.length) throw { code: "trace_lost" };

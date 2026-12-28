@@ -374,7 +374,7 @@ class BrowserTest(unittest.TestCase):
         page.get_by_role("button", name="Rowerzysta", exact=True).last.click()
         menu.locator("text=Tak nazywa się kilka osób").wait_for()
         self.assertEqual(menu.count(), 1)
-        self.assertEqual(menu.get_by_role("button").count(), 5)
+        self.assertEqual(menu.get_by_role("button").count(), 6)
         page.keyboard.press("Escape")
         menu.get_by_role("button", name="Pokaż wiadomości tej osoby").click()
         page.locator(".item", has_text="Rowerzysta: Wiadomość 60").wait_for()
@@ -385,7 +385,7 @@ class BrowserTest(unittest.TestCase):
         page.get_by_role("button", name="Kolega", exact=True).last.click()
         menu.get_by_role("button", name="Pokaż wiadomości tej osoby").wait_for()
         page.locator(".person >> text=Wczytuję").wait_for(state="detached")
-        self.assertEqual(menu.get_by_role("button").count(), 1)
+        self.assertEqual(menu.get_by_role("button").count(), 2)
         page.keyboard.press("Escape")
         # Osoba, której węzeł jeszcze nie słyszał
         page.locator("input[type=search]").first.fill("")
@@ -608,6 +608,40 @@ class BrowserTest(unittest.TestCase):
         page.wait_for_timeout(100)
         self.assertEqual(self.calls("prefs")[-1]["prefs"]["hide"], [])
         self.assertFalse(page.locator(".hid").is_visible())
+
+    def test_delete_contact_and_chat(self):
+        """Usunięcie kontaktu z czatu i z Węzłów oraz całej rozmowy, zawsze z potwierdzeniem."""
+        self.open()
+        page = self.page
+        self.item("Kolega").click()
+        page.get_by_role("button", name="Kolega", exact=True).last.click()
+        page.locator(".person").get_by_role("button", name="Usuń kontakt").click()
+        self.assertEqual(self.calls("contacts_remove"), [])
+        self.shot("usun_kontakt")
+        page.locator(".person").get_by_role("button", name="Na pewno usunąć z węzła?").click()
+        page.locator(".person").get_by_role("button", name="Dodaj kontakt").wait_for()
+        self.assertEqual(self.calls("contacts_remove")[0]["keys"], ["abcdefabcdef"])
+        page.get_by_role("button", name="Mój czat").click()
+        page.get_by_role("button", name="Usuń rozmowę: Kolega").click()
+        # Ustawienia nie mogą na siebie zachodzić, także gdy jest ich dużo
+        clash = """() => { const boxes = [...document.querySelector('mesh-radio-chat-panel').shadowRoot.querySelectorAll('.prefs > *')].map((node) => [node.offsetLeft, node.offsetTop, node.offsetLeft + node.offsetWidth, node.offsetTop + Math.max(node.offsetHeight, node.scrollHeight)]);
+          return boxes.some((a, i) => boxes.some((b, j) => i < j && a[0] < b[2] && b[0] < a[2] && a[1] < b[3] - 1 && b[1] < a[3] - 1)); }"""
+        self.assertFalse(page.evaluate(clash))
+        self.shot("usun_rozmowe")
+        self.assertEqual(self.calls("forget"), [])
+        page.get_by_role("button", name="Na pewno usunąć? Zniknie").click()
+        page.wait_for_timeout(150)
+        self.assertEqual(self.calls("forget"), [{"conv": "mc:d:abcdefabcdef"}])
+        self.assertEqual(self.item("Kolega").count(), 0)
+        page.get_by_role("tab", name="Węzły").click()
+        page.get_by_role("button", name="Szczegóły: Pokój").click()
+        page.get_by_role("button", name="Usuń kontakt").click()
+        page.get_by_role("button", name="Na pewno usunąć z węzła?").click()
+        page.locator("text=Usunięto: 1 / 1").wait_for()
+        self.assertEqual(self.calls("contacts_remove")[-1]["keys"], ["eeeeeeeeeeee"])
+        # Własnego przekaźnika tak się nie usunie
+        page.get_by_role("button", name="Szczegóły: Przekaźnik 1", exact=True).click()
+        self.assertEqual(page.get_by_role("button", name="Usuń kontakt").count(), 0)
 
     def test_search_jumps(self):
         """Wynik wyszukiwania otwiera rozmowę na tej wiadomości, także starej."""

@@ -430,3 +430,19 @@ async def test_channel_with_key(hass, world, hass_admin_user):
         await station.node.async_remove_channel("Rodzina")
     assert error.value.code == "channel_moved"
     assert len([call for call in radio.calls if call[0] == "set_channel"]) == count
+
+
+async def test_forget_conversation(hass, world, hass_admin_user):
+    """Cała rozmowa prywatna znika z historii, a kanału tak usunąć się nie da."""
+    chat, coordinator, _ = world
+    conv = f"mc:d:{FRIEND[:12]}"
+    message = {"text": "prywatnie", "pubkey_prefix": FRIEND[:12], "path_len": 255, "SNR": 2.0}
+    handle_contact_message(Event(EventType.CONTACT_MSG_RECV, message), coordinator)
+    await hass.async_block_till_done()
+    assert last(chat, hass_admin_user, conv)["m"] == "prywatnie"
+    await chat.async_forget(conv)
+    assert chat.async_messages(hass_admin_user, conv, None)["messages"] == []
+    assert conv not in [item["id"] for item in chat.async_state(hass_admin_user)["convs"]]
+    with pytest.raises(Exception, match="") as error:
+        await chat.async_forget("mc:c:Rodzina")
+    assert error.value.code == "not_allowed"

@@ -59,6 +59,7 @@ async def async_setup_panel(hass: HomeAssistant) -> None:
         _node_set,
         _contacts,
         _contacts_remove,
+        _forget,
         _trace,
         _relays,
         _relay,
@@ -230,6 +231,11 @@ async def _settings(chat: Chat, connection: websocket_api.ActiveConnection, msg:
 @_command("delete", {vol.Required("ids"): vol.All([_ID], vol.Length(min=1, max=200))}, admin=True)
 async def _delete(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
     await chat.async_delete(msg["ids"])
+
+
+@_command("forget", {vol.Required("conv"): _CONV}, admin=True)
+async def _forget(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    await chat.async_forget(msg["conv"])
 
 
 @_command(

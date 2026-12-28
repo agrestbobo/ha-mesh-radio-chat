@@ -28,7 +28,7 @@ section.talk{flex:1;min-width:0;display:flex;flex-direction:column;min-height:0}
 .top{display:flex;align-items:center;gap:8px;width:100%}.top b{font-weight:500;overflow-wrap:anywhere}.unread .top b{font-weight:700}.top time{margin-left:auto;font-size:13px;color:var(--secondary-text-color);flex:none}.alarm .top time{color:inherit}
 .preview{font-size:14px;line-height:1.4;color:var(--secondary-text-color);overflow-wrap:anywhere}.alarm .preview{color:inherit}
 .center{margin:auto;padding:24px;max-width:420px;text-align:center;line-height:1.5}
-.prefs{padding:12px 16px;border-bottom:1px solid var(--divider-color);background:var(--ha-card-background,var(--card-background-color));display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:4px 32px;overflow-y:auto;max-height:60vh}
+.prefs{padding:12px 16px;border-bottom:1px solid var(--divider-color);background:var(--ha-card-background,var(--card-background-color));display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:4px 32px;grid-auto-rows:max-content;align-items:start;overflow-y:auto;max-height:60vh}
 .stack{display:flex;flex-direction:column;gap:4px;padding:6px 0}.pair{display:flex;gap:6px}select.field{width:auto}
 input[type=color]{width:52px;height:36px;padding:3px;border:1px solid var(--divider-color);border-radius:8px;background:none;cursor:pointer}
 .menu{display:none}.narrow .menu{display:block}.narrow aside{width:100%;border:0}.narrow .talk{display:none}.narrow.open aside{display:none}.narrow.open .talk{display:flex}.back{display:none}.narrow .back{display:block}
@@ -422,6 +422,23 @@ class Panel extends HTMLElement {
     this._people.previousElementSibling.scrollIntoView({ block: "start" });
   }
 
+  _forget(conv) {
+    let sure = false;
+    const button = el("button", { class: "b", type: "button", onclick: async () => {
+      if (!sure) { sure = true; button.textContent = t("cdChatSure"); return; }
+      button.disabled = true;
+      try {
+        await this._client.call("forget", { conv: conv.id });
+        this._client.extra.delete(conv.id);
+        this._client.drafts.delete(conv.id);
+        this._client.cache.delete(conv.id);
+        this._mine.click();
+        this._go(null);
+      } catch (err) { button.textContent = W.problem(err); button.disabled = false; sure = false; }
+    } }, `${t("cdChat")}: ${conv.name}`);
+    return button;
+  }
+
   _drawPrefs() {
     const { state } = this._client;
     const { prefs } = state;
@@ -474,6 +491,7 @@ class Panel extends HTMLElement {
       el("label", { class: "stack" }, el("span", {}, t("myIcons")), el("input", { class: "field", value: prefs.icons, maxLength: 300, placeholder: "📻 🏡 🎣", onchange: (ev) => save({ icons: ev.target.value }) })),
       prefs.hide?.length > 0 && el("div", { class: "stack" }, el("span", {}, t("hiddenPeople")), prefs.hide.map((name) => el("div", { class: "row" }, el("span", {}, name), el("button", { class: "chip", type: "button", onclick: () => save({ hide: prefs.hide.filter((item) => item !== name) }) }, t("show"))))),
       hidden.length > 0 && el("div", { class: "stack" }, el("span", {}, t("hiddenChats")), hidden.map((item) => el("div", { class: "row" }, el("span", {}, item.name), el("button", { class: "chip", type: "button", onclick: () => save({ modes: { ...prefs.modes, [item.id]: "normal" } }) }, t("show"))))),
+      conv?.private && state.user.admin && el("div", { class: "stack" }, this._forget(conv), el("span", { class: "muted" }, t("cdChatHelp"))),
       el("button", { class: "b", type: "button", onclick: () => this._mine.click() }, t("close")),
     ].filter(Boolean));
   }

@@ -971,6 +971,17 @@ class Chat:
         self._save()
         self._send_all({"type": "delete", "ids": ids})
 
+    async def async_forget(self, conv: str) -> None:
+        """Usuń całą rozmowę prywatną z historii, dla wszystkich kont."""
+        if logic.channel_name(conv) is not None:
+            raise NetworkError("not_allowed")
+        if self._messages.pop(conv, None):
+            await self._history.async_save(self._history_data())
+        for data in self._users.values():
+            data["read"].pop(conv, None)
+        await self._save_config()
+        self.async_reset()
+
     @callback
     def _send_all(self, event: dict[str, Any]) -> None:
         for send in list(self._listeners):
