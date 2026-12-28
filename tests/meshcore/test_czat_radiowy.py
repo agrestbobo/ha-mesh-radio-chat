@@ -357,6 +357,7 @@ async def test_trace(hass, world):
     second = "bb22" + "0" * 60
     coordinator._contacts[second] = {"adv_name": "Komin", "public_key": second, "type": 2, "out_path_len": -1}
     station = chat.station()
+    coordinator._merged_contacts = None  # MeshCore zapamiętuje połączoną listę
     await station.node.async_refresh(True)
 
     def answer(_auth, tag, flags, path):
@@ -385,6 +386,7 @@ async def test_trace(hass, world):
         "out_path_hash_mode": 1,
         "out_path": "bb22",
     }
+    coordinator._merged_contacts = None  # MeshCore zapamiętuje połączoną listę
     await station.node.async_refresh(True)
     radio.calls.clear()
     got = await station.tracer.async_run(TOWER[:12], None, chat.book)
