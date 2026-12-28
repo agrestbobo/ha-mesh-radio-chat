@@ -64,10 +64,41 @@ class Tracer:
             raise NetworkError("trace_relay")
         return found
 
+    def _saved(self, key: str) -> list[str] | None:
+        """Droga zapisana w węźle."""
+        contact = self._node.contacts[key]
+        return _codes(contact, "out_path_hash_mode", 1) if contact.get("added_to_node") else None
+
+    def known(self, key: str, book: Book, network: Network, own: bool = False) -> dict[str, Any]:
+        """Co pokazać przed próbą. Niczego nie nadaje.
+
+        source: node = zapisana w węźle, heard = z pakietów, ask = trzeba zapytać przekaźnik, "" = nieznana.
+        """
+        target = self._relay(key)
+        moment, codes, source = None, self._saved(target), "node"
+        if codes is None:
+            source = "heard"
+            if found := network.way_at(target, book):
+                moment, codes = found
+        if codes is None:
+            asks = own and self._node.contacts[target].get("added_to_node")
+            return {"source": "ask" if asks else "", "codes": [], "stops": [], "t": None}
+        stops = []
+        for code in codes:
+            same = [full for full in self._node.relays if full.startswith(code)]
+            stops.append({"name": self._name(code), "key": same[0][:12] if len(same) == 1 else None})
+            if stops[-1]["name"] == code:
+                stops[-1]["name"] = book.name_of(code)
+        return {"source": source, "codes": codes, "stops": stops, "t": moment}
+
+    def _name(self, code: str) -> str:
+        same = [full for full in self._node.relays if full.startswith(code)]
+        return str(self._node.contacts.get(same[0], {}).get("adv_name") or code) if len(same) == 1 else code
+
     async def _find(self, key: str, book: Book, network: Network, own: bool) -> list[str]:
         """Droga do celu: zapamiętana w węźle, z ostatnich pakietów albo znaleziona teraz."""
         contact = self._node.contacts[key]
-        if contact.get("added_to_node") and (codes := _codes(contact, "out_path_hash_mode", 1)) is not None:
+        if (codes := self._saved(key)) is not None:
             return codes
         if (way := network.way(key, book)) is not None:
             return way
@@ -84,14 +115,20 @@ class Tracer:
         raise NetworkError("trace_no_way")
 
     async def async_run(
-        self, key: str, chosen: list[str] | None, book: Book, network: Network, own: bool = False
+        self,
+        key: str,
+        chosen: list[str] | None,
+        book: Book,
+        network: Network,
+        own: bool = False,
+        shown: list[str] | None = None,
     ) -> dict[str, Any]:
-        """Wyślij próbę i poczekaj na jej powrót."""
+        """Wyślij próbę i poczekaj na jej powrót. shown = droga, którą widział ktoś na stronie."""
         left = self._last + PAUSE - time.monotonic()
         if left > 0:
             raise NetworkError("trace_wait", str(math.ceil(left)))
         target = self._relay(key)
-        keys = None if chosen is None else [self._relay(item) for item in chosen]
+        keys = shown if chosen is None else [self._relay(item) for item in chosen]
         self._last = time.monotonic()
         codes = await self._find(target, book, network, own) if keys is None else keys
         # Jeden bajt na przekaźnik: dłuższe skróty w tym pakiecie zawodzą w prawdziwych sieciach

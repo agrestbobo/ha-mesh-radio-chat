@@ -614,7 +614,15 @@ class BrowserTest(unittest.TestCase):
         self.shot("uslyszane")
         page.locator(".about").get_by_role("button", name="Sprawdź trasę").click()
         self.assertEqual(page.get_by_role("button", name="Automatycznie").get_attribute("aria-pressed"), "true")
-        page.get_by_role("button", name="Wybieram sam").click()
+        # Zapamiętaną drogę widać przed próbą, a „Zmień” przenosi ją do ręcznego wyboru
+        page.locator(".known", has_text="Wieża Północ").wait_for()
+        self.assertRegex(page.locator(".known").text_content(), r"Zapamiętana droga: Twój węzeł → .+ → .+ → Dolina 2")
+        self.assertEqual(self.calls("trace"), [])
+        self.shot("slad_droga")
+        page.get_by_role("button", name="Zmień tę drogę").click()
+        self.assertEqual(page.get_by_role("button", name="Usuń z trasy").count(), 2)
+        for _ in range(2):
+            page.get_by_role("button", name="Usuń z trasy").first.click()
         for key in ("bb2200000000", "aa1100000000"):
             page.get_by_role("searchbox", name="Dodaj przekaźnik po drodze").fill(key[:4])
             hits = page.get_by_role("group", name="Dodaj przekaźnik po drodze").locator("button")
@@ -895,13 +903,15 @@ class BrowserTest(unittest.TestCase):
         page.evaluate("""customElements.define('ha-selector', class extends HTMLElement {
             connectedCallback() { this.style.cssText = 'display:block;height:200px;background:#456'; window.mapa = this; } })""")
         self.section("Pozycja")
-        page.get_by_role("button", name="Wybierz z mapy").click()
         page.wait_for_function("window.mapa")
+        page.locator("text=To jest zapisana pozycja").wait_for()
         self.assertEqual(page.evaluate("mapa.value"), {"latitude": 50.06, "longitude": 19.94})
         page.evaluate(
             "mapa.dispatchEvent(new CustomEvent('value-changed',"
             " { detail: { value: { latitude: 52.123456, longitude: 17.5 } } }))"
         )
+        page.locator("text=Niezapisana zmiana").wait_for()
+        self.shot("pozycja")
         page.get_by_role("button", name="Zapisz pozycję").click()
         page.wait_for_timeout(100)
         self.assertEqual(self.calls("node_set")[-1]["value"], {"lat": 52.12346, "lon": 17.5})

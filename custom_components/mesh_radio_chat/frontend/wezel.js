@@ -22,6 +22,7 @@ h3{margin:8px 0 0;font-size:15px;font-weight:500;display:flex;justify-content:sp
 table{width:100%;border-collapse:collapse;font-size:14px}td{padding:6px 0;border-top:1px solid var(--divider-color)}td:not(:first-child){text-align:right;white-space:nowrap;padding-left:12px}
 .erp b{font-weight:500}.over{color:var(--error-color,#c62828)}summary{cursor:pointer;padding:10px 0;color:var(--primary-color)}
 .tidy{border-top:1px solid var(--divider-color)}.tidy>div{display:flex;flex-direction:column;gap:10px}.sort{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px;align-items:center}
+.fresh{color:var(--warning-color,#fb8c00);font-weight:500}
 .views{max-width:1240px;margin:0 auto;padding:16px 16px 0}
 .how{margin:0;padding-left:22px;display:grid;gap:6px;line-height:1.45}.which{max-width:1240px;margin:0 auto;padding:16px 16px 0}
 .tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,230px),1fr));gap:10px}.tile{text-align:left;display:flex;flex-direction:column;gap:2px;padding:12px 14px;border-radius:12px;border:2px solid var(--divider-color);background:var(--ha-card-background,var(--card-background-color));overflow-wrap:anywhere}
@@ -93,28 +94,39 @@ export class Page extends HTMLElement {
     return el("div", { class: "stack" }, el("div", { class: "save" }, field, el("button", { class: "b", type: "button", onclick: () => save(field.value.trim()) }, t("save"))), help && el("span", { class: "muted" }, help));
   }
 
+  // Mapka od razu, z zapisaną pozycją. Do węzła idzie dopiero „Zapisz pozycję”
   _place(lat, lon, save) {
-    const field = (value, label) => el("input", { class: "field", inputMode: "decimal", value: value ?? "", "aria-label": label, placeholder: label });
+    const field = (value, label) => el("input", { class: "field", inputMode: "decimal", value: value ?? "", "aria-label": label, placeholder: label, oninput: () => moved() });
     const [a, b] = [field(lat, t("lat")), field(lon, t("lon"))];
     const read = (input) => Number(input.value.trim().replace(",", "."));
-    const { hass } = this._client, { latitude, longitude } = hass.config || {};
-    const map = el("div", { hidden: true }), trouble = el("span", { class: "error", role: "alert" });
-    const fill = (value) => { a.value = Number(value.latitude).toFixed(5); b.value = Number(value.longitude).toFixed(5); };
+    const { hass } = this._client, { latitude, longitude } = hass.config || {}, saved = [read(a), read(b)], set = saved.some(Boolean);
+    const map = el("div"), state = el("span", { class: "muted", role: "status" }), trouble = el("span", { class: "error", role: "alert" });
+    let picker;
+    const now = () => (read(a) || read(b) ? { latitude: read(a), longitude: read(b) } : { latitude, longitude });
+    const moved = () => {
+      const [x, y] = [read(a), read(b)], fresh = x !== saved[0] || y !== saved[1];
+      state.textContent = fresh ? t("placeFresh") : t(set ? "placeSaved" : "placeNone");
+      state.className = fresh ? "fresh" : "muted";
+      if (picker && Number.isFinite(x) && Number.isFinite(y)) picker.value = now();
+    };
+    const fill = (value) => { a.value = Number(value.latitude).toFixed(5); b.value = Number(value.longitude).toFixed(5); moved(); };
     const open = async () => {
-      if (!map.hidden) { map.hidden = true; return; }
       if (!await W.mapPicker()) { trouble.textContent = t("noMap"); return; }
-      const picker = document.createElement("ha-selector");
+      picker = document.createElement("ha-selector");
       picker.hass = hass;
       picker.selector = { location: { radius: false } };
       // Zero oznacza węzeł bez ustawionej pozycji, wtedy zaczynamy od domu
-      picker.value = read(a) || read(b) ? { latitude: read(a), longitude: read(b) } : { latitude, longitude };
-      picker.addEventListener("value-changed", (ev) => { ev.stopPropagation(); picker.value = ev.detail.value; fill(ev.detail.value); });
+      picker.value = now();
+      picker.addEventListener("value-changed", (ev) => { ev.stopPropagation(); fill(ev.detail.value); });
       map.replaceChildren(el("p", { class: "muted" }, t("mapHelp")), picker);
-      map.hidden = false;
     };
-    return el("div", { class: "stack" }, el("div", { class: "pair" }, a, b),
+    // Mapa wczytuje się dopiero w otwartym dziale
+    const seen = new IntersectionObserver((items) => { if (items.some((item) => item.isIntersecting)) { seen.disconnect(); open().catch(() => { trouble.textContent = t("noMap"); }); } });
+    seen.observe(map);
+    map.style.minHeight = "1px";
+    moved();
+    return el("div", { class: "stack" }, el("div", { class: "pair" }, a, b), state,
       el("div", { class: "pills" }, el("button", { class: "b", type: "button", onclick: () => save({ lat: read(a), lon: read(b) }) }, t("savePosition")),
-        el("button", { class: "b", type: "button", onclick: open }, t("fromMap")),
         latitude !== undefined && el("button", { class: "b", type: "button", onclick: () => fill({ latitude, longitude }) }, t("fromHa"))), trouble, map);
   }
 
@@ -315,7 +327,7 @@ class Node extends Page {
     }
     this._goal.update({ rows: relays, chosen: target?.key || "" });
     const top = this._traceBox.firstChild;
-    if (target) this._tracing = new TraceCard({ client: this._client, call: (name, data) => this._call(name, data), node: this._tag, target, relays, about, close: () => this._drawTrace() });
+    if (target) this._tracing = new TraceCard({ client: this._client, call: (name, data) => this._call(name, data), node: this._tag, target, relays, about, ago, close: () => this._drawTrace() });
     this._traceBox.replaceChildren(top, ...(this._tracing ? [this._tracing.root] : []));
   }
 

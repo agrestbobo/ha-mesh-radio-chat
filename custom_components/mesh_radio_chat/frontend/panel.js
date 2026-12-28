@@ -189,6 +189,7 @@ class Panel extends HTMLElement {
     this.shadowRoot.replaceChildren(el("style", {}, CSS), this._root);
     this._talk.setup(this._client, this._embed ? this._options = {} : { onWrite: (person) => this._writeTo(person), onMessages: (name) => this._showMessagesOf(name) });
     // Inna zakładka przygotowała tekst: wpisz go w pole, wysyła człowiek
+    this._root.addEventListener("mesh-radio-chat-notify", () => { this._switch("chat"); W.openPart("mine", "notify"); if (this._prefs.hidden) this._mine.click(); else this._drawPrefs(); });
     this._root.addEventListener("mesh-radio-chat-write", ({ detail }) => { this._switch("chat"); this._go(detail.conv); this._talk.write(detail.text); });
     this._layout();
     this._switch(!["chat", "help"].includes(this._tab) && !this._admin ? "chat" : this._tab);

@@ -7,6 +7,7 @@ from unittest.mock import AsyncMock
 
 from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed
 
+from custom_components.mesh_radio_chat.powiadomienia import phones
 from homeassistant import config_entries
 from homeassistant.core import Context
 from homeassistant.helpers import area_registry as ar
@@ -151,6 +152,26 @@ async def test_import(hass, chat):
             "mesh_radio_chat", "importuj_historie", {"encje": ["sensor.dawny"]}, blocking=True, return_response=True
         )
         assert answer == {"dodane": expected}
+
+
+async def test_phone_names(hass, hass_admin_user):
+    """Telefon ma nazwę z Home Assistanta, a nie nazwę usługi."""
+
+    async def notify(call):
+        pass
+
+    entry = MockConfigEntry(
+        domain="mobile_app",
+        title="SM-S908B",
+        data={"device_name": "SM-S908B", "user_id": hass_admin_user.id},
+    )
+    entry.add_to_hass(hass)
+    for name in ("mobile_app_sm_s908b", "mobile_app_stary_telefon", "inne"):
+        hass.services.async_register("notify", name, notify)
+    assert await phones(hass) == [
+        {"id": "mobile_app_sm_s908b", "name": f"SM-S908B ({hass_admin_user.name})"},
+        {"id": "mobile_app_stary_telefon", "name": "stary telefon"},
+    ]
 
 
 async def test_phone(hass, chat, radio, hass_read_only_user, hass_admin_user):

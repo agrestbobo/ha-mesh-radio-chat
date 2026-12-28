@@ -226,7 +226,7 @@ What to count next to “Radio chat”: everything not muted, private and alarm,
 
 ## Phone notifications
 
-Visible once an administrator assigned you a phone. You can reply or mark as read straight from the notification.
+Visible once an administrator assigned you a phone. Here you choose what to be notified about. You can reply or mark as read straight from the notification.
 
 ### Notify: private messages {admin}
 
@@ -282,7 +282,7 @@ The bot replies to words you choose and, if you allow it, controls the home. It 
 
 ## The bot replies
 
-The main switch. When off, the bot transmits nothing and the rules stay.
+The main switch. Green frame: the bot works, and the number of working rules is under the name. Orange: on, but no rule works. Grey: off, it transmits nothing and the rules stay.
 
 ## Mode: Only replies, Controls carefully, Controls without limits
 
@@ -421,7 +421,11 @@ Find a repeater by name or the start of its key and click it on the list, or use
 
 ### Automatic
 
-The chat uses the route remembered by the node, or the one packets recently came by through this repeater.
+You see the **remembered route** at once and where the chat knows it from: the node or a packet heard recently. Showing it transmits nothing. The packet takes exactly this route. When the chat knows no route, it says so, and it can ask a repeater you have the password for.
+
+### Change this route
+
+Moves the remembered route to “I choose”. You can add or remove a repeater there.
 
 ### I choose
 
@@ -454,9 +458,9 @@ The slider sets the transmit power on the node. Below, the chat works out the ra
 
 ## Position
 
-### Save position, Pick on the map, Use the Home Assistant position
+### Save position, Use the Home Assistant position
 
-The node’s position. “Pick on the map” and “Use the Home Assistant position” only fill in the fields; “Save position” saves them. Distances in the chat depend on it.
+The map shows the saved position. Move the marker, type the coordinates or use “Use the Home Assistant position”. Only “Save position” saves the change; until then you see “Unsaved change”. A repeater’s position is set the same way. Distances in the chat depend on it.
 
 ### Include the position in adverts
 
@@ -608,7 +612,11 @@ Visible with several nodes. An account with a chosen node sends only through it.
 
 ### Phone for notifications
 
-A phone with the Home Assistant app. Everyone sets the details in “My chat”.
+A phone with the Home Assistant app that gets this account’s messages. Only after a phone is chosen do the switches for what to notify about appear in “My chat” of that account.
+
+### Set what to notify about
+
+Visible at your own account. Opens **Chat → My chat → Phone notifications**.
 
 ### Hide this account on the list
 

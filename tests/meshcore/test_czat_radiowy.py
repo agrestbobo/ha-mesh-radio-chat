@@ -429,11 +429,24 @@ async def test_trace(hass, world):
         )
     await hass.async_block_till_done()
     assert station.network.ways[TOWER[:12]][1] == ["bb22"]
+    radio.calls.clear()
+    known = station.tracer.known(TOWER[:12], chat.book, station.network)
+    assert (known["source"], known["codes"]) == ("heard", ["bb22"])
+    assert known["stops"] == [{"name": "Komin", "key": second[:12]}]
+    assert known["t"]
+    assert radio.calls == []  # samo pokazanie drogi niczego nie nadaje
     station.tracer._last = -1000
     got = await station.tracer.async_run(TOWER[:12], None, chat.book, station.network)
     assert [stop["name"] for stop in got["stops"]] == ["Komin", "Wieża", "Komin"]
+    # Droga pokazana na stronie obowiązuje, nawet gdy w międzyczasie przyszła inna
+    station.tracer._last = -1000
+    radio.calls.clear()
+    await station.tracer.async_run(TOWER[:12], None, chat.book, station.network, shown=[])
+    assert bytes(next(call for call in radio.calls if call[0] == "send_trace")[4]) == bytes.fromhex("aa")
     station.network.ways.clear()
     station.network.tails.clear()
+    assert station.tracer.known(TOWER[:12], chat.book, station.network)["source"] == ""
+    assert station.tracer.known(TOWER[:12], chat.book, station.network, True)["source"] == "ask"
     station.tracer._last = -1000
     with pytest.raises(Exception, match="") as error:
         await station.tracer.async_run(TOWER[:12], None, chat.book, station.network)

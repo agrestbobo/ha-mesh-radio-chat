@@ -226,7 +226,7 @@ Co liczyć przy nazwie „Czat radiowy”: wszystko, co nie jest wyciszone, tylk
 
 ## Powiadomienia na telefon
 
-Widać je, gdy administrator przypisał Ci telefon. Z powiadomienia możesz od razu odpisać albo oznaczyć wiadomość jako przeczytaną.
+Widać je, gdy administrator przypisał Ci telefon. Tu wybierasz, o czym ma powiadamiać. Z powiadomienia możesz od razu odpisać albo oznaczyć wiadomość jako przeczytaną.
 
 ### Powiadom: wiadomości prywatne {admin}
 
@@ -282,7 +282,7 @@ Bot odpowiada na słowa, które wybierzesz, a jeśli pozwolisz, steruje domem. P
 
 ## Bot odpowiada
 
-Główny wyłącznik. Wyłączony bot nic nie nadaje, a reguły zostają.
+Główny wyłącznik. Zielona ramka: bot działa, a pod nazwą jest liczba działających reguł. Pomarańczowa: włączony, ale żadna reguła nie działa. Szara: wyłączony, nic nie nadaje, a reguły zostają.
 
 ## Tryb: Tylko odpowiada, Steruje ostrożnie, Steruje bez ograniczeń
 
@@ -421,7 +421,11 @@ Znajdź przekaźnik po nazwie albo początku klucza i kliknij go na liście, alb
 
 ### Automatycznie
 
-Czat użyje drogi zapamiętanej w węźle albo tej, którą ostatnio przyszły pakiety przez ten przekaźnik.
+Od razu widać **zapamiętaną drogę** i skąd czat ją zna: z węzła albo z pakietu, który niedawno słyszał. Samo pokazanie niczego nie nadaje. Pakiet pójdzie dokładnie tą drogą. Gdy czat drogi nie zna, napisze o tym, a przekaźnik, do którego masz hasło, może o nią zapytać.
+
+### Zmień tę drogę
+
+Przenosi zapamiętaną drogę do „Wybieram sam”. Możesz tam dodać lub usunąć przekaźnik.
 
 ### Wybieram sam
 
@@ -454,9 +458,9 @@ Suwak „Moc nadawania” ustawia moc w węźle. Pod suwakiem czat liczy moc pro
 
 ## Pozycja
 
-### Zapisz pozycję, Wybierz z mapy, Wstaw z Home Assistanta
+### Zapisz pozycję, Wstaw z Home Assistanta
 
-Położenie węzła. „Wybierz z mapy” i „Wstaw z Home Assistanta” tylko wypełniają pola, a zapisuje dopiero „Zapisz pozycję”. Od pozycji zależą odległości w czacie.
+Mapka pokazuje zapisaną pozycję. Przesuń na niej znacznik, wpisz współrzędne albo użyj „Wstaw z Home Assistanta”. Zmianę zapisuje dopiero „Zapisz pozycję”, a do tego czasu widać napis „Niezapisana zmiana”. Tak samo ustawisz pozycję przekaźnika. Od pozycji zależą odległości w czacie.
 
 ### Podawaj pozycję w advertach
 
@@ -608,7 +612,11 @@ Widać przy kilku węzłach. Konto z wybranym węzłem nadaje tylko przez niego.
 
 ### Telefon do powiadomień
 
-Telefon z aplikacją Home Assistant. Szczegóły każdy ustawia sobie w „Mój czat”.
+Telefon z aplikacją Home Assistant, na który przyjdą wiadomości tego konta. Dopiero po wybraniu telefonu w „Mój czat” tego konta pojawią się przełączniki, o czym powiadamiać.
+
+### Ustaw, o czym powiadamiać
+
+Widać przy własnym koncie. Otwiera **Czat → Mój czat → Powiadomienia na telefon**.
 
 ### Ukryj to konto na liście
 

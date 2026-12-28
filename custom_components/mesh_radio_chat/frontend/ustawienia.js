@@ -197,7 +197,9 @@ class Settings extends HTMLElement {
       this._client.state.nodes.length > 1 && W.part(t("accountNode"), el("select", { class: "field", "aria-label": t("accountNode"), onchange: (ev) => change({ node: ev.target.value }) },
         [["", t("anyNode")], ...this._client.state.nodes.map((node) => [node.tag, node.name])].map(([tag, name]) => el("option", { value: tag, selected: tag === (account.node || "") }, name))), el("span", { class: "muted" }, t("accountNodeHelp"))),
       W.part(t("sPhone"), el("select", { class: "field", "aria-label": t("phone"), onchange: (ev) => change({ phone: ev.target.value }) },
-        [...new Set(["", ...this._phones, account.phone || ""])].map((name) => el("option", { value: name, selected: name === (account.phone || "") }, name.replace("mobile_app_", "").replaceAll("_", " ") || t("noPhone")))), el("span", { class: "muted" }, t("phoneHelp"))),
+        [{ id: "", name: t("noPhone") }, ...this._phones, ...(account.phone && !this._phones.some((item) => item.id === account.phone) ? [{ id: account.phone, name: `${account.phone.slice(11).replaceAll("_", " ")} (${t("phoneGone")})` }] : [])].map(({ id, name }) => el("option", { value: id, selected: id === (account.phone || "") }, name))),
+        el("p", { class: "muted" }, t(!account.phone ? "phoneNone" : account.id === this._client.state.user.id ? "phoneOwn" : "phoneHelp").replaceAll("%", account.name)),
+        account.phone && account.id === this._client.state.user.id && el("button", { class: "link", type: "button", style: "align-self:flex-start", onclick: () => this.dispatchEvent(new CustomEvent("mesh-radio-chat-notify", { bubbles: true, composed: true })) }, t("phoneSet"))),
       this._accounts.length > 1 && W.part(null, el("button", { class: "link", type: "button", style: "align-self:flex-start", onclick: hide }, t(isHidden ? "unhideAccount" : "hideAccount")), el("p", { class: "muted" }, t("hideHelp"))));
   }
 

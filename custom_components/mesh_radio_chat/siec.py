@@ -65,14 +65,20 @@ class Network:
         _shorter(self.ways, key, now, [code.lower() for code in hops_of(packet)])
 
     def way(self, key: str, book: Book) -> list[str] | None:
-        """Skróty od nas do przekaźnika. Każdy pakiet, który przez niego przeszedł, pokazał drogę od niego do nas."""
+        """Skróty od nas do przekaźnika."""
+        found = self.way_at(key, book)
+        return found[1] if found else None
+
+    def way_at(self, key: str, book: Book) -> tuple[float, list[str]] | None:
+        """Kiedy i którędy. Każdy pakiet, który przeszedł przez przekaźnik, pokazał drogę od niego do nas."""
         found = [row for code, row in self.tails.items() if key.startswith(code) and book.only(code) == key]
         if key[:12] in self.ways:
             found.append(self.ways[key[:12]])
         if not found:
             return None
         newest = max(row[0] for row in found)
-        return list(reversed(min((row[1] for row in found if newest - row[0] <= DAY), key=len)))
+        best = min((row for row in found if newest - row[0] <= DAY), key=lambda row: len(row[1]))
+        return best[0], list(reversed(best[1]))
 
     def _note(self, codes: list[str], now: float, snr: float | None) -> None:
         for code in codes:

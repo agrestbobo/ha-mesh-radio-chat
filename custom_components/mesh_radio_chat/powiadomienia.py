@@ -8,7 +8,9 @@ from typing import TYPE_CHECKING, Any
 import uuid
 
 from homeassistant.core import CALLBACK_TYPE, Event, HomeAssistant, callback
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.event import async_call_later
+from homeassistant.util import slugify
 
 from . import logic
 from .const import PANEL_URL
@@ -87,9 +89,21 @@ _TEXTS = {
 }
 
 
-def phones(hass: HomeAssistant) -> list[str]:
-    """Telefony z aplikacją Home Assistanta."""
-    return sorted(name for name in hass.services.async_services_for_domain("notify") if name.startswith("mobile_app_"))
+async def phones(hass: HomeAssistant) -> list[dict[str, str]]:
+    """Telefony z aplikacją Home Assistanta: usługa i nazwa, po której ktoś go pozna."""
+    names: dict[str, str] = {}
+    for entry in hass.config_entries.async_entries("mobile_app"):
+        own = str(entry.data.get("device_name") or entry.title)
+        devices = dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)
+        name = next((item.name_by_user or item.name for item in devices), None) or own
+        user = await hass.auth.async_get_user(str(entry.data.get("user_id") or ""))
+        # „SM-S908B” nic nie mówi, a konto w aplikacji już tak
+        if user and user.name and user.name.lower() not in name.lower():
+            name = f"{name} ({user.name})"
+        names[f"mobile_app_{slugify(own)}"] = name
+    found = [name for name in hass.services.async_services_for_domain("notify") if name.startswith("mobile_app_")]
+    rows = [{"id": name, "name": names.get(name) or name[11:].replace("_", " ")} for name in found]
+    return sorted(rows, key=lambda row: row["name"].lower())
 
 
 class Notifier:

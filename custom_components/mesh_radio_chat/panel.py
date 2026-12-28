@@ -61,6 +61,7 @@ async def async_setup_panel(hass: HomeAssistant) -> None:
         _contacts_remove,
         _forget,
         _trace,
+        _trace_way,
         _relays,
         _relay,
         _relay_who,
@@ -220,7 +221,7 @@ async def _people(chat: Chat, connection: websocket_api.ActiveConnection, msg: d
 
 @_command("phones", admin=True)
 async def _phones(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
-    return phones(chat.hass)
+    return await phones(chat.hass)
 
 
 @_command("settings", {vol.Required("settings"): dict}, admin=True)
@@ -324,7 +325,12 @@ async def _contacts_remove(chat: Chat, connection: websocket_api.ActiveConnectio
 
 @_command(
     "trace",
-    {vol.Required("key"): _KEY, vol.Optional("path"): vol.All([_KEY], vol.Length(max=HOPS)), **_NODE},
+    {
+        vol.Required("key"): _KEY,
+        vol.Optional("path"): vol.All([_KEY], vol.Length(max=HOPS)),
+        vol.Optional("shown"): vol.All([vol.All(str, vol.Match(r"^([0-9a-f]{2}){1,4}$"))], vol.Length(max=64)),
+        **_NODE,
+    },
     admin=True,
 )
 async def _trace(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
@@ -332,8 +338,20 @@ async def _trace(chat: Chat, connection: websocket_api.ActiveConnection, msg: di
     station = chat.station(msg.get("node"))
     await station.node.async_place()
     return await station.tracer.async_run(
-        msg["key"], msg.get("path"), chat.book, station.network, msg["key"] in station.manager.tracked()
+        msg["key"],
+        msg.get("path"),
+        chat.book,
+        station.network,
+        msg["key"] in station.manager.tracked(),
+        msg.get("shown"),
     )
+
+
+@_command("trace_way", {vol.Required("key"): _KEY, **_NODE}, admin=True)
+async def _trace_way(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
+    """Droga, której użyje „Automatycznie”. Bez nadawania."""
+    station = chat.station(msg.get("node"))
+    return station.tracer.known(msg["key"], chat.book, station.network, msg["key"] in station.manager.tracked())
 
 
 @_command("relays", _NODE, admin=True)

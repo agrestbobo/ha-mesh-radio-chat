@@ -12,6 +12,7 @@ export const SLAD_CSS = `
 .way .leg{border-left:4px solid var(--q);margin-left:11px;min-height:40px}.way .txt{display:flex;align-items:center;flex-wrap:wrap;gap:0 6px;font-size:14px}.way b{font-weight:500;overflow-wrap:anywhere}
 .finder{display:flex;flex-direction:column;gap:8px}.finder .hits{max-height:228px;overflow-y:auto;border:1px solid var(--divider-color);border-radius:10px}.finder .hits p{margin:0;padding:10px 12px}
 .finder .hits button{display:block;width:100%;min-height:44px;padding:6px 12px;text-align:left;background:none;border:0;border-left:3px solid transparent;overflow-wrap:anywhere}.finder .hits button+button{border-top:1px solid var(--divider-color)}.finder .hits button span{display:block}.finder .hits [aria-pressed=true]{border-left-color:var(--primary-color);background:var(--secondary-background-color)}
+.known{border-color:var(--divider-color);overflow-wrap:anywhere}.known b{font-weight:500}.known .link{padding:8px 0 0}
 .works{border:1px solid var(--primary-color);border-radius:10px;padding:10px 12px}`;
 
 // Pole szukania i lista pod nim. Lista ma stałą wysokość, więc to, co niżej, nie skacze
@@ -37,12 +38,19 @@ export const traceText = (result, target) => {
 
 export class TraceCard {
   // call(name, data) pyta węzeł wybrany na stronie
-  constructor({ client, call, node, target, relays, about, close }) {
-    Object.assign(this, { client, call, node, target, relays, close });
+  constructor({ client, call, node, target, relays, about, ago, close }) {
+    Object.assign(this, { client, call, node, target, relays, ago, close });
     this.auto = true;
     this.path = [];
     this.more = finder({ label: t("drAdd"), about, pick: (item) => { this.path.push(item); this.more.clear(); this.draw(); } });
     this.root = el("section", { class: "card" });
+    this.draw();
+    this.recall();
+  }
+
+  // Droga, której użyje „Automatycznie”. To pytanie do czatu, nic nie idzie w eter
+  async recall() {
+    try { this.known = await this.call("trace_way", { key: this.target.key }); } catch (err) { this.known = { source: "", stops: [], codes: [] }; }
     this.draw();
   }
 
@@ -53,7 +61,7 @@ export class TraceCard {
     this.busy = true;
     this.draw();
     try {
-      this.result = await this.call("trace", { key: this.target.key, ...(this.auto ? {} : { path: this.path.map((item) => item.key) }) });
+      this.result = await this.call("trace", { key: this.target.key, ...(!this.auto ? { path: this.path.map((item) => item.key) } : ["node", "heard"].includes(this.known?.source) ? { shown: this.known.codes } : {}) });
       this.wait(PAUSE);
     } catch (err) {
       this.result = null;
@@ -62,6 +70,7 @@ export class TraceCard {
     }
     this.busy = false;
     this.draw();
+    if (this.auto) this.recall();
   }
 
   wait(seconds) {
@@ -72,7 +81,7 @@ export class TraceCard {
 
   label() {
     const left = Math.ceil(((this.until || 0) - Date.now()) / 1000);
-    this.go.disabled = this.busy || left > 0;
+    this.go.disabled = this.busy || left > 0 || (this.auto && !this.known?.source);
     this.go.textContent = this.busy ? t("drRunning") : left > 0 ? `${t("drAgain")} ${left} s` : t(this.result || this.error ? "drOnce" : "drGo");
   }
 
@@ -96,10 +105,23 @@ export class TraceCard {
     this.root.replaceChildren(...[
       el("div", { class: "row" }, el("h2", {}, `${t("drTitle")}: ${target.name}`), el("button", { class: "b", type: "button", disabled: busy, onclick: () => { this.stop(); this.close(); } }, t("close"))),
       el("div", { class: "pills" }, pick(true), pick(false)),
-      el("p", { class: "muted" }, t(this.auto ? "drAutoHelp" : path.length ? "drOrder" : "drStraight")),
+      this.auto ? this.route() : el("p", { class: "muted" }, t(path.length ? "drOrder" : "drStraight")),
       !this.auto && steps, this.go, el("p", { class: "muted" }, t("drHelp")),
       el("p", { class: "error", role: "alert" }, this.error || ""), ...(this.result ? this.shown() : [])].filter(Boolean));
     this.label();
+  }
+
+  // Zapamiętana droga, zanim cokolwiek zostanie nadane
+  route() {
+    const { known, target, busy } = this, box = (...parts) => el("div", { class: "works known", role: "status" }, parts);
+    if (!known) return box(el("div", { class: "muted" }, t("loading")));
+    if (!known.source) return box(el("b", {}, t("drUnknown")), el("div", { class: "muted" }, t("drUnknownHelp")));
+    if (known.source === "ask") return box(el("b", {}, t("drUnknown")), el("div", { class: "muted" }, t("drAsk")));
+    const { stops } = known, whole = stops.every((stop) => this.relays.some((item) => item.key === stop.key));
+    const change = () => { this.path = stops.map((stop) => this.relays.find((item) => item.key === stop.key)); this.auto = false; this.draw(); };
+    return box(el("div", {}, el("b", {}, `${t("drKnown")}: `), stops.length ? [t("drFromNode"), ...stops.map((stop) => stop.name), target.name].join(" → ") : t("drNone")),
+      el("div", { class: "muted" }, known.source === "node" ? t("drInNode") : `${t("drHeard")} ${this.ago(Date.now() / 1000 - known.t)}`),
+      whole && stops.length <= MOST ? el("button", { class: "link", type: "button", disabled: busy, onclick: change }, t("drChange")) : el("div", { class: "muted" }, t("drNoChange")));
   }
 
   shown() {
