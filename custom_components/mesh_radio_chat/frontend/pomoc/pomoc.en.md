@@ -42,7 +42,7 @@ Add the next node to the MeshCore integration first. Then: **Settings → Device
 
 ## Where messages are kept and what uses the internet
 
-Messages are in Home Assistant’s files and its backups. They go to no service. Only these use the internet: asking for the exact time once a day, the repeater list from the official map (if you turn it on) and the map background (if you turn it on).
+Messages are in Home Assistant’s files and its backups. They go to no service. Only these use the internet: asking for the exact time once a day, the repeater list from the official map (if you turn it on) and the map background (if you turn it on). The map in **Nodes → Position** is Home Assistant’s own and loads its background as soon as you open the section.
 
 # Chat {#chat}
 > conversations, messages, person menu
@@ -535,7 +535,7 @@ Restarts it. For a moment it passes on nobody’s messages.
 
 Saves the date since when you have a copy of the repeater’s private key. It can be read only over USB, so do it before mounting.
 
-## Base and map
+## Database and map
 
 ### Search and Sort on the repeater list
 
@@ -733,7 +733,7 @@ Both people must have each other in their contacts. Send your advert and ask for
 
 ## A route shows a code instead of a name
 
-The chat has not heard that repeater’s advert yet, or the code matches several. Turning on the official map in **Repeaters → Base and map** helps.
+The chat has not heard that repeater’s advert yet, or the code matches several. Turning on the official map in **Repeaters → Database and map** helps.
 
 ## No notifications
 

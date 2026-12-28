@@ -42,7 +42,7 @@ Kolejny węzeł dodaj najpierw w integracji MeshCore. Potem: **Ustawienia → Ur
 
 ## Gdzie są wiadomości i co łączy się z internetem
 
-Wiadomości są w plikach Home Assistanta i w jego kopiach zapasowych. Nie trafiają do żadnej usługi. Z internetem łączą się tylko: pytanie o dokładny czas raz na dobę, lista przekaźników z oficjalnej mapy (jeśli ją włączysz) i podkład mapy (jeśli go włączysz).
+Wiadomości są w plikach Home Assistanta i w jego kopiach zapasowych. Nie trafiają do żadnej usługi. Z internetem łączą się tylko: pytanie o dokładny czas raz na dobę, lista przekaźników z oficjalnej mapy (jeśli ją włączysz) i podkład map (jeśli go włączysz). Mapka w **Węzły → Pozycja** to mapa Home Assistanta i wczytuje podkład od razu po otwarciu działu.
 
 # Czat {#chat}
 > rozmowy, wiadomości, menu osoby
