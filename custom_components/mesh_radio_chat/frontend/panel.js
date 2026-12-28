@@ -33,7 +33,7 @@ section.talk{flex:1;min-width:0;display:flex;flex-direction:column;min-height:0}
 input[type=color]{width:52px;height:36px;padding:3px;border:1px solid var(--divider-color);border-radius:8px;background:none;cursor:pointer}
 .menu{display:none}.narrow .menu{display:block}.narrow aside{width:100%;border:0}.narrow .talk{display:none}.narrow.open aside{display:none}.narrow.open .talk{display:flex}.back{display:none}.narrow .back{display:block}
 .narrow nav{order:9;flex:0 0 100%}.narrow nav{overflow-x:auto}.narrow nav button{flex:1 0 auto;padding:0 10px}.narrow h1{flex:1}.narrow.open header{display:none}
-.own{border:2px solid var(--primary-color);flex:none}.own[aria-pressed=true]{background:var(--primary-color);color:var(--mrc-on-primary,var(--text-primary-color,#fff))}.help{flex:none}.narrow .help{padding:0 12px}.scroll:has(.man){padding:0}
+.own{border:2px solid var(--primary-color);flex:none}.own[aria-pressed=true]{background:var(--primary-color);color:var(--mrc-on-primary,var(--text-primary-color,#fff))}.named{display:flex;flex:1;flex-direction:column;min-width:0;padding:6px 0}.narrow .named h1{flex:none;margin:0;line-height:1.2}.narrow .named .node{font-size:13px}.scroll:has(.man){padding:0}
 .root{display:contents}
 :host([embed]){height:100%;background:none}:host([embed]) header,:host([embed]) .few{display:none}`;
 
@@ -62,7 +62,7 @@ class Panel extends HTMLElement {
     if (this._built) this._show(this._startId());
   }
 
-  set narrow(value) { this._narrow = value; this._layout(); }
+  set narrow(value) { const changed = !!value !== !!this._narrow; this._narrow = value; this._layout(); if (changed && this._built) this._header(); }
   set hass(hass) {
     const first = !this._client;
     this._client = W.Client.get(hass);
@@ -204,16 +204,19 @@ class Panel extends HTMLElement {
   _header() {
     const { state } = this._client;
     const tab = (id, name = id) => el("button", { type: "button", role: "tab", "aria-selected": String(this._tab === id), onclick: () => this._switch(id) }, t(name), state.backup?.[id] && el("span", { class: "todo", role: "img", "aria-label": t("kpDot"), title: t("kpDot") }));
+    // Na telefonie stan węzła stoi pod nazwą, żeby zmieścił się przycisk Pomocy
+    const narrow = !!this._narrow, title = el("h1", {}, t(this._tab === "help" ? "help" : "title"));
     this._header1.replaceChildren(
       el("button", { class: "menu", type: "button", "aria-label": t("menu"), onclick: () => this.dispatchEvent(new Event("hass-toggle-menu", { bubbles: true, composed: true })) }, icon("M4 6h16M4 12h16M4 18h16")),
-      el("h1", {}, t(this._tab === "help" ? "help" : "title")), ...(state.user.admin && this._tab !== "help" ? [el("nav", { role: "tablist" }, tab("chat"), tab("bot"), tab("node", "nodeTab"), tab("relays"), tab("settings"))] : [el("span", { style: "flex:1" })]),
-      this._nodes(), ...(this._embed ? [] : [this._helpButton()]),
+      narrow ? el("div", { class: "named" }, title, this._nodes()) : title,
+      ...(state.user.admin && this._tab !== "help" ? [el("nav", { role: "tablist" }, tab("chat"), tab("bot"), tab("node", "nodeTab"), tab("relays"), tab("settings"))] : narrow ? [] : [el("span", { style: "flex:1" })]),
+      ...(narrow ? [] : [this._nodes()]), ...(this._embed ? [] : [this._helpButton()]),
     );
   }
 
   _helpButton() {
-    const open = this._tab === "help", name = open ? `← ${t(this._before === "chat" ? "backToChat" : this._before === "node" ? "nodeTab" : this._before)}` : this._narrow ? "?" : `? ${t("help")}`;
-    return el("button", { class: "b help", type: "button", "aria-label": open ? name.slice(2) : t("help"), onclick: () => this._switch(open ? this._before : "help") }, name);
+    const open = this._tab === "help", name = open ? `← ${t(this._before === "chat" ? "backToChat" : this._before === "node" ? "nodeTab" : this._before)}` : `? ${t("help")}`;
+    return el("button", { class: "help-button", type: "button", "aria-label": open ? name.slice(2) : t("help"), onclick: () => this._switch(open ? this._before : "help") }, name);
   }
 
   // Pomoc otwiera się na dziale zakładki, z której ktoś przyszedł
