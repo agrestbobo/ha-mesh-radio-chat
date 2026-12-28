@@ -24,7 +24,7 @@ const pl = {
   newChat: "Nowa rozmowa lub osoba", g_private: "Prywatne", g_public: "Publiczne", g_test: "Testowe", byNew: "najnowsze", byOwn: "własna kolejność", sortTitle: "Zmień kolejność w tej grupie", groups: "Grupy na liście", dragHelp: "Przy własnej kolejności przeciągnij rozmowę myszą albo użyj „wyżej” i „niżej” w „Mój czat”.", inTest: "w grupie testowych", sentBy: "Nadane przez", ruleOf: "Reguła", through: "przez", via: "Nadaje", accountNode: "Nadaje przez węzeł", anyNode: "dowolny, wybiera sam przy pisaniu", accountNodeHelp: "To konto nadaje tylko przez wskazany węzeł. Gdy węzeł nie działa, czat pokaże, że jest niedostępny.", nodesOn: "Połączone węzły", heardBy: "Odebrał", nodeHelp: "Kolejny węzeł dodasz tak: Ustawienia → Urządzenia oraz usługi → Mesh Radio Chat + Bot → menu z trzema kropkami → Zmień konfigurację. Węzeł musi być najpierw w integracji MeshCore.", addContact: "Dodaj kontakt", writeTo: "Napisz prywatnie", herMessages: "Pokaż wiadomości tej osoby", key: "klucz", samePerson: "Tak nazywa się kilka osób. Wybierz według klucza.", advertWhy: "żeby ta osoba mogła dodać Ciebie", notHeard: "Nie można dodać, dopóki ta osoba nie wyśle swojego advertu. Wyślij swój, żeby mogła dodać Ciebie.", findPerson: "Szukaj osoby", addToNode: "Dodaj do węzła", notAdded: "usłyszana, jeszcze niedodana",
   accessHelp: "Nowy kanał widzi najpierw tylko administrator.", adminAll: "Administrator widzi wszystkie rozmowy i ustawienia.",
   everyone: "Czyta to każdy w sieci", signHelp: "Z jednego węzła może nadawać kilka osób, więc podpis mówi, kto pisze.", receiver: "Odbiorca zobaczy", example: "Będę o 17:00", noSign: "bez podpisu",
-  channelsHelp: "Kanały i kontakty pojawiają się same, prosto z węzła. Kanał z tajnym kluczem dodaj w aplikacji MeshCore.",
+  channelsHelp: "Kanały i kontakty pojawiają się same, prosto z węzła.",
   regionHelp: "Wiadomość z regionem przekazują dalej tylko przekaźniki, które mają go ustawiony. Zły region oznacza, że może nigdzie nie dotrzeć.",
   defaultRegion: "Region dla nowych kanałów", addChannel: "Dodaj kanał", channelName: "Nazwa kanału, np. #krakow", add: "Dodaj", advert: "Wyślij advert", advertHelp: "Advert ogłasza Twój węzeł w sieci. Wystarczy raz na jakiś czas.", sent: "Wysłano",
   small: "mała historia", smallHelp: "Dla kanałów testowych, na których dużo się dzieje.",
@@ -61,6 +61,15 @@ const pl = {
   saveRule: "Zapisz regułę", ruleSaved: "Zapisano ✓", unsaved: "Są niezapisane zmiany.", deleteRule: "Usuń regułę", deleteRuleSure: "Na pewno usunąć regułę?", discard: "Porzucić zmiany?",
   x_old: "stara wiadomość", x_hops: "za dużo hopów", x_gap: "za krótka przerwa", x_person: "ta sama osoba zbyt szybko", x_day: "limit na dobę", x_off: "wyłączono lub zmieniono regułę", x_secret: "dane o domu", x_too_long: "za długa odpowiedź", a_ok: "wykonane", a_done: "uruchomione", a_sent: "wysłano polecenie", a_confirmed: "potwierdzone", a_same: "bez zmian", a_unconfirmed: "brak potwierdzenia", a_failed: "nie udało się", x_who: "ta osoba nie ma pozwolenia", x_code: "zły kod albo brak kodu", x_locked: "za dużo złych kodów, przerwa godzinę", x_again: "powtórzone polecenie", x_clock: "zły zegar nadawcy albo stare nagranie", x_control_off: "tryb bota nie pozwala na sterowanie", x_risk: "zasady trybu już na to nie pozwalają", x_restart: "przerwane przez restart", x_other: "nie wysłano",
   e_bot_no_words: "Wpisz co najmniej jedno słowo.", e_bot_check: "Wybierz, co sprawdzić, i oczekiwany stan.", e_bot_action: "Wybierz, czym sterować, i czynność.", e_bot_control_public: "Kanał publiczny nie może sterować domem.", e_bot_control_who: "Zaznacz osoby, które mogą sterować prywatnie.", e_bot_control_mode: "Obecny tryb bota nie pozwala na sterowanie.", e_bot_control_locked: "W trybie ostrożnym zamki i alarm są niedostępne.", e_bot_control_ack: "Zaznacz „Rozumiem ryzyko”.", e_bot_control_code: "W trybie ostrożnym bramy i rolety wymagają kodu i działają tylko na kanale z tajnym kluczem, nie prywatnie.", e_bot_code_again: "Wpisz kod jeszcze raz.", e_bot_no_answer: "Wpisz odpowiedź.", e_bot_no_chats: "Wybierz, gdzie reguła ma słuchać.", e_bot_bad_insert: "W odpowiedzi jest nieznana wstawka w nawiasach { }.", e_bot_secret: "Osoby, lokalizacja, zamki, drzwi, okna, ruch i alarm mogą trafić tylko na kanał z tajnym kluczem. Usuń tę encję albo kanał publiczny i wiadomości prywatne.",
+  copyMsg: "Kopiuj", copied: "Skopiowano ✓", copySelf: "Zaznacz tekst i skopiuj:", hidePerson: "Ukryj tę osobę", hidePersonHelp: "Znikną jej wiadomości na wszystkich kanałach, tylko u Ciebie. Cofniesz to w „Mój czat”.", hiddenPeople: "Ukryte osoby", hiddenMsgs: "Ukryte wiadomości", showHidden: "Pokaż", hideAgain: "Schowaj",
+  enterSend: "Enter wysyła wiadomość", enterHelp: "Tylko na komputerze. Nowa linia: Shift + Enter. Na telefonie i tablecie bez zmian.", dates: "Daty", dateFrom: "Od", dateTo: "Do", manyFound: "To 60 najnowszych. Żeby zobaczyć starsze, zawęź daty.",
+  chPublic: "Publiczny (#)", chSecret: "Prywatny (z kluczem)", chName: "Nazwa kanału, np. Rodzina", chKey: "Klucz kanału, 32 znaki", chKeyHelp: "Klucz weź z aplikacji MeshCore od osoby, która ma ten kanał. Czat zapisuje go tylko w węźle i nigdzie nie pokazuje.", chPublicHelp: "Klucz wynika z nazwy, więc taki kanał czyta każdy, kto ją zna.", chRemove: "Usuń", chRemoveSure: "Usuń kanał z węzła", chHistory: "Usuń też historię rozmowy", cancel: "Anuluj",
+  chGone: "Kanał zniknie z węzła, a konta stracą do niego dostęp. Możesz go dodać ponownie, bo klucz wynika z nazwy.", chGoneSecret: "Kanał zniknie z węzła razem z kluczem, a czat go nie pokaże. Bez klucza zapisanego w aplikacji MeshCore albo u innej osoby nie wrócisz do tego kanału.",
+  ctSaved: "Zapisane", ctHeard: "Usłyszane", ctHeardHelp: "Węzeł słyszał ich w eterze, ale nie ma ich na swojej liście. Żeby do kogoś napisać, najpierw go dodaj.", ctAdd: "Dodaj", ctAddLong: "Dodaj do węzła", ctMore: "Szczegóły", ctSort: "Kolejność", ctNew: "Ostatnio słyszane", ctOld: "Najdawniej słyszane", ctName: "Według nazwy", ctNear: "Najbliższe", ctNoPlace: "nie podaje położenia",
+  trTitle: "Sprawdź trasę", trAuto: "Automatycznie", trPick: "Wybieram sam", trAutoHelp: "Węzeł użyje zapamiętanej drogi, a gdy jej nie ma, najpierw jej poszuka.", trOrder: "Kolejność od Twojego węzła do celu.", trStraight: "Bez przekaźników po drodze pakiet idzie prosto do celu.", trAdd: "Dodaj przekaźnik po drodze", trDrop: "Usuń z trasy", trGo: "Sprawdź trasę", trOnce: "Sprawdź jeszcze raz", trAgain: "Sprawdź jeszcze raz za", trRunning: "Czekam na powrót pakietu…",
+  trHelp: "Nadaje pakiet, który idzie do celu i wraca tą samą drogą. Najwyżej raz na 30 sekund.", trWorks: "Trasa działa", trTime: "tam i z powrotem w", trGoal: "cel", trBack: "powrót", trWeak: "najsłabszy odcinek", trWho: "SNR podaje ten, kto odebrał pakiet na danym odcinku.", trCopy: "Kopiuj wynik",
+  e_trace_add: "Automatycznie da się sprawdzić tylko przekaźnik zapisany w węźle. Dodaj go albo wybierz trasę sam.", e_trace_relay: "Trasę można sprawdzić tylko przez przekaźniki.", e_trace_wait: "Poczekaj chwilę przed następną próbą.", e_trace_lost: "Pakiet nie wrócił. Któryś odcinek jest za słaby albo przekaźnik nie przekazał próby.", e_trace_no_way: "Węzeł nie znalazł drogi do tego przekaźnika. Spróbuj później albo wybierz trasę sam.",
+  e_bad_key: "Klucz ma 32 znaki: cyfry i litery od a do f.", e_bad_channel: "Nazwa kanału publicznego: # oraz małe litery bez polskich znaków, cyfry i myślniki. Prywatnego: do 31 bajtów.", e_key_in_app: "Ta wersja integracji MeshCore na to nie pozwala. Dodaj kanał w aplikacji MeshCore.", e_channel_moved: "Lista kanałów w węźle się zmieniła. Wczytałem ją od nowa, spróbuj jeszcze raz.",
   e_no_node: "Integracja MeshCore nie działa.", e_not_connected: "Węzeł nie jest połączony.", e_traffic_policy: "Limit nadawania w integracji MeshCore. Spróbuj później.", e_rejected: "Węzeł odrzucił wiadomość.", e_no_slot: "W węźle nie ma miejsca na nowy kanał.", e_channel_exists: "Ten kanał już jest.", e_invalid_format: "Niepoprawna wartość.", e_failed: "Nie udało się. Spróbuj ponownie.",
   zgReset: "zegar wyzerowany, prawdopodobnie restart", zgAbout: "ok.", tfShortReset: "wyzerowany", zgTitle: "Zegar", zgWatch: "Pilnuj zegara", zgWatchHelp: "Gdy przekaźnik spóźnia się o ponad 2 minuty, czat sam go ustawi. Gdy spieszy, dostaniesz powiadomienie.",
   zgGood: "w porządku", zgUnknown: "Jeszcze nie wiadomo. Czat pozna zegar z ogłoszenia przekaźnika albo po naciśnięciu przycisku.", zgChecked: "sprawdzono",
@@ -103,7 +112,7 @@ const en = {
   newChat: "New conversation or person", g_private: "Private", g_public: "Public", g_test: "Test", byNew: "newest", byOwn: "own order", sortTitle: "Change the order in this group", groups: "Groups in the list", dragHelp: "With own order drag a conversation with the mouse or use “up” and “down” in “My chat”.", inTest: "in the test group", sentBy: "Sent by", ruleOf: "Rule", through: "via", via: "Sends", accountNode: "Sends through node", anyNode: "any, chosen while writing", accountNodeHelp: "This account sends only through the selected node. When it is down, the chat says it is unavailable.", nodesOn: "Connected nodes", heardBy: "Received by", nodeHelp: "To add another node: Settings → Devices & services → Mesh Radio Chat + Bot → three-dot menu → Reconfigure. The node must be in the MeshCore integration first.", addContact: "Add contact", writeTo: "Write privately", herMessages: "Show messages from this person", key: "key", samePerson: "Several people use this name. Choose by key.", advertWhy: "so this person can add you", notHeard: "This person cannot be added until they send an advert. Send yours so they can add you.", findPerson: "Find a person", addToNode: "Add to node", notAdded: "heard, not added yet",
   accessHelp: "A new channel is visible only to administrators at first.", adminAll: "An administrator sees all conversations and settings.",
   everyone: "Everyone on the network can read it", signHelp: "Several people may send through one node, so the signature says who is writing.", receiver: "The receiver sees", example: "Home at 5 pm", noSign: "no signature",
-  channelsHelp: "Channels and contacts come straight from the node. Add a channel with a secret key in the MeshCore app.",
+  channelsHelp: "Channels and contacts come straight from the node.",
   regionHelp: "Only repeaters with the same region pass such a message on. With a wrong region it may reach nobody.",
   defaultRegion: "Region for new channels", addChannel: "Add channel", channelName: "Channel name, e.g. #local", add: "Add", advert: "Send advert", advertHelp: "An advert announces your node. Once in a while is enough.", sent: "Sent",
   small: "short history", smallHelp: "For busy test channels.",
@@ -140,6 +149,15 @@ const en = {
   saveRule: "Save rule", ruleSaved: "Saved ✓", unsaved: "There are unsaved changes.", deleteRule: "Delete rule", deleteRuleSure: "Really delete the rule?", discard: "Discard changes?",
   x_old: "old message", x_hops: "too many hops", x_gap: "pause too short", x_person: "same person too soon", x_day: "daily limit", x_off: "rule turned off or changed", x_secret: "data about the home", x_too_long: "reply too long", a_ok: "done", a_done: "started", a_sent: "command sent", a_confirmed: "confirmed", a_same: "no change", a_unconfirmed: "not confirmed", a_failed: "failed", x_who: "this person is not allowed", x_code: "wrong or missing code", x_locked: "too many wrong codes, paused for an hour", x_again: "repeated command", x_clock: "sender clock is wrong or an old recording", x_control_off: "the bot mode does not allow control", x_risk: "the mode rules no longer allow this", x_restart: "interrupted by a restart", x_other: "not sent",
   e_bot_no_words: "Enter at least one word.", e_bot_check: "Choose what to check and the expected state.", e_bot_action: "Choose what to control and an action.", e_bot_control_public: "A public channel cannot control the home.", e_bot_control_who: "Choose the people who may control privately.", e_bot_control_mode: "The current bot mode does not allow control.", e_bot_control_locked: "Locks and the alarm are not available in the careful mode.", e_bot_control_ack: "Tick “I understand the risk”.", e_bot_control_code: "In the careful mode gates and blinds need a code and work only on a channel with a secret key, not privately.", e_bot_code_again: "Enter the code again.", e_bot_no_answer: "Enter the reply.", e_bot_no_chats: "Choose where the rule listens.", e_bot_bad_insert: "The reply contains an unknown insert in { }.", e_bot_secret: "People, locations, locks, doors, windows, motion and the alarm may only go to a channel with a secret key. Remove this entity, or the public channel and private messages.",
+  copyMsg: "Copy", copied: "Copied ✓", copySelf: "Select the text and copy it:", hidePerson: "Hide this person", hidePersonHelp: "Their messages disappear from all channels, only for you. Undo it in “My chat”.", hiddenPeople: "Hidden people", hiddenMsgs: "Hidden messages", showHidden: "Show", hideAgain: "Hide",
+  enterSend: "Enter sends the message", enterHelp: "On a computer only. New line: Shift + Enter. Phones and tablets stay as they are.", dates: "Dates", dateFrom: "From", dateTo: "To", manyFound: "These are the 60 newest. Narrow the dates to see older ones.",
+  chPublic: "Public (#)", chSecret: "Private (with a key)", chName: "Channel name, e.g. Family", chKey: "Channel key, 32 characters", chKeyHelp: "Take the key from the MeshCore app of someone who has this channel. The chat stores it only on the node and never shows it.", chPublicHelp: "The key comes from the name, so anyone who knows the name can read it.", chRemove: "Remove", chRemoveSure: "Remove from the node", chHistory: "Delete the conversation history too", cancel: "Cancel",
+  chGone: "The channel disappears from the node and accounts lose access to it. You can add it again, because the key comes from the name.", chGoneSecret: "The channel disappears from the node together with its key, and the chat will not show the key. Unless the key is saved in the MeshCore app or with someone else, you cannot return to this channel.",
+  ctSaved: "Saved", ctHeard: "Heard", ctHeardHelp: "The node heard them on the air but does not have them on its list. To write to someone, add them first.", ctAdd: "Add", ctAddLong: "Add to the node", ctMore: "Details", ctSort: "Order", ctNew: "Heard most recently", ctOld: "Heard longest ago", ctName: "By name", ctNear: "Nearest", ctNoPlace: "no position given",
+  trTitle: "Check the route", trAuto: "Automatic", trPick: "I choose", trAutoHelp: "The node uses the route it remembers, or looks for one first.", trOrder: "In order from your node to the target.", trStraight: "Without repeaters on the way the packet goes straight to the target.", trAdd: "Add a repeater on the way", trDrop: "Remove from the route", trGo: "Check the route", trOnce: "Check again", trAgain: "Check again in", trRunning: "Waiting for the packet to return…",
+  trHelp: "Sends a packet that goes to the target and returns the same way. At most once every 30 seconds.", trWorks: "The route works", trTime: "there and back in", trGoal: "target", trBack: "way back", trWeak: "weakest leg", trWho: "SNR is reported by whoever received the packet on that leg.", trCopy: "Copy the result",
+  e_trace_add: "Automatic works only for a repeater saved on the node. Add it or choose the route yourself.", e_trace_relay: "Only routes through repeaters can be checked.", e_trace_wait: "Wait a moment before the next try.", e_trace_lost: "The packet did not return. A leg is too weak or a repeater did not pass it on.", e_trace_no_way: "The node found no route to this repeater. Try later or choose the route yourself.",
+  e_bad_key: "The key has 32 characters: digits and letters a to f.", e_bad_channel: "Public channel name: # and lower-case letters, digits and hyphens. Private: up to 31 bytes.", e_key_in_app: "This version of the MeshCore integration does not allow it. Add the channel in the MeshCore app.", e_channel_moved: "The channel list on the node has changed. I read it again, please retry.",
   e_no_node: "The MeshCore integration is not running.", e_not_connected: "The node is not connected.", e_traffic_policy: "MeshCore sending limit reached. Try later.", e_rejected: "The node rejected the message.", e_no_slot: "No free channel slot on the node.", e_channel_exists: "The channel already exists.", e_invalid_format: "Invalid value.", e_failed: "It did not work. Try again.",
   zgReset: "clock reset, probably restarted", zgAbout: "about", tfShortReset: "reset", zgTitle: "Clock", zgWatch: "Watch the clock", zgWatchHelp: "When the repeater is more than 2 minutes behind, the chat sets it. When it is ahead, you get a notification.",
   zgGood: "correct", zgUnknown: "Not known yet. The chat learns it from the repeater's advert or when you press the button.", zgChecked: "checked",
@@ -257,6 +275,18 @@ export const filterConvs = (state, filter) => state.convs.filter((conv) => {
   if (filter === "new") return conv.unread > 0 && mode === "normal";
   return filter !== "private" || conv.private || !conv.public;
 });
+
+// Nadawca ukryty przez to konto. Tylko na kanałach, bo rozmowę prywatną ukrywa się w całości
+export const isHidden = (state, conv, msg) => !!msg && !msg.o && conv.startsWith("mc:c:") && !!state.prefs.hide?.includes((msg.s || "").trim());
+
+// W aplikacji i na stronie bez https schowek bywa zablokowany, wtedy tekst do ręcznego skopiowania
+export const copy = async (text, note) => {
+  try { await navigator.clipboard.writeText(text); note.textContent = t("copied"); } catch (err) {
+    const field = el("textarea", { class: "field", readOnly: true, value: text, rows: Math.min(8, text.split("\n").length + 1), "aria-label": t("copySelf") });
+    note.replaceChildren(t("copySelf"), field);
+    field.select();
+  }
+};
 
 // Zapas do najsłabszego sygnału, który da się odebrać. Zależy od SF, więc progi same pasują do sieci
 const LIMITS = { 5: -2.5, 6: -5, 7: -7.5, 8: -10, 9: -12.5, 10: -15, 11: -17.5, 12: -20 };
@@ -411,7 +441,7 @@ export class Client {
     } else if (!this.state) return;
     else if (type === "message") {
       const conv = this.conv(event.conv);
-      if (conv) {
+      if (conv && !isHidden(this.state, event.conv, event.msg)) {
         conv.last = event.msg;
         if (isUnread(event.msg, this.state.user.id)) conv.unread += 1;
       }
@@ -424,7 +454,7 @@ export class Client {
       }
     } else if (type === "delete") {
       for (const cached of this.cache.values()) cached.list = cached.list.filter((msg) => !event.ids.includes(msg.i));
-      for (const conv of this.state.convs) if (event.ids.includes(conv.last?.i)) conv.last = this.cache.get(conv.id)?.list.at(-1) || null;
+      for (const conv of this.state.convs) if (event.ids.includes(conv.last?.i)) conv.last = this.cache.get(conv.id)?.list.findLast((msg) => !isHidden(this.state, conv.id, msg)) || null;
     } else if (type === "read") {
       const conv = this.conv(event.conv);
       if (conv) Object.assign(conv, { unread: 0, since: event.since });
@@ -454,6 +484,15 @@ export class Client {
   async older(id) {
     const cached = this.cache.get(id);
     const page = await this.call("messages", { conv: id, before: cached.list[0]?.i });
+    cached.list = [...page.messages, ...cached.list];
+    cached.more = page.more;
+  }
+
+  // Starsza wiadomość z wyszukiwania: doczytaj wszystko aż do niej, żeby rozmowa była bez dziur
+  async reach(id, message) {
+    const cached = await this.load(id);
+    if (cached.list.some((msg) => msg.i === message)) return;
+    const page = await this.call("messages", { conv: id, before: cached.list[0]?.i, until: message });
     cached.list = [...page.messages, ...cached.list];
     cached.more = page.more;
   }

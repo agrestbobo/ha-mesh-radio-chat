@@ -19,12 +19,12 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.storage import Store
 
-from .const import DOMAIN, NETWORK_MESHCORE
+from . import odleglosc
+from .const import DOMAIN, NETWORK_MESHCORE, REPEATER
 from .kopia import Backups
-from .meshcore import MeshCore, NetworkError
+from .meshcore import PUBLIC, MeshCore, NetworkError
 
 _LOGGER = logging.getLogger(__name__)
-REPEATER = 2
 REPLY_TIMEOUT = 25  # sekundy, przez kilka przekaźników odpowiedź idzie długo
 NAME_MAX = 31  # bajtów, tyle mieści się w advercie bez pozycji
 
@@ -56,6 +56,23 @@ def clean_name(value: Any) -> str:
     if not name or len(name.encode()) > NAME_MAX or re.search(r"[\[\]\\:,?*\x00-\x1f\x7f]", name):
         raise NetworkError("bad_value")
     return name
+
+
+def new_channel(name: str, secret: Any = None) -> tuple[str, bytes | None]:
+    """Nazwa i klucz nowego kanału. Kanał z # i Public klucza nie potrzebują."""
+    name = " ".join(name.split())
+    if name.lower() == PUBLIC.lower():
+        return PUBLIC, None
+    if name.startswith("#"):
+        if not re.fullmatch(r"#[a-z0-9-]{1,30}", name):
+            raise NetworkError("bad_channel")
+        return name, None
+    if not name or len(name.encode()) > NAME_MAX or re.search(r"[\x00-\x1f\x7f]", name):
+        raise NetworkError("bad_channel")
+    key = re.sub(r"\s", "", secret) if isinstance(secret, str) else ""
+    if not re.fullmatch(r"[0-9a-fA-F]{32}", key) or not key.strip("0"):
+        raise NetworkError("bad_key")
+    return name, bytes.fromhex(key)
 
 
 def clean_setting(name: str, value: Any) -> str:
@@ -231,8 +248,8 @@ class Nodes:
     # ---- kontakty ----
 
     def contacts(self) -> list[dict[str, Any]]:
-        """Kontakty zapisane w węźle."""
-        own = set(self._tracked())
+        """Kontakty zapisane w węźle i te, które tylko słyszał."""
+        own, me = set(self._tracked()), self._node.place
         return sorted(
             (
                 {
@@ -242,9 +259,11 @@ class Nodes:
                     "heard": item.get("lastmod") or item.get("last_advert") or None,
                     "hops": hops if isinstance(hops := item.get("out_path_len"), int) and hops >= 0 else None,
                     "own": any(key.startswith(prefix) for prefix in own),
+                    "added": bool(item.get("added_to_node")),
+                    "place": (spot := odleglosc.place(item)),
+                    "km": round(odleglosc.km(spot, me), 1) if spot and me else None,
                 }
                 for key, item in self._node.contacts.items()
-                if item.get("added_to_node")
             ),
             key=lambda item: item["name"].lower(),
         )

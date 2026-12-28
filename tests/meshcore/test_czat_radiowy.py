@@ -349,3 +349,82 @@ def test_login_button_is_still_there():
     """Ponowne logowanie używa przycisku MeshCore, bo hasło zna tylko ta integracja."""
     source = Path(meshcore_button.__file__).read_text()
     assert '_repeater_{self.pubkey_prefix}_refresh_firmware"' in source
+
+
+async def test_trace(hass, world):
+    """Prawdziwe polecenia MeshCore: pakiet z trasą i odpowiedź rozpoznana po numerze."""
+    chat, coordinator, radio = world
+    second = "bb22" + "0" * 60
+    coordinator._contacts[second] = {"adv_name": "Komin", "public_key": second, "type": 2, "out_path_len": -1}
+    station = chat.station()
+    await station.node.async_refresh(True)
+
+    def answer(_auth, tag, flags, path):
+        assert flags == 0
+        path_back = [{"hash": f"{code:02x}", "snr": 3.5 - i} for i, code in enumerate(path)] + [{"snr": 7.25}]
+        for number, back in ((tag + 1, []), (tag, path_back)):
+            payload = {"tag": number, "path": back}
+            fire_raw_event(hass, coordinator.config_entry, event_type=str(EventType.TRACE_DATA), payload=payload)
+        return Event(EventType.MSG_SENT, {"type": 0, "suggested_timeout": 4000})
+
+    radio.script["send_trace"] = answer
+    got = await station.tracer.async_run(TOWER[:12], [second[:12]], chat.book)
+    sent = next(call for call in radio.calls if call[0] == "send_trace")
+    assert bytes(sent[4]) == bytes.fromhex("bbaabb")
+    assert [stop["name"] for stop in got["stops"]] == ["Komin", "Wieża", "Komin"]
+    assert got["snr"] == [3.5, 2.5, 1.5, 7.25]
+    with pytest.raises(Exception, match="") as error:
+        await station.tracer.async_run(TOWER[:12], [], chat.book)
+    assert error.value.code == "trace_wait"
+
+    # Automatycznie: droga zapamiętana w węźle, ze skrótami po 2 bajty
+    station.tracer._last = -1000
+    coordinator._contacts[TOWER] |= {
+        "added_to_node": True,
+        "out_path_len": 1,
+        "out_path_hash_mode": 1,
+        "out_path": "bb22",
+    }
+    await station.node.async_refresh(True)
+    radio.calls.clear()
+    got = await station.tracer.async_run(TOWER[:12], None, chat.book)
+    assert bytes(next(call for call in radio.calls if call[0] == "send_trace")[4]) == bytes.fromhex("bbaabb")
+    assert got["stops"][0]["name"] == "Komin"
+
+
+async def test_channel_with_key(hass, world, hass_admin_user):
+    """Klucz idzie prosto do węzła i nie trafia do żadnego zdarzenia."""
+    chat, coordinator, radio = world
+    secret, slots = "ab" * 16, {0: "Public", 1: "Rodzina"}
+    events = []
+    hass.bus.async_listen("*", lambda event: events.append(repr(event.data)))
+
+    def write(index, name, key=None):
+        slots[index] = name
+        return Event(EventType.OK, {})
+
+    radio.script["set_channel"] = write
+    radio.script["get_channel"] = lambda index: Event(
+        EventType.CHANNEL_INFO, {"channel_idx": index, "channel_name": slots.get(index, "")}
+    )
+    station = chat.station()
+    coordinator._setup_channel_info_listener()
+    await station.node.async_add_channel("Sąsiedzi", bytes.fromhex(secret))
+    sent = next(call for call in radio.calls if call[0] == "set_channel")
+    assert sent[1:4] == (2, "Sąsiedzi", bytes.fromhex(secret))
+    await hass.async_block_till_done()
+    assert not any(secret in text or repr(bytes.fromhex(secret)) in text for text in events)
+
+    station.node.channels = {"Public": 0, "Rodzina": 1, "Sąsiedzi": 2}
+    await chat.async_set_settings({"accounts": {"ala": {"channels": ["Rodzina", "Sąsiedzi"]}}, "alarm": "Rodzina"})
+    await chat.async_remove_channel(station, "Rodzina", True)
+    assert [call for call in radio.calls if call[0] == "set_channel"][-1][1:4] == (1, "", bytes(16))
+    assert chat.settings["accounts"]["ala"]["channels"] == ["Sąsiedzi"]
+    assert chat.settings["alarm"] == ""
+    # Pod tym numerem jest już inny kanał: nic nie kasujemy
+    station.node.channels = {"Public": 0, "Rodzina": 2}
+    count = len([call for call in radio.calls if call[0] == "set_channel"])
+    with pytest.raises(Exception, match="") as error:
+        await station.node.async_remove_channel("Rodzina")
+    assert error.value.code == "channel_moved"
+    assert len([call for call in radio.calls if call[0] == "set_channel"]) == count

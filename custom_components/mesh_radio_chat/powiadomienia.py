@@ -138,9 +138,9 @@ class Notifier:
             user = await self._hass.auth.async_get_user(user_id)
             if user is None or not user.is_active or not self._chat.allowed(user, conv):
                 continue
-            reason = logic.notify_reason(
-                self._chat.prefs(user), conv, msg, self._chat.names, self._chat.settings["alarm"]
-            )
+            if logic.is_hidden(prefs := self._chat.prefs(user), conv, msg):
+                continue
+            reason = logic.notify_reason(prefs, conv, msg, self._chat.names, self._chat.settings["alarm"])
             if reason:
                 await self._send(user_id, phone, conv, name, msg, reason)
 

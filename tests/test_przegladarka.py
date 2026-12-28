@@ -374,7 +374,7 @@ class BrowserTest(unittest.TestCase):
         page.get_by_role("button", name="Rowerzysta", exact=True).last.click()
         menu.locator("text=Tak nazywa się kilka osób").wait_for()
         self.assertEqual(menu.count(), 1)
-        self.assertEqual(menu.get_by_role("button").count(), 4)
+        self.assertEqual(menu.get_by_role("button").count(), 5)
         page.keyboard.press("Escape")
         menu.get_by_role("button", name="Pokaż wiadomości tej osoby").click()
         page.locator(".item", has_text="Rowerzysta: Wiadomość 60").wait_for()
@@ -533,6 +533,156 @@ class BrowserTest(unittest.TestCase):
         self.assertNotIn("000000000000", keys)
         page.get_by_role("button", name="Osoby 1").click()
         self.assertEqual(page.locator(".people label").count(), 1)
+
+    def test_heard_contacts_and_trace(self):
+        """Usłyszane węzły: dodawanie i sprawdzenie trasy automatycznie i ręcznie."""
+        self.tab_node()
+        page = self.page
+        page.get_by_role("button", name="Usłyszane 6").click()
+        rows = page.locator(".people .person")
+        self.assertIn("Wieża Północ", rows.nth(1).text_content())
+        page.get_by_label("Kolejność").select_option("near")
+        self.assertIn("Wieża Północ", rows.first.text_content())
+        page.get_by_role("button", name="Szczegóły: Dolina 2").click()
+        self.shot("uslyszane")
+        page.get_by_role("button", name="Sprawdź trasę").click()
+        # Niezapisany: automatycznie się nie da, więc od razu wybór przekaźników
+        pick = page.get_by_role("button", name="Wybieram sam")
+        self.assertEqual(pick.get_attribute("aria-pressed"), "true")
+        for key in ("bb2200000000", "aa1100000000"):
+            page.get_by_label("Dodaj przekaźnik po drodze").select_option(key)
+        page.get_by_role("button", name="wyżej: Wieża Północ").click()
+        self.assertEqual(self.calls("trace"), [])
+        page.get_by_role("button", name="Sprawdź trasę").last.click()
+        page.locator("text=Trasa działa").wait_for()
+        sent = self.calls("trace")[0]
+        self.assertEqual((sent["key"], sent["path"]), ("cc3300000000", ["aa1100000000", "bb2200000000"]))
+        way = page.locator(".way").text_content()
+        self.assertIn("SNR −9,5 dBnajsłabszy odcinekDolina 2 cel", way)
+        self.assertTrue(page.get_by_role("button", name="Sprawdź jeszcze raz za").is_disabled())
+        page.locator(".way").scroll_into_view_if_needed()
+        self.shot("trasa")
+        page.get_by_role("button", name="Pokaż na mapie").last.click()
+        page.locator("dialog >> text=Dolina 2 (cel)").wait_for()
+        page.keyboard.press("Escape")
+        page.get_by_role("button", name="Automatycznie").click()
+        self.assertGreater(page.locator("text=Dodaj go albo wybierz trasę sam").count(), 0)
+        page.get_by_role("button", name="Dodaj: Dolina 2").click()
+        page.get_by_role("button", name="Zapisane 27").wait_for()
+        self.assertEqual(self.calls("node")[-1]["key"], "cc3300000000")
+
+    def test_trace_lost_on_phone(self):
+        self.open("", 390, 844)
+        page = self.page
+        page.get_by_role("tab", name="Węzły").click()
+        page.get_by_role("button", name="Usłyszane 6").click()
+        page.get_by_role("button", name="Szczegóły: Komin", exact=True).click()
+        self.shot("uslyszane_telefon")
+        page.get_by_role("button", name="Sprawdź trasę").click()
+        page.get_by_role("button", name="Sprawdź trasę").last.click()
+        page.locator("text=Pakiet nie wrócił").wait_for()
+        wide = page.evaluate(
+            "document.querySelector('mesh-radio-chat-panel').shadowRoot.querySelector('.scroll').scrollWidth"
+        )
+        self.assertLessEqual(wide, 390)
+
+    def test_hide_person(self):
+        self.open()
+        page = self.page
+        self.item("#okolica").click()
+        page.locator(".who", has_text="Kominiarz").last.click()
+        page.get_by_role("button", name="Ukryj tę osobę").click()
+        page.locator("text=Ukryte wiadomości").wait_for()
+        self.assertEqual(self.calls("prefs")[-1]["prefs"]["hide"], ["Kominiarz"])
+        self.assertEqual(page.locator(".who", has_text="Kominiarz").count(), 0)
+        # Nowa wiadomość ukrytej osoby nie zapala licznika na innym kanale
+        before = self.item("Rodzina").text_content()
+        page.evaluate("hass.add('mc:c:Rodzina', hass.message(0, 'Kominiarz', 'Znowu ja'))")
+        page.wait_for_timeout(100)
+        self.assertEqual(self.item("Rodzina").text_content(), before)
+        page.locator(".hid button").click()
+        self.assertGreater(page.locator(".msg.dim").count(), 0)
+        self.shot("ukryte")
+        page.get_by_role("button", name="Mój czat").click()
+        page.locator(".prefs .row", has_text="Kominiarz").get_by_role("button").click()
+        page.wait_for_timeout(100)
+        self.assertEqual(self.calls("prefs")[-1]["prefs"]["hide"], [])
+        self.assertFalse(page.locator(".hid").is_visible())
+
+    def test_search_jumps(self):
+        """Wynik wyszukiwania otwiera rozmowę na tej wiadomości, także starej."""
+        self.open()
+        page = self.page
+        page.locator("input[type=search]").fill("Wiadomość 2")
+        page.locator(".item", has_text="Wiadomość 2").last.click()
+        row = page.locator(".msg.found")
+        row.wait_for()
+        self.assertIn("Wiadomość 2", row.text_content())
+        self.assertTrue(
+            row.evaluate(
+                "(node) => { const a = node.getBoundingClientRect(), b = node.parentElement.getBoundingClientRect(); return a.top >= b.top && a.bottom <= b.bottom; }"
+            )
+        )
+        self.shot("szukanie")
+        page.get_by_role("button", name="Daty").click()
+        page.locator("input[type=search]").fill("")
+        page.get_by_label("Od").fill("2020-01-01")
+        page.get_by_label("Do", exact=True).fill("2020-01-02")
+        page.locator("aside >> text=Nic tu nie ma").wait_for()
+        found = self.calls("search")[-1]
+        self.assertEqual((found["text"], found["until"] - found["since"]), ("", 2 * 86400))
+        page.get_by_role("button", name="Daty").click()
+        self.assertTrue(self.item("Rodzina").is_visible())
+
+    def test_copy_and_enter(self):
+        self.open()
+        page = self.page
+        self.item("Rodzina").click()
+        page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+        page.locator(".msg", has_text="Masło i mleko").get_by_role("button", name="Kopiuj").click()
+        page.locator("text=Skopiowano").wait_for()
+        self.assertEqual(page.evaluate("navigator.clipboard.readText()"), "Masło i mleko")
+        field = page.locator("textarea")
+        field.fill("jeden")
+        field.press("Enter")
+        self.assertEqual(self.calls("send"), [])
+        page.evaluate("hass.callWS({ type: 'x/prefs', prefs: { enter: true } })")
+        page.wait_for_timeout(100)
+        field.press("Shift+Enter")
+        self.assertEqual(self.calls("send"), [])
+        field.fill("dwa")
+        field.press("Enter")
+        page.locator(".bubble", has_text="dwa").wait_for()
+        self.assertEqual([call["text"] for call in self.calls("send")], ["dwa"])
+
+    def test_channels(self):
+        """Kanał prywatny z kluczem i usuwanie z pytaniem."""
+        self.open()
+        page = self.page
+        page.get_by_role("tab", name="Ustawienia").click()
+        self.section("Kanały")
+        page.get_by_role("button", name="Prywatny (z kluczem)").click()
+        page.get_by_label("Nazwa kanału, np. Rodzina").fill("Sąsiedzi")
+        key = page.get_by_label("Klucz kanału, 32 znaki")
+        self.assertEqual(key.get_attribute("type"), "password")
+        key.fill("ab" * 16)
+        page.get_by_role("button", name="Dodaj", exact=True).click()
+        page.get_by_role("button", name="Dodaj ✓").wait_for()
+        self.assertEqual(self.calls("node")[-1], {"action": "add_channel", "name": "Sąsiedzi", "secret": "ab" * 16})
+        self.assertEqual(key.input_value(), "")
+        page.get_by_role("button", name="Usuń: Rodzina").click()
+        page.locator("text=razem z kluczem").wait_for()
+        self.shot("kanal_usun")
+        self.assertEqual(len(self.calls("node")), 1)
+        page.get_by_role("button", name="Anuluj").click()
+        page.get_by_role("button", name="Usuń: #test").click()
+        page.get_by_label("Usuń też historię rozmowy").check()
+        page.get_by_role("button", name="Usuń kanał z węzła: #test").click()
+        page.wait_for_timeout(150)
+        self.assertEqual(
+            self.calls("node")[-1], {"action": "remove_channel", "name": "#test", "node": "aaaaaa", "history": True}
+        )
+        self.assertEqual(page.get_by_role("button", name="Usuń: #test").count(), 0)
 
     def tab_relays(self, *flags):
         self.open(*flags)
@@ -1068,7 +1218,9 @@ class BrowserTest(unittest.TestCase):
     def test_full_card_narrow(self):
         """Wąska karta: najpierw lista, potem rozmowa z powrotem, bez zmiany adresu."""
         self.open("cala&kuchnia&domownik", 390, 800)
-        self.page.evaluate("history.pushState(null, '', '/tablet/czat'); dispatchEvent(new CustomEvent('location-changed'))")
+        self.page.evaluate(
+            "history.pushState(null, '', '/tablet/czat'); dispatchEvent(new CustomEvent('location-changed'))"
+        )
         full = self.page.locator("mesh-radio-chat-full-card")
         full.locator(".item", has_text="Rodzina").click()
         full.locator("textarea").wait_for()

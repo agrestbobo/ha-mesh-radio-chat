@@ -7,15 +7,17 @@ const { powerBox } = await import(`./moc.js${V}`);
 await import(`./baza.js${V}`);
 await import(`./ruch.js${V}`);
 await import(`./proba.js${V}`);
+const { TraceCard, SLAD_CSS } = await import(`./slad.js${V}`);
 const { relayRows } = await import(`./ustawienia.js${V}`);
 const { t, el } = W;
 
-const CSS = `${W.CSS}${W.PAGE}
+const CSS = `${W.CSS}${W.PAGE}${SLAD_CSS}
 .pair{display:grid;grid-template-columns:1fr 1fr;gap:8px}.save{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
 .facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}.facts span{display:block}.facts b{font-weight:500;overflow-wrap:anywhere}
 .people{max-height:420px;overflow-y:auto;border:1px solid var(--divider-color);border-radius:10px}
-.people label{display:grid;grid-template-columns:22px minmax(0,1fr);gap:10px;align-items:start;padding:8px 12px;cursor:pointer}.people label+label{border-top:1px solid var(--divider-color)}
-.people input{width:18px;height:18px;margin:3px 0 0;accent-color:var(--primary-color)}.people span{overflow-wrap:anywhere}
+.person+.person{border-top:1px solid var(--divider-color)}.person .line{display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:10px;align-items:center;padding:6px 4px 6px 12px}.person .line.heard{grid-template-columns:minmax(0,1fr) auto auto;gap:4px}.person label{cursor:pointer;padding:4px 0}
+.people input{width:18px;height:18px;margin:0;accent-color:var(--primary-color)}.people span{overflow-wrap:anywhere}.person .more{background:none;border:0;min-width:44px;min-height:44px;color:var(--secondary-text-color)}.person .about{display:flex;flex-direction:column;gap:10px;padding:4px 12px 12px}
+.seg{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--divider-color);border-radius:10px;overflow:hidden}.seg button{background:none;border:0;min-height:44px}.seg button+button{border-left:1px solid var(--divider-color)}.seg [aria-pressed=true]{background:var(--primary-color);color:var(--mrc-on-primary,var(--text-primary-color,#fff));font-weight:500}
 h3{margin:8px 0 0;font-size:15px;font-weight:500;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;border-top:1px solid var(--divider-color);padding-top:12px}h3 .muted{font-weight:400}h3:first-child{border:0;padding:0;margin:0}
 table{width:100%;border-collapse:collapse;font-size:14px}td{padding:6px 0;border-top:1px solid var(--divider-color)}td:not(:first-child){text-align:right;white-space:nowrap;padding-left:12px}
 .brief{display:flex;align-items:center;gap:4px 12px;flex-wrap:wrap}.erp b{font-weight:500}.over{color:var(--error-color,#c62828)}summary{cursor:pointer;padding:10px 0;color:var(--primary-color)}
@@ -34,6 +36,8 @@ const span = (sec) => {
 };
 const ago = (sec) => `${span(Math.max(0, sec))} ${t("ago")}`.trim();
 const stamp = (sec) => `${t("readAt")} ${W.when(sec)}${W.when(sec) === W.clock(sec) ? "" : ` ${W.clock(sec)}`}`;
+const KINDS = { all: () => true, people: (item) => item.type === 1, relays: (item) => item.type === 2, other: (item) => ![1, 2].includes(item.type) };
+const SORTS = { new: (a, b) => (b.heard || 0) - (a.heard || 0), old: (a, b) => (a.heard || 0) - (b.heard || 0), name: (a, b) => a.name.localeCompare(b.name), near: (a, b) => (a.km ?? Infinity) - (b.km ?? Infinity) || a.name.localeCompare(b.name) };
 const TYPES = { 1: "tPerson", 2: "tRelay", 3: "tRoom", 4: "tSensor" };
 
 export class Page extends HTMLElement {
@@ -128,7 +132,11 @@ class Node extends Page {
     this._find = "";
     this._days = 30;
     this._chosen = new Set();
+    this._view = "saved";
+    this._sort = { saved: "old", heard: "new" };
   }
+
+  disconnectedCallback() { super.disconnectedCallback(); this._tracing?.stop(); }
 
   _start() {
     if (this._stop) return;
@@ -151,10 +159,12 @@ class Node extends Page {
   _load() {
     this._info = null;
     this._chosen.clear();
+    this._tracing?.stop();
+    this._opened = null;
     const card = () => el("section", { class: "card" }, el("p", { class: "muted" }, t("loading")));
     this._which = el("div", { class: "which" });
     [this._mine, this._signal, this._contactCard, this._copy] = [card(), card(), card(), card()];
-    this.shadowRoot.replaceChildren(el("style", {}, CSS), this._which, el("main", {}, el("div", { class: "col" }, this._copy, this._mine, this._trial = document.createElement("mesh-radio-chat-trial")), el("div", { class: "col" }, this._signal, this._contactCard)));
+    this.shadowRoot.replaceChildren(el("style", {}, CSS), this._which, el("main", {}, el("div", { class: "col" }, this._copy, this._mine, this._trial = document.createElement("mesh-radio-chat-trial")), el("div", { class: "col" }, this._signal, this._contactCard, this._traceBox = el("div"))));
     this._trial.setup(this._client, this._client.state.nodes.length > 1 ? this._tag : undefined);
     this._choice();
     // Osobno, żeby brak odpowiedzi na jedno pytanie nie zabrał reszty strony
@@ -217,21 +227,41 @@ class Node extends Page {
   // ---- kontakty ----
 
   _drawContacts() {
-    const kinds = { all: () => true, people: (item) => item.type === 1, relays: (item) => item.type === 2, other: (item) => ![1, 2].includes(item.type) };
-    const count = (id) => this._contacts.filter(kinds[id]).length;
-    const now = Date.now() / 1000;
-    const rows = this._contacts.filter(kinds[this._filter]).filter((item) => item.name.toLowerCase().includes(this._find.toLowerCase())).sort((a, b) => (a.heard || 0) - (b.heard || 0));
-    const list = el("div", { class: "people" });
-    const remove = el("div", { class: "pills" });
+    const all = this._contacts, heard = this._view === "heard", count = (rows, id) => rows.filter(KINDS[id]).length;
+    const mine = all.filter((item) => item.added !== heard), now = Date.now() / 1000;
+    const rows = mine.filter(KINDS[this._filter]).filter((item) => item.name.toLowerCase().includes(this._find.toLowerCase())).sort(SORTS[this._sort[this._view]]);
+    const list = el("div", { class: "people" }), remove = el("div", { class: "pills" });
     const status = el("p", { class: "error", role: "alert" });
     const buttons = () => {
       const size = this._chosen.size;
       remove.replaceChildren(...(size ? [this._ask(`${t("removeChosen")} (${size})`, () => this._remove(status), `${t("removeSure")} (${size})`), el("button", { class: "b", type: "button", onclick: () => { this._chosen.clear(); this._drawContacts(); } }, t("clear"))] : []));
     };
-    list.replaceChildren(...rows.map((item) => el("label", {}, el("input", { type: "checkbox", disabled: item.own, checked: this._chosen.has(item.key), onchange: (ev) => { if (ev.target.checked) this._chosen.add(item.key); else this._chosen.delete(item.key); buttons(); } }),
-      el("span", {}, item.name, el("br"), el("span", { class: "muted" }, [t(TYPES[item.type] || "tOther"), item.heard ? `${t("heard")} ${ago(now - item.heard)}` : t("neverHeard"), item.hops !== null && (item.hops ? W.hopCount(item.hops) : t("direct")), item.own && t("ownRelay")].filter(Boolean).join(" · "))))));
+    const add = async (item, button) => {
+      button.disabled = true;
+      status.textContent = "";
+      try {
+        await this._call("node", { action: "add_contact", key: item.key });
+        this._contacts = await this._call("contacts");
+        this._drawContacts();
+      } catch (err) { status.textContent = W.problem(err); button.disabled = false; }
+    };
+    const line = (item) => [t(TYPES[item.type] || "tOther"), item.heard ? `${t("heard")} ${ago(now - item.heard)}` : t("neverHeard"), item.hops !== null && (item.hops ? W.hopCount(item.hops) : t("direct")), item.km !== null && W.distance(["line", item.km]), item.own && t("ownRelay")].filter(Boolean).join(" · ");
+    const map = async (item) => { const { openRoute } = await import(`./trasa.js${V}`); openRoute(this.shadowRoot, this._client, { sender: { name: item.name, place: item.place, goal: true }, relays: [], me: { name: this._info?.name || t("myNode"), place: this._info && (this._info.lat || this._info.lon) ? [this._info.lat, this._info.lon] : null }, km: item.km === null ? null : ["line", item.km] }, item.name); };
+    const row = (item) => {
+      const open = this._opened === item.key, id = `c-${item.key}`;
+      const text = el("span", {}, item.name, el("br"), el("span", { class: "muted" }, line(item)));
+      const more = el("button", { class: "more", type: "button", "aria-expanded": String(open), "aria-label": `${t("ctMore")}: ${item.name}`, onclick: () => { this._opened = open ? null : item.key; const top = list.scrollTop; this._drawContacts(); this._contactCard.querySelector(".people").scrollTop = top; } }, open ? "▴" : "▾");
+      const box = heard ? null : el("input", { id, type: "checkbox", disabled: item.own, checked: this._chosen.has(item.key), onchange: (ev) => { if (ev.target.checked) this._chosen.add(item.key); else this._chosen.delete(item.key); buttons(); } });
+      return el("div", { class: "person" }, el("div", { class: `line${heard ? " heard" : ""}` }, box, heard ? text : el("label", { for: id }, text), heard && el("button", { class: "b", type: "button", "aria-label": `${t("ctAdd")}: ${item.name}`, onclick: (ev) => add(item, ev.currentTarget) }, t("ctAdd")), more),
+        open && el("div", { class: "about" }, el("p", { class: "muted" }, `${t("key")}: ${item.key.match(/.{4}/g).join(" ")}${item.place ? "" : ` · ${t("ctNoPlace")}`}`),
+          el("div", { class: "pills" }, item.type === 2 && el("button", { class: "b", type: "button", onclick: () => this._trace(item) }, t("trTitle")),
+            item.place && el("button", { class: "b", type: "button", onclick: () => map(item).catch(() => {}) }, t("rtShow")),
+            heard && el("button", { class: "b", type: "button", onclick: (ev) => add(item, ev.currentTarget) }, t("ctAddLong")))));
+    };
+    list.replaceChildren(...rows.map(row));
     buttons();
     const field = el("input", { class: "field", type: "search", value: this._find, placeholder: t("findContact"), "aria-label": t("findContact"), onchange: (ev) => { this._find = ev.target.value.trim(); this._drawContacts(); } });
+    const sort = el("select", { class: "field", "aria-label": t("ctSort"), onchange: (ev) => { this._sort[this._view] = ev.target.value; this._drawContacts(); } }, [["new", "ctNew"], ["old", "ctOld"], ["name", "ctName"], ["near", "ctNear"]].map(([id, name]) => el("option", { value: id, selected: id === this._sort[this._view] }, t(name))));
     const old = () => {
       this._chosen.clear();
       // Osób nie zaznaczamy: ktoś może rzadko nadawać, a kontakt jest potrzebny do rozmowy
@@ -239,12 +269,22 @@ class Node extends Page {
       this._drawContacts();
       if (!this._chosen.size) this._contactCard.querySelector("[role=alert]").textContent = t("noOld");
     };
-    this._contactCard.replaceChildren(el("h2", {}, t("contacts")),
-      el("p", { class: "muted" }, `${t("inNode")}: ${this._contacts.length}${this._info?.max_contacts ? ` / ${this._info.max_contacts}` : ""}. ${t("contactsHelp")}`),
-      el("div", { class: "pills" }, [["all", "all"], ["people", "kPeople"], ["relays", "relays"], ["other", "kOther"]].map(([id, name]) => el("button", { class: "chip", type: "button", "aria-pressed": String(id === this._filter), onclick: () => { this._filter = id; this._chosen.clear(); this._drawContacts(); } }, `${t(name)} ${count(id)}`))),
-      field, el("div", { class: "save" }, el("select", { class: "field", "aria-label": t("notHeardFor"), onchange: (ev) => { this._days = Number(ev.target.value); } }, [7, 14, 30, 90].map((days) => el("option", { value: days, selected: days === this._days }, `${t("notHeardFor")} ${days} ${t("u_d")}`))), el("button", { class: "b", type: "button", onclick: old }, t("choose"))),
-      el("p", { class: "muted" }, t("chooseHelp")),
-      rows.length ? list : el("p", { class: "muted" }, t("empty")), remove, status);
+    const view = (id, name) => el("button", { type: "button", "aria-pressed": String(this._view === id), onclick: () => { this._view = id; this._filter = "all"; this._chosen.clear(); this._drawContacts(); } }, `${t(name)} ${all.filter((item) => item.added === (id === "saved")).length}`);
+    this._contactCard.replaceChildren(...[el("h2", {}, t("contacts")), el("div", { class: "seg" }, view("saved", "ctSaved"), view("heard", "ctHeard")),
+      el("p", { class: "muted" }, heard ? t("ctHeardHelp") : `${t("inNode")}: ${mine.length}${this._info?.max_contacts ? ` / ${this._info.max_contacts}` : ""}. ${t("contactsHelp")}`),
+      el("div", { class: "pills" }, [["all", "all"], ["people", "kPeople"], ["relays", "relays"], ["other", "kOther"]].map(([id, name]) => el("button", { class: "chip", type: "button", "aria-pressed": String(id === this._filter), onclick: () => { this._filter = id; this._chosen.clear(); this._drawContacts(); } }, `${t(name)} ${count(mine, id)}`))),
+      el("div", { class: "pair" }, field, sort),
+      !heard && el("div", { class: "save" }, el("select", { class: "field", "aria-label": t("notHeardFor"), onchange: (ev) => { this._days = Number(ev.target.value); } }, [7, 14, 30, 90].map((days) => el("option", { value: days, selected: days === this._days }, `${t("notHeardFor")} ${days} ${t("u_d")}`))), el("button", { class: "b", type: "button", onclick: old }, t("choose"))),
+      !heard && el("p", { class: "muted" }, t("chooseHelp")),
+      rows.length ? list : el("p", { class: "muted" }, t("empty")), remove, status].filter(Boolean));
+  }
+
+  _trace(target) {
+    this._tracing?.stop();
+    const relays = this._contacts.filter((item) => item.type === 2).sort(SORTS.name);
+    this._tracing = new TraceCard({ client: this._client, call: (name, data) => this._call(name, data), node: this._tag, target, relays, close: () => this._traceBox.replaceChildren() });
+    this._traceBox.replaceChildren(this._tracing.root);
+    this._tracing.root.scrollIntoView({ block: "start", behavior: "smooth" });
   }
 
   async _remove(status) {

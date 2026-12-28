@@ -5,10 +5,11 @@ const { sections, SECTIONS_CSS } = await import(`./sekcje.js${V}`);
 const { t, el } = W;
 
 const CSS = `${W.CSS}${W.PAGE}
-.channel{display:grid;grid-template-columns:minmax(0,1fr) 120px auto;align-items:center;gap:12px;min-height:52px}.channel span{overflow-wrap:anywhere}
+.drop{display:flex;flex-direction:column;gap:10px;padding:12px!important;background:var(--secondary-background-color);border-radius:10px}.drop label{display:flex;gap:8px;align-items:center;min-height:36px}.danger{color:var(--error-color,#c62828)}
+.channel .link{min-height:40px}.channel{display:grid;grid-template-columns:minmax(0,1fr) 120px auto auto;align-items:center;gap:12px;min-height:52px}.channel span{overflow-wrap:anywhere}
 .channel label{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--secondary-text-color)}
 main{display:block}.card>.sec:first-child{border:0;padding-top:0;margin-top:0}.in>.pills{align-items:center;margin-bottom:16px}.error:not(:empty){margin-bottom:12px}
-.add{display:flex;gap:8px}@media(max-width:480px){.channel{grid-template-columns:minmax(0,1fr) 110px}.channel label{grid-column:1/-1}}${SECTIONS_CSS}`;
+.add{display:flex;gap:8px}@media(max-width:480px){.channel{grid-template-columns:minmax(0,1fr) 110px}.channel .link{justify-self:end}}${SECTIONS_CSS}`;
 
 // Jeden wspólny wykres: linie przekaźników na tle progów, pod spodem legenda od najsilniejszego
 const COLORS = ["#2196f3", "#ba68c8", "#ff7043", "#00bcd4", "#90a4ae"];
@@ -207,17 +208,50 @@ class Settings extends HTMLElement {
   _channels() {
     const { settings } = this;
     const channels = this._client.state.convs.filter((conv) => !conv.private && conv.writable);
-    const name = el("input", { class: "field", placeholder: t("channelName"), "aria-label": t("channelName"), maxLength: 31 });
     return el("section", { class: "card" }, el("h2", {}, t("regionsTitle")), el("p", { class: "muted" }, t("regionHelp")),
       el("div", { class: "lines" }, channels.map((conv) => el("div", { class: "channel" }, el("span", {}, conv.name),
         this._region(conv.region, `${t("region")}: ${conv.name}`, (region) => this._save({ regions: { ...settings.regions, [conv.name]: region } })),
-        el("label", { title: t("smallHelp") }, el("input", { type: "checkbox", checked: conv.small, onchange: (ev) => this._save({ small: ev.target.checked ? [...settings.small, conv.name] : settings.small.filter((item) => item !== conv.name) }) }), t("small"))))),
+        el("label", { title: t("smallHelp") }, el("input", { type: "checkbox", checked: conv.small, onchange: (ev) => this._save({ small: ev.target.checked ? [...settings.small, conv.name] : settings.small.filter((item) => item !== conv.name) }) }), t("small")),
+        el("button", { class: "link", type: "button", "aria-label": `${t("chRemove")}: ${conv.name}`, onclick: (ev) => this._drop(ev.currentTarget, conv) }, t("chRemove"))))),
       W.part(t("defaultRegion"), this._region(settings.default_region, t("defaultRegion"), (region) => this._save({ default_region: region }))),
-      W.part(t("sNewChannel"), el("div", { class: "add" }, name, this._action(t("add"), () => {
-        const value = name.value.trim().toLowerCase();
-        return { action: "add_channel", name: value.startsWith("#") ? value : `#${value}` };
-      })),
-      el("p", { class: "muted" }, t("channelsHelp"))));
+      W.part(t("sNewChannel"), this._newChannel(), el("p", { class: "muted" }, t("channelsHelp"))));
+  }
+
+  _newChannel() {
+    const box = el("div", { class: "stack", style: "gap:10px" });
+    const draw = (secret) => {
+      const label = t(secret ? "chName" : "channelName");
+      const name = el("input", { class: "field", placeholder: label, "aria-label": label, maxLength: 31, autocomplete: "off" });
+      // Klucz jest tylko w tym polu i znika zaraz po wysłaniu
+      const key = secret && el("input", { class: "field", type: "password", placeholder: t("chKey"), "aria-label": t("chKey"), maxLength: 48, autocomplete: "new-password", spellcheck: false });
+      const add = this._action(t("add"), () => {
+        const value = secret ? name.value.trim() : name.value.trim().toLowerCase(), given = key && key.value;
+        if (key) key.value = "";
+        return { action: "add_channel", name: secret || value.startsWith("#") || value === "public" ? value : `#${value}`, ...(secret && { secret: given }) };
+      });
+      box.replaceChildren(el("div", { class: "pills" }, [false, true].map((kind) => el("button", { class: "chip", type: "button", "aria-pressed": String(kind === secret), onclick: () => draw(kind) }, t(kind ? "chSecret" : "chPublic")))),
+        ...(secret ? [name, el("div", { class: "add" }, key, add)] : [el("div", { class: "add" }, name, add)]), el("p", { class: "muted" }, t(secret ? "chKeyHelp" : "chPublicHelp")));
+    };
+    draw(false);
+    return box;
+  }
+
+  // Pytanie pod kanałem, bo usunięcia prywatnego nie da się cofnąć bez klucza
+  _drop(button, conv) {
+    const row = button.closest(".channel"), open = row.nextElementSibling?.classList.contains("drop");
+    this.shadowRoot.querySelectorAll(".drop").forEach((item) => item.remove());
+    if (open) return;
+    const history = el("input", { type: "checkbox" });
+    const remove = el("button", { class: "b danger", type: "button", onclick: async () => {
+      remove.disabled = true;
+      try {
+        // Kanał może być w kilku węzłach
+        for (const node of conv.nodes) await this._client.call("node", { action: "remove_channel", name: conv.name, node, history: history.checked });
+        this._message("");
+      } catch (err) { this._message(W.problem(err)); remove.disabled = false; }
+    } }, `${t("chRemoveSure")}: ${conv.name}`);
+    row.after(el("div", { class: "drop" }, el("p", {}, t(conv.public ? "chGone" : "chGoneSecret")), el("label", {}, history, ` ${t("chHistory")}`),
+      el("div", { class: "pills" }, remove, el("button", { class: "b", type: "button", onclick: (ev) => ev.currentTarget.closest(".drop").remove() }, t("cancel")))));
   }
 
   _alarm() {

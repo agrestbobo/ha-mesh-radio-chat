@@ -69,6 +69,8 @@ DEFAULT_PREFS: dict[str, Any] = {
     "order": [],
     "colors": {},
     "icons": "",
+    "hide": [],
+    "enter": False,
     "test": ["mc:c:#test", "mc:c:#bot"],
     "groups": list(GROUPS),
     "sort": {},
@@ -223,6 +225,12 @@ def repeated(messages: list[dict[str, Any]], msg: dict[str, Any], now: float) ->
         # Krótkie „ok” po innych wiadomościach to raczej nowa odpowiedź niż powtórka
         return old if now - last < REPEAT and (not back or len(msg["m"]) >= _SHORT) else None
     return None
+
+
+def is_hidden(prefs: dict[str, Any], conv: str, msg: dict[str, Any]) -> bool:
+    """Czy konto ukryło tego nadawcę. Tylko na kanałach i tylko cudze wiadomości."""
+    names = prefs.get("hide")
+    return bool(names) and not msg.get("o") and channel_name(conv) is not None and msg["s"].strip() in names
 
 
 def unread(messages: list[dict[str, Any]], user_id: str, since: float) -> int:
@@ -405,7 +413,7 @@ def clean_prefs(old: dict[str, Any], change: dict[str, Any]) -> dict[str, Any]:
     new = dict(old)
     if isinstance(change.get("size"), int | float):
         new["size"] = max(12, min(28, int(change["size"])))
-    for key in ("details", "collapse", "distance", "map_tiles", "signal"):
+    for key in ("details", "collapse", "distance", "map_tiles", "signal", "enter"):
         if isinstance(change.get(key), bool):
             new[key] = change[key]
     if change.get("filter") in FILTERS:
@@ -414,6 +422,8 @@ def clean_prefs(old: dict[str, Any], change: dict[str, Any]) -> dict[str, Any]:
         new["badge"] = change["badge"]
     if isinstance(change.get("modes"), dict):
         new["modes"] = {str(conv)[:90]: mode for conv, mode in list(change["modes"].items())[:300] if mode in MODES}
+    if "hide" in change:
+        new["hide"] = [name.strip() for name in _names(change["hide"], 200) if name.strip()]
     if "order" in change:
         new["order"] = _names(change["order"], 300)
     if "test" in change:

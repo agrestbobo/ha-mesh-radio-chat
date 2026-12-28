@@ -7,6 +7,7 @@ from collections.abc import Callable
 from datetime import timedelta
 from functools import partial
 import logging
+import math
 import time
 from typing import Any
 import uuid
@@ -33,6 +34,7 @@ from .radio import Radio
 from .ruch import Traffic
 from .siec import Network
 from .stan import METER
+from .trasa import Tracer
 from .wezel import Nodes
 from .zasieg import Ranges
 from .zegar import Clocks
@@ -72,6 +74,7 @@ class Station:
         self.overheard = Overheard()
         self.network = Network()
         self.traffic = Traffic()
+        self.tracer = Tracer(node)
         self.manager = Nodes(hass, node)
         self.linked = time.time()
 
@@ -503,6 +506,7 @@ class Chat:
         station.radio.add(data, time.time())
         station.overheard.add(data, time.time())
         station.network.add(data, time.time())
+        station.tracer.add(data)
         station.traffic.add(data, time.time(), (station.node.own or {}).get("radio"))
         if place := channel_of(data):
             self._late_route(station, place[0])
@@ -799,7 +803,8 @@ class Chat:
         return state
 
     def _conv(self, user: User, conv: str) -> dict[str, Any]:
-        messages = self._messages.get(conv, [])
+        prefs = self.prefs(user)
+        messages = [msg for msg in self._messages.get(conv, []) if not logic.is_hidden(prefs, conv, msg)]
         name = logic.channel_name(conv)
         station, able = self._pick(user, conv), self._able(user, conv)
         data = {
@@ -828,26 +833,41 @@ class Chat:
         }
 
     @callback
-    def async_messages(self, user: User, conv: str, before: str | None) -> dict[str, Any]:
-        """Jedna strona rozmowy, od najnowszych."""
+    def async_messages(self, user: User, conv: str, before: str | None, until: str | None = None) -> dict[str, Any]:
+        """Jedna strona rozmowy, od najnowszych. until = aż do tej wiadomości, z kilkoma wcześniejszymi."""
         messages = self._messages.get(conv, []) if self.allowed(user, conv) else []
         end = len(messages)
         if before:
             end = next((i for i, msg in enumerate(messages) if msg["i"] == before), 0)
         start = max(0, end - _PAGE)
+        if until:
+            start = max(0, min(start, next((i for i, msg in enumerate(messages) if msg["i"] == until), end) - 5))
         page = [self._shown(msg) for msg in messages[start:end]]
         return {"messages": page, "more": start > 0}
 
     @callback
-    def async_search(self, user: User, text: str, author: bool = False) -> list[dict[str, Any]]:
-        """Szukaj w dostępnych rozmowach, od najnowszych. author = tylko wiadomości tej osoby."""
-        text = text.strip().lower()
+    def async_search(
+        self,
+        user: User,
+        text: str,
+        author: bool = False,
+        since: float = 0,
+        until: float = math.inf,
+    ) -> list[dict[str, Any]]:
+        """Szukaj w dostępnych rozmowach, od najnowszych. author = tylko wiadomości tej osoby.
+
+        Bez tekstu, ale z datą: wszystko z tych dni.
+        """
+        text, prefs = text.strip().lower(), self.prefs(user)
+        dated = since > 0 or until < math.inf
         found = [
             {"conv": conv, "msg": msg}
             for conv, messages in self._messages.items()
             if self.allowed(user, conv)
             for msg in messages
-            if text
+            if since <= msg["t"] < until
+            and not logic.is_hidden(prefs, conv, msg)
+            and (text or dated)
             and (
                 not msg.get("o") and text == msg["s"].strip().lower()
                 if author
@@ -883,8 +903,8 @@ class Chat:
         data = self._user(user)
         data["prefs"] = logic.clean_prefs(data["prefs"], change)
         await self._save_config()
-        if "via" in change:
-            self.async_reset(user.id)  # inny węzeł to inny limit znaków
+        if "via" in change or "hide" in change:
+            self.async_reset(user.id)  # inny węzeł to inny limit znaków, a ukryte osoby zmieniają liczniki
         self._send_user(user.id, {"type": "prefs", "prefs": self.prefs(user)})
 
     async def async_set_settings(self, change: dict[str, Any]) -> None:
@@ -903,6 +923,27 @@ class Chat:
                 self.book.forget_map(self.settings)
         self._trim()
         self.async_reset()
+
+    async def async_remove_channel(self, station: Station, name: str, history: bool) -> None:
+        """Usuń kanał z węzła. Dostęp i ustawienia znikają, gdy nie ma go już w żadnym."""
+        await station.node.async_remove_channel(name)
+        if any(name in item.node.channels for item in self.stations.values()):
+            return
+        # Nowy kanał o tej samej nazwie może mieć inny klucz, więc znów najpierw widzi go tylko administrator
+        accounts = {
+            user: {**account, "channels": [item for item in account.get("channels", []) if item != name]}
+            for user, account in self.settings["accounts"].items()
+        }
+        change: dict[str, Any] = {
+            "accounts": accounts,
+            "regions": {key: value for key, value in self.settings["regions"].items() if key != name},
+            "small": [item for item in self.settings["small"] if item != name],
+        }
+        if self.settings["alarm"] == name:
+            change["alarm"] = ""
+        if history and self._messages.pop(logic.channel_id(name), None):
+            self._save()
+        await self.async_set_settings(change)
 
     async def async_accounts(self) -> list[dict[str, Any]]:
         """Konta, którym można nadać uprawnienia."""

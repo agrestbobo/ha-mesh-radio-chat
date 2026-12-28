@@ -8,3 +8,4 @@ CONF_NODES = "nodes"
 
 # Skąd biorą się wiadomości. Każda sieć dostanie własny moduł i przedrostek rozmów
 NETWORK_MESHCORE = "meshcore"
+REPEATER = 2  # rodzaj kontaktu w MeshCore

@@ -20,6 +20,16 @@ def name_of(code):
 
 
 class LogicTest(unittest.TestCase):
+    def test_hidden_person(self):
+        """Ukryty nadawca znika tylko na kanałach i nigdy nie dotyczy własnych wiadomości."""
+        prefs = logic.clean_prefs({}, {"hide": [" Natręt ", "", 5], "enter": True})
+        self.assertEqual((prefs["hide"], prefs["enter"]), (["Natręt", "5"], True))
+        message = {"s": "Natręt", "m": "x", "t": 1}
+        self.assertTrue(logic.is_hidden(prefs, "mc:c:#test", message))
+        self.assertFalse(logic.is_hidden(prefs, "mc:d:abcdef", message))
+        self.assertFalse(logic.is_hidden(prefs, "mc:c:#test", {**message, "o": True}))
+        self.assertFalse(logic.is_hidden({}, "mc:c:#test", message))
+
     def test_watch_from_older_version(self):
         """Do 0.7.0 była lista ze wspólnym czasem."""
         old = {"watch": ["aa11" + "0" * 8, "bb22" + "0" * 8], "watch_hours": 48}

@@ -20,6 +20,7 @@ aside{width:340px;flex:none;display:flex;flex-direction:column;gap:10px;padding:
 section.talk{flex:1;min-width:0;display:flex;flex-direction:column;min-height:0}mesh-radio-chat-conversation{flex:1}
 .head{display:flex;align-items:center;gap:10px;padding:10px 16px;border-bottom:1px solid var(--divider-color)}.head div{flex:1;min-width:0}h2{margin:0;font-size:18px;font-weight:500;overflow-wrap:anywhere}
 .filters{display:flex;gap:6px}.filters .chip{flex:1;min-height:44px;padding:0 6px;font-weight:500}
+.seek{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}.dates{display:grid;grid-template-columns:1fr 1fr;gap:8px}.dates label{display:flex;flex-direction:column;gap:2px;font-size:13px;color:var(--secondary-text-color);min-width:0}.dates .field{width:100%;min-width:0;color:var(--primary-text-color)}
 .items{display:flex;flex-direction:column;gap:6px}
 .group{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:40px}.group:not(:first-child){margin-top:4px}.fold{display:flex;align-items:center;gap:8px;background:none;border:0;padding:8px 0;font-size:14px;font-weight:500;color:var(--secondary-text-color)}.fold:disabled{opacity:1}.item[draggable=true]{cursor:grab}.item.over{border-color:var(--primary-color);border-style:dashed}
 .item{text-align:left;background:var(--ha-card-background,var(--card-background-color));border:1px solid var(--divider-color);border-radius:12px;padding:10px 14px;display:flex;flex-direction:column;gap:4px;width:100%;min-height:44px;justify-content:center}
@@ -159,6 +160,15 @@ class Panel extends HTMLElement {
     this._list = el("div", { class: "items" });
     this._filters = el("div", { class: "filters" });
     this._searchField = el("input", { class: "field", type: "search", placeholder: t("search"), "aria-label": t("search"), oninput: () => this._typing() });
+    const date = (label) => el("input", { class: "field", type: "date", "aria-label": t(label), max: new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10), onchange: () => this._typing(true) });
+    [this._from, this._to] = [date("dateFrom"), date("dateTo")];
+    this._dates = el("div", { class: "dates", hidden: true }, el("label", {}, t("dateFrom"), this._from), el("label", {}, t("dateTo"), this._to));
+    const days = el("button", { class: "chip", type: "button", "aria-expanded": "false", onclick: () => {
+      this._dates.hidden = !this._dates.hidden;
+      days.setAttribute("aria-expanded", String(!this._dates.hidden));
+      if (this._dates.hidden && (this._from.value || this._to.value)) { this._from.value = this._to.value = ""; this._typing(true); }
+    } }, t("dates"));
+    this._seek = el("div", { class: "seek" }, this._searchField, days);
     this._people = el("div", { class: "items", hidden: true });
     this._name = el("h2");
     this._kind = el("span", { class: "muted" });
@@ -169,7 +179,7 @@ class Panel extends HTMLElement {
     this._head = el("div", { class: "head" }, el("button", { class: "menu back", type: "button", "aria-label": t("back"), onclick: () => this._go(null) }, icon("M19 12H5M11 6l-6 6 6 6")), el("div", {}, this._name, this._kind), !this._embed && this._mine);
     this._body = el("div", { class: "body" });
     this._chat = [
-      el("aside", {}, this._filters, this._searchField, this._list, ...(this._embed ? [] : [
+      el("aside", {}, this._filters, this._seek, this._dates, this._list, ...(this._embed ? [] : [
         el("button", { class: "b", type: "button", onclick: () => this._client.call("read").catch(() => {}) }, t("readAll")),
         state.user.admin && el("button", { class: "b", type: "button", onclick: () => this._togglePeople() }, t("newChat")), this._people])),
       el("section", { class: "talk" }, this._head, this._prefs, this._pick, this._talk),
@@ -220,12 +230,12 @@ class Panel extends HTMLElement {
   }
 
   // Adres pamięta rozmowę: działa „wstecz” na telefonie i wejście prosto z karty
-  _go(id) {
-    if (this._embed) { this._show(id); return; }
+  _go(id, target) {
+    if (this._embed) { this._show(id, target); return; }
     const address = id ? `#${encodeURIComponent(id)}` : location.pathname;
     if (id && this._current) history.replaceState(history.state, "", address);
     else history.pushState(history.state, "", address);
-    this._show(id);
+    this._show(id, target);
   }
 
   _fromAddress(back) {
@@ -236,7 +246,7 @@ class Panel extends HTMLElement {
     if (!back || id !== this._current) this._show(id);
   }
 
-  _show(id) {
+  _show(id, target) {
     this._current = id;
     if (!id && !this._narrow && this._client.state) id = this._first()?.id;
     this._shown = id;
@@ -251,7 +261,7 @@ class Panel extends HTMLElement {
       if (this._embed) this._options.writable = writable;
       this._name.textContent = conv.name;
       this._kind.textContent = t(conv.private ? "directChat" : conv.name === this._client.state.alarm.channel ? "alarmChannel" : conv.public ? "publicChannel" : "privateChannel");
-      if (this._talk._id !== id || !this._narrow || changed) this._talk.open(id);
+      if (this._talk._id !== id || !this._narrow || changed || target) this._talk.open(id, target);
     }
     if (!this._prefs.hidden) this._drawPrefs();
     this._layout();
@@ -269,10 +279,10 @@ class Panel extends HTMLElement {
     if (!this._built || this._tab !== "chat" || this._drag) return;
     const { state } = this._client;
     // Na karcie z kilkoma kanałami filtry i szukanie tylko zabierają miejsce
-    for (const node of [this._filters, this._searchField]) node.classList.toggle("few", !!this._embed && state.convs.length < 6);
+    for (const node of [this._filters, this._seek]) node.classList.toggle("few", !!this._embed && state.convs.length < 6);
     this._filters.replaceChildren(...["all", "new", "private"].map((id) => el("button", { class: "chip", type: "button", "aria-pressed": String(this._filter === id), onclick: () => { this._filter = id; this._items(); } }, t(id))));
     const query = this._searchField.value.trim();
-    if (query.length > 1 && this._found) { this._list.replaceChildren(...this._results()); return; }
+    if ((query.length > 1 || this._range()) && this._found) { this._list.replaceChildren(...this._results()); return; }
     const convs = W.filterConvs(state, this._filter).filter((conv) => conv.name.toLowerCase().includes(query.toLowerCase()));
     this._list.replaceChildren(...(convs.length ? this._grouped(convs, !query && this._filter === "all") : [el("p", { class: "muted" }, t(state.convs.length ? "empty" : "noAccess"))]));
   }
@@ -332,14 +342,23 @@ class Panel extends HTMLElement {
       preview && el("span", { class: "preview" }, `${W.author(conv.last, state.user.id)}: ${W.body(conv.last)}`));
   }
 
-  _typing() {
+  // Dni wybrane w wyszukiwaniu, w czasie tej przeglądarki. „Do” razem z całym tym dniem
+  _range() {
+    const at = (value, more = 0) => { const [y, m, d] = value.split("-").map(Number); return new Date(y, m - 1, d + more).getTime() / 1000; };
+    const range = { ...(this._from?.value && { since: at(this._from.value) }), ...(this._to?.value && { until: at(this._to.value, 1) }) };
+    return Object.keys(range).length ? range : null;
+  }
+
+  // keep: zmieniły się tylko daty, więc szukanie wiadomości jednej osoby zostaje
+  _typing(keep = false) {
     clearTimeout(this._timer);
     this._found = null;
-    const text = this._searchField.value.trim();
+    if (!keep) this._author = false;
+    const text = this._searchField.value.trim(), turn = this._turn = (this._turn || 0) + 1, range = this._range();
     this._items();
-    if (text.length > 1) this._timer = setTimeout(async () => {
-      const found = await this._client.call("search", { text }).catch(() => []);
-      if (text !== this._searchField.value.trim()) return;
+    if (text.length > 1 || range) this._timer = setTimeout(async () => {
+      const found = await this._client.call("search", { text: text.length > 1 ? text : "", ...range, ...(this._author && { author: true }) }).catch(() => []);
+      if (turn !== this._turn) return;
       this._found = found;
       this._items();
     }, 300);
@@ -347,9 +366,10 @@ class Panel extends HTMLElement {
 
   _results() {
     const me = this._client.state.user.id;
-    const rows = this._found.map(({ conv, msg }) => el("button", { class: "item", type: "button", onclick: () => this._go(conv) },
+    const rows = this._found.map(({ conv, msg }) => el("button", { class: "item", type: "button", onclick: () => this._go(conv, msg.i) },
       el("span", { class: "top" }, el("b", {}, this._client.conv(conv)?.name || conv), el("time", {}, `${W.when(msg.t)}${W.when(msg.t) === W.clock(msg.t) ? "" : ` ${W.clock(msg.t)}`}`)),
       el("span", { class: "preview" }, `${W.author(msg, me)}: ${W.body(msg)}`)));
+    if (rows.length >= 60) rows.push(el("p", { class: "muted" }, t("manyFound")));
     return rows.length ? rows : [el("p", { class: "muted" }, t("empty"))];
   }
 
@@ -362,7 +382,9 @@ class Panel extends HTMLElement {
   async _showMessagesOf(name) {
     clearTimeout(this._timer);
     this._searchField.value = name;
-    this._found = await this._client.call("search", { text: name, author: true }).catch(() => []);
+    this._author = true;
+    this._turn = (this._turn || 0) + 1;
+    this._found = await this._client.call("search", { text: name, author: true, ...this._range() }).catch(() => []);
     if (this._narrow) this._go(null);
     this._items();
     this._searchField.scrollIntoView({ block: "nearest" });
@@ -437,7 +459,7 @@ class Panel extends HTMLElement {
     const hidden = state.convs.filter((item) => W.modeOf(prefs, item) === "hidden");
     this._prefs.replaceChildren(...[
       el("label", { class: "stack" }, size, el("input", { type: "range", min: 14, max: 24, value: prefs.size, oninput: (ev) => { size.textContent = `${t("size")}: ${ev.target.value} px`; }, onchange: (ev) => save({ size: Number(ev.target.value) }) })),
-      toggle("details", "showDetails"), toggle("distance", "showDistance", "showDistanceHelp"), toggle("signal", "showSignal", "showSignalHelp"), toggle("collapse", "collapse", "collapseHelp"),
+      toggle("details", "showDetails"), toggle("distance", "showDistance", "showDistanceHelp"), toggle("signal", "showSignal", "showSignalHelp"), toggle("collapse", "collapse", "collapseHelp"), toggle("enter", "enterSend", "enterHelp"),
       choice(t("startFilter"), prefs.filter, ["all", "new", "private"].map((id) => [id, t(id)]), (filter) => save({ filter })),
       el("label", { class: "stack" }, el("span", {}, t("badge")), el("select", { class: "field", onchange: (ev) => save({ badge: ev.target.value }) }, ["all", "important", "private", "off"].map((id) => el("option", { value: id, selected: id === prefs.badge }, t(`b_${id}`)))), el("span", { class: "muted" }, t("badgeHelp"))),
       conv && !this._client.extra.has(conv.id) && el("div", { class: "stack" }, choice(`${conv.name}: ${t("thisChat")}`, W.modeOf(prefs, conv), ["normal", "muted", "hidden"].map((id) => [id, t(id)]), (mode) => save({ modes: { ...prefs.modes, [conv.id]: mode } })), el("span", { class: "muted" }, t("modeHelp"))),
@@ -450,6 +472,7 @@ class Panel extends HTMLElement {
       ...["mine", "other", "new", "alarm"].map((key) => el("label", { class: "row" }, el("span", {}, `${t("color")}: ${t(`c_${key}`)}`), el("input", { type: "color", value: shown(key), onchange: (ev) => save({ colors: { ...prefs.colors, [key]: ev.target.value } }) }))),
       Object.keys(prefs.colors).length > 0 && el("button", { class: "b", type: "button", onclick: () => save({ colors: {} }) }, t("themeColors")),
       el("label", { class: "stack" }, el("span", {}, t("myIcons")), el("input", { class: "field", value: prefs.icons, maxLength: 300, placeholder: "📻 🏡 🎣", onchange: (ev) => save({ icons: ev.target.value }) })),
+      prefs.hide?.length > 0 && el("div", { class: "stack" }, el("span", {}, t("hiddenPeople")), prefs.hide.map((name) => el("div", { class: "row" }, el("span", {}, name), el("button", { class: "chip", type: "button", onclick: () => save({ hide: prefs.hide.filter((item) => item !== name) }) }, t("show"))))),
       hidden.length > 0 && el("div", { class: "stack" }, el("span", {}, t("hiddenChats")), hidden.map((item) => el("div", { class: "row" }, el("span", {}, item.name), el("button", { class: "chip", type: "button", onclick: () => save({ modes: { ...prefs.modes, [item.id]: "normal" } }) }, t("show"))))),
       el("button", { class: "b", type: "button", onclick: () => this._mine.click() }, t("close")),
     ].filter(Boolean));

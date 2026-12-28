@@ -33,6 +33,10 @@ _NODE_KEYS = (
 )
 
 
+PUBLIC = "Public"
+_PUBLIC_KEY = bytes.fromhex("8b3387e9c5cdea6ac9e5edbaa115cd72")  # wspólny i jawny, taki sam w każdym węźle
+
+
 class NetworkError(Exception):
     """Nie udało się. code trafia do przeglądarki i tam dostaje tłumaczenie."""
 
@@ -273,12 +277,14 @@ class MeshCore:
                 raise
             _LOGGER.debug("Restart węzła: %s", err)
 
-    async def async_add_channel(self, name: str) -> None:
-        """Dodaj kanał publiczny. Kanał z tajnym kluczem dodaje się w aplikacji."""
+    async def async_add_channel(self, name: str, secret: bytes | None = None) -> None:
+        """Dodaj kanał. Bez klucza to kanał z #, którego klucz wynika z nazwy."""
         used = set(self.channels.values())
         if not used:
             raise NetworkError("no_node")
-        for index in range(1, 40):
+        if name == PUBLIC:
+            secret = _PUBLIC_KEY
+        for index in range(0 if name == PUBLIC else 1, 40):
             if index in used:
                 continue
             # Lista bywa niepełna, więc sprawdzamy w węźle, żeby niczego nie nadpisać
@@ -287,10 +293,45 @@ class MeshCore:
                 raise NetworkError("failed")
             if str(answer["channel_name"] or "").strip("\x00 "):
                 continue
-            await self.async_command(f"set_channel({index}, {json.dumps(name, ensure_ascii=False)})")
+            if secret is None:
+                await self.async_command(f"set_channel({index}, {json.dumps(name, ensure_ascii=False)})")
+            else:
+                await self._set_secret(index, name, secret)
             await self.async_refresh(True)
             return
         raise NetworkError("no_slot")
+
+    async def _set_secret(self, index: int, name: str, secret: bytes) -> None:
+        """Zapisz kanał z kluczem prosto w węźle.
+
+        Akcja Home Assistanta zostawiłaby klucz w zdarzeniach, a więc także w bazie i kopiach.
+        """
+        api = getattr((self._hass.data.get(NETWORK_MESHCORE) or {}).get(self.entry_id), "api", None)
+        if not hasattr(api, "exchange"):
+            raise NetworkError("key_in_app")
+        failed = False
+        try:
+            answer = await api.exchange("set_channel", index, name, secret)
+            failed = answer is None or str(getattr(answer, "type", "")).upper().endswith("ERROR")
+            # Integracja MeshCore zapamięta kanał po tej odpowiedzi węzła
+            await api.exchange("get_channel", index)
+        except Exception:  # noqa: BLE001 - opis błędu mógłby zawierać klucz
+            failed = True
+        if failed:
+            raise NetworkError("failed")
+
+    async def async_remove_channel(self, name: str) -> None:
+        """Usuń kanał z węzła, razem z kluczem."""
+        if (index := self.channels.get(name)) is None:
+            raise NetworkError("no_channel")
+        # Numer mógł się zmienić w aplikacji, a pod nim może być już inny kanał
+        answer = await self.async_command(f"get_channel {index}")
+        if str(answer.get("channel_name") or "").strip("\x00 ") != name:
+            await self.async_refresh(True)
+            raise NetworkError("channel_moved")
+        await self.async_command(f"set_channel {index} '' {'00' * 16}")
+        self.channels = {key: value for key, value in self.channels.items() if key != name}
+        await self.async_refresh(True)
 
     async def async_add_contact(self, key: str) -> None:
         """Dodaj usłyszany kontakt do węzła."""

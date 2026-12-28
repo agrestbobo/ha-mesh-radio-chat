@@ -25,7 +25,7 @@ class Route extends MapDialog {
     this._stops = stops.filter((stop) => stop.place);
     this._places = this._stops.map((stop) => stop.place);
     this._parts = parts;
-    const full = (stop) => (stop.end === "sender" ? `${stop.name} (${t("rtSender")})` : stop.end === "me" ? `${stop.name} (${t("rtMe")})` : stop.name);
+    const full = (stop) => (stop.end === "sender" ? `${stop.name} (${t(stop.goal ? "trGoal" : "rtSender")})` : stop.end === "me" ? `${stop.name} (${t("rtMe")})` : stop.name);
     this._open(client, t("rtTitle"), title, [route.km && el("div", {}, W.distance(route.km, true)),
       el("ol", { class: "stops" }, stops.map((stop) => el("li", {}, full(stop), !stop.place && el("span", { class: "muted" }, t("rtNoPlace"))))),
       typeof route.snr === "number" && client.state.prefs.signal && el("div", {}, `${t("rtLast")}: `, W.snr(route.snr, client.state, route.node)),

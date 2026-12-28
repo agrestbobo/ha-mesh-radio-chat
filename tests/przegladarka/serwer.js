@@ -19,14 +19,15 @@ export const hass = ({ admin = true, empty = false, language = "pl" } = {}) => {
   if (location.search.includes("kuchnia")) settings.accounts.ala.channels.push("#emergency");
   const allowed = (conv) => admin || (settings.accounts[me].channels || []).some((name) => conv === `mc:c:${name}`);
   const sign = admin ? "" : "Ala:";
-  const unread = (conv) => data[conv].filter((x) => x.t > read[conv] && (!x.o || (x.u && x.u !== me))).length;
+  const hid = (x) => !x.o && prefs.hide?.includes(x.s);
+  const unread = (conv) => data[conv].filter((x) => !hid(x)).filter((x) => x.t > read[conv] && (!x.o || (x.u && x.u !== me))).length;
   const listeners = new Set(), calls = [];
   const state = () => JSON.parse(JSON.stringify({
     type: "state", phone: admin, user: { id: me, name: admin ? "Robert" : "Ala", admin }, signature: sign,
     nodes: [{ tag: "aaaaaa", name: "WEZEL", online: true, sf: 8, entities: { battery_percentage: "sensor.b", noise_floor: "sensor.n", last_snr: "sensor.s", nb_recv: "sensor.r" } }, ...(two ? [{ tag: "bbbbbb", name: "DZIALKA", online: false, entities: { battery_percentage: "sensor.b" } }] : [])],
     alarm: { channel: settings.alarm, hours: settings.alarm_hours }, prefs, ...(admin ? { settings, backup: { node: copy.due && copy.remind, relays: relay.copy.due && relay.copy.remind } } : {}),
     convs: empty ? [] : Object.keys(data).filter(allowed).map((conv) => {
-      const common = { nodes: two && conv === "mc:c:Rodzina" ? ["aaaaaa", "bbbbbb"] : ["aaaaaa"], via: prefs.via[conv] || "aaaaaa", id: conv, unread: unread(conv), since: read[conv], last: data[conv].at(-1) || null };
+      const common = { nodes: two && conv === "mc:c:Rodzina" ? ["aaaaaa", "bbbbbb"] : ["aaaaaa"], via: prefs.via[conv] || "aaaaaa", id: conv, unread: unread(conv), since: read[conv], last: data[conv].findLast((x) => !hid(x)) || null };
       if (conv.startsWith("mc:d:")) return { ...common, name: "Kolega", private: true, writable: true, limit: 160 };
       const name = conv.slice(5);
       return { ...common, name, public: name.startsWith("#") || name === "Public", region: settings.regions[name] || "", small: settings.small.includes(name), writable: true, limit: 153 };
@@ -35,7 +36,9 @@ export const hass = ({ admin = true, empty = false, language = "pl" } = {}) => {
   const send = (event) => { for (const listener of listeners) listener(JSON.parse(JSON.stringify(event))); };
   const add = (conv, msg) => { data[conv].push(msg); send({ type: "message", conv, msg }); };
   const node = { name: "WEZEL", key: "cccccccccccc", tx: 16, tx_max: 22, lat: 50.06, lon: 19.94, share: false, radio: [869.618, 62.5, 8, 8], model: "Heltec V4", version: "v1.19.0", max_contacts: 350, drift: 2, auto: "all" };
-  const contacts = [...Array.from({ length: 24 }, (_, i) => ({ key: String(i).padStart(12, "0"), name: `Przekaźnik ${i + 1}`, type: 2, heard: now - i * 3 * 86400, hops: i % 4, own: i === 0 })), { key: "abcdefabcdef", name: "Kolega", type: 1, heard: now - 90 * 86400, hops: null, own: false }, { key: "eeeeeeeeeeee", name: "Pokój", type: 3, heard: null, hops: null, own: false }];
+  const contacts = [...Array.from({ length: 24 }, (_, i) => ({ key: String(i).padStart(12, "0"), name: `Przekaźnik ${i + 1}`, type: 2, heard: now - i * 3 * 86400, hops: i % 4, own: i === 0, added: true, place: null, km: null })), { key: "abcdefabcdef", name: "Kolega", type: 1, heard: now - 90 * 86400, hops: null, own: false, added: true, place: null, km: null }, { key: "eeeeeeeeeeee", name: "Pokój", type: 3, heard: null, hops: null, own: false, added: true, place: null, km: null },
+    ...[["aa1100000000", "Wieża Północ", 2, 720, 0, [50.12, 19.9], 7.3], ["bb2200000000", "Komin", 2, 3600, 1, [50.03, 19.75], 14], ["cc3300000000", "Dolina 2", 2, 7200, 2, [50.0, 19.6], 25.3], ["111111111111", "Wędrowiec", 1, 240, 3, null, null], ["222222222222", "Kominiarz", 1, 1500, 1, null, null], ["777777777777", "Stacja pogodowa", 4, 10800, 2, null, null]]
+      .map(([key, name, type, ago, hops, place, km]) => ({ key, name, type, heard: now - ago, hops, own: false, added: false, place, km }))];
   const relay = { key: "000000000000", name: "Przekaźnik 1", hops: 0, copy: { at: null, due: true, remind: true } };
   const home = { state: "ok", at: now - 3600, off: 0.3, server: "tempus1.gum.gov.pl", tried: now - 3600 };
   const late = { on: false, off: -180, at: now - 7200, did: null, why: "", bad: true, ahead: false, home };
@@ -116,17 +119,28 @@ export const hass = ({ admin = true, empty = false, language = "pl" } = {}) => {
     contacts_remove: ({ keys }) => { for (const key of keys) contacts.splice(contacts.findIndex((x) => x.key === key), 1); return keys.length; },
     relays: ({ node: tag }) => (location.search.includes("bezprzekaznika") ? [] : tag === "bbbbbb" ? [{ key: "dddddddddddd", name: "Maszt", hops: 2, status: fresh({ bat: 3980 }) }, { key: "eeeeeeeeeeee", name: "Szopa", hops: null, clock: late }] : [relay]),
     relay: async ({ action, ...rest }) => { await new Promise((done) => setTimeout(done, 60)); relayActions[action]?.(rest); return [action !== "set" ? relay : { ...relay, result: rest.name === "flood.max" ? { state: "other", got: "60", want: String(rest.value) } : { state: "same" } }]; },
-    messages: ({ conv, before }) => { const end = before ? data[conv].findIndex((x) => x.i === before) : data[conv].length, start = Math.max(0, end - 50); return { messages: data[conv].slice(start, end), more: start > 0 }; },
-    search: ({ text, author }) => Object.entries(data).filter(([conv]) => allowed(conv)).flatMap(([conv, list]) => list.filter((x) => (author ? !x.o && x.s === text : x.m.toLowerCase().includes(text.toLowerCase()))).map((msg) => ({ conv, msg }))),
+    messages: ({ conv, before, until }) => { const end = before ? data[conv].findIndex((x) => x.i === before) : data[conv].length, start = Math.max(0, until ? data[conv].findIndex((x) => x.i === until) - 5 : end - 50); return { messages: data[conv].slice(start, end), more: start > 0 }; },
+    search: ({ text, author, since = 0, until = Infinity }) => Object.entries(data).filter(([conv]) => allowed(conv)).flatMap(([conv, list]) => list.filter((x) => x.t >= since && x.t < until && !hid(x)).filter((x) => (author ? !x.o && x.s === text : x.m.toLowerCase().includes(text.toLowerCase()))).map((msg) => ({ conv, msg }))),
     read: ({ conv }) => { for (const key of conv ? [conv] : Object.keys(data)) read[key] = Date.now() / 1000; send(conv ? { type: "read", conv, since: read[conv] } : state()); },
-    prefs: ({ prefs: change }) => { Object.assign(prefs, change); if (change.via) send(state()); send({ type: "prefs", prefs }); },
+    prefs: ({ prefs: change }) => { Object.assign(prefs, change); if (change.via || change.hide) send(state()); send({ type: "prefs", prefs }); },
     settings: ({ settings: change }) => { Object.assign(settings, change); send(state()); },
     accounts: () => users.map((user) => ({ admin: false, ...user, node: settings.accounts[user.id]?.node || "", channels: settings.accounts[user.id]?.channels || [], signature: settings.accounts[user.id]?.signature ?? (user.admin ? "" : `${user.name}:`) })),
     radio: ({ hours }) => [["Wieża Północ", 7], ["Komin", 2.5], ["Las", -4]].map(([name, snr], n) => ({ name, packets: 90 - n, snr, points: Array.from({ length: 12 }, (_, i) => [now - (12 - i) * hours * 300, snr + Math.sin(i + n) * 3]) })),
     phones: () => ["mobile_app_telefon_ali"],
     people: () => [{ key: "abcdefabcdef", name: "Kolega", added: true, knows: true }, { key: "111111111111", name: "Nowy znajomy", added: false }, { key: "222222222222", name: "Kominiarz", added: false }, { key: "333333333333", name: "Rowerzysta", added: true }, { key: "444444444444", name: "Rowerzysta", added: false }],
     delete: ({ ids }) => { for (const key of Object.keys(data)) data[key] = data[key].filter((x) => !ids.includes(x.i)); send({ type: "delete", ids }); },
-    node: ({ action }) => { if (action === "add_channel") throw { code: "no_slot" }; },
+    node: ({ action, name, key, history }) => {
+      if (action === "add_channel" && name === "#nowy") throw { code: "no_slot" };
+      if (action === "add_contact") for (const item of contacts) if (item.key === key) item.added = true;
+      if (action === "remove_channel") { if (history) delete data[`mc:c:${name}`]; send(state()); }
+    },
+    trace: async ({ key, path }) => {
+      await new Promise((done) => setTimeout(done, 60));
+      if (path && !path.length) throw { code: "trace_lost" };
+      const find = (id) => { const item = contacts.find((x) => x.key === id); return { name: item.name, place: item.place }; };
+      const way = (path || ["aa1100000000", "bb2200000000"]).map(find);
+      return { stops: [...way, find(key), ...[...way].reverse()], snr: [9.5, -4, -9.5, -8, 2.5, 10].slice(0, 2 * way.length + 2), ms: 2430, t: now, me: { name: "WEZEL", place: [50.06, 19.94] } };
+    },
     send: async ({ conv, text, again }) => {
       await new Promise((done) => setTimeout(done, 60));
       if (text === "błąd") throw { code: "not_connected" };

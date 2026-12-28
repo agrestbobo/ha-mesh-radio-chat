@@ -36,7 +36,8 @@ form{border-top:1px solid var(--divider-color);padding:12px 16px;display:flex;fl
 .icons{border:1px solid var(--divider-color);border-radius:12px;padding:8px;display:flex;flex-direction:column;gap:6px}
 .tabs{display:flex;flex-wrap:wrap;gap:4px}.tabs button{font-size:19px;padding:0 9px}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(44px,1fr));max-height:180px;overflow-y:auto;overscroll-behavior:contain}.grid button{background:none;border:0;min-height:44px;font-size:22px;padding:0}
-.warn{font-size:14px}`;
+.warn{font-size:14px}
+.hid{flex:none;display:flex;align-items:center;justify-content:center;gap:10px;padding:2px 16px;border-top:1px solid var(--divider-color)}.hid .link{min-height:40px}.dim{opacity:.55}.found .bubble{outline:3px solid var(--primary-color);outline-offset:2px}.person .b{height:auto;padding-top:8px;padding-bottom:8px}.person .b .muted{font-size:13px}`;
 
 class Conversation extends HTMLElement {
   constructor() {
@@ -81,7 +82,7 @@ class Conversation extends HTMLElement {
     // Ikonki, klawiatura telefonu i dłuższe pole zmniejszają listę. Najnowsza wiadomość ma zostać widoczna
     this._size = new ResizeObserver(() => { if (this._bottom) this._list.scrollTop = this._list.scrollHeight; });
     this._size.observe(this._list);
-    this._text = el("textarea", { class: "field", rows: 1, oninput: () => { this._typed(); this._saveDraft(); }, "aria-label": t("write") });
+    this._text = el("textarea", { class: "field", rows: 1, oninput: () => { this._typed(); this._saveDraft(); }, onkeydown: (ev) => this._key(ev), "aria-label": t("write") });
     this._go = el("button", { class: "go", type: "submit" }, t("send"));
     this._count = el("span", { class: "count" });
     this._info = el("span");
@@ -95,11 +96,14 @@ class Conversation extends HTMLElement {
     this._form = el("form", { onsubmit: (ev) => { ev.preventDefault(); this._send(); } },
       this._warn, el("div", { class: "line" }, this._text, this._go), this._icons,
       el("div", { class: "under" }, this._iconsButton, this._via, this._info, this._count), this._error);
-    this.shadowRoot.append(el("style", {}, CSS), this._list, this._form);
+    this._hiddenBar = el("div", { class: "hid muted", hidden: true });
+    this.shadowRoot.append(el("style", {}, CSS), this._list, this._hiddenBar, this._form);
   }
 
-  async open(id) {
+  // target: wiadomość z wyszukiwania, do której trzeba przewinąć
+  async open(id, target) {
     if (this._id !== id) {
+      this._shownHidden = false;
       this._saveDraft();
       this._id = id;
       this._error.textContent = "";
@@ -111,14 +115,24 @@ class Conversation extends HTMLElement {
     this._reset();
     this._compose();
     try {
-      await this._client.load(id);
+      await (target ? this._client.reach(id, target) : this._client.load(id));
     } catch (err) {
       if (this._id === id) this._list.replaceChildren(el("div", { class: "error" }, W.problem(err)));
       return;
     }
     if (this._id !== id) return;
     this._draw(true);
+    this._point(target);
     this._markRead();
+  }
+
+  _point(target) {
+    const row = target && this._rows.get(target);
+    if (!row) return;
+    this._bottom = false;
+    row.scrollIntoView({ block: "center" });
+    row.classList.add("found");
+    setTimeout(() => row.classList.remove("found"), 4000);
   }
 
   _saveDraft() { if (this._id) this._client.drafts.set(this._id, this._text.value); }
@@ -149,7 +163,12 @@ class Conversation extends HTMLElement {
     if (!cached || !this.conv) return;
     const list = this._list;
     const bottom = jump || this._atBottom();
-    const messages = this._options.count ? cached.list.slice(-this._options.count) : cached.list;
+    const isHidden = (msg) => W.isHidden(this._client.state, this._id, msg);
+    const count = cached.list.filter(isHidden).length;
+    this._hiddenBar.hidden = !count;
+    if (count) this._hiddenBar.replaceChildren(`${t("hiddenMsgs")}: ${count}`, el("button", { class: "link", type: "button", onclick: () => { this._shownHidden = !this._shownHidden; this._draw(); } }, t(this._shownHidden ? "hideAgain" : "showHidden")));
+    const visible = this._shownHidden ? cached.list : cached.list.filter((msg) => !isHidden(msg));
+    const messages = this._options.count ? visible.slice(-this._options.count) : visible;
     const nodes = [];
     if (cached.more && !this._options.count) nodes.push(this._olderButton ||= el("button", { class: "b older", type: "button", onclick: () => this._older() }, t("older")));
     const keep = new Set();
@@ -182,11 +201,11 @@ class Conversation extends HTMLElement {
   _row(node, msg, me) {
     const { state } = this._client;
     const details = state.prefs.details, open = this._open.has(msg.i), mine = W.isMine(msg, me);
-    const stamp = JSON.stringify([msg.x, msg.c, msg.st, msg.p, details, open, W.locale(), W.day(msg.t), state.prefs.size, state.prefs.distance, state.prefs.signal, state.nodes[0]?.sf, msg.km, msg.t > this._since]);
+    const stamp = JSON.stringify([msg.x, msg.c, msg.st, msg.p, details, open, W.locale(), W.day(msg.t), state.prefs.size, state.prefs.distance, state.prefs.signal, state.nodes[0]?.sf, msg.km, msg.t > this._since, W.isHidden(state, this._id, msg)]);
     if (node.stamp === stamp) return;
     node.stamp = stamp;
     const alarm = this.conv.name === state.alarm.channel && !msg.o && Date.now() / 1000 - msg.t < state.alarm.hours * 3600;
-    node.className = `msg${W.isUnread(msg, me) ? "" : " mine"}${msg.t > this._since && W.isUnread(msg, me) ? " new" : ""}${alarm ? " alarm" : ""}`;
+    node.className = `msg${W.isUnread(msg, me) ? "" : " mine"}${msg.t > this._since && W.isUnread(msg, me) ? " new" : ""}${alarm ? " alarm" : ""}${W.isHidden(state, this._id, msg) ? " dim" : ""}`;
     const meta = el("div", { class: "meta" }, el("span", {}, msg.st ? `${t("sentAt")} ${W.sameDay(msg.st, msg.t) ? "" : `${W.day(msg.st)} `}${W.clock(msg.st)}, ${t("gotAt")} ${W.clock(msg.t)}` : W.clock(msg.t)));
     const toggle = (text) => el("button", { class: "link", type: "button", "aria-expanded": String(open), onclick: () => {
       if (!this._open.delete(msg.i)) this._open.add(msg.i);
@@ -216,6 +235,7 @@ class Conversation extends HTMLElement {
       if (msg.r?.length || msg.p?.length) more.push(el("button", { class: "link", type: "button", onclick: () => this._route(msg) }, t("rtShow")));
       if (msg.d !== undefined) more.push(el("div", {}, W.snr(msg.d, state, msg.w)));
     }
+    meta.append(el("button", { class: "link", type: "button", onclick: (ev) => this._copy(ev.currentTarget, msg) }, t("copyMsg")));
     if (msg.w && (msg.o || state.nodes.length > 1)) more = [...more, `${t(msg.o ? "sentBy" : "heardBy")}: ${W.nodeName(state, msg.w)}`];
     if (msg.rn) more = [...more, `${t("ruleOf")}: ${msg.rn}`];
     // Usuwanie musi być dostępne także bez hopów i stanu
@@ -224,6 +244,14 @@ class Conversation extends HTMLElement {
     if (open) parts.push(el("div", { class: "more" }, more.map((line) => (Array.isArray(line) ? el("div", {}, el("div", {}, line), el("div", { class: "relay-info", role: "status" })) : el("div", {}, line))), state.user.admin && this._remove(msg)));
     if (this._person?.node === node) parts.push(this._person.box);
     node.replaceChildren(...parts);
+  }
+
+  async _copy(button, msg) {
+    const note = el("div", { class: "more" });
+    await W.copy(W.body(msg), note);
+    if (note.firstElementChild) { button.closest(".msg").append(note); note.firstElementChild.select(); return; }
+    button.textContent = t("copied");
+    setTimeout(() => { button.textContent = t("copyMsg"); }, 2000);
   }
 
   // Nazwa cudzej osoby otwiera menu, o ile jest w nim co pokazać
@@ -253,9 +281,13 @@ class Conversation extends HTMLElement {
     const error = el("span", { class: "error", role: "alert" });
     const report = (text) => { error.textContent = text; };
     const messages = this._options.onMessages && el("button", { class: "b", type: "button", onclick: () => { this._closePerson(); this._options.onMessages(msg.s); } }, t("herMessages"));
+    const { prefs } = this._client.state, name = msg.s.trim(), gone = prefs.hide?.includes(name);
+    const hide = !this.conv.private && name && el("button", { class: "b", type: "button", title: t("hidePersonHelp"), onclick: async () => {
+      try { await this._client.setPrefs({ hide: gone ? prefs.hide.filter((item) => item !== name) : [...(prefs.hide || []), name] }); this._closePerson(); } catch (err) { report(W.problem(err)); }
+    } }, gone ? t("show") : t("hidePerson"), !gone && el("span", { class: "muted" }, el("br"), t("hidePersonHelp")));
     const show = (...parts) => {
       if (this._person !== person) return;
-      box.replaceChildren(...[...parts, messages, error].filter(Boolean));
+      box.replaceChildren(...[...parts, messages, hide, error].filter(Boolean));
       box.scrollIntoView({ block: "nearest" });
     };
     if (!this._client.state.user.admin) { show(); return; }
@@ -405,6 +437,13 @@ class Conversation extends HTMLElement {
     this._go.disabled = over || !text || !conv.writable || this._down || !!this._sending;
     this._text.style.height = "auto";
     this._text.style.height = `${Math.min(160, Math.max(44, this._text.scrollHeight + 2))}px`;
+  }
+
+  // Enter wysyła tylko po włączeniu i tylko tam, gdzie jest mysz i zwykła klawiatura
+  _key(ev) {
+    if (ev.key !== "Enter" || ev.shiftKey || ev.isComposing || !this._client.state.prefs.enter || !matchMedia("(hover:hover) and (pointer:fine)").matches) return;
+    ev.preventDefault();
+    this._send();
   }
 
   async _send() {

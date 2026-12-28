@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
 import functools
+import math
 from pathlib import Path
 import time
 from typing import Any
@@ -19,7 +20,8 @@ from .const import DOMAIN, PANEL_URL, VERSION
 from .meshcore import NetworkError
 from .powiadomienia import phones
 from .stan import METER, async_usage
-from .wezel import RELAY_ACTIONS
+from .trasa import HOPS
+from .wezel import RELAY_ACTIONS, new_channel
 from .zasob import async_serve_card
 
 _FILES = f"/{DOMAIN}_files"
@@ -57,6 +59,7 @@ async def async_setup_panel(hass: HomeAssistant) -> None:
         _node_set,
         _contacts,
         _contacts_remove,
+        _trace,
         _relays,
         _relay,
         _relay_who,
@@ -153,17 +156,22 @@ def _subscribe(hass: HomeAssistant, connection: websocket_api.ActiveConnection, 
     )
 
 
-@_command("messages", {vol.Required("conv"): _CONV, vol.Optional("before"): _ID})
+@_command("messages", {vol.Required("conv"): _CONV, vol.Optional("before"): _ID, vol.Optional("until"): _ID})
 async def _messages(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
-    return chat.async_messages(connection.user, msg["conv"], msg.get("before"))
+    return chat.async_messages(connection.user, msg["conv"], msg.get("before"), msg.get("until"))
 
 
 @_command(
     "search",
-    {vol.Required("text"): vol.All(str, vol.Length(max=80)), vol.Optional("author", default=False): bool},
+    {
+        vol.Required("text"): vol.All(str, vol.Length(max=80)),
+        vol.Optional("author", default=False): bool,
+        vol.Optional("since", default=0): vol.Coerce(float),
+        vol.Optional("until", default=math.inf): vol.Coerce(float),
+    },
 )
 async def _search(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
-    return chat.async_search(connection.user, msg["text"], msg["author"])
+    return chat.async_search(connection.user, msg["text"], msg["author"], msg["since"], msg["until"])
 
 
 @_command(
@@ -227,8 +235,11 @@ async def _delete(chat: Chat, connection: websocket_api.ActiveConnection, msg: d
 @_command(
     "node",
     {
-        vol.Required("action"): vol.In(("advert", "reboot", "add_channel", "add_contact")),
-        vol.Optional("name"): vol.All(str, vol.Match(r"^#[a-z0-9-]{1,30}$")),
+        vol.Required("action"): vol.In(("advert", "reboot", "add_channel", "remove_channel", "add_contact")),
+        vol.Optional("name"): vol.All(str, vol.Length(max=40)),
+        # Bez sprawdzania tutaj: opis błędu z wartością trafiłby do dziennika
+        vol.Optional("secret"): object,
+        vol.Optional("history", default=False): bool,
         vol.Optional("key"): _KEY,
         **_NODE,
     },
@@ -243,7 +254,9 @@ async def _node(chat: Chat, connection: websocket_api.ActiveConnection, msg: dic
     elif action == "add_channel" and "name" in msg:
         if msg["name"] in node.channels:
             raise NetworkError("channel_exists")
-        await node.async_add_channel(msg["name"])
+        await node.async_add_channel(*new_channel(msg["name"], msg.get("secret")))
+    elif action == "remove_channel" and "name" in msg:
+        await chat.async_remove_channel(chat.station(msg.get("node")), msg["name"], msg["history"])
     elif action == "add_contact" and "key" in msg:
         await node.async_add_contact(msg["key"])
     else:
@@ -301,6 +314,18 @@ async def _contacts_remove(chat: Chat, connection: websocket_api.ActiveConnectio
     done = await chat.station(msg.get("node")).manager.async_remove(msg["keys"])
     chat.async_reset()
     return done
+
+
+@_command(
+    "trace",
+    {vol.Required("key"): _KEY, vol.Optional("path"): vol.All([_KEY], vol.Length(max=HOPS)), **_NODE},
+    admin=True,
+)
+async def _trace(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
+    """Sprawdź trasę do przekaźnika. Nadaje."""
+    station = chat.station(msg.get("node"))
+    await station.node.async_place()
+    return await station.tracer.async_run(msg["key"], msg.get("path"), chat.book)
 
 
 @_command("relays", _NODE, admin=True)
