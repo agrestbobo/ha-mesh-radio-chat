@@ -17,7 +17,7 @@ export const SLAD_CSS = `
 // Pole szukania i lista pod nim. Lista ma stałą wysokość, więc to, co niżej, nie skacze
 export const finder = ({ label, about, pick }) => {
   let rows = [], chosen = "", locked = false;
-  const field = el("input", { class: "field", type: "search", placeholder: t("drFind"), "aria-label": label, oninput: () => draw() });
+  const field = el("input", { class: "field", type: "search", placeholder: t("rbFind"), "aria-label": label, oninput: () => draw() });
   const hits = el("div", { class: "hits", role: "group", "aria-label": label });
   const draw = () => {
     const text = field.value.trim().toLowerCase(), found = rows.filter((item) => item.name.toLowerCase().includes(text) || item.key.startsWith(text)), top = hits.scrollTop;
