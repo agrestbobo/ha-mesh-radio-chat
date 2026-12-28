@@ -39,7 +39,7 @@ Wstawka `{odleglosc}` podaje, z jak daleka przyszła wiadomość, np. „ok. 86 
 | nic pewnego | pomija odległość, reszta odpowiedzi zostaje |
 
 - **Liczba jest przybliżona.** Nadawca rzadko podaje swoje położenie, więc zwykle liczy się od pierwszego przekaźnika.
-- **Skąd zna położenie przekaźników:** z ich advertów, a po włączeniu oficjalnej mapy w Ustawieniach także z niej. Gdy skrót w trasie pasuje do kilku przekaźników, bot nie zgaduje.
+- **Skąd zna położenie przekaźników:** z ich advertów, a po włączeniu oficjalnej mapy (Przekaźniki → Baza i mapa) także z niej. Gdy skrót w trasie pasuje do kilku przekaźników, bot nie zgaduje.
 - **Twoje położenie** bierze tylko wtedy, gdy Twój węzeł sam je rozgłasza, i zaokrągla do pełnych kilometrów. Gdy je ukrywasz, liczy trasę tylko do ostatniego przekaźnika.
 
 ## Kod

@@ -2,7 +2,11 @@
 
 **Czat i bot MeshCore w Home Assistancie: piszesz z telefonu lub komputera, widzisz na mapie, którędy przyszła wiadomość, i sterujesz domem przez radio, także bez internetu.**
 
-> **Młody projekt, nieoficjalny.** Czat, węzeł, powiadomienia, karty i bot działają, ale sprawdziło je dotąd niewiele osób. Zarządzanie przekaźnikami nie było jeszcze sprawdzone na prawdziwym sprzęcie. Błędy i pomysły zgłaszaj w [Issues](https://github.com/agrestbobo/ha-mesh-radio-chat/issues).
+<a href="https://raw.githubusercontent.com/agrestbobo/ha-mesh-radio-chat/main/docs/obrazki/czat.png"><img src="https://raw.githubusercontent.com/agrestbobo/ha-mesh-radio-chat/main/docs/obrazki/czat.png" width="800" alt="Czat: lista kanałów po lewej, rozmowa po prawej"></a>
+
+*Obrazki w tym opisie są na przykładowych danych. Kliknij, żeby powiększyć.*
+
+> **W trakcie testów, projekt nieoficjalny.** Czat, bot, węzeł, powiadomienia i karty działają u mnie na co dzień, ale sprawdziło je dotąd niewiele osób. Zarządzania przekaźnikami nie sprawdziłem jeszcze na prawdziwym sprzęcie. Błędy i pomysły zgłaszaj w [Issues](https://github.com/agrestbobo/ha-mesh-radio-chat/issues).
 >
 > Po instalacji bot jest wyłączony, a czat sam nic nie nadaje.
 
@@ -14,14 +18,19 @@
 - ✅ Widać, czy odbiorca dostał wiadomość prywatną i które przekaźniki powtórzyły tę na kanale. Bez potwierdzenia czat próbuje jeszcze raz.
 - 👨‍👩‍👧 Jeden węzeł, cała rodzina: każdy pisze ze swojego konta i widzi tylko kanały, które mu udostępnisz.
 
+<a href="https://raw.githubusercontent.com/agrestbobo/ha-mesh-radio-chat/main/docs/obrazki/telefon.png"><img src="https://raw.githubusercontent.com/agrestbobo/ha-mesh-radio-chat/main/docs/obrazki/telefon.png" width="250" alt="Rozmowa na telefonie"></a> <a href="https://raw.githubusercontent.com/agrestbobo/ha-mesh-radio-chat/main/docs/obrazki/trasa.png"><img src="https://raw.githubusercontent.com/agrestbobo/ha-mesh-radio-chat/main/docs/obrazki/trasa.png" width="420" alt="Droga wiadomości przez przekaźniki"></a>
+
 ### 📡 Radio
 
-- 🗺️ Droga wiadomości na mapie, przekaźnik po przekaźniku, i mapa całej sieci: kogo słyszysz wprost, jak dobrze i kto zamilkł.
+- 🗺️ Droga wiadomości na mapie, przekaźnik po przekaźniku, i mapa całej sieci: kogo słyszysz wprost, jak dobrze i kto zamilkł. Zobaczysz też, skąd mniej więcej pisze dana osoba.
 - 📏 Odległość, np. „co najmniej 260 km trasą”, rekordy zasięgu i kolor siły odbioru.
+- 🔎 Sprawdź trasę: siła sygnału na każdym odcinku do wybranego przekaźnika i z powrotem.
 - 🧪 Próba zasięgu: porównaj antenę przed zmianą i po.
 - 🔔 Czujka: telefon powie, że wybrany przekaźnik ucichł.
 - 🛠️ Ustawienia węzła i przekaźników bez osobnej aplikacji. Zmianę na przekaźniku integracja sprawdza po zapisie.
 - 🛟 Przypomnienie, gdy kopia węzła jest nieaktualna, i gotowa instrukcja na wypadek awarii.
+
+<a href="https://raw.githubusercontent.com/agrestbobo/ha-mesh-radio-chat/main/docs/obrazki/mapa-sieci.png"><img src="https://raw.githubusercontent.com/agrestbobo/ha-mesh-radio-chat/main/docs/obrazki/mapa-sieci.png" width="420" alt="Mapa sieci z kolorami siły odbioru"></a> <a href="https://raw.githubusercontent.com/agrestbobo/ha-mesh-radio-chat/main/docs/obrazki/sprawdz-trase.png"><img src="https://raw.githubusercontent.com/agrestbobo/ha-mesh-radio-chat/main/docs/obrazki/sprawdz-trase.png" width="360" alt="Sprawdź trasę: siła sygnału na każdym odcinku"></a>
 
 ### 🤖 Bot
 
@@ -29,6 +38,8 @@
 - **Steruje domem przez radio:** światła, ogrzewanie, bramy, sceny i skrypty. Piszesz „włącz światło”, a bot sprawdza i odpisuje, czy naprawdę się zapaliło.
 - **Pilnuje bezpieczeństwa:** działa tylko dla wybranych osób albo na kanale z tajnym kluczem, z dodatkowym kodem do bram. Z kanałów publicznych nikt niczego nie włączy.
 - **Ustawiasz go z list, bez pisania kodu:** trzy tryby, od samych odpowiedzi po pełne sterowanie, limity, podgląd i dziennik.
+
+<a href="https://raw.githubusercontent.com/agrestbobo/ha-mesh-radio-chat/main/docs/obrazki/bot.png"><img src="https://raw.githubusercontent.com/agrestbobo/ha-mesh-radio-chat/main/docs/obrazki/bot.png" width="600" alt="Bot: lista reguł i jedna reguła otwarta"></a>
 
 ### 🔭 W planach
 
@@ -40,7 +51,7 @@ Meshtastic i MeshCom w tym samym czacie. Dziś działa MeshCore.
 
 - **Czat w menu bocznym:** kanały i rozmowy prywatne prosto z węzła, licznik nowych, grupy Prywatne, Publiczne i Testowe z wybraną kolejnością.
 - **Liczba nowych przy nazwie w menu bocznym:** każdy wybiera, czy liczyć wszystkie, prywatne i alarmowe, tylko prywatne, czy nic.
-- **Menu osoby:** kliknij nazwę nad wiadomością, żeby dodać kontakt, wysłać swój advert, napisać prywatnie, zobaczyć jej wiadomości, ukryć ją albo usunąć z kontaktów. Całą rozmowę prywatną administrator usunie w „Mój czat”.
+- **Menu osoby:** kliknij nazwę nad wiadomością, żeby dodać kontakt, wysłać swój advert, napisać prywatnie, zobaczyć ją na mapie, przejrzeć jej wiadomości, ukryć ją albo usunąć z kontaktów. Całą rozmowę prywatną administrator usunie w „Mój czat”.
 - **Ukrywanie osoby:** jej wiadomości znikają na kanałach, bez liczników i powiadomień, tylko u Ciebie. Nic się nie kasuje, a „Pokaż” pod rozmową na chwilę je przywraca.
 - **Wyszukiwanie:** po słowach, osobie i dniach. Kliknięcie wyniku otwiera rozmowę dokładnie na tej wiadomości.
 - **Kilka węzłów** w jednym czacie, bez powtórzonych wiadomości. Administrator może przypisać kontu konkretny węzeł.
@@ -51,17 +62,20 @@ Meshtastic i MeshCom w tym samym czacie. Dziś działa MeshCore.
 - **Ponawianie prywatnych:** bez potwierdzenia czat wysyła jeszcze raz, a ostatnią próbę wszystkimi drogami, i pokazuje, która to próba. Ta sama wiadomość przysłana kilka razy jest jedna, z liczbą powtórzeń.
 - **Kanały** (tylko administrator, Ustawienia → Kanały): dodawanie publicznych z `#` i prywatnych z kluczem oraz usuwanie. Klucz idzie prosto do węzła: czat go nie zapisuje, nie pokazuje i nie zostawia w zdarzeniach Home Assistanta.
 - **Regiony** osobno dla każdego kanału.
-- **Mój czat:** każdy ustawia sobie wielkość tekstu, kolory, kolejność i wyciszanie kanałów. To, co dotyczy otwartego kanału, jest osobno, w dziale „Ta rozmowa”.
-- **Powiadomienia na telefon** z odpowiedzią: wiadomości prywatne, wybrane kanały, nazwa węzła w treści, kanał alarmowy, brak węzła, nieudana wysyłka. Włączają się po przypisaniu telefonu do konta.
-- **Węzły** (tylko administrator), podzielone na działy ze stanem pod nazwą: nazwa, moc z obliczeniem mocy promieniowanej (ERP) i ostrzeżeniem o przekroczeniu limitu, pozycja na mapce, zegar, porządki w kontaktach, siła odbioru.
+- **Mój czat:** każdy ustawia sobie wielkość tekstu, kolory, kolejność i wyciszanie kanałów. To, co dotyczy otwartego kanału, jest osobno, w dziale „Ta rozmowa”, a powiadomienia w dziale „Powiadomienia na telefon”.
+- **Powiadomienia na telefon** z odpowiedzią: wiadomości prywatne, wybrane kanały, nazwa węzła w treści, kanał alarmowy, brak węzła, nieudana wysyłka. Administrator przypisuje telefon w Ustawienia → Konta, a potem każdy sam wybiera w „Mój czat”, o czym ma powiadamiać.
+- **Węzły** (tylko administrator), podzielone na działy ze stanem pod nazwą: nazwa, moc z obliczeniem mocy promieniowanej (ERP) i ostrzeżeniem o przekroczeniu limitu, pozycja na mapce, zegar, kontakty i porządki, wykres siły odbioru z doby, 3 albo 7 dni, sprawdzanie trasy, próba zasięgu, kopia.
 - **Zapisane i usłyszane** (tylko administrator, zakładka Węzły): kontakty z węzła i wszyscy, których tylko słyszał, z typem, czasem, hopami i odległością. Usłyszanego dodasz jednym przyciskiem.
 - **Sprawdź trasę** (tylko administrator, przy przekaźniku w Kontaktach): przekaźnik znajdziesz po nazwie, a wynik jest pod listą. Pakiet idzie do celu i wraca, a czat pokazuje SNR każdego odcinka i zaznacza najsłabszy. Zapamiętaną drogę widać przed próbą, bez nadawania. Możesz ją zmienić albo ułożyć własną. Najwyżej raz na 30 sekund.
 - **Przypomnienie o kopii** (tylko administrator): czerwona kropka i napis, gdy kopia węzła z aplikacji MeshCore jest nieaktualna albo nie masz zapisanego klucza przekaźnika. Osobny wyłącznik przy każdym urządzeniu.
 - **Przekaźniki** dodane w integracji MeshCore (tylko administrator, funkcja próbna): stan, sąsiedzi, ustawienia, regiony i polecenia. Po każdej zmianie integracja odczytuje ustawienie z przekaźnika i dopiero wtedy pokazuje „Potwierdzone”. Hasło przekaźnika zostaje w MeshCore.
 - **Zegar przekaźnika** (tylko administrator): czat pokazuje, czy zegar przekaźnika jest dobry, a po włączeniu „Pilnuj zegara” sam ustawia ten, który się spóźnia o ponad 2 minuty, najwyżej raz na dobę. Najpierw porównuje zegar Home Assistanta z serwerem czasu (w Polsce wzorzec Głównego Urzędu Miar, można wpisać własny) i sprawdza zegar węzła. Gdy zegar przekaźnika spieszy, dostajesz powiadomienie i przycisk „Napraw zegar”, bo cofnięcie wymaga ponownego uruchomienia przekaźnika.
-- **Nazwy przekaźników:** czat zapamiętuje każdy usłyszany przekaźnik i uzupełnia nazwy także w starych wiadomościach. Kliknięcie nazwy lub kodu w trasie mówi, kto to. Bazę można przeszukać, wyłączyć i usunąć. Na życzenie pobiera też nazwy z [oficjalnej mapy MeshCore](https://map.meshcore.io) dla okolicy, kraju albo kraju i sąsiadów.
-- **Mapa sieci** (tylko administrator, Przekaźniki → Baza): wszystkie przekaźniki, które Twój węzeł zna z ostatniego tygodnia, na jednej mapie, z powiększeniem na cały ekran. Kolor mówi, jak dobrze słychać ten, który dociera wprost, które są znane tylko przez inne i które milczą ponad dobę. Można pokazać trasy z ostatniej godziny, a dotknięcie podaje odległość, siłę odbioru i „Pilnuj”.
+- **Nazwy przekaźników:** czat zapamiętuje każdy usłyszany przekaźnik i uzupełnia nazwy także w starych wiadomościach. Kliknięcie nazwy lub kodu w trasie mówi, kto to. Bazę można przeszukać, posortować (ostatnio słyszane, najdawniej, według nazwy, najbliższe), wyłączyć i usunąć. Na życzenie pobiera też nazwy z [oficjalnej mapy MeshCore](https://map.meshcore.io) dla okolicy, kraju albo kraju i sąsiadów.
+- **Mapa sieci** (tylko administrator, Przekaźniki → Baza i mapa): wszystkie przekaźniki, które Twój węzeł zna z ostatniego tygodnia, na jednej mapie, z powiększeniem na cały ekran. Kolor mówi, jak dobrze słychać ten, który dociera wprost, które są znane tylko przez inne i które milczą ponad dobę. Można pokazać trasy z ostatniej godziny, a dotknięcie podaje odległość, siłę odbioru i „Pilnuj”.
 - **Ruch w sieci** (tylko administrator, Przekaźniki → Ruch w sieci): co naprawdę dzieje się w eterze, według tego, co słyszy Twój węzeł.
+
+  <a href="https://raw.githubusercontent.com/agrestbobo/ha-mesh-radio-chat/main/docs/obrazki/ruch-w-sieci.png"><img src="https://raw.githubusercontent.com/agrestbobo/ha-mesh-radio-chat/main/docs/obrazki/ruch-w-sieci.png" width="600" alt="Ruch w sieci: zajętość eteru w ciągu doby"></a>
+
   - **Cała sieć albo jeden przekaźnik:** ile pakietów przez niego przeszło, od kogo je dostaje i komu podaje, jego zegar i częstość ogłoszeń. Własny przekaźnik ma też odczyt swoich liczników.
   - **Czy jest tłok:** zajętość eteru teraz, a na wykresie doba, tydzień albo miesiąc. Po kilku dniach także zwykle najspokojniejsza godzina. Na życzenie powiadomienie, gdy zrobi się tłok.
   - **Co zajmuje eter:** kanały, ogłoszenia, odpytywanie, wiadomości prywatne i powtórki, na kolorowym wykresie doby, tygodnia lub miesiąca.
@@ -76,12 +90,17 @@ Meshtastic i MeshCom w tym samym czacie. Dziś działa MeshCore.
 - **Czujka przekaźników** (tylko administrator): powiadomienie, gdy wybrany przekaźnik ucichnie, i gdy znów się odezwie. Każdy ma własny czas, od 6 godzin do tygodnia. Po kilku dniach czat podpowiada go na podstawie tego, jak często naprawdę słyszy przekaźnik.
 - **Próba zasięgu** (tylko administrator, zakładka Węzły): kilka krótkich wiadomości i porównanie, które przekaźniki je powtórzyły, np. przed i po zmianie anteny. Nigdy na Public.
 - **Gdzie jest nadawca:** kliknij nazwę nad wiadomością i „Pokaż na mapie”. Czat pokaże położenie z advertu tej osoby, a bez niego pierwszy przekaźnik, który ją usłyszał, z dopiskiem „przybliżone”.
-- **Rekordy zasięgu** (tylko administrator, Przekaźniki → Baza): pięć najdłuższych dróg dnia, miesiąca i wszech czasów, każdy nadawca raz. Listę przekaźników można sortować: ostatnio słyszane, najdawniej, według nazwy, najbliższe. Liczą się tylko trasy ze wszystkimi znanymi przekaźnikami.
+- **Rekordy zasięgu** (tylko administrator, Przekaźniki → Baza i mapa): pięć najdłuższych dróg dnia, miesiąca i wszech czasów, każdy nadawca raz. Liczą się tylko trasy ze wszystkimi znanymi przekaźnikami.
 - **Bot** (tylko administrator, po instalacji wyłączony): własne reguły „słowo → odpowiedź” na wybranych kanałach i w wiadomościach prywatnych. W odpowiedzi mogą być nadawca, hopy, trasa, przybliżona odległość, SNR i stan z Home Assistanta. Każda reguła ma limity i podgląd, a dziennik pokazuje, co bot zrobił i czego nie wysłał.
 - **Stan integracji** (tylko administrator, Ustawienia → Integracja): ile zajmuje miejsca, ile pracuje procesor, jak długo się uruchamia, ile ma wiadomości i przekaźników. Przycisk **Kopiuj** przygotuje dane do zgłoszenia, bez nazw, treści i położeń.
 - **Kopia ustawień:** przed każdą nową wersją czat sam zachowuje ustawienia, konta i reguły bota. Dwie ostatnie kopie przywrócisz w Ustawienia → Integracja.
 - **Pomoc w czacie:** przycisk **? Pomoc** opisuje każdy przycisk i ustawienie: co robi, kto zobaczy skutek, jak to cofnąć i czy nadaje w radiu. Ma wyszukiwarkę, działa bez internetu, a zwykłe konto widzi tylko to, z czego może korzystać.
+
+  <a href="https://raw.githubusercontent.com/agrestbobo/ha-mesh-radio-chat/main/docs/obrazki/pomoc.png"><img src="https://raw.githubusercontent.com/agrestbobo/ha-mesh-radio-chat/main/docs/obrazki/pomoc.png" width="600" alt="Pomoc: wyszukany opis przycisku „Usuń kontakt”"></a>
+
 - **Cztery karty na dashboard:** cały czat, nowe wiadomości, rozmowa, węzeł i radio. **Cały czat** wygląda jak w menu bocznym: lista kanałów i rozmowa. Na tablecie na ścianie może zaczynać od wybranego kanału, wracać do niego po kilku minutach i pozwalać pisać tylko tam, gdzie wskażesz. Karta nowych wiadomości pokazuje osobno kanały z liczbą nowych i ostatnie wiadomości. Dotknięcie otwiera pełny czat albo wskazaną zakładkę dashboardu, od razu na właściwym kanale. Gdy nic nowego nie ma, może się schować albo zostać z napisem „Brak nowych wiadomości”. Podczas startu karty mówią, że trwa uruchamianie Home Assistanta. Przy dashboardach w plikach YAML dodaj zasób `/mesh_radio_chat_karta/karty.js`, typ `module`.
+
+  <a href="https://raw.githubusercontent.com/agrestbobo/ha-mesh-radio-chat/main/docs/obrazki/karty.png"><img src="https://raw.githubusercontent.com/agrestbobo/ha-mesh-radio-chat/main/docs/obrazki/karty.png" width="600" alt="Trzy z czterech kart: nowe wiadomości, rozmowa, węzeł i radio"></a>
 
 - **Sterowanie domem przez radio:** przy pierwszym otwarciu bota wybierasz tryb: tylko odpowiada, steruje ostrożnie albo bez ograniczeń. Bot odpisuje, czy urządzenie naprawdę zmieniło stan.
 
@@ -137,7 +156,7 @@ Bot nigdy nie wykona polecenia z Public ani z kanału z `#`. Prywatnie sterują 
 
 ## Prywatność
 
-Wiadomości są w plikach Home Assistanta (`.storage/mesh_radio_chat.history`) i w jego kopiach zapasowych. Nie trafiają do żadnej usługi w internecie. Z internetem łączą się tylko trzy rzeczy: pytanie serwera czasu o godzinę (raz na dobę, gdy włączysz „Pilnuj zegara”, i przy sprawdzaniu lub ustawianiu zegara przekaźnika), pobieranie przekaźników z map.meshcore.io (po instalacji wyłączone, położenie domu nie jest wysyłane) i podkład mapy trasy (OpenStreetMap), który pobiera sam Home Assistant 2026.9 lub nowszy, gdy otworzysz mapę. Podkład można wyłączyć i zostawić samą linię. Kanał z `#` w nazwie i Public czyta każdy w sieci radiowej.
+Wiadomości są w plikach Home Assistanta (`.storage/mesh_radio_chat.history`) i w jego kopiach zapasowych. Nie trafiają do żadnej usługi w internecie. Z internetem łączą się tylko trzy rzeczy: pytanie serwera czasu o godzinę (raz na dobę, gdy włączysz „Pilnuj zegara”, i przy sprawdzaniu lub ustawianiu zegara przekaźnika), pobieranie przekaźników z map.meshcore.io (po instalacji wyłączone, położenie domu nie jest wysyłane) i podkład map (OpenStreetMap), który pobiera sam Home Assistant 2026.9 lub nowszy, gdy otworzysz mapę. Podkład można wyłączyć i zostawić samą linię. Mapka w **Węzły → Pozycja** to zwykła mapa Home Assistanta i wczytuje podkład od razu po otwarciu tego działu. Kanał z `#` w nazwie i Public czyta każdy w sieci radiowej.
 
 ## Jak powstaje
 
@@ -176,12 +195,14 @@ Dwa węzły z tym samym kluczem nie mogą działać jednocześnie. Procedura wyn
 **MeshCore chat and bot for Home Assistant: write from your phone or computer, see on a map which way a message came, and control your home over the radio, even without internet.**
 
 - **Chat:** phone notifications you can reply to, delivery state, automatic retries of private messages, separate channels for each household member.
-- **Radio:** message route on a map, a map of all repeaters your node knows with signal colours, distance and range records, signal colour, range test, a watch that tells you when a repeater goes quiet or its clock is wrong, a view of network traffic, node and repeater settings, a reminder when the node backup is out of date.
+- **Radio:** message route on a map, roughly where a sender is, a route check with the signal on every leg, a map of all repeaters your node knows with signal colours, distance and range records, signal colour, range test, a watch that tells you when a repeater goes quiet or its clock is wrong, a view of network traffic, node and repeater settings, a reminder when the node backup is out of date.
 - **Bot:** replies to your own phrases with hops, route, distance, SNR or any Home Assistant state. It can also control lights, heating, gates, scenes and scripts, and reports whether the command really worked. Only chosen people or a channel with a secret key can control anything, never public channels. [Rules and safety](docs/bot.en.md).
 - **Built-in help:** every button explained, with search, in English and Polish.
 - **Planned:** Meshtastic and MeshCom in the same chat. Only MeshCore works today.
 
-Unofficial and young project. After installation the bot is off and the chat transmits nothing by itself. Repeater management has not been tested on real hardware yet. The interface is in Polish and English.
+**Installation.** Home Assistant 2026.11 or newer: Settings → Marketplace → add from a link, paste `https://github.com/agrestbobo/ha-mesh-radio-chat`. Older versions (from 2025.8): HACS → ⋮ → Custom repositories, the same link, type: integration. Then restart Home Assistant, add **Mesh Radio Chat + Bot** in Settings → Devices & services and choose your node. It needs the [MeshCore](https://github.com/meshcore-dev/meshcore-ha) integration 3.0 or newer with a connected node.
+
+**Still being tested,** unofficial. After installation the bot is off and the chat transmits nothing by itself. Repeater management has not been tested on real hardware yet. The interface is in Polish and English.
 
 **Node, Home Assistant and the phone app.** A MeshCore node keeps no history. It only holds messages nobody has collected yet (16 to 256, depending on the device) and hands each one out once. After an outage Home Assistant collects whatever is waiting. If the MeshCore phone app connects to the same node first, those messages stay in the phone only. From node firmware 1.19 the app can stay connected over Bluetooth next to Home Assistant on Wi-Fi, and both get the messages. Use the chat in the Home Assistant app or a separate node for your phone.
 
