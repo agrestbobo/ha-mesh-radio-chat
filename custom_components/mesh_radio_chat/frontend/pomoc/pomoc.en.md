@@ -488,6 +488,8 @@ Saves the date of the backup you made in the MeshCore app. The chat does not mak
 
 How many minutes to wait before the phone is told the node is not working.
 
+When the node has been silent for over a minute, the chat asks it over your home network whether it works. After two unanswered questions it shows the node as unavailable and does not send messages through it. The MeshCore integration may take many minutes to notice a power cut.
+
 # Repeaters {#relays} {admin}
 > managing, base and map, network traffic
 
@@ -497,7 +499,9 @@ Repeaters you manage. Only those you add in the MeshCore integration with “Add
 
 ### Read and Read again
 
-Asks the repeater for its state, neighbours or settings. Each setting is a separate question by radio, so it may take a few minutes.
+Asks the repeater for its state, neighbours or settings. Each setting is a separate question by radio, so it may take a few minutes. Each section reads only its own settings.
+
+The chat repeats an unanswered question, at most three times in total. If something is still missing, you see what, and **Finish** asks only for that.
 
 :: Transmits: yes
 
@@ -521,7 +525,15 @@ Regions that are on are passed on. “Remove” deletes a region from the repeat
 - **Check the clock:** asks for the time and shows the difference.
 - **Set clock:** works when the repeater is slow.
 - **Repair clock:** when it is fast. Resets the clock, restarts the repeater and sets the time. It is down for about a minute.
-- **Watch the clock:** the chat itself sets a clock more than 2 minutes slow, at most once a day.
+- **Watch the clock:** the chat itself sets a clock more than 2 minutes slow, at most once a day. After a restart or a power cut the repeater’s clock usually goes back by years. The chat then sets it right away, at most 6 times a day.
+
+### Monitoring
+
+**Monitor the repeater:** every few hours the chat asks whether the repeater works. If it has heard it recently, it does not ask. After three unanswered questions, 10 minutes apart, it notifies the administrators’ phones. It also tells you when the repeater is back.
+
+**Check every** sets how often, from 1 to 24 hours. You can monitor other people’s repeaters in **Database and map**. There the chat only listens, so you learn later.
+
+:: Transmits: yes
 
 ### Send advert and Advert to neighbours
 

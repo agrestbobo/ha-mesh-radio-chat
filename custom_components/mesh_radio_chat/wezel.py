@@ -26,6 +26,9 @@ from .meshcore import PUBLIC, MeshCore, NetworkError
 
 _LOGGER = logging.getLogger(__name__)
 REPLY_TIMEOUT = 25  # sekundy, przez kilka przekaźników odpowiedź idzie długo
+REPLY_NEAR = 10  # sekundy, gdy przekaźnik słychać wprost
+TRIES = 3  # w radiu pojedyncze pytanie potrafi zginąć nawet przy dobrym sygnale
+DRAIN = 2  # sekundy po ponowieniu, bo spóźniona pierwsza odpowiedź nie może trafić do następnego pytania
 NAME_MAX = 31  # bajtów, tyle mieści się w advercie bez pozycji
 
 # Nazwa ustawienia: (rodzaj, od, do, dodatkowa dozwolona wartość) albo ("wybór", lista)
@@ -41,6 +44,19 @@ RELAY_SETTINGS: dict[str, tuple[Any, ...]] = {
     "loop.detect": ("choice", ("off", "minimal", "moderate", "strict")),
     "lat": ("float", -90, 90, None),
     "lon": ("float", -180, 180, None),
+}
+# Działy na stronie. Każdy czyta tylko swoje
+RELAY_PARTS = {
+    "basic": ("name", "tx", "lat", "lon"),
+    "forward": (
+        "repeat",
+        "flood.max",
+        "flood.max.unscoped",
+        "path.hash.mode",
+        "loop.detect",
+        "flood.advert.interval",
+        "advert.interval",
+    ),
 }
 RELAY_ACTIONS = {"advert": "advert", "zerohop": "advert.zerohop", "reboot": "reboot"}
 AUTO_ADD = {"all": None, "people": 0x02, "none": 0x00}  # bity typów w firmware MeshCore
@@ -112,6 +128,18 @@ def same_value(name: str, one: str, two: str) -> bool:
         except ValueError:
             return False
     return one.strip() == two.strip()
+
+
+def fits_setting(name: str, text: str) -> bool:
+    """Czy to może być odpowiedź na to pytanie. Przekaźnik nie pisze, o które ustawienie chodzi."""
+    if is_error(text):
+        return True
+    if (value := read_answer(text)) is None:
+        return False
+    try:
+        return name == "name" or bool(clean_setting(name, value))
+    except NetworkError:
+        return False
 
 
 def is_error(text: str) -> bool:
@@ -319,6 +347,12 @@ class Nodes:
             )
         return sorted(rows, key=lambda row: row["name"].lower())
 
+    def started(self, key: str) -> float | None:
+        """Kiedy przekaźnik ruszył, według ostatniego odczytu stanu."""
+        status = self._saved.get(key, {}).get("status")
+        uptime = status["v"].get("uptime") if status else None
+        return status["t"] - uptime if uptime is not None else None
+
     def _keep(self, key: str, part: str, value: Any) -> None:
         self._saved.setdefault(key, {})[part] = {"t": time.time(), "v": value}
         self._store.async_delay_save(self._data, 5)
@@ -346,22 +380,44 @@ class Nodes:
                 await self._node.async_command(f'send_cmd("{key}", {text})')
                 if not answer:
                     return ""
-                async with asyncio.timeout(REPLY_TIMEOUT):
+                near = (self._node.contact(key) or {}).get("out_path_len") == 0
+                async with asyncio.timeout(min(REPLY_NEAR, REPLY_TIMEOUT) if near else REPLY_TIMEOUT):
                     return await done
             except TimeoutError as err:
                 raise NetworkError("no_reply") from err
             finally:
                 self._pending = None
 
+    async def _ask_sure(self, key: str, command: str, fits: Callable[[str], bool] = lambda _text: True) -> str:
+        """Zapytaj kilka razy. Tylko polecenia, które wolno powtórzyć bez szkody."""
+        for number in range(1, TRIES + 1):
+            try:
+                answer = await self._ask(key, command, fits=fits)
+            except NetworkError as err:
+                if err.code != "no_reply" or number == TRIES:
+                    raise
+                _LOGGER.debug("Przekaźnik %s nie odpowiedział na „%s”, próba %s", key, command, number)
+                continue
+            if number > 1:
+                await asyncio.sleep(DRAIN)
+            return answer
+        raise NetworkError("no_reply")
+
     def _check(self, key: str) -> None:
         if key not in self.tracked():
             raise NetworkError("no_relay")
 
-    async def async_relay_status(self, key: str) -> None:
+    async def async_relay_status(self, key: str, tries: int = 2) -> None:
         """Bateria, czas pracy i liczniki."""
         self._check(key)
-        async with self._lock:
-            answer = await self._node.async_command(f"req_status_sync {key}")
+        for number in range(1, tries + 1):
+            try:
+                async with self._lock:
+                    answer = await self._node.async_command(f"req_status_sync {key}")
+                break
+            except NetworkError as err:
+                if err.code != "no_reply" or number == tries:
+                    raise
         self._keep(key, "status", {name: answer[name] for name in STATUS if isinstance(answer.get(name), int | float)})
 
     async def async_relay_neighbours(self, key: str) -> None:
@@ -382,24 +438,63 @@ class Nodes:
             )
         self._keep(key, "neighbours", sorted(rows, key=lambda row: -(-99 if row["snr"] is None else row["snr"])))
 
-    async def async_relay_read(self, key: str, progress: Callable[[], None]) -> None:
-        """Odczytaj ustawienia po kolei. Każde to osobne pytanie przez radio."""
+    async def async_relay_read(self, key: str, progress: Callable[[], None], part: str, rest: bool = False) -> None:
+        """Odczytaj jeden dział. Każde ustawienie to osobne pytanie przez radio. rest = tylko to, czego brakuje."""
         self._check(key)
-        values: dict[str, str] = {}
-        for name in RELAY_SETTINGS:
-            if (value := read_answer(await self._ask(key, f"get {name}"))) is not None:
-                values[name] = value
-            self._keep(key, "settings", dict(values))
+        if part == "regions":
+            await self._read_regions(key)
+            return
+        if part not in RELAY_PARTS:
+            raise NetworkError("bad_value")
+        known = self._saved.get(key, {}).get("parts", {}).get("v", {})
+        names = RELAY_PARTS[part]
+        if rest and known.get(part, {}).get("missing"):
+            names = tuple(name for name in names if name in known[part]["missing"])
+        missing, asked, silence = list(names), 0, 0
+        for name in names:
+            asked += 1
+            try:
+                value = read_answer(
+                    await self._ask_sure(key, f"get {name}", lambda text, name=name: fits_setting(name, text))
+                )
+            except NetworkError as err:
+                if err.code != "no_reply":
+                    raise
+                silence += 1
+                # Dwa razy z rzędu cisza: przekaźnika nie słychać, dalsze pytania tylko zajmują eter
+                if silence == 2 or len(names) == 1:
+                    break
+                continue
+            silence = 0
+            missing.remove(name)
+            values = dict(self._saved.get(key, {}).get("settings", {}).get("v", {}))
+            values.pop(name, None)
+            self._keep(key, "settings", {**values, **({} if value is None else {name: value})})
             progress()
-        self._keep(key, "version", (await self._ask(key, "ver")).strip()[:80])
-        await self._read_regions(key)
+        if len(missing) < len(names):
+            self._part(key, part, missing)
+        else:
+            raise NetworkError("no_reply")
+        if part == "basic" and not missing and "version" not in self._saved.get(key, {}):
+            await self._read_version(key)
+
+    def _part(self, key: str, part: str, missing: list[str]) -> None:
+        """Kiedy czytano dział i czego w nim brakuje."""
+        parts = dict(self._saved.get(key, {}).get("parts", {}).get("v", {}))
+        self._keep(key, "parts", {**parts, part: {"t": time.time(), "missing": missing}})
+
+    async def _read_version(self, key: str) -> None:
+        try:
+            self._keep(key, "version", (await self._ask_sure(key, "ver", lambda text: text[:1] != ">")).strip()[:80])
+        except NetworkError as err:
+            _LOGGER.debug("Wersja przekaźnika: %s", err.code)
 
     async def _read_regions(self, key: str) -> None:
-        answer = await self._ask(key, "region")
+        answer = await self._ask_sure(key, "region", lambda text: is_error(text) or "*" in text)
         self._keep(key, "regions", [] if is_error(answer) else read_regions(answer))
 
     async def _order(self, key: str, command: str, fits: Callable[[str], bool] = lambda _text: True) -> str:
-        answer = await self._ask(key, command, fits=fits)
+        answer = await self._ask_sure(key, command, fits)
         if is_error(answer):
             raise NetworkError("refused", answer.strip()[:120])
         return answer
@@ -415,9 +510,7 @@ class Nodes:
                 raise
             accepted = False  # mogła zginąć tylko odpowiedź
         try:
-            answer = await self._ask(
-                key, f"get {name}", fits=lambda text: read_answer(text) is not None or is_error(text)
-            )
+            answer = await self._ask_sure(key, f"get {name}", lambda text: fits_setting(name, text))
             got = read_answer(answer)
         except NetworkError as err:
             if err.code != "no_reply":
@@ -440,21 +533,35 @@ class Nodes:
         words = {"add": "put", "remove": "remove", "on": "allowf", "off": "denyf"}
         if not REGION.match(region) or change not in words or (region == "*" and change in ("add", "remove")):
             raise NetworkError("bad_value")
-        await self._order(key, f"region {words[change]} {region}")
-        await self._order(key, "region save")
-        await self._read_regions(key)
+        try:
+            try:
+                await self._order(key, f"region {words[change]} {region}")
+            except NetworkError as err:
+                # Po zgubionej odpowiedzi powtórzone usuwanie trafia już w pustkę
+                if change != "remove" or "not found" not in err.detail.lower():
+                    raise
+            await self._order(key, "region save")
+            await self._read_regions(key)
+        except NetworkError as err:
+            if err.code != "no_reply":
+                raise
+            raise NetworkError("unsure") from err
 
     async def async_relay_do(self, key: str, action: str) -> str:
         """Advert, zegar, restart. Po restarcie przekaźnik nie odpowiada."""
         self._check(key)
         if action == "reboot":
             return await self._ask(key, RELAY_ACTIONS[action], answer=False)
-        return (await self._order(key, RELAY_ACTIONS[action])).strip()[:120]
+        # Bez ponawiania: każde powtórzenie to następne ogłoszenie w sieci
+        answer = (await self._ask(key, RELAY_ACTIONS[action])).strip()[:120]
+        if is_error(answer):
+            raise NetworkError("refused", answer)
+        return answer
 
     async def async_relay_text(self, key: str, command: str, answer: bool = True) -> str:
-        """Polecenie zegara. Odpowiedź ocenia moduł zegarów."""
+        """Polecenie zegara. Odpowiedź ocenia moduł zegarów. Powtarzać wolno tylko pytanie o czas."""
         self._check(key)
-        return await self._ask(key, command, answer=answer)
+        return await (self._ask_sure(key, command) if command == "clock" else self._ask(key, command, answer=answer))
 
     async def async_relay_login(self, key: str) -> None:
         """Zaloguj ponownie hasłem zapisanym w integracji MeshCore, jej własnym przyciskiem."""

@@ -26,7 +26,7 @@ from homeassistant.util import dt as dt_util
 from . import logic, odleglosc
 from .bot import Bot
 from .const import DOMAIN, VERSION
-from .czujka import Watch
+from .czujka import Guard, Watch
 from .doreczanie import Deliveries
 from .kopie import Copies
 from .meshcore import MeshCore, NetworkError
@@ -63,6 +63,7 @@ def _without_history(config: dict[str, Any]) -> dict[str, Any] | None:
 
 _LATE = 60  # sekund, tyle po wiadomości może jeszcze dojść pakiet z trasą
 _TICK = 600  # sekund, co tyle czat sprawdza węzeł
+_PULSE = 60  # sekund, co tyle patrzy, czy węzeł daje znak życia
 _HOURLY = 3600  # sekund, co tyle zapisuje się ruch w sieci
 _BACKLOG = 60  # sekund po połączeniu, w których węzeł oddaje zaległe wiadomości
 
@@ -81,6 +82,9 @@ class Station:
         self.tracer = Tracer(node)
         self.manager = Nodes(hass, node)
         self.linked = time.time()
+        # Każdy węzeł nadaje po kolei, ale niezależnie od innych. Z tego miejsca wyrośnie kolejka z priorytetami
+        self.sending = asyncio.Lock()
+        self.pending: dict[str, Any] | None = None
 
 
 class Chat:
@@ -98,6 +102,7 @@ class Chat:
         self.book = Book(hass)
         self.ranges = Ranges(self)
         self.watch = Watch(self)
+        self.guard = Guard(self)
         self.trials = Trials(self)
         self.copies = Copies(hass)
         self.clocks = Clocks(self)
@@ -111,8 +116,6 @@ class Chat:
         self._traffic: Store[dict[str, Any]] = Store(hass, 1, f"{DOMAIN}.traffic", private=True)
         self._traffic_at = time.time()
         self._listeners: dict[Callable[[dict[str, Any]], None], User] = {}
-        self._lock = asyncio.Lock()
-        self._pending: dict[str, Any] | None = None
         self._unsubs: list[CALLBACK_TYPE] = []
         self._notifier: Notifier | None = None
         self._settling: CALLBACK_TYPE | None = None
@@ -227,6 +230,7 @@ class Chat:
             station.traffic = Traffic(lambda key: any(full.startswith(key) for full in self.book.heard))
             station.traffic.load((traffic.get("nodes") or {}).get(tag) or {})
         self.clocks.load(traffic.get("clocks") or {})
+        self.guard.rows = traffic.get("guard") or {}
         config = await self._config.async_load() or {}
         await self.copies.async_start(_without_history(config))
         self.settings = logic.load_settings(config.get("settings", {}))
@@ -252,6 +256,7 @@ class Chat:
                 }
             )
         self._unsubs.append(async_track_time_interval(self.hass, self._async_tick, timedelta(seconds=_TICK)))
+        self._unsubs.append(async_track_time_interval(self.hass, self._async_probe, timedelta(seconds=_PULSE)))
         await self._refresh(True)
         self._follow()
         self._links = {item.tag: item.node.online for item in self.stations.values()}
@@ -268,6 +273,7 @@ class Chat:
         self.bot.async_close()
         self.deliveries.async_close()
         self.trials.close()
+        self.clocks.async_close()
         for station in self.stations.values():
             station.node.async_close()
         if self._settling:
@@ -418,10 +424,10 @@ class Chat:
         msg: dict[str, Any] = {"o": True, "s": station.node.node_name, "m": text, "q": send_id, "x": {}}
         if direct:
             msg["to"] = str(data.get("receiver") or "")
-        pending = self._pending
-        if pending and pending["tag"] == station.tag and pending["conv"] == conv and pending["text"] == text:
+        pending = station.pending
+        if pending and pending["conv"] == conv and pending["text"] == text:
             msg |= pending["author"]
-            self._pending = None
+            station.pending = None
             pending["done"].set_result(None)
         else:
             msg |= self._author_by_signature(text)
@@ -429,16 +435,16 @@ class Chat:
 
     @callback
     def _on_failed(self, station: Station, data: dict[str, Any]) -> None:
-        pending = self._pending
+        pending = station.pending
         # W tym samym czasie mogła się nie udać cudza wysyłka, np. z automatyzacji
-        target = (station.tag, data.get("message_type"), data.get("channel_idx"))
+        target = (data.get("message_type"), data.get("channel_idx"))
         mine = pending is not None and pending["target"] == target
         if self._notifier and not (mine and self._notifier.replying):
             index = data.get("channel_idx")
             name = next((name for name, number in station.node.channels.items() if number == index), "")
             self.hass.async_create_task(self._notifier.async_failed(str(data.get("reason") or ""), name))
         if pending and mine:
-            self._pending = None
+            station.pending = None
             pending["done"].set_exception(
                 NetworkError(str(data.get("reason") or "failed"), str(data.get("detail") or ""))
             )
@@ -515,6 +521,7 @@ class Chat:
     def _on_raw(self, station: Station, data: dict[str, Any]) -> None:
         self.packets += str(data.get("event_type")).endswith("RX_LOG_DATA")
         # Bez zapisu: częste pakiety odkładałyby go w nieskończoność. Zapisuje _async_tick
+        station.node.heard()
         station.radio.add(data, time.time())
         station.overheard.add(data, time.time())
         station.network.add(data, time.time())
@@ -533,6 +540,7 @@ class Chat:
     @callback
     def _on_link(self, station: Station, _data: dict[str, Any]) -> None:
         station.linked = time.time()
+        station.node.heard()
         self.hass.async_create_task(self._async_link(station))
 
     @callback
@@ -593,6 +601,13 @@ class Chat:
         self.async_reset()
 
     @METER.task
+    async def _async_probe(self, _now: Any) -> None:
+        """Węzeł bez prądu integracja MeshCore potrafi długo pokazywać jako połączony."""
+        await asyncio.gather(*(station.node.async_probe() for station in self.stations.values()))
+        if not self._stopped and self._moved():
+            self.async_reset()
+
+    @METER.task
     async def _async_tick(self, _now: Any) -> None:
         self._trim()
         self._sweep(time.time())
@@ -611,6 +626,9 @@ class Chat:
                 await self._notifier.async_crowd(station.node.node_name, round(level))
         if self.book.due(self.settings, time.time()):
             self.async_download_relays()
+        for name, last in await self.guard.async_tick(time.time()):
+            if self._notifier:
+                await self._notifier.async_guard(name, last)
         for name, off in await self.clocks.async_tick(time.time()):
             if self._notifier:
                 await self._notifier.async_clock(name, off)
@@ -718,11 +736,14 @@ class Chat:
 
     def _traffic_data(self) -> dict[str, Any]:
         nodes = {tag: item.traffic.data() for tag, item in self.stations.items()}
-        return {"nodes": nodes, "clocks": self.clocks.data()}
+        return {"nodes": nodes, "clocks": self.clocks.data(), "guard": self.guard.rows}
 
     def relays(self, station: Station) -> list[dict[str, Any]]:
         """Przekaźniki jednego węzła razem z ich zegarami."""
-        return [{**row, "clock": self.clocks.shown(station, row["key"])} for row in station.manager.relays()]
+        return [
+            {**row, "clock": self.clocks.shown(station, row["key"]), "guard": self.guard.shown(row["key"])}
+            for row in station.manager.relays()
+        ]
 
     @callback
     def _save(self) -> None:
@@ -804,6 +825,11 @@ class Chat:
     def async_relay_changed(self, user: User, station: Station) -> None:
         """Postęp odczytu przekaźnika, tylko dla tego, kto go zaczął."""
         self._send_user(user.id, {"type": "relay", "node": station.tag, "relays": self.relays(station)})
+
+    @callback
+    def async_relays_changed(self, station: Station) -> None:
+        """Czat sam czegoś się o przekaźniku dowiedział."""
+        self._send_admins({"type": "relay", "node": station.tag, "relays": self.relays(station)})
 
     @callback
     def async_reset(self, user_id: str | None = None) -> None:
@@ -954,7 +980,13 @@ class Chat:
         """Zapisz ustawienia wspólne."""
         before = self.settings["relay_map"], self.settings["relay_km"]
         kept = self.settings["relay_keep"], self.settings["relay_days"]
+        clocks = set(self.settings["clock_relays"])
         self.settings = logic.clean_settings(self.settings, change)
+        # Od razu po włączeniu, bo kto włącza pilnowanie, zwykle ma właśnie zły zegar
+        for station in self.stations.values():
+            for relay in station.manager.relays():
+                if relay["key"] in self.settings["clock_relays"] and relay["key"] not in clocks:
+                    self.clocks.async_follow(station, relay["key"])
         await self._save_config()
         if kept != (self.settings["relay_keep"], self.settings["relay_days"]):
             self._learn()
@@ -1073,7 +1105,8 @@ class Chat:
         if logic.size(content) > logic.limit_for(conv, node.node_name):
             raise NetworkError("too_long")
         if not node.online:
-            raise NetworkError("node_down", node.node_name)
+            raise NetworkError("node_silent" if node.silent else "node_down", node.node_name)
+        await node.async_ready()
         if name is None:
             try:
                 await self.deliveries.async_send(station, conv, content, author)
@@ -1085,10 +1118,10 @@ class Chat:
             return
 
         # Po kolei, żeby stan jednej wiadomości nie trafił do drugiej
-        async with self._lock:
+        async with station.sending:
             done = self.hass.loop.create_future()
-            self._pending = {"conv": conv, "text": content, "author": author, "done": done, "tag": station.tag}
-            self._pending["target"] = (station.tag, "channel", node.channels[name])
+            station.pending = {"conv": conv, "text": content, "author": author, "done": done}
+            station.pending["target"] = ("channel", node.channels[name])
             context = Context(user_id=user_id)
             try:
                 region = logic.region_for(self.settings, name)
@@ -1098,7 +1131,7 @@ class Chat:
                 if not (done.done() and done.exception()):
                     raise NetworkError("failed", str(err)) from err
             finally:
-                self._pending = None
+                station.pending = None
             if not done.done():
                 raise NetworkError("failed")
             await done

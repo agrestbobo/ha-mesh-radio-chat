@@ -10,6 +10,7 @@ import uuid
 from homeassistant.core import CALLBACK_TYPE, Event, HomeAssistant, callback
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.event import async_call_later
+from homeassistant.util import dt as dt_util
 from homeassistant.util import slugify
 
 from . import logic
@@ -47,6 +48,8 @@ _TEXTS = {
         "watch": "Przekaźnik ucichł",
         "watch_text": "{} nie był słyszany od {} godz.",
         "watch_back": "Przekaźnik znów działa",
+        "guard": "Przekaźnik nie odpowiada",
+        "guard_text": "{} nie odpowiedział na trzy pytania. Ostatni znak życia: {}.",
         "crowd": "Tłok w sieci",
         "clock": "Zegar przekaźnika spieszy",
         "clock_text": "{} spieszy o {}. Czat nie może go cofnąć sam. Naciśnij „Napraw zegar” przy przekaźniku.",
@@ -78,6 +81,8 @@ _TEXTS = {
         "watch": "Repeater went quiet",
         "watch_text": "{} has not been heard for {} h.",
         "watch_back": "Repeater is back",
+        "guard": "Repeater does not answer",
+        "guard_text": "{} did not answer three questions. Last sign of life: {}.",
         "crowd": "The network is crowded",
         "clock": "A repeater clock is ahead",
         "clock_text": "{} is ahead by {}. Press Repair the clock next to the repeater.",
@@ -240,6 +245,14 @@ class Notifier:
         """Pilnowany przekaźnik ucichł, a bez hours: znów go słychać."""
         text = self._text("watch_text").format(name, hours) if hours else f"{name}."
         await self._async_admins(text, f"watch_{name}", "watch", self._text("watch" if hours else "watch_back"))
+
+    async def async_guard(self, name: str, last: float | None) -> None:
+        """Własny przekaźnik przestał odpowiadać na pytania, a bez last: odpowiada znowu."""
+        text = f"{name}."
+        if last is not None:
+            when = dt_util.as_local(dt_util.utc_from_timestamp(last)).strftime("%d.%m, %H:%M") if last else "–"
+            text = self._text("guard_text").format(name, when)
+        await self._async_admins(text, f"watch_{name}", "watch", self._text("watch_back" if last is None else "guard"))
 
     async def async_clock(self, name: str, off: float) -> None:
         """Przekaźnik spieszy, a bez nazwy: zegar Home Assistanta nie zgadza się ze wzorcem."""

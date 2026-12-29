@@ -17,6 +17,8 @@ import struct
 import time
 from typing import TYPE_CHECKING, Any
 
+from homeassistant.core import callback
+
 from .meshcore import NetworkError
 
 if TYPE_CHECKING:
@@ -28,9 +30,12 @@ LIMIT = 120  # sekund, od tylu zegar przekaźnika jest zły
 _EXACT = 5  # sekund, o tyle może się różnić Home Assistant od wzorca i węzeł od Home Assistanta
 _TRUST = 7 * DAY  # tyle starczy dobre sprawdzenie, gdy nie ma internetu
 _OLD = 7 * DAY  # starszy odczyt zegara przekaźnika już nic nie mówi
+_ASK = (DAY, DAY / 4)  # sekund: tak stary odczyt trzeba odnowić, a tyle odczekać po nieudanym pytaniu
+_AUTO = (1, 6)  # tyle razy na dobę czat sam ustawia zegar: spóźniony i cofnięty po restarcie
 _RETRY = 3600  # po nieudanym sprawdzeniu wzorca
 _WAIT = 4  # sekund na odpowiedź serwera czasu
 _BOOT = (45, 20, 20)  # sekund, po których przekaźnik po restarcie powinien już odpowiadać
+_SAME = 90  # sekund, o tyle może się różnić ta sama chwila startu z dwóch odczytów
 _RESET = 1715770351  # 15 maja 2024, od tej chwili MeshCore liczy czas, gdy straci zegar
 _FRESH = 200 * DAY  # tyle po tej dacie zegar wygląda jeszcze na wyzerowany
 # Od czego jeszcze zaczynają zegary różnych płytek: 1970 (układ bez pamięci czasu) i 2000 (kostka zegara
@@ -108,6 +113,7 @@ class Clocks:
         self.home: dict[str, Any] = {}  # sprawdzenie Home Assistanta: at, off, server, tried
         self.rows: dict[str, dict[str, Any]] = {}  # przekaźnik: at, off, asked, did, told, why
         self._lock = asyncio.Lock()
+        self._tasks: set[asyncio.Task[None]] = set()
 
     def load(self, data: dict[str, Any]) -> None:
         """Z zapisanego pliku."""
@@ -153,7 +159,46 @@ class Clocks:
         best = (row["off"], row["at"]) if "at" in row else None
         if found and found[4] and (best is None or found[3] > best[1]):
             best = (found[5], found[3])
-        return best
+        # Zegar płytki bez podtrzymania rusza po restarcie od nowa, więc wcześniejszy odczyt nic nie mówi
+        return None if best and best[1] < row.get("boot", 0) else best
+
+    @callback
+    def async_boot(self, station: Station, key: str, moment: float) -> bool:
+        """Przekaźnik uruchomił się ponownie. True, gdy trzeba na nowo sprawdzić zegar."""
+        row = self._row(key)
+        # Czas działania ma sekundę dokładności, a odpowiedź idzie przez radio
+        if moment <= row.get("boot", 0) + _SAME:
+            return False
+        row["boot"] = moment
+        return self.reading(station, key) is None
+
+    @callback
+    def async_follow(self, station: Station, key: str, wait: bool = False) -> None:
+        """Po restarcie sprawdź zegar, a pilnowany od razu ustaw."""
+        task = self._chat.hass.async_create_background_task(
+            self._after_boot(station, key, _BOOT if wait else (0,)), "mesh_radio_chat zegar"
+        )
+        self._tasks.add(task)
+        task.add_done_callback(self._tasks.discard)
+
+    @callback
+    def async_close(self) -> None:
+        """Przerwij czekanie na przekaźniki."""
+        for task in self._tasks:
+            task.cancel()
+
+    async def _after_boot(self, station: Station, key: str, waits: tuple[int, ...]) -> None:
+        for wait in waits:
+            await asyncio.sleep(wait)
+            try:
+                await self.async_ask(station, key)
+            except NetworkError as err:
+                _LOGGER.debug("Zegar po restarcie %s: %s", key, err)
+                continue
+            if key in self._chat.settings["clock_relays"]:
+                await self._watch(station, key, time.time(), await self.async_home(time.time()))
+            self._chat.async_relays_changed(station)
+            return
 
     def shown(self, station: Station, key: str) -> dict[str, Any]:
         """Do karty „Zegar”."""
@@ -201,7 +246,16 @@ class Clocks:
         row |= {"off": 0 if abs(off) <= 60 else off, "at": time.time()}
 
     async def _sync(self, station: Station, key: str) -> None:
-        answer = await station.manager.async_relay_text(key, "clock sync")
+        try:
+            answer = await station.manager.async_relay_text(key, "clock sync")
+        except NetworkError as err:
+            if err.code != "no_reply":
+                raise
+            # Mogła zginąć sama odpowiedź, więc decyduje zegar przekaźnika
+            await self.async_ask(station, key)
+            if abs(self._row(key)["off"]) > _EXACT:
+                raise
+            answer = "OK"
         if not answer.strip().upper().startswith("OK"):
             raise NetworkError("clock_ahead" if "backward" in answer.lower() else "refused", answer.strip()[:120])
         self._row(key).update({"off": 0, "at": time.time(), "why": ""})
@@ -219,6 +273,7 @@ class Clocks:
             await self._ready(station, force)
             row = self._row(key)
             await station.manager.async_relay_text(key, "clkreboot", answer=False)
+            row["boot"] = time.time()
             # Gdyby dalej się nie udało, wiadomo już, że się spóźnia, a nie spieszy
             row |= {"did": time.time(), "off": round(_RESET - time.time()), "at": time.time(), "why": "clock_reset"}
             for number, wait in enumerate(_BOOT, 1):
@@ -252,7 +307,9 @@ class Clocks:
     async def _watch(self, station: Station, key: str, now: float, state: str) -> float | None:
         """Jeden przekaźnik. Zwraca różnicę, gdy zegar spieszy i trzeba o tym powiedzieć."""
         row, found = self._row(key), self.reading(station, key)
-        if (found is None or now - found[1] > _OLD) and now - row.get("asked", 0) > _OLD:
+        if (found is None or now - found[1] > _ASK[0]) and now - max(row.get("asked", 0), 0) > (
+            _ASK[1] if row.get("asked", 0) >= row.get("boot", 0) else 0
+        ):
             try:
                 await self.async_ask(station, key)
             except NetworkError as err:
@@ -268,8 +325,10 @@ class Clocks:
         if found[0] > 0:
             told, row["told"] = row.get("told"), True
             return None if told else found[0]
-        if now - row.get("did", 0) > DAY:
-            row["did"] = now
+        # Ręczne ustawienie nie zajmuje miejsca w limicie. Częste restarty to kłopot z zasilaniem, stąd granica
+        row["autos"] = [moment for moment in row.get("autos", []) if now - moment < DAY]
+        if len(row["autos"]) < _AUTO[since_reset(now + found[0]) is not None]:
+            row["autos"].append(now)
             try:
                 await self.async_set(station, key)
             except NetworkError as err:

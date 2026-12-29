@@ -377,10 +377,12 @@ async def _relay(chat: Chat, connection: websocket_api.ActiveConnection, msg: di
     nodes, key, action = station.manager, msg["key"], msg["action"]
     if action == "status":
         await nodes.async_relay_status(key)
+        chat.guard.answered(station, key)
     elif action == "neighbours":
         await nodes.async_relay_neighbours(key)
     elif action == "read":
-        await nodes.async_relay_read(key, lambda: chat.async_relay_changed(connection.user, station))
+        progress = functools.partial(chat.async_relay_changed, connection.user, station)
+        await nodes.async_relay_read(key, progress, msg.get("name", ""), bool(msg.get("value")))
     elif action == "set":
         result = await nodes.async_relay_set(key, msg.get("name", ""), msg.get("value"))
         return [{**row, "result": result} if row["key"] == key else row for row in chat.relays(station)]
@@ -397,6 +399,9 @@ async def _relay(chat: Chat, connection: websocket_api.ActiveConnection, msg: di
         await run(station, key, bool(msg.get("value")))
     else:
         await nodes.async_relay_do(key, action)
+        if action == "reboot":
+            chat.clocks.async_boot(station, key, time.time())
+            chat.clocks.async_follow(station, key, wait=True)
     return chat.relays(station)
 
 

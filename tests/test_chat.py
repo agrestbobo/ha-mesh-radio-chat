@@ -81,6 +81,7 @@ class Node:
     """Węzeł na niby: zapamiętuje, co poszłoby w radio."""
 
     online = True
+    silent = False
     entry_id = "wpis"
 
     def __init__(self, tag="aaaaaa", name="WEZEL"):
@@ -109,6 +110,16 @@ class Node:
 
     async def async_refresh(self, force=False):
         return False
+
+    def heard(self):
+        self.silent = False
+
+    async def async_probe(self):
+        self.probes = getattr(self, "probes", 0) + 1
+
+    async def async_ready(self):
+        if self.silent:
+            raise meshcore.NetworkError("node_silent", self.node_name)
 
     async def async_place(self):
         return self.place
@@ -1297,6 +1308,32 @@ class ChatTest(unittest.IsolatedAsyncioTestCase):
         # Wybrany węzeł bez tego kanału: nadaje ten, który go ma
         await chat.async_send(ADMIN, "mc:c:Public", "hej", None, "bbbbbb")
         self.assertEqual(first.sent[-1][1], "hej")
+
+    async def test_dead_node_does_not_stop_the_other(self):
+        """Wysyłka czekająca na jeden węzeł nie może wstrzymać drugiego."""
+        first, second = Node(), Node("bbbbbb", "DRUGI")
+        chat = chat_module.Chat(self.hass, [first, second])
+        await chat.async_start()
+        gate, real = asyncio.Event(), first._out
+
+        async def stuck(data, text):
+            await gate.wait()
+            await real(data, text)
+
+        first._out = stuck
+        waiting = asyncio.ensure_future(chat.async_send(ADMIN, "mc:c:Rodzina", "utknęła", None, "aaaaaa"))
+        await asyncio.sleep(0)
+        async with asyncio.timeout(1):
+            await chat.async_send(ADMIN, "mc:c:Rodzina", "idzie", None, "bbbbbb")
+        self.assertEqual((first.sent, second.sent[0][1]), ([], "idzie"))
+        gate.set()
+        await waiting
+        self.assertEqual(first.sent[0][1], "utknęła")
+        # Węzeł, który przestał odpowiadać: jasny powód i nic nie idzie drugim
+        first.silent = True
+        with self.assertRaises(meshcore.NetworkError) as caught:
+            await chat.async_send(ADMIN, "mc:c:Rodzina", "hej", None, "aaaaaa")
+        self.assertEqual((caught.exception.code, len(second.sent)), ("node_silent", 1))
 
     async def test_account_with_its_own_node(self):
         first, second = Node(), Node("bbbbbb", "DRUGI")

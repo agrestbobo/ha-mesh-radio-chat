@@ -43,6 +43,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "clock_relays": [],  # przekaźniki, których zegara pilnuje czat
     "time_server": "",
     "watch": {},  # przekaźnik: po ilu godzinach ciszy powiadomić
+    "guard": {},  # własny przekaźnik: co ile godzin czat pyta, czy działa
 }
 RANGES = {
     "alarm_hours": (1, 72),
@@ -278,14 +279,15 @@ def _names(value: Any, count: int = 100) -> list[str]:
 
 
 WATCH_HOURS = (6, 168)
+GUARD_HOURS = (1, 24)
 WATCH_USUAL = 26  # przekaźniki ogłaszają się zwykle co 12 godzin, więc to dwa pominięte adverty
 
 
-def _watch(value: Any, hours: Any = WATCH_USUAL) -> dict[str, int]:
+def _watch(value: Any, hours: Any = WATCH_USUAL, limits: tuple[int, int] = WATCH_HOURS) -> dict[str, int]:
     """Pilnowane przekaźniki. Do wersji 0.7.0 była to lista ze wspólnym czasem."""
     if not isinstance(value, dict):
         value = dict.fromkeys(_names(value, 20), hours)
-    low, high = WATCH_HOURS
+    low, high = limits
     return {
         key: max(low, min(high, int(limit)))
         for key, limit in list(value.items())[:20]
@@ -341,6 +343,8 @@ def clean_settings(old: dict[str, Any], change: dict[str, Any]) -> dict[str, Any
         }
     if "watch" in change:
         new["watch"] = _watch(change["watch"])
+    if isinstance(change.get("guard"), dict):
+        new["guard"] = _watch(change["guard"], limits=GUARD_HOURS)
     if "records_skip" in change:
         new["records_skip"] = _names(change["records_skip"], 300)
     if isinstance(change.get("antennas"), dict):

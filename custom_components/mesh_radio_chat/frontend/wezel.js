@@ -27,6 +27,7 @@ table{width:100%;border-collapse:collapse;font-size:14px}td{padding:6px 0;border
 .how{margin:0;padding-left:22px;display:grid;gap:6px;line-height:1.45}.which{max-width:1240px;margin:0 auto;padding:16px 16px 0}
 .tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,230px),1fr));gap:10px}.tile{text-align:left;display:flex;flex-direction:column;gap:2px;padding:12px 14px;border-radius:12px;border:2px solid var(--divider-color);background:var(--ha-card-background,var(--card-background-color));overflow-wrap:anywhere}
 .tile[aria-pressed=true]{border-color:var(--primary-color)}.tile b{display:flex;align-items:center;gap:8px;font-weight:500}.dot{flex:none;width:10px;height:10px;border-radius:50%;background:var(--error-color,#c62828)}.dot.on{background:var(--success-color,#43a047)}
+.missing{padding:10px 14px;border:1px solid var(--warning-color,#fb8c00);border-radius:10px}
 .bar{position:sticky;bottom:0;max-width:1240px;margin:0 auto;padding:0 16px 16px}.bar .note{margin:0;padding:12px 16px;border:1px solid var(--divider-color);border-radius:12px;box-shadow:0 4px 16px rgba(0,0,0,.35)}.danger{color:var(--error-color,#c62828)}.busy{opacity:.55;pointer-events:none}.parts{display:flex;flex-direction:column;gap:14px}.note{position:sticky;top:0;z-index:1;margin:0 -16px;padding:8px 16px;background:var(--ha-card-background,var(--card-background-color))}.note:empty{display:none}.facts .muted::first-letter{text-transform:uppercase}`;
 
 const num = (value, unit = "") => (value === null || value === undefined ? "–" : `${W.decimal(value)}${unit && ` ${unit}`}`);
@@ -355,11 +356,14 @@ class Node extends Page {
   }
 }
 
+const PART_SIZE = { basic: 4, forward: 7 };
+const SETTING_NAMES = { name: "nodeName", tx: "tx", lat: "rdLat", lon: "rdLon", repeat: "repeat", "flood.max": "floodMax", "flood.max.unscoped": "floodUnscoped", "path.hash.mode": "hash", "loop.detect": "loop", "flood.advert.interval": "floodAdvert", "advert.interval": "nearAdvert" };
+
 class Relays extends Page {
   _start() {
     if (this._stop) return;
     this._relays = [];
-    this._stop = this._client.listen((event) => { if (event.type === "relay") { this._merge(event.node, event.relays); this._draw(); } });
+    this._stop = this._client.listen((event) => { if (event.type === "relay") { this._got += 1; this._merge(event.node, event.relays); this._draw(); } });
     this._card = el("section", { class: "card" }, el("p", { class: "muted" }, t("loading")));
     this._which = el("div", { class: "which" });
     this._main = el("main", {}, this._card);
@@ -409,13 +413,19 @@ class Relays extends Page {
     const set = (name) => (value) => run("set", { name, value });
     const { status, neighbours, settings, regions, version } = relay;
     const values = settings?.v || {};
-    const title = (key, part, action, label = part ? "refresh" : "readAll2") => el("h3", {}, el("span", {}, t(key), part && el("span", { class: "muted" }, ` · ${stamp(part.t)}`)), el("button", { class: "b", type: "button", onclick: () => run(action) }, t(label)));
+    const title = (key, part, action, label = part ? "refresh" : "readAll2") => el("h3", {}, el("span", {}, t(key), part && el("span", { class: "muted" }, ` · ${stamp(part.t)}`)), el("button", { class: "b", type: "button", onclick: () => (action === "regions" ? run("read", { name: action }) : run(action)) }, t(label)));
     // Każdy dział to osobna karta. Odczyt ustawień jest wspólny, więc jego przycisk jest w każdym, którego dotyczy
     const items = [], states = [];
     let body;
     const add = (...parts) => body.append(...parts.filter(Boolean));
     const part = (id, name, state = "", kind = "") => { body = el("section", { class: `card parts${busy ? " busy" : ""}` }); items.push([id, name, body]); states.push([id, state, kind]); };
-    const read = () => add(title("relaySettings", settings, "read"), !settings && el("p", { class: "muted" }, t("readHelp")));
+    // Każdy dział czyta tylko swoje. Zapis sprzed tej wersji miał jeden wspólny czas
+    const read = (id) => {
+      const seen = relay.parts?.v[id] || settings, missing = relay.parts?.v[id]?.missing || [], all = PART_SIZE[id];
+      add(el("h3", {}, el("span", {}, t("relaySettings"), seen && el("span", { class: "muted" }, ` · ${stamp(seen.t)}`)), el("button", { class: "b", type: "button", onclick: () => run("read", { name: id }) }, t(seen ? "refresh" : "readAll2"))),
+        !seen && el("p", { class: "muted" }, t("readHelp")),
+        missing.length > 0 && el("div", { class: "row missing" }, el("span", {}, el("b", {}, `${t("rdGot")} ${all - missing.length} ${t("ndOf")} ${all}. `), `${t("rdMissing")}: ${missing.map((name) => t(SETTING_NAMES[name])).join(", ")}.`), el("button", { class: "go", type: "button", onclick: () => run("read", { name: id, value: 1 }) }, t("rdFinish"))));
+    };
 
     const volt = status?.v.bat && num(Math.round(status.v.bat / 10) / 100, "V");
     part("state", t("ndRelay"), status ? `${volt ? `${volt}, ` : ""}${stamp(status.t)}` : t("notRead"));
@@ -439,8 +449,27 @@ class Relays extends Page {
       add(...clockParts(this._client, relay, run, (...args) => this._ask(...args)));
     }
 
+    if (relay.guard) {
+      const { guard } = relay, on = guard.hours !== null;
+      const chosen = () => ({ ...this._client.state.settings.guard });
+      const keep = async (hours) => {
+        const { [relay.key]: _old, ...others } = chosen();
+        try {
+          await this._client.call("settings", { settings: { guard: hours ? { ...others, [relay.key]: hours } : others } });
+          this._merge(relay.node, await this._client.call("relays", { node: relay.node }));
+        } catch (err) { this._problem = W.problem(err); }
+        this._draw();
+      };
+      part("guard", t("gdTitle"), guard.quiet ? t("gdQuiet") : on ? `${t("gdEvery").toLowerCase()} ${guard.hours} ${t("hoursShort")}` : t("off"), guard.quiet ? "bad" : on ? "ok" : "");
+      add(el("h2", {}, t("gdTitle")),
+        el("label", { class: "row" }, el("span", {}, t("gdOn"), el("span", { class: "muted" }, el("br"), t("gdHelp"))), el("input", { type: "checkbox", class: "sw", checked: on, onchange: (ev) => keep(ev.target.checked ? 3 : 0) })),
+        on && this._slide(t("gdEvery"), guard.hours, t("hoursShort"), 1, 24, keep, t("gdDelay")),
+        guard.quiet && el("p", { class: "error" }, `${t("gdQuiet")}.`),
+        el("p", { class: "muted" }, `${t("gdLast")}: ${guard.last ? W.when(guard.last) : "–"}.`));
+    }
+
     part("basic", t("ndBasic"), has("tx") ? `${values.tx} dBm` : t("notRead"));
-    read();
+    read("basic");
     add(...[
       has("name") && W.part(t("nodeName"), this._text(t("nodeName"), values.name, set("name"), t("relayNameHelp"))),
       has("tx") && W.part(t("sPower"), this._slide(t("tx"), Number(values.tx), "dBm", 1, 22, set("tx"), t("txHelp"), power.update), power.box),
@@ -448,7 +477,7 @@ class Relays extends Page {
     ].filter(Boolean));
 
     part("forward", t("ndForward"), has("repeat") ? `${t("repeat").toLowerCase()}: ${t(values.repeat === "on" ? "on" : "off")}` : t("notRead"), has("repeat") ? (values.repeat === "on" ? "ok" : "warn") : "");
-    read();
+    read("forward");
     add(...[
       has("repeat") || has("flood.max") || has("flood.max.unscoped") || has("path.hash.mode") || has("loop.detect") ? W.part(t("sForward"),
         has("repeat") && el("div", { class: "row" }, el("span", {}, `${t("repeat")}: ${t(values.repeat === "on" ? "on" : "off")}`, el("span", { class: "muted" }, el("br"), t("repeatHelp"))), values.repeat === "on" ? this._ask(t("turnOff"), () => run("set", { name: "repeat", value: "off" }), t("repeatSure")) : el("button", { class: "b", type: "button", onclick: () => run("set", { name: "repeat", value: "on" }) }, t("turnOn"))),
@@ -464,16 +493,16 @@ class Relays extends Page {
     ].filter(Boolean));
 
     part("regions", t("relayRegions"), regions ? `${t("ndOn")}: ${regions.v.filter((item) => item.on).length}` : t("notRead"));
-    if (!regions) read();
+    if (!regions) add(title("relayRegions", regions, "regions"), el("p", { class: "muted" }, t("relayRegionsHelp")));
     else {
       const name = el("input", { class: "field", placeholder: t("regionName"), "aria-label": t("regionName"), maxLength: 30 });
       const change = (region, value) => run("region", { name: region, value });
-      add(title("relayRegions", regions, "read"), el("p", { class: "muted" }, t("relayRegionsHelp")),
+      add(title("relayRegions", regions, "regions"), el("p", { class: "muted" }, t("relayRegionsHelp")),
         el("div", { class: "lines" }, regions.v.map((item) => el("div", { class: "row" }, el("span", { style: `padding-left:${Math.min(4, item.level) * 14}px` }, item.name === "*" ? t("unscoped") : item.name),
           el("span", { class: "pills" }, item.name !== "*" && this._ask(t("remove"), () => change(item.name, "remove"), t("sureShort"), "link"), el("input", { type: "checkbox", class: "sw", "aria-label": item.name, checked: item.on, onchange: (ev) => change(item.name, ev.target.checked ? "on" : "off") }))))),
         el("div", { class: "save" }, name, el("button", { class: "b", type: "button", onclick: () => name.value.trim() && change(name.value.trim().replace(/^#/, "").toLowerCase(), "add") }, t("add"))));
     }
-    const note = el("p", { class: `note ${this._problem ? "error" : "muted"}`, role: "alert" }, busy ? t(this._busy === "clock_repair" ? "zgRepairing" : "waitingRelay") : this._problem || this._done || "");
+    const note = el("p", { class: `note ${this._problem ? "error" : "muted"}`, role: "alert" }, busy ? `${t(this._busy === "clock_repair" ? "zgRepairing" : "waitingRelay")}${this._total ? ` ${t("rdGot")} ${this._got} ${t("ndOf")} ${this._total}.` : ""}` : this._problem || this._done || "");
     if (relay.copy) {
       part("copy", t("kpKeyTitle"), relay.copy.at ? copyBrief(relay.copy) : t("ndNoKey"), relay.copy.at ? "ok" : relay.copy.remind ? "bad" : "");
       add(...copyParts(relay.copy, async (does, value = true) => {
@@ -496,6 +525,9 @@ class Relays extends Page {
   async _run(relay, action, data) {
     if (this._busy) return false;
     this._busy = action;
+    // Przy odczycie działu widać, ile odpowiedzi już przyszło
+    this._got = 0;
+    this._total = action === "read" ? (data.value ? relay.parts?.v[data.name]?.missing.length : PART_SIZE[data.name]) || 0 : 0;
     this._problem = this._done = "";
     this.shadowRoot.activeElement?.blur();
     this._draw();

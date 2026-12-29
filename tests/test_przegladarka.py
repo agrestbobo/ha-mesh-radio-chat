@@ -153,7 +153,13 @@ class BrowserTest(unittest.TestCase):
         self.assertNotIn("#test", names)  # grupa testowa jest na start zwinięta
         self.assertIn("Kolega", names)
         self.assertEqual(self.page.locator("h2").first.text_content(), "Rodzina")
-        self.assertEqual([self.item(name).locator(".kind").get_attribute("title") for name in ("#emergency", "Kolega", "Rodzina", "Public")], ["Kanał alarmowy", "Rozmowa prywatna", "Kanał prywatny", "Kanał publiczny"])
+        self.assertEqual(
+            [
+                self.item(name).locator(".kind").get_attribute("title")
+                for name in ("#emergency", "Kolega", "Rodzina", "Public")
+            ],
+            ["Kanał alarmowy", "Rozmowa prywatna", "Kanał prywatny", "Kanał publiczny"],
+        )
         chip = self.page.get_by_role("button", name="Wszystkie", exact=True)
         self.assertEqual(chip.evaluate("e => getComputedStyle(e).color"), "rgb(17, 17, 17)")
         self.shot("komputer")
@@ -812,13 +818,22 @@ class BrowserTest(unittest.TestCase):
         name, add = page.get_by_label("Nazwa kanału, np. Rodzina"), page.get_by_role("button", name="Dodaj", exact=True)
         self.assertTrue(add.is_disabled())
         page.locator("text=9 z 31 bajtów").wait_for()  # „Sąsiedzi” ma jedną polską literę
-        for wrong, text in (("ab" * 9, "18 z 32"), ("abxg", "Znak nr 3 jest niedozwolony"), ("0" * 32, "z samych zer"), ("ab" * 17, "34 z 32")):
+        for wrong, text in (
+            ("ab" * 9, "18 z 32"),
+            ("abxg", "Znak nr 3 jest niedozwolony"),
+            ("0" * 32, "z samych zer"),
+            ("ab" * 17, "34 z 32"),
+        ):
             key.fill(wrong)
             page.locator(f"text={text}").wait_for()
             self.assertTrue(add.is_disabled(), text)
         self.shot("kanal_klucz")
         key.fill("ab" * 16)
-        for wrong, text in (("#jawny", "dodaj jako publiczny"), ("ż" * 16, "za długa"), ("Rodzina", "już jest w węźle")):
+        for wrong, text in (
+            ("#jawny", "dodaj jako publiczny"),
+            ("ż" * 16, "za długa"),
+            ("Rodzina", "już jest w węźle"),
+        ):
             name.fill(wrong)
             page.locator(f"text={text}").wait_for()
             self.assertTrue(add.is_disabled(), text)
@@ -872,6 +887,37 @@ class BrowserTest(unittest.TestCase):
         page.get_by_role("button", name="Zaloguj ponownie").click()
         page.locator("text=Logowanie się nie udało").wait_for()
         self.shot("przekaznik")
+
+    def test_relay_missing_answer(self):
+        """Zgubiona odpowiedź: widać, czego brakuje, a „Dokończ” pyta tylko o to."""
+        self.tab_relays("gubi")
+        page = self.page
+        self.section("Przekazywanie")
+        page.locator(".in.on h3").get_by_role("button").first.click()
+        page.locator("text=Odczytano 6 z 7.").wait_for()
+        self.assertIn("Wykrywanie pętli", page.locator(".missing").inner_text())
+        self.assertNotIn("value", self.calls("relay")[-1])
+        self.shot("przekaznik-brakuje")
+        page.get_by_role("button", name="Dokończ").click()
+        page.locator(".missing").wait_for(state="detached")
+        call = self.calls("relay")[-1]
+        self.assertEqual((call["action"], call["name"], call["value"]), ("read", "forward", 1))
+
+    def test_relay_guard(self):
+        """Pilnowanie własnego przekaźnika."""
+        self.tab_relays()
+        page = self.page
+        self.section("Pilnowanie")
+        page.get_by_label("Pilnuj przekaźnika").check()
+        page.locator("text=Sprawdzaj co: 3").wait_for()
+        self.assertEqual(self.calls("settings")[-1]["settings"], {"guard": {"000000000000": 3}})
+        slider = page.locator("label", has_text="Sprawdzaj co").locator("input[type=range]").first
+        slider.evaluate("(node) => { node.value = 6; node.dispatchEvent(new Event('change')); }")
+        page.locator("text=Sprawdzaj co: 6").wait_for()
+        self.shot("przekaznik-pilnowanie")
+        page.get_by_label("Pilnuj przekaźnika").uncheck()
+        page.locator("label", has_text="Sprawdzaj co").wait_for(state="detached")
+        self.assertEqual(self.calls("settings")[-1]["settings"], {"guard": {}})
 
     def test_many_relays(self):
         self.tab_relays("dwa")

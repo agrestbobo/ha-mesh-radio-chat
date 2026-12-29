@@ -5,6 +5,7 @@ Opis: meshcore-ha, „Companion Integration API”.
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Callable
 import json
 import logging
@@ -34,6 +35,9 @@ _NODE_KEYS = (
 
 
 PUBLIC = "Public"
+_QUIET = 60  # sekund bez znaku życia, po których czat pyta węzeł
+_MISSES = 2  # tyle pytań bez odpowiedzi i węzeł uchodzi za martwy
+_PROBE = 8  # sekund na odpowiedź, to pytanie nie idzie w radio
 _PUBLIC_KEY = bytes.fromhex("8b3387e9c5cdea6ac9e5edbaa115cd72")  # wspólny i jawny, taki sam w każdym węźle
 
 
@@ -63,6 +67,10 @@ class MeshCore:
         self.own: dict[str, Any] = {}  # nazwa, moc i radio, dla przypomnienia o kopii
         self.spreading: int | None = None  # SF, od niego zależy najsłabszy możliwy odbiór
         self._place: tuple[float, odleglosc.Place | None] | None = None
+        self.silent = False  # nie odpowiada, choć integracja MeshCore widzi go jako połączony
+        self._sign = time.monotonic()  # ostatni znak życia
+        self._missed = 0
+        self._answers = False  # czy umie odpowiedzieć na pytanie kontrolne
         self._unsubs: list[CALLBACK_TYPE] = []
 
     @callback
@@ -117,9 +125,50 @@ class MeshCore:
                     found.setdefault(key, entity.entity_id)
         return found
 
+    @callback
+    def heard(self) -> None:
+        """Węzeł przysłał cokolwiek, więc działa."""
+        self._sign, self._missed, self.silent = time.monotonic(), 0, False
+
+    async def async_probe(self) -> None:
+        """Zapytaj węzeł o baterię, gdy dawno nic nie przysłał. Nic nie nadaje.
+
+        Integracja MeshCore potrafi przez wiele minut pokazywać jako połączony węzeł, który stracił zasilanie.
+        """
+        if not self._linked or time.monotonic() - self._sign < _QUIET:
+            return
+        answer: dict[str, Any] = {}
+        try:
+            async with asyncio.timeout(_PROBE):
+                answer = await self.async_command("get_bat")
+        except TimeoutError:
+            pass
+        except NetworkError as err:
+            if err.code in ("no_node", "traffic_policy"):
+                return
+        if "level" in answer:
+            self._answers = True
+            self.heard()
+        elif self._answers:
+            self._missed += 1
+            self.silent = self._missed >= _MISSES
+
+    async def async_ready(self) -> None:
+        """Przed wysłaniem: bez tego wiadomość czekałaby pół minuty na martwy węzeł."""
+        for _ in range(_MISSES):
+            if not self.silent:
+                await self.async_probe()
+        if self.silent:
+            raise NetworkError("node_silent", self.node_name)
+
     @property
     def online(self) -> bool:
         """Czy węzeł odpowiada."""
+        return self._linked and not self.silent
+
+    @property
+    def _linked(self) -> bool:
+        """Czy integracja MeshCore jest z nim połączona."""
         entry = self._hass.config_entries.async_get_entry(self.entry_id)
         if entry is None or entry.state is not ConfigEntryState.LOADED:
             return False

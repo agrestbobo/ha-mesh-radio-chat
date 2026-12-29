@@ -58,8 +58,12 @@ class ClockTest(unittest.IsolatedAsyncioTestCase):
         )
         self.chat = types.SimpleNamespace(
             settings={"clock_relays": [KEY], "time_server": ""},
-            hass=types.SimpleNamespace(config=types.SimpleNamespace(country="PL")),
+            hass=types.SimpleNamespace(
+                config=types.SimpleNamespace(country="PL"),
+                async_create_background_task=lambda task, _name: asyncio.ensure_future(task),
+            ),
             stations={"a": self.station},
+            async_relays_changed=lambda _station: None,
         )
 
         async def offset(server):
@@ -90,8 +94,56 @@ class ClockTest(unittest.IsolatedAsyncioTestCase):
         self.station.traffic.nodes[KEY][3] = time.time() + 5
         await self.clocks.async_tick(self.now + 600)
         self.assertEqual(len(self.radio.sent), 1)
+        self.station.traffic.nodes[KEY][3] = self.now + 89000
         await self.clocks.async_tick(self.now + 90000)
         self.assertEqual(len(self.radio.sent), 2)
+
+    async def test_restart_is_repaired_at_once(self):
+        """Po restarcie zegar cofa się o lata. Wcześniejsze ręczne ustawienie nie może wstrzymać naprawy."""
+        self.radio.relay = 0
+        await self.clocks.async_set(self.station, KEY)
+        self.assertEqual(self.shown()["off"], 0)
+        self.radio.sent, self.radio.relay = [], round(zegar._RESET - time.time())
+        moment = time.time() + 5
+        with patch.object(zegar.time, "time", lambda: moment + 30):
+            self.assertTrue(self.clocks.async_boot(self.station, KEY, moment))
+            self.assertIsNone(self.shown()["off"])  # stary odczyt już nic nie mówi
+            self.assertFalse(self.clocks.async_boot(self.station, KEY, moment + 2))  # ten sam restart
+            self.clocks.async_follow(self.station, KEY)
+            await asyncio.gather(*self.clocks._tasks)
+        self.assertEqual(self.radio.sent, ["clock", "clock sync"])
+        self.assertEqual(self.shown()["off"], 0)
+
+    async def test_restarts_have_a_limit(self):
+        """Ciągłe restarty to kłopot z zasilaniem, więc czat nie nadaje w nieskończoność."""
+        for step in range(9):
+            self.advert(round(zegar._RESET - time.time()), -step)
+            self.clocks.rows.get(KEY, {}).pop("at", None)
+            await self.clocks.async_tick(self.now + step)
+        self.assertEqual(self.radio.sent.count("clock sync"), 6)
+
+    async def test_restart_of_unwatched_relay(self):
+        self.chat.settings["clock_relays"] = []
+        self.radio.relay = -500
+        self.clocks.async_boot(self.station, KEY, time.time() - 1)
+        self.clocks.async_follow(self.station, KEY)
+        await asyncio.gather(*self.clocks._tasks)
+        self.assertEqual((self.radio.sent, self.shown()["bad"]), (["clock"], True))
+
+    async def test_lost_answer_to_sync(self):
+        """Przekaźnik ustawił zegar, zginęła tylko odpowiedź."""
+        real = self.radio.async_relay_text
+
+        async def lost(key, command, answer=True):
+            text = await real(key, command, answer)
+            if command == "clock sync":
+                raise meshcore.NetworkError("no_reply")
+            return text
+
+        self.radio.relay = -300
+        self.radio.async_relay_text = lost
+        await self.clocks.async_set(self.station, KEY)
+        self.assertEqual((self.radio.sent, self.shown()["bad"]), (["clock sync", "clock"], False))
 
     async def test_only_chosen(self):
         self.chat.settings["clock_relays"] = []
@@ -154,7 +206,7 @@ class ClockTest(unittest.IsolatedAsyncioTestCase):
             await self.clocks.async_set(self.station, KEY)
         self.assertEqual((caught.exception.code, self.radio.sent), ("clock_node", ["node clock"]))
 
-    async def test_silent_relay_is_asked_once_a_week(self):
+    async def test_silent_relay_is_asked_once(self):
         self.advert(0, 8 * 86400)
         for step in range(3):
             await self.clocks.async_tick(self.now + step * 600)
@@ -169,10 +221,10 @@ class ClockTest(unittest.IsolatedAsyncioTestCase):
         self.radio.sent, self.radio.deaf = [], 1
         with patch.object(zegar, "_BOOT", (0, 0, 0)):
             await self.clocks.async_repair(self.station, KEY)
-            self.assertEqual(self.radio.sent, ["clkreboot", "clock sync", "clock sync"])
+            self.assertEqual(self.radio.sent, ["clkreboot", "clock sync", "clock", "clock sync"])
             self.assertEqual((self.radio.relay, self.shown()["bad"], self.shown()["why"]), (0, False, ""))
             # Nie odezwał się: wiadomo, że teraz się spóźnia, więc wystarczy „Ustaw zegar”
-            self.radio.deaf = 3
+            self.radio.deaf = 6
             with self.assertRaises(meshcore.NetworkError) as caught:
                 await self.clocks.async_repair(self.station, KEY)
         self.assertEqual(

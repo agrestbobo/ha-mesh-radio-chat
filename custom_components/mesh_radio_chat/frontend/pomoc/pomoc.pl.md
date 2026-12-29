@@ -488,6 +488,8 @@ Zapisuje datę kopii, którą zrobiłeś w aplikacji MeshCore. Sam czat kopii ni
 
 Ile minut czekać, zanim telefon dostanie wiadomość, że węzeł nie działa.
 
+Gdy węzeł milczy ponad minutę, czat sam pyta go przez sieć domową, czy działa. Po dwóch pytaniach bez odpowiedzi pokazuje go jako niedostępny i nie wysyła przez niego wiadomości. Integracja MeshCore potrafi zauważyć brak zasilania dopiero po wielu minutach.
+
 # Przekaźniki {#relays} {admin}
 > zarządzanie, baza i mapa, ruch w sieci
 
@@ -497,7 +499,9 @@ Przekaźniki, którymi zarządzasz. Tylko te, które dodasz w integracji MeshCor
 
 ### Odczytaj i Odczytaj ponownie
 
-Pyta przekaźnik o stan, sąsiadów albo ustawienia. Każde ustawienie to osobne pytanie przez radio, więc odczyt może trwać kilka minut.
+Pyta przekaźnik o stan, sąsiadów albo ustawienia. Każde ustawienie to osobne pytanie przez radio, więc odczyt może trwać kilka minut. Każdy dział czyta tylko swoje.
+
+Pytanie bez odpowiedzi czat powtarza, razem najwyżej trzy razy. Gdy mimo to czegoś brakuje, widać, czego, a **Dokończ** pyta tylko o to.
 
 :: Nadaje w radiu: tak
 
@@ -521,7 +525,15 @@ Włączone regiony są przekazywane dalej. „Usuń” kasuje region z przekaźn
 - **Sprawdź zegar:** pyta o czas i pokazuje różnicę.
 - **Ustaw zegar:** działa, gdy przekaźnik się spóźnia.
 - **Napraw zegar:** gdy spieszy. Zeruje zegar, uruchamia przekaźnik ponownie i ustawia czas. Przez około minutę nie działa.
-- **Pilnuj zegara:** czat sam ustawi zegar spóźniony o ponad 2 minuty, najwyżej raz na dobę.
+- **Pilnuj zegara:** czat sam ustawi zegar spóźniony o ponad 2 minuty, najwyżej raz na dobę. Po restarcie albo zaniku prądu zegar przekaźnika zwykle cofa się o lata, wtedy czat ustawia go od razu, najwyżej 6 razy na dobę.
+
+### Pilnowanie
+
+**Pilnuj przekaźnika:** czat co kilka godzin pyta, czy przekaźnik działa. Gdy słyszał go niedawno, nie pyta. Po trzech pytaniach bez odpowiedzi, zadanych co 10 minut, powiadamia telefony administratorów. Powie też, gdy przekaźnik wróci.
+
+**Sprawdzaj co** ustawia, jak często, od 1 do 24 godzin. Cudze przekaźniki możesz pilnować w **Baza i mapa**. Tam czat tylko słucha, więc dowiesz się później.
+
+:: Nadaje w radiu: tak
 
 ### Wyślij advert i Advert do sąsiadów
 
