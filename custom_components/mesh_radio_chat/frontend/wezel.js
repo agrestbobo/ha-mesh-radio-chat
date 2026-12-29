@@ -537,6 +537,7 @@ class Relays extends Page {
       this._merge(relay.node, rows.map(({ result: _result, ...row }) => row));
       if (result?.state === "other") this._problem = `${t("setOther")}: ${result.got} (${t("setWanted")} ${result.want}).`;
       else if (result?.state === "unchecked") this._problem = t("setUnchecked");
+      else if (action === "read" && rows.find((row) => row.key === relay.key)?.parts?.v[data.name]?.missing.length) this._done = "";
       else this._done = `${t(result ? "setSame" : action === "reboot" ? "rebooting" : action === "clock_repair" ? "zgRepaired" : "doneOk")} ✓`;
     } catch (err) {
       this._problem = err?.code === "refused" ? `${t("e_refused")} ${err.message || ""}` : W.problem(err);
