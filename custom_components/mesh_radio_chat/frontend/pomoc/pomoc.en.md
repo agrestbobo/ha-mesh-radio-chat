@@ -24,7 +24,7 @@ The oldest supported Home Assistant is 2025.8.
 
 ## Updating {admin}
 
-Install the new version and restart Home Assistant. History, accounts, settings and bot rules are kept. Open pages refresh themselves; someone who is typing sees a bar with a “Refresh” button.
+Install the new version and restart Home Assistant. History, accounts, settings and bot rules are kept. Open pages show a bar saying “A new version of the integration is ready.” Click **Refresh** on it.
 
 Before each new version the chat keeps a copy of its settings. Restore it in [Settings → Integration](#settings).
 

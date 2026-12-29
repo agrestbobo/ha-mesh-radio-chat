@@ -128,7 +128,7 @@ Zakres i kolejność prac: [docs/zakres.md](docs/zakres.md).
 1. **Ustawienia → Urządzenia oraz usługi → Dodaj integrację → Mesh Radio Chat + Bot** i wybierz węzeł.
 2. W menu bocznym otwórz **Czat radiowy**, a w nim **Ustawienia → Konta**, wybierz konto domownika i zaznacz mu kanały.
 
-**Aktualizacja:** po nowej wersji uruchom ponownie Home Assistanta. Otwarte strony odświeżą się same. Gdy ktoś coś pisze albo jest w ustawieniach, zobaczy pasek z przyciskiem „Odśwież”.
+**Aktualizacja:** po nowej wersji uruchom ponownie Home Assistanta. Na otwartych stronach, także na tabletach, pojawi się pasek „Jest nowa wersja integracji” z przyciskiem **Odśwież**. Nic nie odświeża się samo.
 
 Integracja niczego nie nadaje sama, dopóki nie włączysz bota. Wiadomość, advert, polecenie do przekaźnika i próba zasięgu wychodzą dopiero po kliknięciu. Niepotwierdzoną wiadomość prywatną czat ponawia najwyżej dwa razy (można to wyłączyć).
 

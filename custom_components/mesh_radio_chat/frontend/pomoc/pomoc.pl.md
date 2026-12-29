@@ -24,7 +24,7 @@ Najstarszy obsługiwany Home Assistant to 2025.8.
 
 ## Aktualizacja {admin}
 
-Zainstaluj nową wersję i uruchom ponownie Home Assistanta. Historia, konta, ustawienia i reguły bota zostają. Otwarte strony odświeżą się same, a jeśli ktoś akurat pisze, zobaczy pasek z przyciskiem „Odśwież”.
+Zainstaluj nową wersję i uruchom ponownie Home Assistanta. Historia, konta, ustawienia i reguły bota zostają. Na otwartych stronach pojawi się pasek „Jest nowa wersja integracji”. Kliknij na nim **Odśwież**.
 
 Przed każdą nową wersją czat zachowuje kopię ustawień. Przywrócisz ją w [Ustawienia → Integracja](#settings).
 
