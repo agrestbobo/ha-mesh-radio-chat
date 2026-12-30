@@ -46,7 +46,7 @@ from .zegar import Clocks
 _LOGGER = logging.getLogger(__name__)
 _SAVE_DELAY = 30
 _PAGE = 50
-_CHANGES = ("x", "c", "st", "p", "r", "km")  # co może się zmienić w pokazanej wiadomości
+_CHANGES = ("x", "c", "st", "z", "p", "r", "km")  # co może się zmienić w pokazanej wiadomości
 _SEARCH = 60
 
 
@@ -122,6 +122,7 @@ class Chat:
         self._followed: set[str] = set()  # czujniki stanu węzłów
         self._unfollow: CALLBACK_TYPE | None = None
         self._links: dict[str, bool] = {}  # stan węzłów, który widzą strony
+        self._told: dict[str, str] = {}  # encja aktualizacji: wersja, o której już było powiadomienie
         self._stopped = False
 
     # ---- węzły ----
@@ -231,6 +232,7 @@ class Chat:
             station.traffic.load((traffic.get("nodes") or {}).get(tag) or {})
         self.clocks.load(traffic.get("clocks") or {})
         self.guard.rows = traffic.get("guard") or {}
+        self._told = traffic.get("firmware") or {}
         config = await self._config.async_load() or {}
         await self.copies.async_start(_without_history(config))
         self.settings = logic.load_settings(config.get("settings", {}))
@@ -335,10 +337,13 @@ class Chat:
         elif msg.get("h") and time.time() - station.linked < _BACKLOG:
             msg["off"] = 1  # węzeł oddaje to, co odebrał bez Home Assistanta, a trasy nie przechowuje
         self._stamp(station, conv, msg)
+        if not direct and self._echo(conv, msg):
+            return
         if not direct and self._again(station, conv, msg):
             return
         if not (direct and self._repeated(conv, msg)):
-            self._add(conv, msg, station.tag)
+            # O sterowaniu domem mówi osobne powiadomienie, więc zwykłe byłoby drugim o tym samym
+            self._add(conv, msg, station.tag, self.bot.controls(conv, msg))
         heard = data.get("rx_log_data") or []
         sent = heard[0].get("timestamp") if heard and isinstance(heard[0], dict) else None
         self.bot.async_message(station, conv, msg, bool(heard), sent)
@@ -366,13 +371,18 @@ class Chat:
                 self.async_changed(conv, msg)
 
     def _stamp(self, station: Station, conv: str, msg: dict[str, Any]) -> bool:
-        """Godzina nadania wiadomości, którą węzeł przechował, gdy Home Assistant nie działał."""
+        """Godzina nadania zaległej wiadomości, a przy odebranej od razu: o ile myli się zegar nadawcy."""
         now = time.time()
-        if "st" in msg or now - station.linked >= _BACKLOG:
+        if "st" in msg or "z" in msg:
             return False
         name = logic.channel_name(conv)
         place = msg.get("k") if name is None else station.node.channels.get(name)
         sent = station.overheard.sent(place, msg["m"])
+        if now - station.linked >= _BACKLOG:
+            if (off := logic.clock_off(sent, msg.get("t", now), now)) is None:
+                return False
+            msg["z"] = off
+            return True
         # Zegar nadawcy bywa zły. Zaległa wiadomość musi być z czasu przerwy
         if sent is None or not (self.watch.data["alive"] or now) - _TICK <= sent <= now - _BACKLOG:
             return False
@@ -389,6 +399,32 @@ class Chat:
         old["c"] = [*old.get("c", []), copy][-50:]
         self.async_changed(conv, old)
         return True
+
+    def _echo(self, conv: str, msg: dict[str, Any]) -> bool:
+        """Czy to wiadomość, którą właśnie nadaje inny nasz węzeł, a potwierdzenie jeszcze nie przyszło."""
+        return any(
+            item.pending and item.pending["conv"] == conv and item.pending["text"] == msg["m"]
+            for item in self.stations.values()
+            if item.node.node_name == msg["s"]
+        )
+
+    @callback
+    def _unheard(self, conv: str, msg: dict[str, Any]) -> None:
+        """Drugi węzeł usłyszał naszą wiadomość, zanim pierwszy ją potwierdził. Zostaje jedna."""
+        now = time.time()
+        for old in self._messages.get(conv, [])[-10:]:
+            if not old.get("o") and old["s"] == msg["s"] and old["m"] == msg["m"] and now - old["t"] < _LATE:
+                self._messages[conv].remove(old)
+                self._send_all({"type": "delete", "ids": [old["i"]]})
+
+    def sent_lately(self, text: str) -> bool:
+        """Czy taką treść nadał przed chwilą sam czat albo bot."""
+        now = time.time()
+        return any(
+            msg.get("o") and msg["m"] == text and now - msg["t"] < 3 * _LATE
+            for messages in self._messages.values()
+            for msg in messages[-20:]
+        )
 
     def _again(self, station: Station, conv: str, msg: dict[str, Any]) -> bool:
         """Czy tę wiadomość podał już inny nasz węzeł."""
@@ -431,6 +467,8 @@ class Chat:
             pending["done"].set_result(None)
         else:
             msg |= self._author_by_signature(text)
+        if len(self.stations) > 1 and not direct:
+            self._unheard(conv, msg)
         self._add(conv, msg, station.tag)
 
     @callback
@@ -529,9 +567,14 @@ class Chat:
         station.traffic.add(data, time.time(), (station.node.own or {}).get("radio"))
         if place := channel_of(data):
             self._late_route(station, place[0])
-        # Przy prywatnych godzina nadania bywa znana chwilę po samej wiadomości
-        if str(data.get("event_type")).endswith("CONTACT_MSG_RECV") and isinstance(data.get("payload"), dict):
-            conv = logic.direct_id(str(data["payload"].get("pubkey_prefix") or ""))
+        # Godzina nadania bywa znana chwilę po samej wiadomości
+        kind, payload = str(data.get("event_type")), data.get("payload")
+        if kind.endswith(("CONTACT_MSG_RECV", "CHANNEL_MSG_RECV")) and isinstance(payload, dict):
+            if kind.endswith("CONTACT_MSG_RECV"):
+                conv = logic.direct_id(str(payload.get("pubkey_prefix") or ""))
+            else:
+                channels = station.node.channels.items()
+                conv = logic.channel_id(next((name for name, idx in channels if idx == payload.get("channel_idx")), ""))
             for msg in self._messages.get(conv, [])[-10:]:
                 if not msg.get("o") and self._stamp(station, conv, msg):
                     self.async_changed(conv, msg)
@@ -629,9 +672,48 @@ class Chat:
         for name, last in await self.guard.async_tick(time.time()):
             if self._notifier:
                 await self._notifier.async_guard(name, last)
+        await self._async_firmware()
         for name, off in await self.clocks.async_tick(time.time()):
             if self._notifier:
                 await self._notifier.async_clock(name, off)
+
+    async def _async_firmware(self) -> None:
+        """Jedno powiadomienie na wersję, dla wszystkich własnych urządzeń naraz."""
+        found: dict[str, list[str]] = {}
+        for station in self.stations.values():
+            devices = [("", station.node.node_name), *((row["key"], row["name"]) for row in station.manager.relays())]
+            for key, name in devices:
+                item = station.node.firmware(key)
+                if item and item["fresh"] and self._told.get(item["entity"]) != item["new"]:
+                    self._told[item["entity"]] = item["new"]
+                    found.setdefault(item["new"], []).append(name)
+        if self._notifier:
+            for version, names in found.items():
+                await self._notifier.async_firmware(version, list(dict.fromkeys(names)))
+        if found:
+            self.async_reset()
+
+    async def async_skip_firmware(self, station: Station, key: str) -> None:
+        """Pomiń tę wersję, tak samo jak przyciskiem w Home Assistancie."""
+        if (item := station.node.firmware(key)) is None or not item["fresh"]:
+            return
+        try:
+            await self.hass.services.async_call("update", "skip", {"entity_id": item["entity"]}, blocking=True)
+        except HomeAssistantError as err:
+            raise NetworkError("failed", str(err)) from err
+
+    @callback
+    def async_relay_news(self, station: Station, key: str, kind: str, value: float) -> None:
+        """Coś się stało z własnym przekaźnikiem."""
+        if self._notifier and key in self.settings["guard"] and logic.relay_news(self.settings, key)[kind]:
+            name = next((row["name"] for row in station.manager.relays() if row["key"] == key), key)
+            self.hass.async_create_task(self._notifier.async_relay(name, kind, value))
+
+    @callback
+    def async_control(self, sender: str, what: str, result: str) -> None:
+        """Ktoś sterował domem przez radio, a bez result: podaje złe kody."""
+        if self._notifier:
+            self.hass.async_create_task(self._notifier.async_control(sender, what, result))
 
     @callback
     def async_download_relays(self) -> None:
@@ -667,7 +749,7 @@ class Chat:
         return None
 
     @callback
-    def _add(self, conv: str, msg: dict[str, Any], tag: str) -> dict[str, Any]:
+    def _add(self, conv: str, msg: dict[str, Any], tag: str, control: bool = False) -> dict[str, Any]:
         msg = {"i": uuid.uuid4().hex[:12], "t": round(time.time(), 3), "w": tag, **msg}
         new = conv not in self._messages
         messages = self._messages.setdefault(conv, [])
@@ -680,7 +762,7 @@ class Chat:
             self._send(conv, {"type": "message", "conv": conv, "msg": self._shown(msg)})
         self._record(conv, msg)
         if self._notifier:
-            self.hass.async_create_task(self._notifier.async_message(conv, self.name_of(conv), msg))
+            self.hass.async_create_task(self._notifier.async_message(conv, self.name_of(conv), msg, control))
         return msg
 
     def _record(self, conv: str, msg: dict[str, Any]) -> None:
@@ -736,12 +818,17 @@ class Chat:
 
     def _traffic_data(self) -> dict[str, Any]:
         nodes = {tag: item.traffic.data() for tag, item in self.stations.items()}
-        return {"nodes": nodes, "clocks": self.clocks.data(), "guard": self.guard.rows}
+        return {"nodes": nodes, "clocks": self.clocks.data(), "guard": self.guard.rows, "firmware": self._told}
 
     def relays(self, station: Station) -> list[dict[str, Any]]:
         """Przekaźniki jednego węzła razem z ich zegarami."""
         return [
-            {**row, "clock": self.clocks.shown(station, row["key"]), "guard": self.guard.shown(row["key"])}
+            {
+                **row,
+                "way": None if row["way"] is None else [self.book.name_of(code) for code in row["way"]],
+                "clock": self.clocks.shown(station, row["key"]),
+                "guard": self.guard.shown(row["key"]),
+            }
             for row in station.manager.relays()
         ]
 
@@ -800,7 +887,7 @@ class Chat:
 
     def prefs(self, user: User) -> dict[str, Any]:
         """Ustawienia „Mój czat” jednego konta."""
-        return {**logic.DEFAULT_PREFS, **self._user(user)["prefs"]}
+        return logic.full_prefs(self._user(user)["prefs"])
 
     def _since(self, user: User, conv: str) -> float:
         data = self._user(user)
@@ -869,7 +956,20 @@ class Chat:
             state["settings"] = self.settings
             due = [station.manager.backup_due() for station in self.stations.values()]
             state["backup"] = {part: any(row[part] for row in due) for part in ("node", "relays")}
+            state["firmware"] = {
+                "node": any((item.node.firmware() or {}).get("fresh") for item in self.stations.values()),
+                "relays": any(
+                    (item.node.firmware(key) or {}).get("fresh")
+                    for item in self.stations.values()
+                    for key in item.manager.tracked()
+                ),
+            }
         return state
+
+    def _unread(self, user: User, conv: str) -> int:
+        prefs = self.prefs(user)
+        messages = [msg for msg in self._messages.get(conv, []) if not logic.is_hidden(prefs, conv, msg)]
+        return logic.unread(messages, user.id, self._since(user, conv))
 
     def _conv(self, user: User, conv: str) -> dict[str, Any]:
         prefs = self.prefs(user)
@@ -902,8 +1002,10 @@ class Chat:
         }
 
     @callback
-    def async_messages(self, user: User, conv: str, before: str | None, until: str | None = None) -> dict[str, Any]:
-        """Jedna strona rozmowy, od najnowszych. until = aż do tej wiadomości, z kilkoma wcześniejszymi."""
+    def async_messages(
+        self, user: User, conv: str, before: str | None, until: str | None = None, since: float | None = None
+    ) -> dict[str, Any]:
+        """Jedna strona rozmowy, od najnowszych. until i since: aż do tej wiadomości albo chwili."""
         messages = self._messages.get(conv, []) if self.allowed(user, conv) else []
         end = len(messages)
         if before:
@@ -911,6 +1013,8 @@ class Chat:
         start = max(0, end - _PAGE)
         if until:
             start = max(0, min(start, next((i for i, msg in enumerate(messages) if msg["i"] == until), end) - 5))
+        if since is not None:
+            start = max(0, min(start, next((i for i, msg in enumerate(messages) if msg["t"] > since), end) - 5))
         page = [self._shown(msg) for msg in messages[start:end]]
         return {"messages": page, "more": start > 0}
 
@@ -946,19 +1050,24 @@ class Chat:
         newest = sorted(found, key=lambda item: -item["msg"]["t"])[:_SEARCH]
         return [{"conv": item["conv"], "msg": self._shown(item["msg"])} for item in newest]
 
-    async def async_read(self, user: User, conv: str | None) -> None:
-        """Oznacz jedną albo wszystkie rozmowy jako przeczytane."""
-        now, data = time.time(), self._user(user)
+    async def async_read(self, user: User, conv: str | None, until: float | None = None) -> None:
+        """Oznacz jedną albo wszystkie rozmowy jako przeczytane. until = tylko do tej chwili."""
+        now, data, left = time.time(), self._user(user), 0
         if conv is None:
             data["since"], data["read"] = now, {}
         else:
-            data["read"][conv] = now
-        await self._save_config()
+            # Drugie urządzenie mogło przeczytać już dalej
+            now = data["read"][conv] = max(self._since(user, conv), min(now, until or now))
+            left = self._unread(user, conv)
+        if until is None:
+            await self._save_config()
+        else:
+            self._config.async_delay_save(self._config_data, _SAVE_DELAY)  # przy przewijaniu to wiele razy na minutę
         if conv is None:
             self.async_reset(user.id)
         else:
-            self._send_user(user.id, {"type": "read", "conv": conv, "since": now})
-        if self._notifier:
+            self._send_user(user.id, {"type": "read", "conv": conv, "since": now, "unread": left})
+        if self._notifier and not left:
             await self._notifier.async_clear(user.id, conv)
 
     @callback

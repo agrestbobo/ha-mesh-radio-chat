@@ -158,9 +158,17 @@ def _subscribe(hass: HomeAssistant, connection: websocket_api.ActiveConnection, 
     )
 
 
-@_command("messages", {vol.Required("conv"): _CONV, vol.Optional("before"): _ID, vol.Optional("until"): _ID})
+@_command(
+    "messages",
+    {
+        vol.Required("conv"): _CONV,
+        vol.Optional("before"): _ID,
+        vol.Optional("until"): _ID,
+        vol.Optional("since"): vol.Coerce(float),
+    },
+)
 async def _messages(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
-    return chat.async_messages(connection.user, msg["conv"], msg.get("before"), msg.get("until"))
+    return chat.async_messages(connection.user, msg["conv"], msg.get("before"), msg.get("until"), msg.get("since"))
 
 
 @_command(
@@ -189,11 +197,11 @@ async def _send(chat: Chat, connection: websocket_api.ActiveConnection, msg: dic
     await chat.async_send(connection.user, msg["conv"], msg["text"], msg.get("again"), msg.get("node"))
 
 
-@_command("read", {vol.Optional("conv"): _CONV})
+@_command("read", {vol.Optional("conv"): _CONV, vol.Optional("until"): vol.Coerce(float)})
 async def _read(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
     if "conv" in msg and not chat.allowed(connection.user, msg["conv"]):
         raise NetworkError("not_allowed")
-    await chat.async_read(connection.user, msg.get("conv"))
+    await chat.async_read(connection.user, msg.get("conv"), msg.get("until"))
 
 
 @_command("prefs", {vol.Required("prefs"): dict})
@@ -242,7 +250,9 @@ async def _forget(chat: Chat, connection: websocket_api.ActiveConnection, msg: d
 @_command(
     "node",
     {
-        vol.Required("action"): vol.In(("advert", "reboot", "add_channel", "remove_channel", "add_contact")),
+        vol.Required("action"): vol.In(
+            ("advert", "reboot", "add_channel", "remove_channel", "add_contact", "skip_firmware")
+        ),
         vol.Optional("name"): vol.All(str, vol.Length(max=40)),
         # Bez sprawdzania tutaj: opis błędu z wartością trafiłby do dziennika
         vol.Optional("secret"): object,
@@ -264,6 +274,8 @@ async def _node(chat: Chat, connection: websocket_api.ActiveConnection, msg: dic
         await node.async_add_channel(*new_channel(msg["name"], msg.get("secret")))
     elif action == "remove_channel" and "name" in msg:
         await chat.async_remove_channel(chat.station(msg.get("node")), msg["name"], msg["history"])
+    elif action == "skip_firmware":
+        await chat.async_skip_firmware(chat.station(msg.get("node")), "")
     elif action == "add_contact" and "key" in msg:
         await node.async_add_contact(msg["key"])
     else:
@@ -273,7 +285,8 @@ async def _node(chat: Chat, connection: websocket_api.ActiveConnection, msg: dic
 
 @_command("node_info", _NODE, admin=True)
 async def _node_info(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
-    return await chat.station(msg.get("node")).manager.async_info()
+    station = chat.station(msg.get("node"))
+    return {**await station.manager.async_info(), "firmware": station.node.firmware()}
 
 
 @_command(
@@ -285,7 +298,7 @@ async def _node_set(chat: Chat, connection: websocket_api.ActiveConnection, msg:
     manager = chat.station(msg.get("node")).manager
     await manager.async_set(msg["name"], msg.get("value"))
     try:
-        return await manager.async_info()
+        return {**await manager.async_info(), "firmware": chat.station(msg.get("node")).node.firmware()}
     finally:
         chat.async_reset()  # już z nowymi ustawieniami, bo od nich zależy, czy kopia jest aktualna
 
@@ -364,7 +377,18 @@ async def _relays(chat: Chat, connection: websocket_api.ActiveConnection, msg: d
     {
         vol.Required("key"): _KEY,
         vol.Required("action"): vol.In(
-            ("status", "neighbours", "read", "set", "region", "login", *CLOCK, *RELAY_ACTIONS)
+            (
+                "status",
+                "neighbours",
+                "read",
+                "set",
+                "region",
+                "login",
+                "forget_way",
+                "skip_firmware",
+                *CLOCK,
+                *RELAY_ACTIONS,
+            )
         ),
         vol.Optional("name"): vol.All(str, vol.Length(max=40)),
         vol.Optional("value"): vol.Any(str, int, float),
@@ -390,6 +414,11 @@ async def _relay(chat: Chat, connection: websocket_api.ActiveConnection, msg: di
         await nodes.async_relay_region(key, msg.get("name", ""), str(msg.get("value", "")))
     elif action == "login":
         await nodes.async_relay_login(key)
+    elif action == "forget_way":
+        await nodes.async_relay_forget_way(key)
+    elif action == "skip_firmware":
+        await chat.async_skip_firmware(station, key)
+        chat.async_reset()
     elif action == "clock_ask":
         await chat.clocks.async_home(time.time(), True)
         await chat.clocks.async_ask(station, key)
@@ -400,6 +429,7 @@ async def _relay(chat: Chat, connection: websocket_api.ActiveConnection, msg: di
     else:
         await nodes.async_relay_do(key, action)
         if action == "reboot":
+            chat.guard.restarted(key)
             chat.clocks.async_boot(station, key, time.time())
             chat.clocks.async_follow(station, key, wait=True)
     return chat.relays(station)

@@ -19,6 +19,7 @@ from typing import TYPE_CHECKING, Any
 
 from homeassistant.core import callback
 
+from .logic import relay_news
 from .meshcore import NetworkError
 
 if TYPE_CHECKING:
@@ -274,6 +275,7 @@ class Clocks:
             row = self._row(key)
             await station.manager.async_relay_text(key, "clkreboot", answer=False)
             row["boot"] = time.time()
+            self._chat.guard.restarted(key)
             # Gdyby dalej się nie udało, wiadomo już, że się spóźnia, a nie spieszy
             row |= {"did": time.time(), "off": round(_RESET - time.time()), "at": time.time(), "why": "clock_reset"}
             for number, wait in enumerate(_BOOT, 1):
@@ -300,7 +302,10 @@ class Clocks:
             if not station.node.online or self._lock.locked():
                 continue
             for relay in station.manager.relays():
-                if relay["key"] in chosen and (off := await self._watch(station, relay["key"], now, state)):
+                key = relay["key"]
+                if key not in chosen or not (off := await self._watch(station, key, now, state)):
+                    continue
+                if relay_news(self._chat.settings, key)["clock"]:
                     news.append((relay["name"], off))
         return news
 
@@ -320,6 +325,7 @@ class Clocks:
             return None
         if abs(found[0]) <= LIMIT:
             row.pop("told", None)
+            row.pop("told_late", None)
             row["why"] = ""
             return None
         if found[0] > 0:
@@ -327,6 +333,7 @@ class Clocks:
             return None if told else found[0]
         # Ręczne ustawienie nie zajmuje miejsca w limicie. Częste restarty to kłopot z zasilaniem, stąd granica
         row["autos"] = [moment for moment in row.get("autos", []) if now - moment < DAY]
+        late = True  # limit prób wyczerpany, a zegar dalej zły
         if len(row["autos"]) < _AUTO[since_reset(now + found[0]) is not None]:
             row["autos"].append(now)
             try:
@@ -334,4 +341,11 @@ class Clocks:
             except NetworkError as err:
                 row["why"] = err.code
                 _LOGGER.debug("Zegar przekaźnika %s: %s", key, err)
-        return None
+                # O ciszy przekaźnika mówi pilnowanie, a nie zegar
+                late = err.code != "no_reply"
+            else:
+                return None
+        if not late or row.get("told_late"):
+            return None
+        row["told_late"] = True
+        return found[0]

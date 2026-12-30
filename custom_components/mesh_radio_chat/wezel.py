@@ -23,6 +23,7 @@ from . import odleglosc
 from .const import DOMAIN, NETWORK_MESHCORE, REPEATER
 from .kopia import Backups
 from .meshcore import PUBLIC, MeshCore, NetworkError
+from .trasa import codes_of
 
 _LOGGER = logging.getLogger(__name__)
 REPLY_TIMEOUT = 25  # sekundy, przez kilka przekaźników odpowiedź idzie długo
@@ -168,6 +169,7 @@ class Nodes:
         self._store: Store[dict[str, Any]] = Store(hass, 1, f"{DOMAIN}.nodes.{node.tag}", private=True)
         self._saved: dict[str, dict[str, Any]] = {}
         self.backups = Backups(node)
+        self.mute: dict[str, float] = {}  # przekaźnik: od kiedy nie odpowiada na pytania
         self._lock = asyncio.Lock()
         self._pending: tuple[str, asyncio.Future[str], Callable[[str], bool]] | None = None
 
@@ -291,6 +293,7 @@ class Nodes:
                     "hops": hops if isinstance(hops := item.get("out_path_len"), int) and hops >= 0 else None,
                     "own": any(key.startswith(prefix) for prefix in own),
                     "added": bool(item.get("added_to_node")),
+                    "first": self._node.first.get(key) or None,
                     "place": (spot := odleglosc.place(item)),
                     "km": round(odleglosc.km(spot, me), 1) if spot and me else None,
                 }
@@ -343,15 +346,44 @@ class Nodes:
                     "hops": hops if isinstance(hops, int) and hops >= 0 else None,
                     **self._saved.get(key, {}),
                     "copy": self.backups.key_shown(key),
+                    "mute": self.mute.get(key),
+                    "way": codes_of(contact, "out_path_hash_mode", 1) if contact else None,
+                    "firmware": self._node.firmware(key),
                 }
             )
         return sorted(rows, key=lambda row: row["name"].lower())
+
+    def status(self, key: str) -> dict[str, Any]:
+        """Ostatnio odczytany stan przekaźnika."""
+        return (self._saved.get(key, {}).get("status") or {}).get("v") or {}
+
+    def has_way(self, key: str) -> bool:
+        """Czy węzeł ma zapamiętaną drogę do przekaźnika."""
+        hops = (self._node.contact(key) or {}).get("out_path_len")
+        return isinstance(hops, int) and hops >= 0
 
     def started(self, key: str) -> float | None:
         """Kiedy przekaźnik ruszył, według ostatniego odczytu stanu."""
         status = self._saved.get(key, {}).get("status")
         uptime = status["v"].get("uptime") if status else None
         return status["t"] - uptime if uptime is not None else None
+
+    def _silent(self, key: str) -> None:
+        self.mute.setdefault(key, time.time())
+
+    async def async_relay_forget_way(self, key: str) -> None:
+        """Skasuj drogę zapamiętaną w węźle. Nic nie nadaje."""
+        self._check(key)
+        await self._node.async_forget_route(key)
+
+    async def async_relay_ask(self, key: str, name: str) -> str | None:
+        """Jedno ustawienie dla pilnowania."""
+        self._check(key)
+        value = read_answer(await self._ask_sure(key, f"get {name}", lambda text: fits_setting(name, text)))
+        if value is not None:
+            values = self._saved.get(key, {}).get("settings", {}).get("v", {})
+            self._keep(key, "settings", {**values, name: value})
+        return value
 
     def _keep(self, key: str, part: str, value: Any) -> None:
         self._saved.setdefault(key, {})[part] = {"t": time.time(), "v": value}
@@ -362,6 +394,7 @@ class Nodes:
         """Odpowiedź przekaźnika na polecenie. True = to nie jest wiadomość do czatu."""
         if self._pending and key and (self._pending[0].startswith(key) or key.startswith(self._pending[0])):
             # Spóźniona odpowiedź na poprzednie polecenie nie może udawać tej właściwej
+            self.mute.pop(self._pending[0], None)
             if not self._pending[1].done() and self._pending[2](text):
                 self._pending[1].set_result(text)
             return True
@@ -384,6 +417,7 @@ class Nodes:
                 async with asyncio.timeout(min(REPLY_NEAR, REPLY_TIMEOUT) if near else REPLY_TIMEOUT):
                     return await done
             except TimeoutError as err:
+                self._silent(key)
                 raise NetworkError("no_reply") from err
             finally:
                 self._pending = None
@@ -416,8 +450,11 @@ class Nodes:
                     answer = await self._node.async_command(f"req_status_sync {key}")
                 break
             except NetworkError as err:
+                if err.code == "no_reply":
+                    self._silent(key)
                 if err.code != "no_reply" or number == tries:
                     raise
+        self.mute.pop(key, None)
         self._keep(key, "status", {name: answer[name] for name in STATUS if isinstance(answer.get(name), int | float)})
 
     async def async_relay_neighbours(self, key: str) -> None:

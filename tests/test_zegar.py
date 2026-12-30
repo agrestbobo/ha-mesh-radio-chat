@@ -57,7 +57,8 @@ class ClockTest(unittest.IsolatedAsyncioTestCase):
             manager=self.radio, node=types.SimpleNamespace(online=True), traffic=types.SimpleNamespace(nodes={})
         )
         self.chat = types.SimpleNamespace(
-            settings={"clock_relays": [KEY], "time_server": ""},
+            settings={"clock_relays": [KEY], "time_server": "", "relay_news": {}},
+            guard=types.SimpleNamespace(restarted=lambda _key: None),
             hass=types.SimpleNamespace(
                 config=types.SimpleNamespace(country="PL"),
                 async_create_background_task=lambda task, _name: asyncio.ensure_future(task),

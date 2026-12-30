@@ -70,6 +70,7 @@ class MeshCore:
         self.silent = False  # nie odpowiada, choć integracja MeshCore widzi go jako połączony
         self._sign = time.monotonic()  # ostatni znak życia
         self._missed = 0
+        self.first: dict[str, float] = {}  # od kiedy czat widzi osobę, 0 = była już przy starcie
         self._answers = False  # czy umie odpowiedzieć na pytanie kontrolne
         self._unsubs: list[CALLBACK_TYPE] = []
 
@@ -211,6 +212,9 @@ class MeshCore:
         }
         if contacts:
             self.contacts = contacts
+            people = [key for key, item in contacts.items() if item.get("type") == _PERSON]
+            fresh = time.time() if self.first else 0
+            self.first |= {key: fresh for key in people if key not in self.first}
             self.relays = {
                 key: str(item.get("adv_name") or key[:6])
                 for key, item in contacts.items()
@@ -259,6 +263,32 @@ class MeshCore:
     async def async_forget_route(self, key: str) -> None:
         """Skasuj zapisaną trasę. Węzeł wyśle wtedy wszystkimi drogami i zapamięta nową."""
         await self.async_command(f"reset_path {key}")
+        # Integracja MeshCore pokazuje starą trasę, dopóki nie wczyta kontaktów z węzła
+        if (item := self.contact(key)) is not None:
+            item |= {"out_path_len": -1, "out_path": "", "out_path_hash_mode": -1}
+
+    @callback
+    def firmware(self, key: str = "") -> dict[str, Any] | None:
+        """Wersja działająca i najnowsza, z encji aktualizacji integracji MeshCore. key = przekaźnik."""
+        want = f"{self.entry_id}_repeater_{key}" if key else f"{self.entry_id}_firmware_update"
+        for entity in er.async_entries_for_config_entry(er.async_get(self._hass), self.entry_id):
+            if entity.domain != "update" or not entity.unique_id.endswith("_firmware_update"):
+                continue
+            if not (entity.unique_id.startswith(want) if key else entity.unique_id == want):
+                continue
+            if (state := self._hass.states.get(entity.entity_id)) is None:
+                return None
+            own, new = state.attributes.get("installed_version"), state.attributes.get("latest_version")
+            if not own or not new:
+                return None
+            return {
+                "entity": entity.entity_id,
+                "own": str(own),
+                "new": str(new),
+                "fresh": state.state == "on",  # pominięta wersja daje „off”
+                "url": str(state.attributes.get("release_url") or ""),
+            }
+        return None
 
     async def _send(self, service: str, data: dict[str, Any], context: Context) -> None:
         if not self._hass.services.has_service(NETWORK_MESHCORE, service):

@@ -24,6 +24,7 @@ if TYPE_CHECKING:
 _LOGGER = logging.getLogger(__name__)
 _ACTION = "MESH_RADIO_CHAT_"
 _KEEP = 200
+_DAY = (7, 22)  # godziny, w których drobne sprawy przekaźnika mają dźwięk
 _TEXTS = {
     "pl": {
         "title": "Czat radiowy",
@@ -55,6 +56,22 @@ _TEXTS = {
         "clock_text": "{} spieszy o {}. Czat nie może go cofnąć sam. Naciśnij „Napraw zegar” przy przekaźniku.",
         "clock_home": "Zegar Home Assistanta się nie zgadza",
         "clock_home_text": "Różni się od wzorca o {}. Do poprawienia czat nie ustawia zegarów przekaźników.",
+        "clock_late": "Zegar przekaźnika jest zły",
+        "clock_late_text": "{} spóźnia się o {}. Czat próbował go ustawić, ale się nie udało.",
+        "boot": "Przekaźnik uruchomił się ponownie",
+        "boot_text": "{}.",
+        "boot_more": "{}. To już {}. raz w ciągu doby, sprawdź zasilanie.",
+        "battery": "Słaba bateria przekaźnika",
+        "battery_text": "{}: {} V.",
+        "repeat": "Przekaźnik nie podaje dalej",
+        "repeat_text": "{} ma wyłączone przekazywanie wiadomości.",
+        "firmware": "Nowe firmware MeshCore {}",
+        "firmware_text": "Do aktualizacji: {}.",
+        "control": "Sterowanie przez radio",
+        "control_text": "{} → {}: {}",
+        "wrong": "Ktoś próbuje sterować",
+        "wrong_text": "{} złe kody w ciągu godziny od: {}",
+        "hush": "Ciche",
         "crowd_text": "{}: eter zajęty przez {}% czasu. Lepiej teraz nie wysyłać długich wiadomości.",
         "record_text": "{} km: {}, {}",
     },
@@ -88,6 +105,22 @@ _TEXTS = {
         "clock_text": "{} is ahead by {}. Press Repair the clock next to the repeater.",
         "clock_home": "The Home Assistant clock is wrong",
         "clock_home_text": "It differs from the time standard by {}. Repeater clocks are not set until then.",
+        "clock_late": "A repeater clock is wrong",
+        "clock_late_text": "{} is behind by {}. The chat tried to set it, but without success.",
+        "boot": "A repeater restarted",
+        "boot_text": "{}.",
+        "boot_more": "{}. Restarts in the last 24 hours: {}. Check its power supply.",
+        "battery": "A repeater battery is low",
+        "battery_text": "{}: {} V.",
+        "repeat": "A repeater is not forwarding",
+        "repeat_text": "{} has message forwarding switched off.",
+        "firmware": "New MeshCore firmware {}",
+        "firmware_text": "To update: {}.",
+        "control": "Control over radio",
+        "control_text": "{} → {}: {}",
+        "wrong": "Someone is trying to control your home",
+        "wrong_text": "{} wrong codes within an hour from: {}",
+        "hush": "Quiet",
         "crowd_text": "{}: the air is busy {}% of the time. Better not send long messages now.",
         "record_text": "{} km: {}, {}",
     },
@@ -149,13 +182,15 @@ class Notifier:
             _LOGGER.warning("Nie wysłano powiadomienia na %s: %s", phone, err)
 
     @METER.task
-    async def async_message(self, conv: str, name: str, msg: dict[str, Any]) -> None:
-        """Nowa cudza wiadomość albo wiadomość innego domownika."""
+    async def async_message(self, conv: str, name: str, msg: dict[str, Any], control: bool = False) -> None:
+        """Nowa cudza wiadomość albo wiadomość innego domownika. control = powie o niej async_control."""
         for user_id in list(self._chat.settings["accounts"]):
             if not (phone := self._phone(user_id)) or msg.get("u") == user_id:
                 continue
             user = await self._hass.auth.async_get_user(user_id)
             if user is None or not user.is_active or not self._chat.allowed(user, conv):
+                continue
+            if control and user.is_admin:
                 continue
             if logic.is_hidden(prefs := self._chat.prefs(user), conv, msg):
                 continue
@@ -255,20 +290,46 @@ class Notifier:
         await self._async_admins(text, f"watch_{name}", "watch", self._text("watch_back" if last is None else "guard"))
 
     async def async_clock(self, name: str, off: float) -> None:
-        """Przekaźnik spieszy, a bez nazwy: zegar Home Assistanta nie zgadza się ze wzorcem."""
+        """Przekaźnik spieszy albo nie dał się ustawić, a bez nazwy: zegar Home Assistanta nie zgadza się ze wzorcem."""
         size = abs(off)
         pl = self._hass.config.language == "pl"
         days = "dni" if pl else "days"
         span = f"{size:.0f} s" if size < 120 else f"{size / 60:.0f} min" if size < 7200 else f"{size / 3600:.0f} h"
         span = f"{size / 86400:.0f} {days}" if size >= 172800 else span
         if name:
+            word = "clock" if off > 0 else "clock_late"
             await self._async_admins(
-                self._text("clock_text").format(name, span), f"clock_{name}", "clock", self._text("clock")
+                self._text(f"{word}_text").format(name, span), f"clock_{name}", "clock", self._text(word), True
             )
         else:
             await self._async_admins(
                 self._text("clock_home_text").format(span), "clock_home", "clock", self._text("clock_home")
             )
+
+    async def async_relay(self, name: str, kind: str, value: float) -> None:
+        """Restart, słaba bateria albo wyłączone przekazywanie własnego przekaźnika."""
+        text = self._text(f"{kind}_text").format(name, self._number(value))
+        if kind == "boot" and value > 1:
+            text = self._text("boot_more").format(name, int(value))
+        await self._async_admins(text, f"{kind}_{name}", "watch", self._text(kind), True)
+
+    def _number(self, value: float) -> str:
+        text = f"{value:.2f}"
+        return text.replace(".", ",") if self._hass.config.language == "pl" else text
+
+    async def async_firmware(self, version: str, names: list[str]) -> None:
+        """Jest nowsze firmware dla własnych urządzeń."""
+        text = self._text("firmware_text").format(", ".join(names))
+        await self._async_admins(text, "firmware", "firmware", self._text("firmware").format(version), True)
+
+    async def async_control(self, sender: str, what: str, result: str) -> None:
+        """Ktoś sterował domem przez radio, a bez result: podał kilka złych kodów."""
+        if result:
+            text = self._text("control_text").format(sender, what, result)
+            await self._async_admins(text, uuid.uuid4().hex[:6], "control", self._text("control"))
+        else:
+            text = self._text("wrong_text").format(what, sender)
+            await self._async_admins(text, f"wrong_{sender}", "control", self._text("wrong"))
 
     async def async_crowd(self, name: str, level: int) -> None:
         """Eter jest zajęty dłużej niż chwilę."""
@@ -299,10 +360,18 @@ class Notifier:
         if tag not in self._offline:
             self._timers[tag] = async_call_later(self._hass, minutes * 60, check)
 
-    async def _async_admins(self, message: str, tag: str, kind: str = "offline", title: str | None = None) -> None:
+    async def _async_admins(
+        self, message: str, tag: str, kind: str = "offline", title: str | None = None, hush: bool = False
+    ) -> None:
+        """Powiadom administratorów. hush = w nocy bez dźwięku."""
+        extra: dict[str, Any] = {}
+        if hush and not _DAY[0] <= dt_util.now().hour < _DAY[1]:
+            extra = {"channel": self._text("hush"), "importance": "low", "push": {"sound": "none"}}
         for user_id in list(self._chat.settings["accounts"]):
             user = await self._hass.auth.async_get_user(user_id)
             if not user or not user.is_admin or not self._chat.prefs(user)["notify"].get(kind, True):
                 continue
             if phone := self._phone(user_id):
-                await self._notify(phone, message, title or self._text("title"), {"tag": f"mesh_radio_chat_node_{tag}"})
+                await self._notify(
+                    phone, message, title or self._text("title"), {"tag": f"mesh_radio_chat_node_{tag}", **extra}
+                )

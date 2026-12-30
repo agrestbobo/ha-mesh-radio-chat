@@ -24,7 +24,14 @@ LIMITS = {
     "day": (1, 300, 60),
     "length": (60, 160, 130),
 }
-DEFAULT_BOT: dict[str, Any] = {"on": False, "mode": "", "skip": ["bot", "bocik"], "keep": 200, "rules": []}
+DEFAULT_BOT: dict[str, Any] = {
+    "on": False,
+    "mode": "",
+    "skip": ["bot", "bocik"],
+    "keep": 200,
+    "notify": True,
+    "rules": [],
+}
 # Polskie i angielskie nazwy wstawek znaczą to samo
 INSERTS = {
     "nadawca": "sender",
@@ -237,6 +244,8 @@ def clean_bot(old: dict[str, Any], change: dict[str, Any]) -> dict[str, Any]:
     new = {**DEFAULT_BOT, **old}
     if isinstance(change.get("on"), bool):
         new["on"] = change["on"]
+    if isinstance(change.get("notify"), bool):
+        new["notify"] = change["notify"]
     if change.get("mode") in MODES:
         new["mode"] = change["mode"]
     if "skip" in change:

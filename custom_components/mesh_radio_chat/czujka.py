@@ -10,7 +10,7 @@ import math
 import time
 from typing import TYPE_CHECKING, Any
 
-from .logic import WATCH_HOURS
+from .logic import WATCH_HOURS, relay_news
 from .meshcore import NetworkError
 
 if TYPE_CHECKING:
@@ -18,6 +18,8 @@ if TYPE_CHECKING:
 
 _LOGGER = logging.getLogger(__name__)
 _TRIES = 3  # tyle pytań bez odpowiedzi, co 10 minut, zanim przyjdzie powiadomienie
+_SAME = 90  # sekund, o tyle może się różnić ta sama chwila startu z dwóch odczytów
+_RISE = 0.1  # wolta, o tyle musi się podnieść bateria, żeby ostrzec o niej jeszcze raz
 _AGAIN = 3600  # sekund, co tyle pyta przekaźnik, który zamilkł
 
 _GAP = 1800  # sekund. Po takiej przerwie w nasłuchu cisza liczy się od nowa
@@ -126,35 +128,68 @@ class Watch:
 
 
 class Guard:
-    """Własny przekaźnik: czat pyta go co kilka godzin i mówi, gdy przestał odpowiadać."""
+    """Własny przekaźnik: czat pyta go co kilka godzin i mówi, gdy coś jest nie tak."""
 
     def __init__(self, chat: Chat) -> None:
         """Przygotuj pamięć."""
         self._chat = chat
-        self.rows: dict[str, dict[str, Any]] = {}  # przekaźnik: at, fails, asked, quiet
+        # przekaźnik: at, fails, from (pierwsze pytanie bez odpowiedzi), asked, quiet, up (start), boots, low, repeat
+        self.rows: dict[str, dict[str, Any]] = {}
 
     def shown(self, key: str) -> dict[str, Any]:
-        """Do działu „Pilnowanie”."""
+        """Do działu „Pilnowanie i powiadomienia”."""
         row = self.rows.get(key, {})
         last = self._last(key)
         return {
             "hours": self._chat.settings["guard"].get(key),
             "last": last or None,
+            "heard": self._heard(key) or None,
             "quiet": bool(row.get("quiet")),
             "fails": row.get("fails", 0),
+            "from": row.get("from"),
+            "news": relay_news(self._chat.settings, key),
         }
+
+    def _heard(self, key: str) -> float:
+        """Ostatni advert. Baza zapisuje go rzadko, więc liczy się też to, co węzeł wie teraz."""
+        book = [row[1] for full, row in self._chat.book.heard.items() if full.startswith(key)]
+        nodes = [
+            min(time.time(), moment)  # zegar nadawcy bywa z przyszłości
+            for station in self._chat.stations.values()
+            for full, moment in station.node.seen.items()
+            if full.startswith(key)
+        ]
+        return max([*book, *nodes], default=0)
 
     def _last(self, key: str) -> float:
         """Kiedy ostatnio dał znak życia: odpowiedział albo ogłosił się w sieci."""
-        heard = max((row[1] for full, row in self._chat.book.heard.items() if full.startswith(key)), default=0)
-        return max(self.rows.get(key, {}).get("at", 0), heard)
+        return max(self.rows.get(key, {}).get("at", 0), self._heard(key))
+
+    def restarted(self, key: str) -> None:
+        """Restart na polecenie z czatu, więc bez powiadomienia."""
+        self.rows.setdefault(key, {})["up"] = time.time()
 
     def answered(self, station: Station, key: str) -> None:
         """Przyszedł stan przekaźnika. Z czasu działania widać też restart."""
-        self.rows.setdefault(key, {}).update(at=time.time(), fails=0)
+        row = self.rows.setdefault(key, {})
+        row.update(at=time.time(), fails=0)
+        row.pop("from", None)
+        status = station.manager.status(key)
         started = station.manager.started(key)
-        if started is not None and self._chat.clocks.async_boot(station, key, started):
-            self._chat.clocks.async_follow(station, key)
+        if started is not None:
+            before, row["up"] = row.get("up"), started
+            if before is not None and started > before + _SAME:
+                row["boots"] = [*(moment for moment in row.get("boots", []) if started - moment < _DAY), started]
+                self._chat.async_relay_news(station, key, "boot", len(row["boots"]))
+            if self._chat.clocks.async_boot(station, key, started):
+                self._chat.clocks.async_follow(station, key)
+        volts, limit = (status.get("bat") or 0) / 1000, relay_news(self._chat.settings, key)["battery"]
+        if volts and limit:
+            if volts < limit and not row.get("low"):
+                row["low"] = True
+                self._chat.async_relay_news(station, key, "battery", volts)
+            elif volts > limit + _RISE:
+                row.pop("low", None)
 
     async def async_tick(self, now: float) -> list[tuple[str, float | None]]:
         """Co 10 minut. Zwraca nazwę i chwilę ostatniego znaku życia, a po powrocie None."""
@@ -169,16 +204,32 @@ class Guard:
                     continue
                 done.add(key)
                 row = self.rows.setdefault(key, {})
+                if row.get("fails") and self._heard(key) > row.get("from", now):
+                    row["fails"] = 0  # ogłosił się już po pierwszym pytaniu bez odpowiedzi, więc działa
+                    row.pop("from", None)
                 if self._due(key, row, chosen[key], now):
                     await self._ask(station, key, row, now)
-                last = self._last(key)
+                last, told = self._last(key), relay_news(self._chat.settings, key)["quiet"]
                 if row.get("quiet") and last > row["quiet"]:
                     row["quiet"] = 0
-                    news.append((relay["name"], None))
+                    news += [(relay["name"], None)] if told else []
                 elif not row.get("quiet") and row.get("fails", 0) >= _TRIES:
                     row["quiet"] = now
-                    news.append((relay["name"], last))
+                    news += [(relay["name"], last)] if told else []
+                if not row.get("quiet") and not row.get("fails"):
+                    await self._forwarding(station, key, row, now)
         return news
+
+    async def _forwarding(self, station: Station, key: str, row: dict[str, Any], now: float) -> None:
+        """Raz na dobę: czy przekaźnik podaje dalej wiadomości."""
+        if not relay_news(self._chat.settings, key)["repeat"] or now - row.get("repeat", 0) < _DAY:
+            return
+        row["repeat"] = now
+        try:
+            if await station.manager.async_relay_ask(key, "repeat") == "off":
+                self._chat.async_relay_news(station, key, "repeat", 0)
+        except NetworkError as err:
+            _LOGGER.debug("Przekazywanie %s: %s", key, err.code)
 
     def _due(self, key: str, row: dict[str, Any], hours: int, now: float) -> bool:
         """Czy pora zapytać. Kto odezwał się sam, tego nie trzeba pytać."""
@@ -189,11 +240,20 @@ class Guard:
     async def _ask(self, station: Station, key: str, row: dict[str, Any], now: float) -> None:
         row["asked"] = now
         try:
-            await station.manager.async_relay_status(key, 1)
-        except NetworkError as err:
-            # Tylko cisza przekaźnika coś znaczy. Kłopot z własnym węzłem to co innego
-            if err.code == "no_reply" and station.node.online:
+            try:
+                await station.manager.async_relay_status(key, 1)
+            except NetworkError as err:
+                # Tylko cisza przekaźnika coś znaczy. Kłopot z własnym węzłem to co innego
+                if err.code != "no_reply" or not station.node.online:
+                    raise
                 row["fails"] = row.get("fails", 0) + 1
+                row.setdefault("from", now)
+                if row["fails"] != _TRIES or not station.manager.has_way(key):
+                    raise
+                # Przekaźnik mógł zmienić miejsce, a pytania idą starą drogą
+                await station.manager.async_relay_forget_way(key)
+                await station.manager.async_relay_status(key, 1)
+        except NetworkError as err:
             _LOGGER.debug("Pilnowanie %s: %s", key, err.code)
         else:
             self.answered(station, key)

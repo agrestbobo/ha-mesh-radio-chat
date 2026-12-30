@@ -23,6 +23,8 @@ if TYPE_CHECKING:
 _LOGGER = logging.getLogger(__name__)
 # Czujniki telefonu, z których widać, gdzie ktoś jest
 _WHEREABOUTS = ("geocoded_location", "detected_activity", "wifi_connection", "wifi_bssid", "_ssid", "_bssid")
+_WRONG = 3  # co tyle złych kodów od jednej osoby w ciągu godziny przychodzi powiadomienie
+_HOUR = 3600
 _SETTLED = 60  # sekundy po połączeniu, w których węzeł oddaje zaległe wiadomości
 
 
@@ -220,7 +222,10 @@ class Bot:
             and (rule["direct"] if direct else conv in rule["chats"])
             and (how := reguly.matches_code(rule, text, self._chat.names))
         ]
-        if not found or sender in self._chat.names or reguly.skipped(self.settings["skip"], sender, text):
+        # Własny węzeł może nadawać z aplikacji w telefonie. Pomijamy tylko to, co nadał sam czat albo bot
+        if not found or (sender in self._chat.names and self._chat.sent_lately(text)):
+            return
+        if reguly.skipped(self.settings["skip"], sender, text):
             return
         # Prywatnie liczy się klucz nadawcy, bo nazwę może wpisać każdy
         mine = [item for item in found if not direct or not item[0]["people"] or msg.get("k") in item[0]["people"]]
@@ -256,6 +261,10 @@ class Bot:
             if reason == "code" and len(mine) > 1:
                 row["rs"] = [item[0]["id"] for item in mine if item[1] == "code"]
             self._write(row)
+            if reason == "code" and self.settings["notify"]:
+                wrong = [item for item in self.log if item.get("x") == "code" and item["s"] == sender]
+                if len([item for item in wrong if now - item["t"] < _HOUR]) % _WRONG == 0:
+                    self._chat.async_control(sender, str(_WRONG), "")
             return
         # Wpis od razu, żeby druga wiadomość w czasie opóźnienia też widziała limit
         self._write(row)
@@ -268,6 +277,21 @@ class Bot:
         )
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
+
+    def controls(self, conv: str, msg: dict[str, Any]) -> bool:
+        """Czy ta wiadomość to przyjęte polecenie, o którym przyjdzie osobne powiadomienie."""
+        if not self.settings["on"] or not self.settings["notify"]:
+            return False
+        direct = logic.channel_name(conv) is None
+        return any(
+            rule["on"]
+            and rule["action"]
+            and (rule["direct"] if direct else conv in rule["chats"])
+            and (not direct or not rule["people"] or msg.get("k") in rule["people"])
+            and reguly.matches_code(rule, msg["m"], self._chat.names) == "ok"
+            and self._control_problem(rule) is None
+            for rule in self.settings["rules"]
+        )
 
     def _from(self, heard: Station, rule: dict[str, Any], conv: str) -> Station:
         """Węzeł wybrany w regule, a gdy nie ma na nim tego kanału, ten, który usłyszał."""
@@ -285,6 +309,11 @@ class Bot:
         if rule["action"]:
             row["a"], facts["result"] = await sterowanie.act(self._hass, rule["action"], rule["check"], self._polish)
             self._chat.async_bot_changed()
+            if self.settings["notify"]:
+                entity = rule["action"]["entity"]
+                state = self._hass.states.get(entity)
+                name = str((state.attributes.get("friendly_name") if state else None) or entity)
+                self._chat.async_control(facts["sender"], name, facts["result"])
         if source := facts.pop("from", None):
             heard, msg = source
             facts["distance"] = self._chat.ranges.measure(msg, heard, rule["dist"])

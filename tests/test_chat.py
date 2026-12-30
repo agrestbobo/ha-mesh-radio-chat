@@ -97,6 +97,8 @@ class Node:
         self.contacts = {}
         self.place = None
         self.spreading = 8
+        self.versions = {}
+        self.first = {}
         self.own = {"name": name, "tx": 16, "radio": [869.6, 62.5, 8, 8]}
 
     def async_listen(self, handlers):
@@ -107,6 +109,9 @@ class Node:
 
     def async_entities(self):
         return {}
+
+    def firmware(self, key=""):
+        return self.versions.get(key)
 
     async def async_refresh(self, force=False):
         return False
@@ -291,9 +296,12 @@ class ChatTest(unittest.IsolatedAsyncioTestCase):
             ("Public", "test", "Ola"),
             ("#wlkp", "hej", "Ola"),
             ("#wlkp", "test", "MiejskiBot"),
-            ("#wlkp", "test", "WEZEL"),
         ):
             await self.heard(channel, text, sender_name=sender)
+        # Echo własnej wiadomości, usłyszane drugim węzłem
+        await self.chat.async_send(ADMIN, "mc:c:#wlkp", "test")
+        await self.heard("#wlkp", "test", sender_name="WEZEL")
+        self.node.sent.clear()
         await self.chat.async_set_bot({"on": False})
         await self.heard("#wlkp", "test")
         self.assertEqual(self.out(), [])
@@ -565,6 +573,31 @@ class ChatTest(unittest.IsolatedAsyncioTestCase):
         await self.command("włącz światło 4321")
         self.assertEqual((lamp["light.salon"], self.why()), ("off", "locked"))
         self.assertNotIn("4321", repr(self.chat.bot.log))
+
+    async def test_control_is_told_to_administrators(self):
+        """Osobne powiadomienie zamiast zwykłego. Co trzy złe kody ostrzeżenie."""
+        await self.control(code="4321")
+        told, plain = [], []
+        self.chat.async_control = lambda *news: told.append(news)
+
+        def message(_conv, _name, msg, control=False):
+            plain.append((msg["m"], control))
+            return asyncio.sleep(0)
+
+        self.chat._notifier.async_message = message
+        await self.command("włącz światło 4321")
+        self.assertEqual((told, plain[0]), ([("Ktoś", "light.salon", "włączone")], ("włącz światło 4321", True)))
+        for number in range(3):
+            await self.command(f"włącz światło 000{number}")
+        self.assertEqual((told[1:], plain[-1][1]), ([("Ktoś", "3", "")], False))
+        await self.chat.async_set_bot({"notify": False})
+        self.assertFalse(self.chat.bot.controls("mc:c:Rodzina", {"m": "włącz światło 4321", "s": "Ktoś"}))
+
+    async def test_bot_and_a_phone_on_the_own_node(self):
+        """Wiadomość z aplikacji przez drugi własny węzeł to zwykłe pytanie do bota."""
+        await self.bot()
+        await self.heard("#wlkp", "test", sender_name="WEZEL")
+        self.assertEqual(len(self.out()), 1)
 
     async def test_control_in_private(self):
         lamp = await self.control(direct=True, people=["111111111111"])
@@ -1259,6 +1292,89 @@ class ChatTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((unread(ALA), unread(ADMIN)), (0, 2))
         await self.chat.async_read(ADMIN, None)
         self.assertEqual(unread(ADMIN), 0)
+
+    async def test_reading_step_by_step(self):
+        """Przeczytane jest tylko to, do czego ktoś doszedł, i nigdy się nie cofa."""
+        await asyncio.sleep(0.01)
+        for number in range(80):
+            self.receive(text=str(number))
+        conv = "mc:c:Rodzina"
+        state = lambda: next(c for c in self.chat.async_state(ADMIN)["convs"] if c["id"] == conv)  # noqa: E731
+        since = state()["since"]
+        page = self.chat.async_messages(ADMIN, conv, None, None, since)
+        self.assertEqual((len(page["messages"]), page["more"]), (80, False))
+        moment = page["messages"][29]["t"]
+        await self.chat.async_read(ADMIN, conv, moment)
+        left = sum(msg["t"] > moment for msg in page["messages"])
+        self.assertEqual((state()["unread"], state()["since"]), (left, moment))
+        await self.chat.async_read(ADMIN, conv, page["messages"][3]["t"])
+        self.assertEqual(state()["since"], moment)
+        page = self.chat.async_messages(ADMIN, conv, None, None, page["messages"][75]["t"])
+        self.assertEqual(len(page["messages"]), 50)
+        await self.chat.async_read(ADMIN, conv, time.time() + 900)
+        self.assertLessEqual(state()["since"], time.time())
+        self.assertEqual(state()["unread"], 0)
+
+    async def test_sender_clock(self):
+        """Zły zegar nadawcy widać w szczegółach, dobrego i zaległej wiadomości nie oznaczamy."""
+        station = self.chat.station()
+        station.linked = time.time() - 600
+        for text, off, wanted in (("zły", -3 * 3600, -3 * 3600), ("dobry", -20, None)):
+            payload = {"channel_idx": 1, "text": f"Ola: {text}", "sender_timestamp": int(time.time()) + off}
+            self.node.on["raw_event"]({"event_type": "CHANNEL_MSG_RECV", "payload": payload})
+            self.receive(text=text)
+            msg = self.chat.async_messages(ADMIN, "mc:c:Rodzina", None)["messages"][-1]
+            self.assertEqual(None if "z" not in msg else round(msg["z"] / 60) * 60, wanted)
+        # Godzina nadania poznana chwilę po wiadomości
+        self.receive(text="później")
+        payload = {"channel_idx": 1, "text": "Ola: później", "sender_timestamp": int(time.time()) + 7200}
+        self.node.on["raw_event"]({"event_type": "CHANNEL_MSG_RECV", "payload": payload})
+        self.assertGreater(self.chat.async_messages(ADMIN, "mc:c:Rodzina", None)["messages"][-1]["z"], 7000)
+
+    async def test_mine_group(self):
+        """Stary zapis grup dostaje „Moje” na początku."""
+        await self.chat.async_set_prefs(ADMIN, {"mine": ["mc:c:Rodzina"]})
+        self.chat._users[ADMIN.id]["prefs"]["groups"] = ["public", "private", "test"]
+        prefs = self.chat.prefs(ADMIN)
+        self.assertEqual((prefs["mine"], prefs["groups"]), (["mc:c:Rodzina"], ["mine", "public", "private", "test"]))
+
+    async def test_own_message_heard_first_by_the_other_node(self):
+        """Drugi węzeł usłyszał wiadomość, zanim pierwszy potwierdził jej wysłanie."""
+        first, second = Node(), Node("bbbbbb", "DRUGI")
+        chat = chat_module.Chat(self.hass, [first, second])
+        await chat.async_start()
+        heard = {"message_type": "channel", "channel": "Rodzina", "message": "próba", "sender_name": "WEZEL"}
+        find = lambda: [m["m"] for m in chat.async_messages(ADMIN, "mc:c:Rodzina", None)["messages"]]  # noqa: E731
+        real = first._out
+
+        async def early(data, text):
+            second.on["message"](heard)
+            await real(data, text)
+
+        first._out = early
+        await chat.async_send(ADMIN, "mc:c:Rodzina", "próba")
+        self.assertEqual(find(), ["próba"])
+        # Nadane z automatyzacji: czat dowiaduje się o tym dopiero z potwierdzenia
+        second.on["message"]({**heard, "message": "z domu"})
+        sent = {"message_type": "channel", "channel_idx": 1, "message": "z domu", "send_id": "x1"}
+        first.on["message_sent"](sent)
+        self.assertEqual(find(), ["próba", "z domu"])
+
+    async def test_firmware_is_told_once(self):
+        told = []
+
+        async def firmware(version, names):
+            told.append((version, names))
+
+        self.chat._notifier.async_firmware = firmware
+        item = {"entity": "update.x", "own": "1.19.0", "new": "1.20.0", "fresh": True, "url": ""}
+        self.node.versions[""] = item
+        self.assertTrue(self.chat.async_state(ADMIN)["firmware"]["node"])
+        await self.chat._async_firmware()
+        await self.chat._async_firmware()
+        self.assertEqual(told, [("1.20.0", ["WEZEL"])])
+        self.node.versions[""] = {**item, "fresh": False}
+        self.assertFalse(self.chat.async_state(ADMIN)["firmware"]["node"])
 
     async def test_pages(self):
         for number in range(70):

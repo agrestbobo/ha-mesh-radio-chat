@@ -198,7 +198,9 @@ class GuardTest(unittest.IsolatedAsyncioTestCase):
 
     def setUp(self):
         self.error, self.asked, self.followed = None, 0, []
-        self.node = types.SimpleNamespace(online=True)
+        self.node = types.SimpleNamespace(online=True, seen={})
+        self.way, self.forgotten, self.state, self.start, self.news = False, 0, {}, 5, []
+        self.repeat = "on"
 
         async def status(key, tries):
             self.assertEqual((key, tries), (KEY, 1))
@@ -206,8 +208,23 @@ class GuardTest(unittest.IsolatedAsyncioTestCase):
             if self.error:
                 raise meshcore.NetworkError(self.error)
 
+        async def forget(key):
+            self.way, self.forgotten = False, self.forgotten + 1
+            if self.moved:
+                self.error = None
+
+        async def ask(key, name):
+            return self.repeat
+
+        self.moved = False
         manager = types.SimpleNamespace(
-            relays=lambda: [{"key": KEY, "name": "Wieża"}], async_relay_status=status, started=lambda _key: 5
+            relays=lambda: [{"key": KEY, "name": "Wieża"}],
+            async_relay_status=status,
+            started=lambda _key: self.start,
+            status=lambda _key: self.state,
+            has_way=lambda _key: self.way,
+            async_relay_forget_way=forget,
+            async_relay_ask=ask,
         )
         clocks = types.SimpleNamespace(
             async_boot=lambda _station, _key, moment: moment == 5 and not self.followed,
@@ -216,7 +233,8 @@ class GuardTest(unittest.IsolatedAsyncioTestCase):
         self.book = types.SimpleNamespace(heard={})
         self.guard = czujka.Guard(
             types.SimpleNamespace(
-                settings={"guard": {KEY: 3}},
+                settings={"guard": {KEY: 3}, "relay_news": {}},
+                async_relay_news=lambda _station, key, kind, value: self.news.append((kind, value)),
                 stations={"a": types.SimpleNamespace(node=self.node, manager=manager)},
                 book=self.book,
                 clocks=clocks,
@@ -251,6 +269,45 @@ class GuardTest(unittest.IsolatedAsyncioTestCase):
         with patch.object(czujka.time, "time", lambda: self.now + 280 * 60):
             self.assertEqual(await self.tick(280), [("Wieża", None)])
         self.assertFalse(self.guard.shown(KEY)["quiet"])
+
+    async def test_moved_relay_is_found_again(self):
+        """Przed alarmem czat raz kasuje starą drogę i pyta jeszcze raz."""
+        await self.tick(0)
+        self.error, self.way, self.moved = "no_reply", True, True
+        self.assertEqual([await self.tick(190), await self.tick(200), await self.tick(210)], [[], [], []])
+        self.assertEqual((self.forgotten, self.guard.shown(KEY)["quiet"]), (1, False))
+
+    async def test_advert_is_a_sign_of_life(self):
+        """Nie odpowiada, ale ogłosił się w sieci, więc nie ma alarmu."""
+        await self.tick(0)
+        self.error = "no_reply"
+        await self.tick(190)
+        await self.tick(200)
+        with patch.object(czujka.time, "time", lambda: self.now + 206 * 60):
+            self.node.seen[KEY + "0" * 52] = self.now + 205 * 60
+            self.assertEqual(await self.tick(210), [])
+            self.assertEqual((self.guard.shown(KEY)["fails"], self.guard.shown(KEY)["quiet"]), (0, False))
+
+    async def test_news(self):
+        """Restart, bateria i przekazywanie. Każde raz, a restart na polecenie wcale."""
+        self.state = {"bat": 3400}
+        await self.tick(0)
+        self.assertEqual(self.news, [("battery", 3.4)])
+        self.start = self.now + 100
+        await self.tick(190)
+        self.assertEqual(self.news[1:], [("boot", 1)])
+        self.guard.restarted(KEY)
+        self.start = time.time() + 5
+        self.guard.answered(next(iter(self.guard._chat.stations.values())), KEY)
+        self.assertEqual(len(self.news), 2)
+        self.guard._chat.settings["relay_news"] = {KEY: {"repeat": True, "quiet": False}}
+        self.repeat = "off"
+        await self.tick(400)
+        await self.tick(420)
+        self.assertEqual(self.news[2:], [("repeat", 0)])
+        self.error = "no_reply"
+        self.assertEqual([await self.tick(at) for at in (700, 710, 720)], [[], [], []])
+        self.assertTrue(self.guard.shown(KEY)["quiet"])  # w czacie widać, telefon milczy
 
     async def test_own_node_trouble_is_not_silence(self):
         self.error = "failed"

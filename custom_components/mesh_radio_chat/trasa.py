@@ -26,7 +26,7 @@ HOPS = 8  # tyle przekaźników można wybrać po drodze
 _WAIT = (8, 45)  # sekund na powrót pakietu, od i do
 
 
-def _codes(data: dict[str, Any], size: str, more: int) -> list[str] | None:
+def codes_of(data: dict[str, Any], size: str, more: int) -> list[str] | None:
     """Skróty kolejnych przekaźników. None, gdy drogi nie ma albo jest uszkodzona."""
     count, width = data.get("out_path_len"), 2 * ((data.get(size) or 0) + more or 1)
     if not isinstance(count, int) or count < 0:
@@ -67,7 +67,7 @@ class Tracer:
     def _saved(self, key: str) -> list[str] | None:
         """Droga zapisana w węźle."""
         contact = self._node.contacts[key]
-        return _codes(contact, "out_path_hash_mode", 1) if contact.get("added_to_node") else None
+        return codes_of(contact, "out_path_hash_mode", 1) if contact.get("added_to_node") else None
 
     def known(self, key: str, book: Book, network: Network, own: bool = False) -> dict[str, Any]:
         """Co pokazać przed próbą. Niczego nie nadaje.
@@ -109,7 +109,7 @@ class Tracer:
             except NetworkError as err:
                 raise NetworkError("trace_no_way") if err.code == "no_reply" else err from err
             # Węzeł nie mówi, na które pytanie to odpowiedź
-            codes = _codes(found, "out_path_hash_len", 0)
+            codes = codes_of(found, "out_path_hash_len", 0)
             if codes is not None and key.startswith(str(found.get("pubkey_pre") or "-")):
                 return codes
         raise NetworkError("trace_no_way")

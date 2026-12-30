@@ -44,6 +44,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "time_server": "",
     "watch": {},  # przekaźnik: po ilu godzinach ciszy powiadomić
     "guard": {},  # własny przekaźnik: co ile godzin czat pyta, czy działa
+    "relay_news": {},  # własny przekaźnik: o czym powiadamiać, gdy inaczej niż RELAY_NEWS
 }
 RANGES = {
     "alarm_hours": (1, 72),
@@ -56,7 +57,7 @@ RANGES = {
     "tries": (1, 3),
 }
 
-GROUPS = ("private", "public", "test")  # grupy na liście rozmów
+GROUPS = ("mine", "private", "public", "test")  # grupy na liście rozmów. „mine” to własny wybór konta
 DEFAULT_PREFS: dict[str, Any] = {
     "size": 16,
     "details": True,
@@ -72,12 +73,21 @@ DEFAULT_PREFS: dict[str, Any] = {
     "icons": "",
     "hide": [],
     "enter": False,
+    "mine": [],
     "test": ["mc:c:#test", "mc:c:#bot"],
     "groups": list(GROUPS),
     "sort": {},
     "closed": ["test"],
     "via": {},
-    "notify": {"direct": True, "mention": True, "alarm": True, "offline": True, "failed": True, "convs": {}},
+    "notify": {
+        "direct": True,
+        "mention": True,
+        "alarm": True,
+        "offline": True,
+        "failed": True,
+        "firmware": True,
+        "convs": {},
+    },
 }
 COLORS = ("mine", "other", "new", "alarm")
 MODES = ("normal", "muted", "hidden")
@@ -228,6 +238,17 @@ def repeated(messages: list[dict[str, Any]], msg: dict[str, Any], now: float) ->
     return None
 
 
+CLOCK_OFF = 300  # sekund, od tylu zegar nadawcy jest zły
+_LATE_CLOCK = 30  # sekund od odebrania, później ta sama treść może być już inną wiadomością
+
+
+def clock_off(sent: float | None, got: float, now: float) -> int | None:
+    """O ile zegar nadawcy różni się od prawdziwego czasu. None, gdy się zgadza albo nie wiadomo."""
+    if sent is None or now - got > _LATE_CLOCK or abs(sent - got) <= CLOCK_OFF:
+        return None
+    return round(sent - got)
+
+
 def is_hidden(prefs: dict[str, Any], conv: str, msg: dict[str, Any]) -> bool:
     """Czy konto ukryło tego nadawcę. Tylko na kanałach i tylko cudze wiadomości."""
     names = prefs.get("hide")
@@ -295,6 +316,30 @@ def _watch(value: Any, hours: Any = WATCH_USUAL, limits: tuple[int, int] = WATCH
     }
 
 
+# O czym powiadamia czat przy własnym przekaźniku, którego pilnuje. Bateria: próg w woltach, 0 = wcale
+RELAY_NEWS: dict[str, Any] = {"quiet": True, "clock": True, "boot": True, "battery": 3.5, "repeat": False}
+
+
+def relay_news(settings: dict[str, Any], key: str) -> dict[str, Any]:
+    """Wybrane powiadomienia o jednym przekaźniku."""
+    return {**RELAY_NEWS, **(settings["relay_news"].get(key) or {})}
+
+
+def _relay_news(value: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    new = {}
+    for key, choice in list(value.items())[:20]:
+        if not re.fullmatch(r"[0-9a-f]{12}", str(key)) or not isinstance(choice, dict):
+            continue
+        row: dict[str, Any] = {
+            name: choice[name] for name in ("quiet", "clock", "boot", "repeat") if isinstance(choice.get(name), bool)
+        }
+        volts = choice.get("battery")
+        if isinstance(volts, int | float) and not isinstance(volts, bool):
+            row["battery"] = 0 if volts <= 0 else round(max(3.0, min(4.0, volts)), 1)
+        new[key] = row
+    return new
+
+
 def load_settings(saved: dict[str, Any]) -> dict[str, Any]:
     """Ustawienia z dysku albo z kopii, także ze starszej wersji."""
     new = {**DEFAULT_SETTINGS, **saved}
@@ -345,6 +390,8 @@ def clean_settings(old: dict[str, Any], change: dict[str, Any]) -> dict[str, Any
         new["watch"] = _watch(change["watch"])
     if isinstance(change.get("guard"), dict):
         new["guard"] = _watch(change["guard"], limits=GUARD_HOURS)
+    if isinstance(change.get("relay_news"), dict):
+        new["relay_news"] = _relay_news(change["relay_news"])
     if "records_skip" in change:
         new["records_skip"] = _names(change["records_skip"], 300)
     if isinstance(change.get("antennas"), dict):
@@ -412,6 +459,13 @@ def region_for(settings: dict[str, Any], name: str) -> str | None:
     return f"#{region}" if region else None
 
 
+def full_prefs(saved: dict[str, Any]) -> dict[str, Any]:
+    """Zapisany wybór konta uzupełniony o to, czego starsza wersja nie miała."""
+    new = {**DEFAULT_PREFS, **saved}
+    new["groups"] = [name for name in GROUPS if name not in new["groups"]] + new["groups"]
+    return new
+
+
 def clean_prefs(old: dict[str, Any], change: dict[str, Any]) -> dict[str, Any]:
     """Ustawienia „Mój czat”."""
     new = dict(old)
@@ -430,6 +484,8 @@ def clean_prefs(old: dict[str, Any], change: dict[str, Any]) -> dict[str, Any]:
         new["hide"] = [name.strip() for name in _names(change["hide"], 200) if name.strip()]
     if "order" in change:
         new["order"] = _names(change["order"], 300)
+    if "mine" in change:
+        new["mine"] = _names(change["mine"], 300)
     if "test" in change:
         new["test"] = _names(change["test"], 300)
     if isinstance(change.get("groups"), list):
@@ -452,7 +508,7 @@ def clean_prefs(old: dict[str, Any], change: dict[str, Any]) -> dict[str, Any]:
         notify = dict(DEFAULT_PREFS["notify"])
         notify |= {
             key: given[key]
-            for key in ("direct", "mention", "alarm", "offline", "failed")
+            for key in ("direct", "mention", "alarm", "offline", "failed", "firmware")
             if isinstance(given.get(key), bool)
         }
         if isinstance(given.get("convs"), dict):
