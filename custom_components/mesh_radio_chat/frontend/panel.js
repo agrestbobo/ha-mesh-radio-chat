@@ -8,6 +8,7 @@ await import(`./bot.js${V}`);
 const S = await import(`./dzwiek.js${V}`);
 const { t, el } = W;
 const TOUCH = ["pointerdown", "keydown", "input"];
+const LOADED = new URLSearchParams(V).get("v");
 
 const CSS = `${W.CSS}
 :host{display:flex;flex-direction:column;height:100vh;height:calc(100dvh - var(--safe-area-inset-top,0px) - var(--safe-area-inset-bottom,0px));background:var(--primary-background-color)}
