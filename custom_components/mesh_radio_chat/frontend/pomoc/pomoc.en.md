@@ -109,7 +109,7 @@ Visible only with several nodes. Chooses which node sends your messages in this 
 
 ### Hops, received directly, details
 
-A click unfolds the route through repeaters, distance, signal (SNR) and the map. “Sender’s clock” appears only when it is wrong by more than 5 minutes. The time next to a message is always the time it was received, so a wrong clock elsewhere mixes nothing up. Clicking a repeater in the route tells who it is and how the chat knows it.
+A click opens a bubble: the route through repeaters, distance, signal (SNR) and the map. Close it with ✕, another click or Esc. “Sender’s clock” appears only when it is wrong by more than 5 minutes. The time next to a message is always the time it was received, so a wrong clock elsewhere mixes nothing up. Clicking a repeater in the route tells who it is and how the chat knows it.
 
 ### Show on the map
 

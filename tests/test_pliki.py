@@ -1,5 +1,6 @@
 """Zgodność plików: numer wersji, teksty i tłumaczenia."""
 
+import hashlib
 import importlib
 import json
 from pathlib import Path
@@ -154,6 +155,13 @@ class FilesTest(unittest.TestCase):
         # Kiosk Satellite uznaje znacznik z „-map” za mapę i blokuje przesuwanie ekranów
         for file in FRONT.glob("*.js"):
             self.assertNotRegex(file.read_text(), r'"mesh-radio-chat[a-z-]*-map')
+
+    def test_shared_files(self):
+        """Te pliki są takie same w trzech integracjach. Zmiana jednego wymaga zmiany we wszystkich."""
+        shared = json.loads(Path(__file__).with_name("wspolne.json").read_text())
+        for name, digest in shared.items():
+            data = (FRONT / name).read_bytes()
+            self.assertEqual(hashlib.sha256(data).hexdigest(), digest, name)
 
 
 if __name__ == "__main__":

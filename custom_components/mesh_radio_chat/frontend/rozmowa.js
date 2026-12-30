@@ -30,6 +30,11 @@ textarea.field:focus-visible{outline-color:color-mix(in srgb,var(--primary-text-
 .bubble a{color:inherit}
 .meta{display:flex;flex-wrap:wrap;align-items:center;gap:0 12px;font-size:13px;color:var(--secondary-text-color);padding:0 4px;min-height:28px}.mine .meta{justify-content:flex-end}
 .more{font-size:13px;line-height:1.5;color:var(--secondary-text-color);padding:0 4px 4px}
+.fold::after{content:" ▾";content:" ▾"/"";display:inline-block;white-space:pre;text-decoration:none}.fold[aria-expanded=true]::after{content:" ▴";content:" ▴"/""}.meta .fold[aria-expanded=true]{background:var(--primary-color);color:var(--mrc-on-primary,var(--text-primary-color,#fff));border-radius:14px;padding:2px 10px;min-height:28px;text-decoration:none;font-weight:600}
+.tip{position:relative;width:fit-content;max-width:100%;margin:10px 0 6px;padding:10px 14px;border:1px solid var(--primary-color);border-radius:12px;background:var(--card-background-color);color:var(--primary-text-color)}.mine .tip{margin-left:auto}
+.tip::before{content:"";position:absolute;top:-7px;left:var(--at,24px);width:12px;height:12px;background:inherit;border:solid var(--primary-color);border-width:1px 0 0 1px;transform:rotate(45deg)}
+.tip .x{float:right;width:36px;height:36px;margin:-4px -8px 0 10px;border:0;border-radius:50%;background:var(--secondary-background-color);color:inherit;font-size:15px}.tip .line{display:grid;grid-template-columns:minmax(76px,auto) 1fr;gap:0 10px;align-items:baseline;padding:2px 0}.tip .line>:first-child{color:var(--secondary-text-color)}.tip .line .relay-info{grid-column:2}
+.tip .foot{display:flex;flex-wrap:wrap;gap:0 20px;clear:both;margin-top:6px;padding-top:4px;border-top:1px solid var(--divider-color)}
 .older{align-self:center}
 form{border-top:1px solid var(--divider-color);padding:12px 16px;display:flex;flex-direction:column;gap:8px}
 .line{display:flex;gap:10px;align-items:flex-end}textarea.field{flex:1;padding:10px 12px;resize:none;line-height:1.35;max-height:160px}
@@ -251,13 +256,15 @@ class Conversation extends HTMLElement {
     const alarm = this.conv.name === state.alarm.channel && !msg.o && Date.now() / 1000 - msg.t < state.alarm.hours * 3600;
     node.className = `msg${W.isUnread(msg, me) ? "" : " mine"}${msg.t > this._since && W.isUnread(msg, me) ? " new" : ""}${alarm ? " alarm" : ""}${W.isHidden(state, this._id, msg) ? " dim" : ""}`;
     const meta = el("div", { class: "meta" }, el("span", {}, msg.st ? `${t("sentAt")} ${W.sameDay(msg.st, msg.t) ? "" : `${W.day(msg.st)} `}${W.clock(msg.st)}, ${t("gotAt")} ${W.clock(msg.t)}` : W.clock(msg.t)));
-    const toggle = (text) => el("button", { class: "link", type: "button", "aria-expanded": String(open), onclick: () => {
+    const turn = () => {
       if (!this._open.delete(msg.i)) this._open.add(msg.i);
       this._row(node, msg, me);
+      node.querySelector(".fold")?.focus({ preventScroll: true });
       // Rozwinięte szczegóły ostatniej wiadomości byłyby pod polem do pisania
       if (this._open.has(msg.i)) node.scrollIntoView({ block: "nearest" });
-    } }, text);
-    let more = [];
+    };
+    const toggle = (text) => el("button", { class: "link fold", type: "button", "aria-expanded": String(open), onclick: turn, onkeydown: (ev) => { if (open && ev.key === "Escape") turn(); } }, text);
+    let more = [], map = null;
     if (msg.o) {
       const [text, retry, extra] = this._status(msg);
       if (text) meta.append(extra ? toggle(text) : el("span", {}, text));
@@ -276,7 +283,7 @@ class Conversation extends HTMLElement {
       else if (msg.h) more.push(el("div", {}, t(msg.off ? "rtOff" : "rtLost")));
       else if (this.conv.private && !msg.v && msg.h !== undefined) more.push(el("div", {}, t("rtKnown")));
       if (msg.km) more.push(W.distance(msg.km, true));
-      if (msg.r?.length || msg.p?.length) more.push(el("button", { class: "link", type: "button", onclick: () => this._route(msg) }, t("rtShow")));
+      if (msg.r?.length || msg.p?.length) map = el("button", { class: "link", type: "button", onclick: () => this._route(msg) }, t("rtShow"));
       if (msg.z) more.push(el("div", {}, `${t("senderClock")}: ${t(msg.z > 0 ? "tfFast" : "tfSlow")} ${span(msg.z)}`));
       if (msg.d !== undefined && !msg.r?.length) more.push(el("div", {}, ...(msg.h === 0 ? [`${msg.s} → `, W.heardAs(msg.d, state, msg.w, W.me(state, msg.w))] : ["… → ", W.heardAs(msg.d, state, msg.w, W.me(state, msg.w))])));
     }
@@ -286,9 +293,24 @@ class Conversation extends HTMLElement {
     // Usuwanie musi być dostępne także bez hopów i stanu
     if (state.user.admin && !meta.querySelector("[aria-expanded]")) meta.append(toggle(t("details")));
     const parts = [el("div", { class: "bubble", style: `font-size:${state.prefs.size}px` }, this._author(node, msg, me), ...W.linkify(W.body(msg))), meta];
-    if (open) parts.push(el("div", { class: "more" }, more.map((line) => (Array.isArray(line) ? el("div", {}, el("div", {}, line), el("div", { class: "relay-info", role: "status" })) : el("div", {}, line))), state.user.admin && this._remove(msg)));
+    if (open) parts.push(this._tip(node, more, map, state.user.admin && this._remove(msg), turn));
     if (this._person?.node === node) parts.push(this._person.box);
     node.replaceChildren(...parts);
+  }
+
+  // Dymek ze szczegółami. Dzióbek stoi pod przyciskiem, który go otworzył
+  _tip(node, more, map, remove, close) {
+    const line = (item) => {
+      if (typeof item === "string" && item.includes(": ")) { const cut = item.indexOf(": ") + 2; return el("div", { class: "line" }, el("span", {}, item.slice(0, cut)), el("div", {}, item.slice(cut))); }
+      return Array.isArray(item) ? el("div", { class: "line" }, el("span", {}, item[0]), el("div", {}, item.slice(1)), el("div", { class: "relay-info", role: "status" })) : el("div", {}, item);
+    };
+    const tip = el("div", { class: "more tip", onkeydown: (ev) => { if (ev.key === "Escape") close(); } },
+      el("button", { class: "x", type: "button", title: t("close"), "aria-label": t("close"), onclick: close }, "✕"), more.map(line), (map || remove) && el("div", { class: "foot" }, map, remove));
+    requestAnimationFrame(() => {
+      const button = node.querySelector(".fold");
+      if (button && tip.isConnected) tip.style.setProperty("--at", `${Math.max(12, Math.min(tip.offsetWidth - 26, button.offsetLeft + button.offsetWidth / 2 - tip.offsetLeft - 7))}px`);
+    });
+    return tip;
   }
 
   async _copy(button, msg) {

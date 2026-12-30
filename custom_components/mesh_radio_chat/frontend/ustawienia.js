@@ -131,7 +131,7 @@ class Settings extends HTMLElement {
       { id: "channels", name: t("secChannels"), body: [this._channels()] },
       { id: "talks", name: t("secTalks"), body: [this._alarm(), this._direct()] },
       { id: "history", name: t("history"), body: [this._history()] },
-      { id: "integration", name: t("secIntegration"), body: [this._copiesCard(), el("div", { class: "sec", style: "margin-top:16px" }, this._usageCard())] },
+      { id: "integration", name: t("secIntegration"), body: [this._copiesCard(), el("div", { style: "margin-top:16px" }, this._usageCard())] },
     ], { open: this._open, onopen: (id) => { this._open = id; } });
     this._states();
     this.shadowRoot.replaceChildren(el("style", {}, CSS), el("main", {}, this._note, this._list.root));

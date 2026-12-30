@@ -109,7 +109,7 @@ Widać go tylko przy kilku węzłach. Wybiera, z którego węzła pójdą Twoje 
 
 ### Hopy, odebrane wprost, szczegóły
 
-Kliknięcie rozwija: trasę przez przekaźniki, odległość, siłę odbioru (SNR) i mapę. „Zegar nadawcy” pojawia się tylko wtedy, gdy myli się o ponad 5 minut. Godzina przy wiadomości to zawsze czas odebrania, więc cudzy zły zegar niczego nie miesza. Kliknięcie nazwy przekaźnika w trasie mówi, kto to i skąd czat go zna.
+Kliknięcie otwiera dymek: trasę przez przekaźniki, odległość, siłę odbioru (SNR) i mapę. Zamyka go ✕, ponowne kliknięcie albo Esc. „Zegar nadawcy” pojawia się tylko wtedy, gdy myli się o ponad 5 minut. Godzina przy wiadomości to zawsze czas odebrania, więc cudzy zły zegar niczego nie miesza. Kliknięcie nazwy przekaźnika w trasie mówi, kto to i skąd czat go zna.
 
 ### Pokaż na mapie
 

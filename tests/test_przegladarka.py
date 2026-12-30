@@ -197,6 +197,33 @@ class BrowserTest(unittest.TestCase):
         self.page.locator("text=Węzeł nie jest połączony.").wait_for()
         self.assertEqual(self.page.locator("textarea").input_value(), "błąd")
 
+    def test_details_bubble_closes_three_ways(self):
+        """Dymek ze szczegółami wskazuje swój przycisk i zamyka go ✕, ten sam przycisk i Esc."""
+        for width in (1280, 390):
+            self.open(width=width)
+            self.item("#okolica").click()
+            button = self.page.get_by_role("button", name="1 hop", exact=True).last
+            tip = self.page.locator(".tip")
+            for close in (
+                lambda tip=tip: tip.get_by_role("button", name="Zamknij").click(),
+                button.click,
+                lambda: self.page.keyboard.press("Escape"),
+            ):
+                button.click()
+                tip.wait_for()
+                self.page.wait_for_timeout(60)
+                gap = self.page.evaluate(
+                    """() => { const f = (n) => n.getBoundingClientRect(), root = document.querySelector('mesh-radio-chat-panel');
+                    const deep = (n, q) => n.querySelector?.(q) || [...n.querySelectorAll('*')].map((c) => c.shadowRoot && deep(c.shadowRoot, q)).find(Boolean);
+                    const tip = deep(root.shadowRoot, '.tip'), b = f(tip.parentElement.querySelector('.fold')), t = f(tip);
+                    return Math.abs(t.left + parseFloat(getComputedStyle(tip).getPropertyValue('--at')) + 7 - (b.left + b.width / 2)); }"""
+                )
+                self.assertLess(gap, 3)
+                self.shot(f"dymek_{width}")
+                close()
+                tip.wait_for(state="detached")
+            self.assertEqual(self.errors, [])
+
     def test_new_message_keeps_opened_details_and_draft(self):
         self.open()
         self.item("#okolica").click()
@@ -2396,7 +2423,7 @@ class BrowserTest(unittest.TestCase):
                 self.page.locator("nav button", has_text="Ustawienia").last.click()
             self.assertEqual(self.calls("usage"), [])
             self.section("Integracja")
-            head = self.page.locator("h2", has_text="Stan integracji")
+            head = self.page.locator("h3", has_text="Stan integracji")
             head.scroll_into_view_if_needed()
             self.page.locator("dd", has_text="12 s w ciągu 5 godz. (0,07% jednego rdzenia)").wait_for()
             self.page.locator("dd", has_text="742 (18 rozmów)").wait_for()
