@@ -45,6 +45,18 @@ class FilesTest(unittest.TestCase):
             used |= set(re.findall(r"\bt\(\"(\w+)\"\)", file.read_text()))
         self.assertEqual(used - polish, set())
 
+    def test_every_question_has_an_answer(self):
+        """Każde polecenie, które wysyła strona, musi być znane serwerowi."""
+        source = (ROOT / "panel.py").read_text()
+        known = set(re.findall(r'_command\(\s*"(\w+)"', source)) | set(re.findall(r'\{DOMAIN\}/(\w+)"', source))
+        asked = set()
+        for file in FRONT.glob("*.js"):
+            code = file.read_text()
+            asked |= set(re.findall(r'\bcall\("(\w+)"', code)) | set(re.findall(r'\b_call\("(\w+)"', code))
+            asked |= set(re.findall(r'mesh_radio_chat/(\w+)"', code))
+        self.assertGreater(len(asked), 30)
+        self.assertEqual(asked - known, set())
+
     def test_bot_lists_match(self):
         """Panel i serwer muszą znać te same czynności, a każdy typ ma jeden rodzaj."""
         sys.modules.setdefault("mrc", types.ModuleType("mrc")).__path__ = [str(ROOT)]
@@ -115,6 +127,8 @@ class FilesTest(unittest.TestCase):
                 "rwMore",
                 "rwNone",
                 "kpDot",
+                "sureShort",
+                "waitingRelay",
             ]
         )
 

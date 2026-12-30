@@ -39,6 +39,7 @@ export const clockParts = (client, relay, run, ask) => {
     el("label", { class: "row" }, el("span", {}, t("zgWatch"), el("span", { class: "muted" }, el("br"), t("zgWatchHelp"))), watch),
     el("p", { class: clock.bad ? "error state" : "state" }, state[0].toUpperCase() + state.slice(1)),
     clock.bad && clock.ahead && el("p", { class: "muted" }, t("zgAhead")),
+    clock.spent && el("p", {}, `${t("zgSpent")} (${clock.spent}), ${t("zgSpentHelp")}`),
     clock.why && el("p", { class: "muted" }, `${t("zgFailed")} ${W.problem({ code: clock.why })}`),
     home.state === "wrong" && el("p", { class: "error" }, `${t("e_clock_home")} ${t("zgDiffers")} ${span(home.off)}.`),
     unsure && el("p", { class: "muted" }, t("e_clock_unsure")),

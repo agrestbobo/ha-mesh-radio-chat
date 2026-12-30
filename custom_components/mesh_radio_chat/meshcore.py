@@ -71,7 +71,7 @@ class MeshCore:
         self._sign = time.monotonic()  # ostatni znak życia
         self._missed = 0
         self.first: dict[str, float] = {}  # od kiedy czat widzi osobę, 0 = była już przy starcie
-        self._answers = False  # czy umie odpowiedzieć na pytanie kontrolne
+        self._answers = self._asked = False  # czy umie odpowiedzieć na pytanie kontrolne i czy już je dostał
         self._unsubs: list[CALLBACK_TYPE] = []
 
     @callback
@@ -131,13 +131,21 @@ class MeshCore:
         """Węzeł przysłał cokolwiek, więc działa."""
         self._sign, self._missed, self.silent = time.monotonic(), 0, False
 
+    @property
+    def quiet_for(self) -> float:
+        """Ile sekund minęło od ostatniego znaku życia."""
+        return time.monotonic() - self._sign
+
     async def async_probe(self) -> None:
         """Zapytaj węzeł o baterię, gdy dawno nic nie przysłał. Nic nie nadaje.
 
         Integracja MeshCore potrafi przez wiele minut pokazywać jako połączony węzeł, który stracił zasilanie.
         """
-        if not self._linked or time.monotonic() - self._sign < _QUIET:
+        # Pierwsze pytanie od razu, bo w ruchliwej sieci węzeł nigdy nie milczy przez minutę. Bez tego
+        # nie byłoby wiadomo, czy umie odpowiedzieć, i martwy węzeł dalej uchodziłby za działający
+        if not self._linked or (self.quiet_for < _QUIET and (self._answers or self._asked)):
             return
+        self._asked = True
         answer: dict[str, Any] = {}
         try:
             async with asyncio.timeout(_PROBE):
@@ -266,6 +274,13 @@ class MeshCore:
         # Integracja MeshCore pokazuje starą trasę, dopóki nie wczyta kontaktów z węzła
         if (item := self.contact(key)) is not None:
             item |= {"out_path_len": -1, "out_path": "", "out_path_hash_mode": -1}
+
+    async def async_use_route(self, key: str, codes: list[str]) -> None:
+        """Zapisz w węźle drogę do przekaźnika: skróty od nas do niego, wszystkie tej samej długości."""
+        path, mode = "".join(codes), len(codes[0]) // 2 - 1 if codes else 0
+        await self.async_command(f'change_contact_path("{key}", "{path}:{mode}")')
+        if (item := self.contact(key)) is not None:
+            item |= {"out_path_len": len(codes), "out_path": path, "out_path_hash_mode": mode}
 
     @callback
     def firmware(self, key: str = "") -> dict[str, Any] | None:

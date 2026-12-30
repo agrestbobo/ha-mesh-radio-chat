@@ -37,7 +37,7 @@ export const hass = ({ admin = true, empty = false, language = "pl" } = {}) => {
   }));
   const send = (event) => { for (const listener of listeners) listener(JSON.parse(JSON.stringify(event))); };
   const add = (conv, msg) => { data[conv].push(msg); send({ type: "message", conv, msg }); };
-  const node = { name: "WEZEL", key: "cccccccccccc", tx: 16, tx_max: 22, lat: 50.06, lon: 19.94, share: false, radio: [869.618, 62.5, 8, 8], model: "Heltec V4", version: "v1.19.0", max_contacts: 350, drift: 2, auto: "all" };
+  const node = { name: "WEZEL", key: "cccccccccccc", tx: 16, tx_max: 22, lat: 50.06, lon: 19.94, share: false, radio: [869.618, 62.5, 8, 8], model: "Heltec V4", version: "v1.19.0", max_contacts: 350, drift: 2, auto: "all", hash: 2, acks: 0, telemetry_base: 0, telemetry_loc: 0, telemetry_env: 1, trial: null };
   const contacts = [...Array.from({ length: 24 }, (_, i) => ({ key: String(i).padStart(12, "0"), name: `Przekaźnik ${i + 1}`, type: 2, heard: now - i * 3 * 86400, hops: i % 4, own: i === 0, added: true, place: null, km: null })), { key: "abcdefabcdef", name: "Kolega", type: 1, heard: now - 90 * 86400, hops: null, own: false, added: true, place: null, km: null }, { key: "eeeeeeeeeeee", name: "Pokój", type: 3, heard: null, hops: null, own: false, added: true, place: null, km: null },
     ...[["aa1100000000", "Wieża Północ", 2, 720, 0, [50.12, 19.9], 7.3], ["bb2200000000", "Komin", 2, 3600, 1, [50.03, 19.75], 14], ["cc3300000000", "Dolina 2", 2, 7200, 2, [50.0, 19.6], 25.3], ["111111111111", "Wędrowiec", 1, 240, 3, null, null], ["222222222222", "Kominiarz", 1, 1500, 1, null, null], ["777777777777", "Stacja pogodowa", 4, 10800, 2, null, null]]
       .map(([key, name, type, ago, hops, place, km]) => ({ key, name, type, heard: now - ago, hops, own: false, added: false, place, km }))];
@@ -45,19 +45,28 @@ export const hass = ({ admin = true, empty = false, language = "pl" } = {}) => {
   const silent = location.search.includes("milczy");
   const home = { state: "ok", at: now - 3600, off: 0.3, server: "tempus1.gum.gov.pl", tried: now - 3600 };
   const late = { on: false, off: -180, at: now - 7200, did: null, why: "", bad: true, ahead: false, home };
-  Object.defineProperty(relay, "guard", { enumerable: true, get: () => ({ hours: settings.guard[relay.key] ?? null, last: now - 1200, heard: silent ? now - 1200 : null, from: silent ? now - 3000 : null, quiet: !!silent, fails: silent ? 3 : 0, news: { quiet: true, clock: true, boot: true, battery: 3.5, repeat: false, ...settings.relay_news[relay.key] } }) });
+  Object.defineProperty(relay, "guard", { enumerable: true, get: () => ({ hours: settings.guard[relay.key] ?? null, last: now - 1200, heard: deaf ? now - 1500 : silent ? now - 7200 : null, from: silent ? now - 3000 : null, quiet: !!silent, fails: silent ? 3 : 0, news: { quiet: true, clock: true, boot: true, battery: 3.5, repeat: false, ...settings.relay_news[relay.key] } }) });
   const update = { entity: "update.x", own: "1.19.0", new: "1.20.0", fresh: location.search.includes("firmware"), url: "https://example.org/nowe" };
   relay.firmware = { ...update };
   relay.way = location.search.includes("daleko") ? ["Komin", "Las"] : [];
-  if (silent) relay.mute = now - 3000;
+  // Droga ostatniego ogłoszenia i ostatnio nieudane pytanie
+  if (location.search.includes("ogloszenie")) relay.came = { at: now - 600, way: ["Komin", "Wieża Północ"], same: false };
+  const deaf = location.search.includes("gluchy");
+  if (silent) Object.assign(relay, { mute: now - 3000, fails: 3 });
+  if (deaf) Object.assign(relay, { mute: now - 900, fails: 2, came: { at: now - 1500, way: ["Komin"], same: false } });
   relay.clock = location.search.includes("spieszy") ? { ...late, off: 172900, ahead: true } : location.search.includes("bezczasu") ? { ...late, home: { state: "unsure", at: null, off: null, server: null, tried: now } } : late;
   const copy = { at: now - 30 * 86400, due: true, remind: true, channels: ["#krakow"], changed: ["tx"], people: ["Kolega", "Wędrowiec"] };
   const fresh = (v) => ({ t: now, v });
+  let left = null;
+  const sets = { "000000000000": [{ id: "m1", name: "Maszt", at: now - 3600, auto: false, radio: "869.618,62.5,8,8", diff: [{ name: "loop.detect", now: "off", then: "moderate" }, { name: "region:okolica", now: "off", then: "on" }, { name: "repeat", now: "on", then: "off" }, { name: "tx", now: "20", then: "22" }] }] };
   const relayActions = {
+    use_way: () => { relay.way = [...relay.came.way].reverse(); relay.came.same = true; },
+    radio_try: ({ value }) => { relay.trial = { until: Date.now() / 1000 + 600, new: value.split(",").map(Number) }; },
+    radio_keep: ({ value }) => { relay.settings.v.radio = value; },
     status: () => { relay.status = fresh({ bat: 4120, uptime: 200000, noise_floor: -112, last_snr: 7.25, nb_recv: 5120, nb_sent: 3080, airtime: 2600 }); },
     neighbours: () => { relay.neighbours = fresh([{ name: "Komin", snr: 8.5, ago: 300 }, { name: "Las", snr: -6.25, ago: 90000 }]); },
     // Pierwszy odczyt przekazywania gubi jedną odpowiedź, a „Dokończ” ją uzupełnia
-    read: ({ name, value }) => { relay.parts = fresh({ ...relay.parts?.v, [name]: { t: now, missing: location.search.includes("gubi") && name === "forward" && !value ? ["loop.detect"] : [] } }); relay.version = fresh("v1.19.0 (Build: 1 Dec 2026)"); relay.settings = fresh({ name: "Przekaźnik 1", tx: "20", repeat: "on", "advert.interval": "0", "flood.advert.interval": "47", "flood.max": "64", "flood.max.unscoped": "5", "path.hash.mode": "1", "loop.detect": "off", lat: "50.06", lon: "19.94" }); relay.regions = fresh([{ name: "*", level: 0, home: false, on: true }, { name: "pl", level: 1, home: false, on: true }, { name: "okolica", level: 2, home: true, on: false }]); },
+    read: ({ name, value }) => { relay.parts = fresh({ ...relay.parts?.v, [name]: { t: now, missing: location.search.includes("gubi") && name === "forward" && !value ? ["loop.detect"] : [] } }); relay.version = fresh("v1.19.0 (Build: 1 Dec 2026)"); relay.settings = fresh({ name: "Przekaźnik 1", tx: "20", repeat: "on", "advert.interval": "0", "flood.advert.interval": "47", "flood.max": "64", "flood.max.unscoped": "5", "path.hash.mode": "1", "loop.detect": "off", lat: "50.06", lon: "19.94", ...(name === "advanced" || relay.settings?.v.dutycycle ? { dutycycle: relay.settings?.v.dutycycle || "50", radio: "869.618,62.5,8,8", "radio.rxgain": "on", cad: "off", "int.thresh": "0", "agc.reset.interval": "0", "flood.max.advert": "8", txdelay: "0.5", "direct.txdelay": "0.3", rxdelay: "0", "multi.acks": "0", "owner.info": "", powersaving: "off", "region.home": "okolica", "region.default": "<null>" } : {}) }); relay.regions = fresh([{ name: "*", level: 0, home: false, on: true }, { name: "pl", level: 1, home: false, on: true }, { name: "okolica", level: 2, home: true, on: false }]); },
     set: ({ name, value }) => { if (name === "tx" && value > 21) throw { code: "refused", message: "Error, max 21" }; relay.settings.v[name] = String(value); },
     region: ({ name, value }) => { relay.regions.v = value === "remove" ? relay.regions.v.filter((x) => x.name !== name) : value === "add" ? [...relay.regions.v, { name, level: 1, on: true }] : relay.regions.v.map((x) => (x.name === name ? { ...x, on: value === "on" } : x)); },
     login: () => { throw { code: "no_login" }; },
@@ -130,13 +139,32 @@ export const hass = ({ admin = true, empty = false, language = "pl" } = {}) => {
     contacts_remove: ({ keys }) => { for (const key of keys) { const at = contacts.findIndex((x) => x.key === key); if (at >= 0) contacts.splice(at, 1); } return keys.length; },
     relays: ({ node: tag }) => (location.search.includes("bezprzekaznika") ? [] : tag === "bbbbbb" ? [{ key: "dddddddddddd", name: "Maszt", hops: 2, status: fresh({ bat: 3980 }) }, { key: "eeeeeeeeeeee", name: "Szopa", hops: null, clock: late }] : [relay]),
     relay: async ({ action, ...rest }) => { await new Promise((done) => setTimeout(done, 60)); relayActions[action]?.(rest); return [action !== "set" ? relay : { ...relay, result: rest.name === "flood.max" ? { state: "other", got: "60", want: String(rest.value) } : { state: "same" } }]; },
+    node_radio: ({ action, value }) => { if (action === "back") node.trial = null; else if (action === "keep") node.radio = value.split(",").map(Number); else node.trial = { until: Date.now() / 1000 + 600, old: node.radio, new: value.split(",").map(Number) }; return { ...node, firmware: update }; },
+    sets: ({ key = "", action = "list", id: ident, name, items }) => {
+      const mine = (sets[key] ||= []);
+      if (action === "add") { if (mine.some((x) => x.name === name)) throw { code: "set_name" }; mine.push({ id: `z${mine.length + 1}`, name, at: Date.now() / 1000, auto: false, diff: [], radio: [869.618, 62.5, 8, 8] }); }
+      const row = mine.find((x) => x.id === ident);
+      if (action === "rename") Object.assign(row, { name, auto: false });
+      if (action === "remove") mine.splice(mine.indexOf(row), 1);
+      if (action === "restore") { row.diff = row.diff.filter((x) => !items.includes(x.name)); if (location.search.includes("przerwa")) { left = { set: row.name, items: [["tx", "22"]], total: items.length, bad: [] }; throw { code: "no_reply" }; } }
+      if (action === "finish" || action === "drop") left = null;
+      return { rows: mine, left, stale: key ? ["advanced"] : [] };
+    },
     messages: ({ conv, before, until, since }) => { const end = before ? data[conv].findIndex((x) => x.i === before) : data[conv].length, from = since === undefined ? Infinity : data[conv].findIndex((x) => x.t > since), start = Math.max(0, until ? data[conv].findIndex((x) => x.i === until) - 5 : Math.min(end - 50, from < 0 ? Infinity : from - 5)); return { messages: data[conv].slice(start, end), more: start > 0 }; },
     search: ({ text, author, since = 0, until = Infinity }) => Object.entries(data).filter(([conv]) => allowed(conv)).flatMap(([conv, list]) => list.filter((x) => x.t >= since && x.t < until && !hid(x)).filter((x) => (author ? !x.o && x.s === text : x.m.toLowerCase().includes(text.toLowerCase()))).map((msg) => ({ conv, msg }))),
     read: ({ conv, until }) => { for (const key of conv ? [conv] : Object.keys(data)) read[key] = Math.max(read[key], until || Date.now() / 1000); send(conv ? { type: "read", conv, since: read[conv], unread: unread(conv) } : state()); },
     prefs: ({ prefs: change }) => { Object.assign(prefs, change); if (change.via || change.hide) send(state()); send({ type: "prefs", prefs }); },
     settings: ({ settings: change }) => { Object.assign(settings, change); send(state()); },
     accounts: () => users.map((user) => ({ admin: false, ...user, node: settings.accounts[user.id]?.node || "", phone: settings.accounts[user.id]?.phone || "", channels: settings.accounts[user.id]?.channels || [], signature: settings.accounts[user.id]?.signature ?? (user.admin ? "" : `${user.name}:`) })),
-    radio: ({ hours }) => [["Wieża Północ", 7], ["Komin", 2.5], ["Las", -4]].map(([name, snr], n) => ({ name, packets: 90 - n, snr, points: Array.from({ length: 12 }, (_, i) => [now - (12 - i) * hours * 300, snr + Math.sin(i + n) * 3]) })),
+    radio: ({ hours }) => [["Wieża Północ", 7], ["Komin", 2.5], ["Las", -4]].map(([name, snr], n) => ({ name, packets: 90 - n, snr, last: n === 2 ? now - 9000 : now - 60, points: Array.from({ length: hours > 24 ? hours : 96 }, (_, i) => [now - hours * 3600 + (i + 0.5) * (hours > 24 ? 3600 : 900), Math.round((snr + Math.sin(i / 7 + n) * 2 + Math.sin(i * 2.3 + n)) * 10) / 10, hours > 24 ? 3600 : 900]).filter(([at]) => n !== 2 || at < now - 9000 && (at < now - 40000 || at > now - 30000)) })),
+    measures: ({ key }) => ({ uptime: "sensor.up", groups: [{ id: "power", rows: [{ id: "voltage", entity: "sensor.volt", kind: "gauge" }, { id: "level", entity: "sensor.pct", kind: "gauge" }] }, { id: "radio", rows: [{ id: "noise", entity: "sensor.n", kind: "gauge" }, { id: "snr", entity: "sensor.snr", kind: "gauge" }] },
+      { id: "traffic", rows: [{ id: "received", entity: "sensor.recv", kind: "count" }, { id: "sent", entity: "sensor.sent", kind: "count" }, { id: "errors", entity: "sensor.err", with: "sensor.recv", kind: "share" }, { id: "tx_time", entity: "sensor.air", kind: "air" }] }, ...(key ? [{ id: "env", rows: [{ id: "temperature", entity: "sensor.temp", kind: "gauge" }, { id: "humidity", entity: "sensor.hum", kind: "gauge" }] }] : []), { id: "work", rows: [{ id: "uptime", entity: "sensor.up", kind: "gauge" }] }] }),
+    // Liczniki rosną równo, a węzeł uruchomił się ponownie 6 godzin temu
+    history_during_period: ({ entity_ids: ids, start_time: from }) => {
+      const start = new Date(from) / 1000, end = Date.now() / 1000, boot = end - 6 * 3600, PER = { "sensor.recv": 480 / 3600, "sensor.sent": 12 / 3600, "sensor.err": 30 / 3600, "sensor.air": 0.6 / 3600, "sensor.up": 1 / 60 }, BASE = { "sensor.volt": 4.1, "sensor.pct": 92, "sensor.snr": 5.5, "sensor.temp": 21, "sensor.hum": 48, "sensor.n": -90 };
+      return Object.fromEntries(ids.map((id) => [id, Array.from({ length: Math.floor((end - start) / 300) }, (_, i) => { const at = start + i * 300; return { lu: at, s: String(PER[id] ? Math.round((at - (at > boot ? boot : start - 9e5)) * PER[id] * 100) / 100 : BASE[id] + Math.sin(i / 20) * (id === "sensor.volt" ? 0.05 : 1) + (id === "sensor.n" && at > end - 7200 ? 12 : 0)) }; })]));
+    },
+    statistics_during_period: ({ statistic_ids: ids, start_time: from, period }) => { const size = period === "day" ? 86400 : 3600, start = new Date(from) / 1000; return Object.fromEntries(ids.map((id) => [id, Array.from({ length: Math.floor((Date.now() / 1000 - start) / size) }, (_, i) => ({ start: (start + i * size) * 1000, mean: -90 + Math.sin(i / 9) * 3, change: (100 * size) / 3600 }))])); },
     phones: () => [{ id: "mobile_app_telefon_ali", name: "Galaxy A56 (Ala)" }],
     people: () => [{ key: "abcdefabcdef", name: "Kolega", added: true, knows: true }, { key: "111111111111", name: "Nowy znajomy", added: false }, { key: "222222222222", name: "Kominiarz", added: false }, { key: "333333333333", name: "Rowerzysta", added: true }, { key: "444444444444", name: "Rowerzysta", added: false }],
     delete: ({ ids }) => { for (const key of Object.keys(data)) data[key] = data[key].filter((x) => !ids.includes(x.i)); send({ type: "delete", ids }); },
@@ -166,7 +194,7 @@ export const hass = ({ admin = true, empty = false, language = "pl" } = {}) => {
     },
   };
   return {
-    language, locale: { language }, calls, add, message: m, states: { ...Object.fromEntries(["light.salon", "switch.furtka", "script.wychodze", "automation.noc", "lock.dom", "siren.dach", "binary_sensor.brama"].map((id) => [id, { entity_id: id, state: "off", attributes: {} }])), "sensor.b": { entity_id: "sensor.b", state: "92 %" }, "sensor.n": { entity_id: "sensor.n", state: "-118 dBm" }, "sensor.s": { entity_id: "sensor.s", state: "5,5 dB" }, "sensor.r": { entity_id: "sensor.r", state: "412" } },
+    language, locale: { language }, calls, add, message: m, states: { ...Object.fromEntries(["light.salon", "switch.furtka", "script.wychodze", "automation.noc", "lock.dom", "siren.dach", "binary_sensor.brama"].map((id) => [id, { entity_id: id, state: "off", attributes: {} }])), "sensor.b": { entity_id: "sensor.b", state: "92 %" }, "sensor.n": { entity_id: "sensor.n", state: "-118" }, ...Object.fromEntries(Object.entries({ volt: 4.12, pct: 92, snr: 5.5, temp: 21.4, hum: 48, recv: 2880, sent: 72, err: 180, air: 3.6, up: 360 }).map(([id, state]) => [`sensor.${id}`, { entity_id: `sensor.${id}`, state: String(state) }])), "sensor.s": { entity_id: "sensor.s", state: "5,5 dB" }, "sensor.r": { entity_id: "sensor.r", state: "412" } },
     connection: { addEventListener() {}, subscribeMessage: async (callback) => { listeners.add(callback); callback(state()); return () => listeners.delete(callback); } },
     config: { latitude: 50.1, longitude: 20 },
     callWS: async function ({ type, ...rest }) { if (type === "map_tiles/access_token") { if (this.oldMaps) throw new Error("unknown_command"); return { token: "t" }; } const name = type.split("/")[1]; calls.push([name, rest]); return JSON.parse(JSON.stringify((await commands[name](rest)) ?? null)); },

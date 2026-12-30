@@ -191,8 +191,20 @@ class RadioTest(unittest.TestCase):
         self.assertFalse(data.add({"event_type": "EventType.ACK", "payload": None}, now))
         top = data.top(name_of, now, 24)
         self.assertEqual((top[0]["name"], top[0]["snr"], top[0]["packets"]), ("Wieża", 6.0, 2))
+        # Kwadranse w ostatniej dobie, a godziny sprzed ich zapisywania dalej jako jeden punkt
+        data.data["aa11"][str(int(now // 3600) - 2)] = [-10, 2]
+        data.add(self.packet("aa11", 10), now + 1000)
+        points = data.top(name_of, now + 1000, 24)[0]["points"]
+        self.assertEqual(points, [[now - 5400, -5.0, 3600], [now + 450, 6.0, 900], [now + 1000, 10.0, 900]])
+        self.assertEqual(data.top(name_of, now + 1000, 24)[0]["last"], now + 1000)
+        self.assertEqual([row[2] for row in data.top(name_of, now + 1000, 72)[0]["points"]], [3600, 3600])
+        saved = radio.Radio()
+        saved.load(data.data, {"fine": data.fine, "last": data.last})
+        self.assertEqual(saved.top(name_of, now + 1000, 24), data.top(name_of, now + 1000, 24))
+        data.trim(now + 2 * 86400)
+        self.assertEqual((data.fine, len(data.data)), ({}, 1))
         data.trim(now + 8 * 86400)
-        self.assertEqual(data.data, {})
+        self.assertEqual((data.data, data.last), ({}, {}))
 
 
 if __name__ == "__main__":

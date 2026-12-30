@@ -220,7 +220,7 @@ class Chat:
         self.trials.load(history.get("trials") or [])
         radios = history.get("radios") or {self._first.tag: history.get("radio", {})}
         for tag, station in self.stations.items():
-            station.radio.data = radios.get(tag, {})
+            station.radio.load(radios.get(tag, {}), (history.get("radios_fine") or {}).get(tag) or {})
             if saved := (history.get("network") or {}).get(tag):
                 station.network.load(saved)
             if not station.network.tails:
@@ -254,7 +254,7 @@ class Chat:
                     "delivery_update": METER.step(self._on_delivery),
                     "raw_event": METER.step(partial(self._on_raw, station)),
                     "connected": METER.step(partial(self._on_link, station)),
-                    "disconnected": METER.step(partial(self._on_link, station)),
+                    "disconnected": METER.step(partial(self._on_link, station, up=False)),
                 }
             )
         self._unsubs.append(async_track_time_interval(self.hass, self._async_tick, timedelta(seconds=_TICK)))
@@ -559,7 +559,9 @@ class Chat:
     def _on_raw(self, station: Station, data: dict[str, Any]) -> None:
         self.packets += str(data.get("event_type")).endswith("RX_LOG_DATA")
         # Bez zapisu: częste pakiety odkładałyby go w nieskończoność. Zapisuje _async_tick
-        station.node.heard()
+        # „DISCONNECTED” i błędy wymyśla biblioteka MeshCore, a nie węzeł
+        if not str(data.get("event_type")).endswith(("CONNECTED", "ERROR")):
+            station.node.heard()
         station.radio.add(data, time.time())
         station.overheard.add(data, time.time())
         station.network.add(data, time.time())
@@ -581,9 +583,10 @@ class Chat:
         self.deliveries.async_raw(data)
 
     @callback
-    def _on_link(self, station: Station, _data: dict[str, Any]) -> None:
+    def _on_link(self, station: Station, _data: dict[str, Any], up: bool = True) -> None:
         station.linked = time.time()
-        station.node.heard()
+        if up:
+            station.node.heard()
         self.hass.async_create_task(self._async_link(station))
 
     @callback
@@ -599,7 +602,8 @@ class Chat:
 
         @callback
         def changed(event: Any) -> None:
-            self._on_link(found[event.data["entity_id"]], {})
+            state = event.data.get("new_state")
+            self._on_link(found[event.data["entity_id"]], {}, up=bool(state) and state.state == "online")
 
         self._unfollow = async_track_state_change_event(self.hass, list(found), changed) if found else None
 
@@ -647,6 +651,10 @@ class Chat:
     async def _async_probe(self, _now: Any) -> None:
         """Węzeł bez prądu integracja MeshCore potrafi długo pokazywać jako połączony."""
         await asyncio.gather(*(station.node.async_probe() for station in self.stations.values()))
+        for station in self.stations.values():
+            if not self._stopped and await station.manager.async_trials(time.time()):
+                self.async_relays_changed(station)
+                self.async_reset()
         if not self._stopped and self._moved():
             self.async_reset()
 
@@ -822,10 +830,19 @@ class Chat:
 
     def relays(self, station: Station) -> list[dict[str, Any]]:
         """Przekaźniki jednego węzła razem z ich zegarami."""
+        came = {key: station.network.came(key) for key in station.manager.tracked()}
         return [
             {
                 **row,
                 "way": None if row["way"] is None else [self.book.name_of(code) for code in row["way"]],
+                "came": {
+                    "at": came[row["key"]][0],
+                    "way": [self.book.name_of(code) for code in came[row["key"]][1]],
+                    # Tę samą drogę węzeł już ma, więc nie ma czego zapisywać
+                    "same": came[row["key"]][1] == row["way"],
+                }
+                if came[row["key"]][0]
+                else None,
                 "clock": self.clocks.shown(station, row["key"]),
                 "guard": self.guard.shown(row["key"]),
             }
@@ -840,6 +857,9 @@ class Chat:
         return {
             "messages": self._messages,
             "radios": {tag: item.radio.data for tag, item in self.stations.items()},
+            "radios_fine": {
+                tag: {"fine": item.radio.fine, "last": item.radio.last} for tag, item in self.stations.items()
+            },
             "network": {tag: item.network.data() for tag, item in self.stations.items()},
             "records": self.ranges.records,
             "watch": self.watch.data,

@@ -211,10 +211,19 @@ class Clocks:
             "reset": since_reset(now + found[0]) if found else None,
             "did": row.get("did"),
             "why": row.get("why", ""),
+            "spent": self._spent(row, found, now) if key in self._chat.settings["clock_relays"] else None,
             "bad": bool(found) and abs(found[0]) > LIMIT,
             "ahead": bool(found) and found[0] > LIMIT,
             "home": {"state": self.state(now), **{key: self.home.get(key) for key in ("at", "off", "server", "tried")}},
         }
+
+    @staticmethod
+    def _spent(row: dict[str, Any], found: tuple[float, float] | None, now: float) -> int | None:
+        """Ile razy czat już dziś ustawił zegar, jeśli wyczerpał limit, a zegar dalej się spóźnia."""
+        if not found or found[0] >= -LIMIT:
+            return None
+        limit = _AUTO[since_reset(now + found[0]) is not None]
+        return limit if len([moment for moment in row.get("autos", []) if now - moment < DAY]) >= limit else None
 
     def _row(self, key: str) -> dict[str, Any]:
         return self.rows.setdefault(key, {})

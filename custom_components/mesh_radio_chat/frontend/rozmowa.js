@@ -33,7 +33,7 @@ textarea.field:focus-visible{outline-color:color-mix(in srgb,var(--primary-text-
 .older{align-self:center}
 form{border-top:1px solid var(--divider-color);padding:12px 16px;display:flex;flex-direction:column;gap:8px}
 .line{display:flex;gap:10px;align-items:flex-end}textarea.field{flex:1;padding:10px 12px;resize:none;line-height:1.35;max-height:160px}
-.under{display:flex;align-items:center;gap:6px 12px;flex-wrap:wrap;font-size:13px;color:var(--secondary-text-color)}.under .count{margin-left:auto}.over{color:var(--error-color,#c62828);font-weight:700}
+.under{display:flex;align-items:center;gap:6px 12px;flex-wrap:wrap;font-size:13px;color:var(--secondary-text-color)}.under .count{margin-left:auto}.over{color:var(--st-bad);font-weight:700}
 .via{background:var(--secondary-background-color);border:1px solid var(--divider-color);border-radius:18px;padding:0 10px;min-height:36px;font-size:14px;min-width:0;max-width:min(100%,230px);text-overflow:ellipsis}.region{white-space:nowrap}
 .icons{border:1px solid var(--divider-color);border-radius:12px;padding:8px;display:flex;flex-direction:column;gap:6px}
 .tabs{display:flex;flex-wrap:wrap;gap:4px}.tabs button{font-size:19px;padding:0 9px}
@@ -272,13 +272,13 @@ class Conversation extends HTMLElement {
       }
       if (state.prefs.distance && msg.km) meta.append(el("span", {}, W.distance(msg.km)));
       if (this._canWrite()) meta.append(el("button", { class: "link", type: "button", onclick: () => this._reply(msg) }, t("reply")));
-      if (msg.r?.length) more.push([`${t("route")}: `, ...msg.r.flatMap((name, index) => [this._relay(name, msg.p?.[index]), " → "]), t("you")]);
+      if (msg.r?.length) more.push([`${t("route")}: `, ...msg.r.flatMap((name, index) => [this._relay(name, msg.p?.[index]), " → "]), W.heardAs(state.prefs.signal === false ? null : msg.d, state, msg.w, W.me(state, msg.w))]);
       else if (msg.h) more.push(el("div", {}, t(msg.off ? "rtOff" : "rtLost")));
       else if (this.conv.private && !msg.v && msg.h !== undefined) more.push(el("div", {}, t("rtKnown")));
       if (msg.km) more.push(W.distance(msg.km, true));
       if (msg.r?.length || msg.p?.length) more.push(el("button", { class: "link", type: "button", onclick: () => this._route(msg) }, t("rtShow")));
       if (msg.z) more.push(el("div", {}, `${t("senderClock")}: ${t(msg.z > 0 ? "tfFast" : "tfSlow")} ${span(msg.z)}`));
-      if (msg.d !== undefined) more.push(el("div", {}, W.snr(msg.d, state, msg.w)));
+      if (msg.d !== undefined && !msg.r?.length) more.push(el("div", {}, ...(msg.h === 0 ? [`${msg.s} → `, W.heardAs(msg.d, state, msg.w, W.me(state, msg.w))] : ["… → ", W.heardAs(msg.d, state, msg.w, W.me(state, msg.w))])));
     }
     meta.append(el("button", { class: "link", type: "button", onclick: (ev) => this._copy(ev.currentTarget, msg) }, t("copyMsg")));
     if (msg.w && (msg.o || state.nodes.length > 1)) more = [...more, `${t(msg.o ? "sentBy" : "heardBy")}: ${W.nodeName(state, msg.w)}`];
@@ -389,7 +389,7 @@ class Conversation extends HTMLElement {
     const state = msg.x || {};
     const tries = state.of > 1 && `${state.n} ${t("tryOf")} ${state.of}`;
     if (state.ack !== undefined) return [t(state.ack ? "delivered" : "noAck"), !state.ack, tries && [`${t(state.ack ? "confirmedTry" : "triesMade")}: ${tries}`]];
-    if (state.by?.length) return [W.repeatCount(state.by.length), false, state.by.map(([name, snr, code]) => [this._relay(name, code), ...(snr === null ? [] : [", ", W.snr(snr, this._client.state, msg.w)])])];
+    if (state.by?.length) return [W.repeatCount(state.by.length), false, [`${t("snrHeard")} ${W.me(this._client.state, msg.w) === t("you") ? t("snrYourNode") : W.me(this._client.state, msg.w)}:`, ...state.by.map(([name, snr, code]) => [this._relay(name, code), ...(snr === null ? [] : [", ", W.snr(snr, this._client.state, msg.w, "")])])]];
     if (state.old) return [""];
     if (!state.end && state.n > 1) return [`${t("attempt")} ${tries}, ${state.all ? `${t("allWays")}, ` : ""}${t("waitingAck")}`];
     if (!state.end) return [t(this.conv.private ? "waitingAck" : "waiting")];

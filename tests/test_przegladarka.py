@@ -186,7 +186,7 @@ class BrowserTest(unittest.TestCase):
         send.click()
         self.page.locator("text=czeka na przekaźniki").wait_for()
         self.page.get_by_role("button", name="powtórzyły 2 przekaźniki").nth(1).click()
-        self.page.locator("text=Komin, SNR 4,5 dB").wait_for()
+        self.page.locator("text=Komin, 4,5 dB").wait_for()
         self.assertEqual(field.input_value(), "")
         self.assertEqual(len(self.calls("send")), 1)
 
@@ -201,7 +201,7 @@ class BrowserTest(unittest.TestCase):
         self.open()
         self.item("#okolica").click()
         self.page.get_by_role("button", name="1 hop", exact=True).last.click()
-        route = self.page.locator("text=Trasa: Komin → Ty")
+        route = self.page.locator(".more", has_text="Trasa: Komin → (−2,5 dB) Ty")
         route.wait_for()
         self.page.locator("textarea").fill("szkic")
         self.page.evaluate("hass.add('mc:c:#okolica', hass.message(0, 'Ktoś', 'Nowa'))")
@@ -667,16 +667,21 @@ class BrowserTest(unittest.TestCase):
         self.open()
         self.page.get_by_role("tab", name="Węzły").click()
         self.section("Siła odbioru")
-        chart = self.page.locator("svg[role=img]")
+        chart = self.page.locator(".plot")
         chart.wait_for()
         for days in ("24 h", "3 dni", "7 dni"):
             self.page.get_by_role("button", name=days, exact=True).click()
             self.page.wait_for_timeout(150)
-            self.assertEqual(chart.locator("polyline").count(), 3)
+            # Trzy przekaźniki, z których jeden miał przerwę, i szum pod spodem
+            self.page.wait_for_timeout(100)
+            self.assertGreaterEqual(chart.locator("polyline").count(), 4)
             self.assertNotIn("NaN", chart.inner_html())
             self.assertGreater(chart.locator("text").count(), 8)
             chart.scroll_into_view_if_needed()
             self.shot("wykres-" + days.replace(" ", ""))
+        self.page.get_by_role("button", name="24 h", exact=True).click()
+        self.page.locator("text=Coś blisko anteny zakłóca odbiór od").wait_for()
+        self.page.locator("text=ostatnio słyszany").wait_for()
         names = self.page.locator(".relays b").all_text_contents()
         self.assertEqual(names, ["Wieża Północ", "Komin", "Las"])
         self.page.locator("text=część wiadomości nie dojdzie").wait_for()
@@ -765,7 +770,7 @@ class BrowserTest(unittest.TestCase):
         sent = self.calls("trace")[0]
         self.assertEqual((sent["key"], sent["path"]), ("cc3300000000", ["aa1100000000", "bb2200000000"]))
         way = page.locator(".way").text_content()
-        self.assertIn("SNR −9,5 dBnajsłabszy odcinekDolina 2 cel", way)
+        self.assertIn("(−9,5 dB) Dolina 2 najsłabszy odcinek cel", way)
         self.assertTrue(page.get_by_role("button", name="Sprawdź jeszcze raz za").is_disabled())
         page.locator(".way").scroll_into_view_if_needed()
         self.shot("slad")
@@ -1007,13 +1012,141 @@ class BrowserTest(unittest.TestCase):
         self.tab_relays("milczy&daleko")
         page = self.page
         page.locator(".alarm", has_text="Nie odpowiada od").wait_for()
-        page.locator(".alarm", has_text="Skasuj drogę i odczytaj ponownie").wait_for()
+        page.locator(".alarm", has_text="Skasuj zapisaną drogę").wait_for()
         self.assertEqual(page.locator(".secs>button", has_text="nie odpowiada od").locator("i.bad").count(), 1)
         page.locator(".way", has_text="Komin → Las").wait_for()
         self.shot("przekaznik_milczy")
         page.get_by_role("button", name="Skasuj drogę").click()
         page.locator("text=nieznana, następne pytanie pójdzie wszystkimi drogami").wait_for()
         self.assertEqual(self.calls("relay")[-1]["action"], "forget_way")
+
+    def test_deaf_relay(self):
+        """Słychać go, ale nie odpowiada: to nie awaria, a droga z ogłoszenia jest pod ręką."""
+        self.tab_relays("gluchy")
+        page = self.page
+        page.locator(".soft", has_text="Działa, ale nie odpowiada na pytania").wait_for()
+        self.assertEqual(page.locator(".alarm").count(), 0)
+        page.locator(".secs>button", has_text="bez odpowiedzi").locator("i.warn").wait_for()
+        page.locator(".way", has_text="Tędy przyszło ostatnie ogłoszenie").get_by_role(
+            "button", name="Użyj tej drogi"
+        ).click()
+        page.locator("text=Gotowe ✓").wait_for()
+        self.assertEqual(self.calls("relay")[-1]["action"], "use_way")
+        self.assertEqual(page.get_by_role("button", name="Użyj tej drogi").count(), 0)
+        self.shot("przekaznik_gluchy")
+
+    def test_advanced(self):
+        """Zaawansowane ustawienia przekaźnika i podwójne ostrzeżenie przy parametrach radia."""
+        self.tab_relays()
+        page = self.page
+        self.section("Zaawansowane")
+        page.locator(".in.on h3").get_by_role("button").first.click()
+        page.locator("text=Gotowe ✓").wait_for()
+        page.locator(".error", has_text="To więcej, niż wolno").wait_for()
+        for raw in ("(dutycycle)", "(cad)", "(flood.max.advert)", "(owner.info)", "(region home)", "(radio)"):
+            self.assertEqual(page.locator(".in.on .raw", has_text=raw).first.is_visible(), True, raw)
+        self.shot("przekaznik_zaawansowane")
+        page.get_by_label("Limit czasu nadawania").select_option("10")
+        page.locator("text=Potwierdzone ✓").wait_for()
+        self.assertEqual(
+            {k: self.calls("relay")[-1][k] for k in ("name", "value")}, {"name": "dutycycle", "value": "10"}
+        )
+        self.assertEqual(page.locator(".error", has_text="To więcej, niż wolno").count(), 0)
+        # Na próbę: jedno ostrzeżenie. Bez zmiany nic nie idzie w radio
+        page.get_by_role("button", name="Wypróbuj na 10 minut").click()
+        page.locator("text=Nic się nie zmienia.").wait_for()
+        page.get_by_label("Częstotliwość").fill("869,525")
+        page.get_by_role("button", name="Zapisz na stałe…").click()
+        page.locator(".warned", has_text="Możesz stracić łączność").wait_for()
+        page.get_by_role("button", name="Dalej").click()
+        last = page.locator(".warned.last")
+        go = last.get_by_role("button", name="Zmień i uruchom ponownie")
+        self.assertTrue(go.is_disabled())
+        last.locator("input[type=checkbox]").check()
+        last.get_by_label("Wpisz nazwę, żeby potwierdzić").last.fill("Przekaźnik")
+        self.assertTrue(go.is_disabled())
+        last.get_by_label("Wpisz nazwę, żeby potwierdzić").last.fill("Przekaźnik 1")
+        self.shot("przekaznik_radio_na_stale")
+        last.get_by_role("button", name="Anuluj").click()
+        self.assertEqual(page.locator(".warned").count(), 0)
+        page.get_by_role("button", name="Wypróbuj na 10 minut").click()
+        page.locator(".warned").get_by_role("button", name="Wypróbuj na 10 minut").click()
+        page.locator(".soft", has_text="Próba trwa do").wait_for()
+        call = self.calls("relay")[-1]
+        self.assertEqual((call["action"], call["value"]), ("radio_try", "869.525,62.5,8,8"))
+
+    def test_node_advanced(self):
+        self.tab_node()
+        page = self.page
+        self.section("Zaawansowane")
+        page.get_by_label("Skrót trasy").select_option("1")
+        page.locator(".in.on .done", has_text="Zapisano").wait_for()
+        self.assertEqual(self.calls("node_set")[-1]["value"], 1)
+        page.get_by_label("Położenie", exact=True).select_option("2")
+        page.wait_for_timeout(100)
+        self.assertEqual(self.calls("node_set")[-1]["name"], "telemetry_loc")
+        self.shot("wezel_zaawansowane")
+        page.get_by_label("Częstotliwość").fill("868.1")
+        page.get_by_role("button", name="Wypróbuj na 10 minut").click()
+        page.locator(".warned").get_by_role("button", name="Wypróbuj na 10 minut").click()
+        page.get_by_role("button", name="Wróć teraz").click()
+        page.get_by_role("button", name="Wypróbuj na 10 minut").wait_for()
+        self.assertEqual([call["action"] for call in self.calls("node_radio")], ["try", "back"])
+
+    def test_measures(self):
+        """Płytki z pomiarami i wykres, w którym restart nie udaje skoku licznika."""
+        self.tab_node()
+        page = self.page
+        self.section("Pomiary")
+        page.locator(".measure", has_text="Odebrane").locator("text=8/min").wait_for()
+        page.locator(".measure", has_text="Uszkodzone").locator("text=5,9 %").wait_for()
+        page.locator(".measure", has_text="Działa od").locator("text=6 godz.").wait_for()
+        page.locator(".measure", has_text="Odebrane").click()
+        page.locator(".big").locator("text=Ponowne uruchomienie").wait_for()
+        self.assertIn("najwyżej 8/min", page.locator(".sums").inner_text().replace("\n", " "))
+        self.assertGreater(page.locator(".big .plot .restart").count(), 0)
+        box = page.locator(".big .plot svg").bounding_box()
+        page.mouse.move(box["x"] + box["width"] * 0.9, box["y"] + 40)
+        page.locator(".big .read", has_text="Odebrane 480 /godz.").wait_for()
+        self.shot("wezel_pomiary")
+        page.locator(".big").get_by_role("button", name="30 dni").click()
+        page.wait_for_function("() => window.hass.calls.some(c => c[0] === 'statistics_during_period')")
+        page.locator(".measure", has_text="Szum tła").click()
+        page.locator(".big", has_text="Im niżej, tym ciszej").wait_for()
+        # Przekaźnik ma też czujniki
+        page.get_by_role("tab", name="Przekaźniki").click()
+        self.section("Pomiary")
+        page.locator(".st-box", has_text="Otoczenie").locator("text=Wilgotność").wait_for()
+
+    def test_sets(self):
+        """Zestawy ustawień: porównanie, wybór, przerwa i dokończenie."""
+        self.tab_relays("przerwa")
+        page = self.page
+        self.section("Zestawy ustawień")
+        row = page.locator(".sets>div", has_text="Maszt")
+        row.locator("text=różni się: 4").wait_for()
+        row.get_by_role("button", name="Przywróć").click()
+        page.locator("text=Przekaźnik przestanie podawać dalej").wait_for()
+        page.get_by_role("button", name="Przywróć (4)").wait_for()
+        self.shot("przekaznik_zestawy")
+        page.get_by_label("Przekazywanie").last.uncheck()
+        page.get_by_role("button", name="Przywróć (3)").click()
+        page.locator(".soft", has_text="Przerwane przywracanie „Maszt”: 2 z 3").wait_for()
+        self.assertEqual(self.calls("sets")[-2]["items"], ["loop.detect", "region:okolica", "tx"])
+        page.get_by_role("button", name="Dokończ").click()
+        page.locator(".soft", has_text="Przerwane").wait_for(state="detached")
+        page.get_by_label("Nazwa zestawu").first.fill("Dom")
+        page.locator(".save").get_by_role("button", name="Zapisz").last.click()
+        row = page.locator(".sets>div", has_text="Dom")
+        row.locator("text=takie jak teraz").wait_for()
+        row.get_by_role("button", name="Więcej").click()
+        page.get_by_role("button", name="Usuń", exact=True).click()
+        page.get_by_role("button", name="na pewno?").click()
+        row.wait_for(state="detached")
+        # Ten sam dział przy węźle
+        page.get_by_role("tab", name="Węzły").click()
+        self.section("Zestawy ustawień")
+        page.locator("text=Nie masz jeszcze żadnego zestawu.").wait_for()
 
     def test_relay_news(self):
         """Wybór powiadomień pokazuje się po włączeniu pilnowania."""
@@ -1842,7 +1975,7 @@ class BrowserTest(unittest.TestCase):
         self.page.locator("dialog [data-key='bb2200000000']").focus()
         self.page.keyboard.press("Enter")
         self.page.locator("dialog .about b", has_text="Komin").wait_for()
-        self.page.locator("dialog .about", has_text="dobry (średnia z 24 godzin)").wait_for()
+        self.page.locator("dialog .about", has_text="(średnio").wait_for()
         self.page.locator("dialog .about", has_text="14 km od Twojego węzła").wait_for()
         self.shot("siec")
         self.page.locator("dialog .about button", has_text="Pilnuj").click()
@@ -1904,7 +2037,7 @@ class BrowserTest(unittest.TestCase):
         live = self.card("Na żywo")
         self.assertEqual(live.locator(".live").count(), 5)
         live.locator("text=Prywatna, od: prawdopodobnie Kolega, do: nieznany (ee)").wait_for()
-        live.locator("text=Kanał bez klucza (4c): okolice Las Południe").wait_for()
+        live.locator(".live", has_text="Kanał bez klucza (4c)").filter(has_text="Las Południe → (−9 dB) Ty").wait_for()
         live.locator("button", has_text="Ogłoszenia").click()
         self.assertEqual(live.locator(".live").count(), 1)
         live.locator("text=Urządzenie mówi „jestem tu”").wait_for()
@@ -1912,7 +2045,7 @@ class BrowserTest(unittest.TestCase):
         live.locator("button", has_text="Wznów").wait_for()
         check = self.card("Warto sprawdzić")
         check.locator("text=Źle ustawione zegary: 9").wait_for()
-        clocks = check.locator(".sec", has_text="Źle ustawione zegary")
+        clocks = check.locator(".st-box", has_text="Źle ustawione zegary")
         self.assertEqual(clocks.locator(".note2").count(), 5)
         clocks.get_by_role("button", name="Pokaż wszystkie (9)").click()
         self.assertEqual(clocks.locator(".note2").count(), 9)
@@ -2107,7 +2240,7 @@ class BrowserTest(unittest.TestCase):
         self.page.locator("button.link", has_text="powtórzył 1 przekaźnik").click()
         self.assertEqual(self.page.locator(".more .sig").get_attribute("aria-label"), "mocny")
         self.page.locator(".more .sig").click()
-        self.page.locator("text=SNR 2 dB, mocny").wait_for()
+        self.page.locator("text=2 dB, mocny").wait_for()
         self.page.evaluate("hass.callWS({ type: 'x/prefs', prefs: { signal: false } })")
         self.page.wait_for_function(
             "() => !document.querySelector('mesh-radio-chat-panel').shadowRoot.querySelector('mesh-radio-chat-conversation').shadowRoot.querySelector('.sig')"

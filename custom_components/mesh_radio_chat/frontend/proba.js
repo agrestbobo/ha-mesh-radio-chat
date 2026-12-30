@@ -45,7 +45,7 @@ class Trial extends HTMLElement {
         el("span", { class: "muted" }, about),
         el("div", {}, `${t("trHeard")}: ${row.heard} / ${row.sent}`),
         el("div", { class: "bar" }, el("i", { style: `width:${row.sent ? (row.heard / row.sent) * 100 : 0}%` })),
-        row.relays.length > 0 && el("ul", {}, row.relays.map((relay) => el("li", {}, `${relay.name}: ${relay.count}×`, relay.snr !== null && [", ", W.snr(relay.snr, this._client.state, this._node)]))));
+        row.relays.length > 0 && el("div", { class: "muted" }, `${t("snrHeard")} ${t("snrYourNode")}:`), row.relays.length > 0 && el("ul", {}, row.relays.map((relay) => el("li", {}, `${relay.name}: ${relay.count}×`, relay.snr !== null && [", ", W.snr(relay.snr, this._client.state, this._node, "")]))));
     }));
     if (!rows.length) this._list.replaceChildren(el("p", { class: "muted" }, t("trNone")));
   }

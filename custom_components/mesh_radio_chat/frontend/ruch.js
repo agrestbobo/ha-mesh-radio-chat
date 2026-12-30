@@ -17,7 +17,7 @@ main>.card{margin-bottom:16px}.level{display:flex;justify-content:space-between;
 .axis{display:flex;justify-content:space-between}
 .rank{display:grid;grid-template-columns:24px minmax(0,1fr) auto;gap:4px 8px;align-items:baseline;padding:7px 0}.rank .n{text-align:right;font-variant-numeric:tabular-nums}.rank .w{overflow-wrap:anywhere}.rank .w>span{display:block}
 .rank i{grid-column:2/4;height:4px;border-radius:2px;background:var(--primary-color)}
-.live{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:2px 10px;padding:7px 0;font-size:14px;overflow-wrap:anywhere}.live>span:last-child{text-align:right;white-space:nowrap}
+.live{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 10px;padding:7px 0;font-size:14px;overflow-wrap:anywhere}
 .feed{max-height:440px;overflow-y:auto}
 .card>.sec:first-child{border-top:0;padding-top:0;margin-top:0}.target{display:flex;flex-wrap:wrap;gap:8px}.target .field{flex:1 1 180px;width:auto}
 .found{display:flex;flex-wrap:wrap;gap:8px}.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px 16px}.facts b{display:block;font-weight:500}
@@ -46,10 +46,10 @@ export const who = (row) => {
 const channel = (value) => (value.startsWith("#:") ? value.slice(2) : `${t("tfNoKey")} (${value.slice(2)})`);
 const TYPES = { 0: "tfAsk", 1: "tfAnswer", 2: "tfPrivate", 3: "tfAck", 4: "tfAdvert", 7: "tfLogin", 8: "tfPath", 9: "tfTrace", 11: "tfControl" };
 export const line = (row) => {
-  const name = who(row.who), near = !name && row.near ? `${t("tfNear")} ${row.near}` : "";
+  const name = who(row.who);
   const to = who(row.to), head = row.channel ? `${t("tfChannel")} ${channel(row.channel)}` : t(TYPES[row.type] || "tfElse");
   if (to && name) return `${head}, ${t("tfFrom")}: ${name}, ${t("tfTo")}: ${to}`;
-  return `${head}${name || near ? `: ${name || near}` : ""}`;
+  return `${head}${name ? `: ${name}` : ""}`;
 };
 
 class Traffic extends HTMLElement {
@@ -343,7 +343,7 @@ class Traffic extends HTMLElement {
 
   _drawRows() {
     const rows = this._rows.filter((row) => this._kind === "all" || row.kind === this._kind);
-    this._list.replaceChildren(...(rows.length ? rows.map((row) => el("div", { class: "live" }, el("span", { class: "muted" }, new Date(row.t * 1000).toLocaleTimeString(W.locale())), el("span", {}, line(row), el("span", { class: "muted" }, ` ${row.hops ? W.hopCount(row.hops) : t("direct")}${row.again ? `, ${t("tfAgain")}` : ""}`)), typeof row.snr === "number" ? W.snr(row.snr, this._client.state, this._node) : el("span", {}, "–"))) : [el("p", { class: "muted" }, t("tfWait"))]));
+    this._list.replaceChildren(...(rows.length ? rows.map((row) => el("div", { class: "live" }, el("span", { class: "muted" }, new Date(row.t * 1000).toLocaleTimeString(W.locale())), el("span", {}, line(row), el("span", { class: "muted" }, ` ${row.hops ? W.hopCount(row.hops) : t("direct")}${row.again ? `, ${t("tfAgain")}` : ""}`), typeof row.snr === "number" && el("div", {}, `${row.hops ? `${row.hops > 1 ? "… → " : ""}${row.near || t("tfNear1")}` : who(row.who) || t("rtSender")} → `, W.heardAs(row.snr, this._client.state, this._node, W.me(this._client.state, this._node)))))) : [el("p", { class: "muted" }, t("tfWait"))]));
   }
 
   // ---- warto sprawdzić ----

@@ -551,3 +551,15 @@ async def test_relay_database(hass, chat, hass_ws_client, hass_storage):
     assert (await ask(admin, "relay_list"))["result"]["count"] == 1  # integracja MeshCore nadal go zna
     await ask(admin, "relay_forget", what=rows["rows"][0]["key"])
     assert (await ask(admin, "relay_list"))["result"]["count"] == 0
+
+
+async def test_every_command_is_registered(hass, chat, hass_ws_client):
+    """Ruch wybranego przekaźnika przez kilka wydań nie był zgłoszony w Home Assistancie."""
+    from custom_components.mesh_radio_chat import panel
+
+    known = hass.data["websocket_api"]
+    names = [f"mesh_radio_chat/{name}" for name in ("version", "subscribe", "traffic_relay", "relay", "node_info")]
+    assert set(names) <= set(known)
+    assert len([name for name in known if name.startswith("mesh_radio_chat/")]) == len(panel._COMMANDS) + 2
+    admin = await hass_ws_client(hass)
+    assert (await ask(admin, "traffic_relay", key="aa1100000000"))["success"]

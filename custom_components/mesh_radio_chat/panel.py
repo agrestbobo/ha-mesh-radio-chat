@@ -18,6 +18,7 @@ from homeassistant.core import HomeAssistant, callback
 from .chat import Chat
 from .const import DOMAIN, PANEL_URL, VERSION
 from .meshcore import NetworkError
+from .pomiary import async_measures
 from .powiadomienia import phones
 from .stan import METER, async_usage
 from .trasa import HOPS
@@ -30,6 +31,7 @@ _ID = vol.All(str, vol.Length(max=20))
 _NODE = {vol.Optional("node"): vol.All(str, vol.Length(max=12))}
 CLOCK = ("clock", "clock_ask", "clock_repair")
 _KEY = vol.All(str, vol.Match(r"^[0-9a-f]{12}$"))
+_COMMANDS: list[Any] = []  # polecenie dopisuje się samo, więc żadnego nie da się pominąć
 
 
 async def async_setup_panel(hass: HomeAssistant) -> None:
@@ -39,53 +41,7 @@ async def async_setup_panel(hass: HomeAssistant) -> None:
     for script in ("karty", "odswiez"):
         frontend.add_extra_js_url(hass, f"{_FILES}/{script}.js?v={VERSION}")
     await async_serve_card(hass)
-    for command in (
-        _version,
-        _usage,
-        _subscribe,
-        _messages,
-        _search,
-        _send,
-        _read,
-        _prefs,
-        _radio,
-        _accounts,
-        _people,
-        _phones,
-        _settings,
-        _delete,
-        _node,
-        _node_info,
-        _node_set,
-        _contacts,
-        _contacts_remove,
-        _forget,
-        _trace,
-        _trace_way,
-        _relays,
-        _relay,
-        _relay_who,
-        _route,
-        _records,
-        _watch,
-        _trials,
-        _backup,
-        _network,
-        _traffic,
-        _traffic_live,
-        _traffic_replay,
-        _relay_book,
-        _relay_list,
-        _relay_forget,
-        _bot,
-        _bot_set,
-        _bot_log,
-        _bot_clear,
-        _copies,
-        _restore,
-        _bot_preview,
-        _bot_try,
-    ):
+    for command in (_version, _subscribe, *_COMMANDS):
         websocket_api.async_register_command(hass, command)
 
 
@@ -132,7 +88,9 @@ def _command(name: str, schema: dict[Any, Any] | None = None, admin: bool = Fals
         wrapped = websocket_api.async_response(run)
         if admin:
             wrapped = websocket_api.require_admin(wrapped)
-        return websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/{name}", **(schema or {})})(wrapped)
+        done = websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/{name}", **(schema or {})})(wrapped)
+        _COMMANDS.append(done)
+        return done
 
     return decorate
 
@@ -213,6 +171,13 @@ async def _prefs(chat: Chat, connection: websocket_api.ActiveConnection, msg: di
 async def _radio(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
     station = chat.station(msg.get("node"))
     return station.radio.top(chat.book.name_of, time.time(), msg["hours"])
+
+
+@_command("measures", {vol.Optional("key"): _KEY, **_NODE}, admin=True)
+async def _measures(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
+    """Encje z pomiarami węzła albo przekaźnika."""
+    station = chat.station(msg.get("node"))
+    return async_measures(chat.hass, station.node.entry_id, station.tag, msg.get("key", ""))
 
 
 @_command("accounts", admin=True)
@@ -322,6 +287,66 @@ async def _backup(chat: Chat, connection: websocket_api.ActiveConnection, msg: d
     return manager.backups.shown() if key is None else chat.relays(chat.station(msg.get("node")))
 
 
+@_command(
+    "node_radio",
+    {
+        vol.Required("action"): vol.In(("try", "keep", "back")),
+        vol.Optional("value"): vol.All(str, vol.Length(max=40)),
+        **_NODE,
+    },
+    admin=True,
+)
+async def _node_radio(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
+    """Parametry radia węzła. Na próbę albo na stałe."""
+    station = chat.station(msg.get("node"))
+    await station.manager.async_radio(msg["action"], msg.get("value"))
+    chat.async_reset()
+    return {**await station.manager.async_info(), "firmware": station.node.firmware()}
+
+
+@_command(
+    "sets",
+    {
+        vol.Optional("key", default=""): vol.Any("", _KEY),
+        vol.Optional("action", default="list"): vol.In(
+            ("list", "add", "rename", "remove", "restore", "finish", "drop")
+        ),
+        vol.Optional("id", default=""): vol.All(str, vol.Length(max=20)),
+        vol.Optional("name", default=""): vol.All(str, vol.Length(max=60)),
+        vol.Optional("items", default=list): vol.All([vol.All(str, vol.Length(max=60))], vol.Length(max=100)),
+        **_NODE,
+    },
+    admin=True,
+)
+async def _sets(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
+    """Zestawy ustawień węzła, a z kluczem przekaźnika."""
+    station, key, action = chat.station(msg.get("node")), msg["key"], msg["action"]
+    sets, place = station.manager.sets, key or station.tag
+    if key and key not in station.manager.tracked():
+        raise NetworkError("no_relay")
+    antenna = chat.settings["antennas"].get(place)
+    progress = functools.partial(chat.async_relay_changed, connection.user, station) if key else lambda: None
+    if action == "add":
+        await sets.async_add(key, msg["name"], antenna, progress)
+    elif action == "rename":
+        await sets.async_rename(key, msg["id"], msg["name"])
+    elif action == "remove":
+        await sets.async_remove(key, msg["id"])
+    elif action == "restore":
+        auto = "Przed zmianą" if chat.hass.config.language == "pl" else "Before the change"
+        if any(name == "antenna" for name in msg["items"]):
+            saved = sets.antenna(key, msg["id"])
+            await chat.async_set_settings({"antennas": {**chat.settings["antennas"], place: saved}})
+        await sets.async_restore(key, msg["id"], msg["items"], antenna, progress, auto)
+    elif action == "finish":
+        await sets.async_finish(key, progress)
+    elif action == "drop":
+        await sets.async_drop(key)
+    if action in ("restore", "finish"):
+        chat.async_reset()
+    return await sets.async_listed(key, chat.settings["antennas"].get(place))
+
+
 @_command("contacts", _NODE, admin=True)
 async def _contacts(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
     station = chat.station(msg.get("node"))
@@ -385,13 +410,16 @@ async def _relays(chat: Chat, connection: websocket_api.ActiveConnection, msg: d
                 "region",
                 "login",
                 "forget_way",
+                "use_way",
+                "radio_try",
+                "radio_keep",
                 "skip_firmware",
                 *CLOCK,
                 *RELAY_ACTIONS,
             )
         ),
         vol.Optional("name"): vol.All(str, vol.Length(max=40)),
-        vol.Optional("value"): vol.Any(str, int, float),
+        vol.Optional("value"): vol.Any(vol.All(str, vol.Length(max=200)), int, float),
         **_NODE,
     },
     admin=True,
@@ -416,6 +444,11 @@ async def _relay(chat: Chat, connection: websocket_api.ActiveConnection, msg: di
         await nodes.async_relay_login(key)
     elif action == "forget_way":
         await nodes.async_relay_forget_way(key)
+    elif action == "use_way":
+        await nodes.async_relay_use_way(key, station.network.came(key)[1])
+    elif action in ("radio_try", "radio_keep"):
+        await nodes.async_relay_radio(key, action, msg.get("value"), msg.get("name", ""))
+        chat.guard.restarted(key)
     elif action == "skip_firmware":
         await chat.async_skip_firmware(station, key)
         chat.async_reset()

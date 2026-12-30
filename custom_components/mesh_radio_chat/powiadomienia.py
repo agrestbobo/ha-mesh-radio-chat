@@ -358,7 +358,9 @@ class Notifier:
                 await self._async_admins(self._text("offline").format(node.node_name, minutes), tag)
 
         if tag not in self._offline:
-            self._timers[tag] = async_call_later(self._hass, minutes * 60, check)
+            # Czas liczy się od ostatniego znaku życia, a nie od chwili, w której ktoś zauważył brak
+            wait = max(1, minutes * 60 - node.quiet_for)
+            self._timers[tag] = async_call_later(self._hass, wait, check)
 
     async def _async_admins(
         self, message: str, tag: str, kind: str = "offline", title: str | None = None, hush: bool = False

@@ -455,9 +455,23 @@ Deletes the chosen contacts from the node, after confirmation. Conversation hist
 - **People only:** the list does not fill up with repeaters; their names still show in routes.
 - **None:** you add them yourself, and removed ones do not return.
 
+## Readings
+
+Tiles in groups: power, radio, traffic, operation, and with a sensor connected also surroundings. A touch opens a chart for a day, 7 days, 30 days or a year. A vertical line is a restart.
+
+Home Assistant records the data from the entities of the MeshCore integration, the chat asks for nothing extra. If something is missing, check that the entity is not disabled. For a repeater the readings come as often as you set “Telemetry Refresh Rate” in the MeshCore integration.
+
+- **Received and sent:** per hour or per minute, so a restart does not spoil the chart.
+- **Damaged:** the part of packets that arrived unreadable.
+- **Busy sending:** in Europe the limit on the usual MeshCore frequency is 10% of the time.
+
 ## Signal strength
 
-SNR chart of the most often heard repeaters for 24 hours, 3 or 7 days. Higher is better. Good for comparing an antenna or a place.
+SNR chart of the most often heard repeaters for 24 hours, 3 or 7 days, as your node hears them. Higher is better. A day is shown in 15-minute steps, longer periods by the hour. Hover or touch to see the values of that moment.
+
+A gap in the line means nothing came from that repeater. Below the chart you then see “last heard”.
+
+**Noise floor** underneath shows why repeaters disappear: the lower, the quieter, and weaker stations can be heard. A jump up is usually interference from nearby: a TV, a power supply, an LED lamp. Moving the antenna 2–3 metres away helps.
 
 ## Check the route
 
@@ -512,6 +526,32 @@ The map shows the saved position. Move the marker, type the coordinates or use �
 
 On: everyone in the network sees the node on the map. Off: the position stays on the node and the chat shows no distances, because they could reveal it.
 
+## Advanced
+
+Settings that rarely change: the route code (`path.hash.mode`), double confirmations (`multi.acks`), telemetry and radio parameters (`radio`). The grey name in brackets is the original MeshCore name, the same as in guides.
+
+**Telemetry** says who may ask the node over the radio about its battery, position and sensors. The position reveals where you are.
+
+### Try for 10 minutes and Go back now
+
+Changes the radio parameters only for a while. The node then hears another network, and nothing arrives from the present one, warnings included. After 10 minutes the chat restores the previous parameters by itself, also after a Home Assistant restart. “Go back now” ends the trial early.
+
+### Save for good
+
+Asks twice and has you type the name of the node. You can undo the change in the same place, because Home Assistant does not use the radio to reach the node.
+
+## Setting sets
+
+Settings saved under your own name, e.g. “Home” and “Mast”. Up to 10 for each device. A set also holds the antenna from the power calculator, and the radio parameters only for viewing. There are no keys, passwords, channels or contacts, so a set does not replace a node backup.
+
+### Compare and Restore
+
+“Compare” shows what is different. “Restore” sends only the differences you leave ticked. Before that it saves the present settings as “Before the change”, so you can always go back.
+
+### More: Rename and Remove
+
+Renaming the set “Before the change” protects it from being overwritten by the next restore.
+
 ## Node backup
 
 ### Remind me about the backup
@@ -526,7 +566,7 @@ Saves the date of the backup you made in the MeshCore app. The chat does not mak
 
 How many minutes to wait before the phone is told the node is not working.
 
-When the node has been silent for over a minute, the chat asks it over your home network whether it works. After two unanswered questions it shows the node as unavailable and does not send messages through it. The MeshCore integration may take many minutes to notice a power cut.
+The time counts from the last sign of life. When the node has been silent for over a minute, the chat asks it over your home network whether it works. After two unanswered questions it shows the node as unavailable and does not send messages through it. The MeshCore integration may take many minutes to notice a power cut.
 
 # Repeaters {#relays} {admin}
 > managing, base and map, network traffic
@@ -545,6 +585,16 @@ The node remembers which repeaters lead to yours. When you move the repeater, it
 
 :: Transmits: no, only the next question does
 
+### Use this route
+
+“The last advert came this way” shows the repeaters that brought your repeater’s advert. The button saves this route in the node, in the reverse order. Radio is often weaker the other way, so if it does not work, clear it with “Clear the route”.
+
+:: Transmits: no, only the next question does
+
+### It works but does not answer
+
+Orange frame: the chat heard an advert of the repeater within the last 12 hours, but questions get no answer. Usually an old route is to blame. The red frame “Not answering since” appears only when there are neither answers nor adverts.
+
 ### Read and Read again
 
 Asks the repeater for its state, neighbours or settings. Each setting is a separate question by radio, so it may take a few minutes. Each section reads only its own settings.
@@ -555,12 +605,34 @@ The chat repeats an unanswered question, at most three times in total. If someth
 
 ### Name, power and position, and Forwarding and adverts
 
-Name, power, position, forwarding, adverts, hop limits, route hash and loop detection. After each change the chat reads the value back and only then says “Confirmed”.
+Name (`name`), power (`tx`), position (`lat`, `lon`), forwarding (`repeat`), adverts (`flood.advert.interval`, `advert.interval`), hop limits (`flood.max`, `flood.max.unscoped`), route hash (`path.hash.mode`) and loop detection (`loop.detect`). After each change the chat reads the value back and only then says “Confirmed”.
 
 - **Adverts:** how often the repeater announces itself to the whole network, and separately to its neighbours.
 - **Repeat messages up to hops:** packets that made more jumps are not repeated. “Without region” is a separate limit for messages without a region.
 
 **Forwarding: Turn off** means the repeater helps nobody, though it still answers. **Turn on** brings it back.
+
+:: Transmits: yes
+
+### Advanced repeater settings
+
+Everything that can be changed, except passwords, the private key, erasing the memory and switching off. Each one shows its factory value. What this board does not have is not shown.
+
+- **Transmit time limit** (`dutycycle`)**:** 50% from the factory, while in Europe 10% is allowed on the usual MeshCore frequency. Set 10% before the repeater goes on the mast.
+- **More sensitive receiver** (`radio.rxgain`) and **amplifiers on the board** (`radio.fem.rxgain`, `radio.fem.txgain`).
+- **Check that the channel is free** (`cad`) and **interference threshold** (`int.thresh`)**:** fewer packet collisions.
+- **Reset the gain every** (`agc.reset.interval`)**:** when the repeater goes deaf after a strong signal.
+- **Adverts of others: up to hops** (`flood.max.advert`).
+- **Delays** (`txdelay`, `direct.txdelay`, `rxdelay`)**:** when several repeaters hear the same, they do not send at once.
+- **Double confirmations** (`multi.acks`), **owner information** (`owner.info`), **power saving** (`powersaving`), **home and default region** (`region home`, `region default`).
+
+**Radio parameters** (`radio`) have two buttons. **Try for 10 minutes** changes them for a while: the repeater goes back by itself, after the time or a restart, even without Home Assistant. **Save for good** asks twice, has you type the name and restarts the repeater. You may not be able to undo this over the radio, because a node with other parameters does not hear the repeater.
+
+:: Transmits: yes
+
+### Repeater setting sets
+
+They work as for a node. Before saving, the chat reads all sections, and after every change it checks it in the repeater. The power changes last. If the repeater falls silent halfway, you see how much it took and what is missing: **Finish** sends the rest, and **Leave it** ends the restoring.
 
 :: Transmits: yes
 
@@ -573,7 +645,7 @@ Regions that are on are passed on. “Remove” deletes a region from the repeat
 - **Check the clock:** asks for the time and shows the difference.
 - **Set clock:** works when the repeater is slow.
 - **Repair clock:** when it is fast. Resets the clock, restarts the repeater and sets the time. It is down for about a minute.
-- **Watch the clock:** the chat itself sets a clock more than 2 minutes slow, at most once a day. After a restart or a power cut the repeater’s clock usually goes back by years. The chat then sets it right away, at most 6 times a day.
+- **Watch the clock:** the chat itself sets a clock more than 2 minutes slow, at most once a day. After a restart or a power cut the repeater’s clock usually goes back by years. The chat then sets it right away, at most 6 times a day. When the limit is used up, the section says so. That many restarts usually mean a power problem.
 
 ### Monitoring and notifications
 
@@ -824,6 +896,6 @@ A wrong repeater clock also blocks commands.
 ## Terms: hop, SNR, advert, flood
 
 - **Hop:** one jump through a repeater.
-- **SNR:** how much stronger the signal is than the noise. Higher is better, and LoRa receives below zero too.
+- **SNR:** how much stronger the signal is than the noise. Higher is better, and LoRa receives below zero too. The number always stands next to the one who received: “Komin → (4.5 dB) You”. An ordinary packet allows measuring only the last leg, “Check the route” knows them all. Lists and charts say who is hearing.
 - **Advert:** a node’s announcement that lets others see it.
 - **Flood:** sending all possible ways at once.

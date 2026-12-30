@@ -1,7 +1,7 @@
 """Zakładka „Węzeł”: ustawienia własnego węzła, kontakty i przekaźniki.
 
 Przekaźnik musi być dodany w integracji MeshCore. Tam jest jego hasło, tutaj go nie znamy.
-Celowo nie ma: częstotliwości, haseł, kluczy, kasowania i wyłączania przekaźnika.
+Celowo nie ma: haseł, kluczy, kasowania i wyłączania przekaźnika.
 """
 
 from __future__ import annotations
@@ -23,56 +23,35 @@ from . import odleglosc
 from .const import DOMAIN, NETWORK_MESHCORE, REPEATER
 from .kopia import Backups
 from .meshcore import PUBLIC, MeshCore, NetworkError
+from .nastawy import (
+    NAME_MAX,
+    REGION,
+    RELAY_PARTS,
+    clean_name,
+    clean_radio,
+    clean_setting,
+    fits_setting,
+    is_error,
+    order,
+    question,
+    radio_text,
+    read_setting,
+    same_value,
+)
 from .trasa import codes_of
+from .zestawy import Sets
 
 _LOGGER = logging.getLogger(__name__)
 REPLY_TIMEOUT = 25  # sekundy, przez kilka przekaźników odpowiedź idzie długo
 REPLY_NEAR = 10  # sekundy, gdy przekaźnik słychać wprost
 TRIES = 3  # w radiu pojedyncze pytanie potrafi zginąć nawet przy dobrym sygnale
 DRAIN = 2  # sekundy po ponowieniu, bo spóźniona pierwsza odpowiedź nie może trafić do następnego pytania
-NAME_MAX = 31  # bajtów, tyle mieści się w advercie bez pozycji
-
-# Nazwa ustawienia: (rodzaj, od, do, dodatkowa dozwolona wartość) albo ("wybór", lista)
-RELAY_SETTINGS: dict[str, tuple[Any, ...]] = {
-    "name": ("text",),
-    "tx": ("int", 1, 22, None),
-    "repeat": ("choice", ("on", "off")),
-    "advert.interval": ("int", 60, 240, 0),
-    "flood.advert.interval": ("int", 3, 168, 0),
-    "flood.max": ("int", 0, 64, None),
-    "flood.max.unscoped": ("int", 0, 64, None),
-    "path.hash.mode": ("int", 0, 2, None),
-    "loop.detect": ("choice", ("off", "minimal", "moderate", "strict")),
-    "lat": ("float", -90, 90, None),
-    "lon": ("float", -180, 180, None),
-}
-# Działy na stronie. Każdy czyta tylko swoje
-RELAY_PARTS = {
-    "basic": ("name", "tx", "lat", "lon"),
-    "forward": (
-        "repeat",
-        "flood.max",
-        "flood.max.unscoped",
-        "path.hash.mode",
-        "loop.detect",
-        "flood.advert.interval",
-        "advert.interval",
-    ),
-}
 RELAY_ACTIONS = {"advert": "advert", "zerohop": "advert.zerohop", "reboot": "reboot"}
+TRIAL = 10  # minut, tyle trwa próba parametrów radia
+_TELEMETRY = ("base", "loc", "env")  # bateria i czas pracy, położenie, czujniki
 AUTO_ADD = {"all": None, "people": 0x02, "none": 0x00}  # bity typów w firmware MeshCore
 _AUTO_TYPES = 0x1E
 STATUS = ("bat", "uptime", "noise_floor", "last_rssi", "last_snr", "nb_recv", "nb_sent", "airtime", "tx_queue_len")
-REGION = re.compile(r"^(\*|[a-z0-9][a-z0-9-]{0,29})$")
-
-
-def clean_name(value: Any) -> str:
-    """Nazwa węzła: jedna linia i najwyżej 31 bajtów."""
-    name = " ".join(str(value or "").split())
-    # Tych znaków firmware nie przyjmuje w nazwie
-    if not name or len(name.encode()) > NAME_MAX or re.search(r"[\[\]\\:,?*\x00-\x1f\x7f]", name):
-        raise NetworkError("bad_value")
-    return name
 
 
 def new_channel(name: str, secret: Any = None) -> tuple[str, bytes | None]:
@@ -92,60 +71,6 @@ def new_channel(name: str, secret: Any = None) -> tuple[str, bytes | None]:
     if not re.fullmatch(r"[0-9a-fA-F]{32}", key) or not key.strip("0"):
         raise NetworkError("bad_key")
     return name, bytes.fromhex(key)
-
-
-def clean_setting(name: str, value: Any) -> str:
-    """Sprawdź wartość, zanim pójdzie w radio."""
-    rule = RELAY_SETTINGS.get(name)
-    if rule is None:
-        raise NetworkError("bad_value")
-    if rule[0] == "text":
-        return clean_name(value)
-    if rule[0] == "choice":
-        if value not in rule[1]:
-            raise NetworkError("bad_value")
-        return str(value)
-    try:
-        number = float(value)
-    except (TypeError, ValueError) as err:
-        raise NetworkError("bad_value") from err
-    kind, low, high, extra = rule
-    if not low <= number <= high and number != extra:
-        raise NetworkError("bad_value")
-    return str(int(number)) if kind == "int" else f"{number:.6f}"
-
-
-def read_answer(text: str) -> str | None:
-    """Wartość z odpowiedzi „> 20”. None, gdy firmware nie zna ustawienia."""
-    text = text.strip()
-    return text[1:].strip() if text.startswith(">") else None
-
-
-def same_value(name: str, one: str, two: str) -> bool:
-    """Czy to ta sama wartość. Położenie przekaźnik podaje z inną liczbą miejsc po przecinku."""
-    if RELAY_SETTINGS[name][0] in ("int", "float"):
-        try:
-            return abs(float(one) - float(two)) < 0.0001
-        except ValueError:
-            return False
-    return one.strip() == two.strip()
-
-
-def fits_setting(name: str, text: str) -> bool:
-    """Czy to może być odpowiedź na to pytanie. Przekaźnik nie pisze, o które ustawienie chodzi."""
-    if is_error(text):
-        return True
-    if (value := read_answer(text)) is None:
-        return False
-    try:
-        return name == "name" or bool(clean_setting(name, value))
-    except NetworkError:
-        return False
-
-
-def is_error(text: str) -> bool:
-    """Czy przekaźnik odmówił."""
-    return bool(re.match(r"^\(?(err|error|unknown|invalid|\?\?)", text.strip(), re.IGNORECASE))
 
 
 def read_regions(text: str) -> list[dict[str, Any]]:
@@ -170,6 +95,9 @@ class Nodes:
         self._saved: dict[str, dict[str, Any]] = {}
         self.backups = Backups(node)
         self.mute: dict[str, float] = {}  # przekaźnik: od kiedy nie odpowiada na pytania
+        self._fails: dict[str, tuple[int, float]] = {}  # przekaźnik: ile razy z rzędu milczał i kiedy ostatnio
+        self._trials: dict[str, dict[str, Any]] = {}  # próby parametrów radia, „” to nasz węzeł
+        self.sets = Sets(self)
         self._lock = asyncio.Lock()
         self._pending: tuple[str, asyncio.Future[str], Callable[[str], bool]] | None = None
 
@@ -178,14 +106,42 @@ class Nodes:
         data = await self._store.async_load() or {}
         self._saved = data.get("relays", {})
         self.backups.load(data.get("backups") or {})
+        self._trials = data.get("trials") or {}
+        self.sets.load(data.get("sets") or {})
 
     async def async_stop(self) -> None:
         """Zapisz ostatnie odczyty."""
-        if self._saved or self.backups.node or self.backups.keys:
-            await self._store.async_save(self._data())
+        if self._saved or self.backups.node or self.backups.keys or self._trials or self.sets.rows:
+            await self.async_save()
 
     def _data(self) -> dict[str, Any]:
-        return {"relays": self._saved, "backups": self.backups.data()}
+        return {
+            "relays": self._saved,
+            "backups": self.backups.data(),
+            "trials": self._trials,
+            "sets": self.sets.data(),
+        }
+
+    async def async_save(self) -> None:
+        """Zapisz od razu."""
+        await self._store.async_save(self._data())
+
+    def settings(self, key: str) -> dict[str, str]:
+        """Ostatnio odczytane ustawienia przekaźnika."""
+        return dict(self._saved.get(key, {}).get("settings", {}).get("v", {}))
+
+    def regions(self, key: str) -> list[dict[str, Any]]:
+        """Ostatnio odczytane regiony."""
+        return list((self._saved.get(key, {}).get("regions") or {}).get("v") or [])
+
+    def missing(self, key: str) -> list[str]:
+        """Działy, które trzeba doczytać: nieczytane, niepełne albo sprzed ponad pół godziny."""
+        parts, now = self._saved.get(key, {}).get("parts", {}).get("v", {}), time.time()
+        late = [
+            part for part in RELAY_PARTS if part not in parts or parts[part]["missing"] or now - parts[part]["t"] > 1800
+        ]
+        regions = self._saved.get(key, {}).get("regions")
+        return late + ([] if regions and now - regions["t"] <= 1800 else ["regions"])
 
     async def async_backup(self, action: str, value: bool, key: str | None) -> None:
         """Zapamiętaj kopię zrobioną dzisiaj albo włącz i wyłącz przypominanie."""
@@ -199,7 +155,7 @@ class Nodes:
             await self._node.async_refresh(True)
             await self.async_info()
             self.backups.done()
-        await self._store.async_save(self._data())
+        await self.async_save()
 
     def backup_due(self) -> dict[str, bool]:
         """Czy przy zakładce ma być kropka: węzeł, przekaźniki."""
@@ -244,6 +200,10 @@ class Nodes:
             "max_contacts": device.get("max_contacts"),
             "drift": round(moment - time.time()) if isinstance(moment, int | float) else None,
             "auto": auto,
+            "hash": device.get("path_hash_mode"),
+            "acks": me.get("multi_acks"),
+            **{f"telemetry_{part}": me.get(f"telemetry_mode_{part}") for part in _TELEMETRY},
+            "trial": self._trials.get(""),
         }
 
     async def async_set(self, name: str, value: Any) -> None:
@@ -274,8 +234,97 @@ class Nodes:
                 old = int((await command("get_autoadd_config")).get("config") or 0)
                 await command(f"set_autoadd_config {(old & ~_AUTO_TYPES) | flags}")
             await command(f"set_manual_add_contacts {'false' if flags is None else 'true'}")
+        elif name == "hash" and value in (0, 1, 2):
+            await command(f"set_path_hash_mode {value}")
+        elif name == "acks" and value in (0, 1):
+            await command(f"set_multi_acks {value}")
+        elif name in [f"telemetry_{part}" for part in _TELEMETRY] and value in (0, 1, 2):
+            await command(f"set_{name.replace('_', '_mode_')} {value}")
         else:
             raise NetworkError("bad_value")
+
+    # ---- parametry radia ----
+
+    async def _set_radio(self, radio: list[float | int]) -> None:
+        """Węzeł zapisuje parametry od razu i na stałe. Podaje dalej cudze pakiety tylko, gdy robił to wcześniej."""
+        repeat = (await self._node.async_command("send_device_query")).get("repeat")
+        more = "" if repeat is None else f", {int(bool(repeat))}"
+        await self._node.async_command(f"set_radio({radio[0]}, {radio[1]}, {radio[2]}, {radio[3]}{more})")
+        self._node.set_place(await self._node.async_command("send_appstart"))
+
+    async def async_radio(self, action: str, value: Any = None) -> None:
+        """Parametry radia węzła: try = na próbę, keep = na stałe, back = wróć do poprzednich.
+
+        Węzeł nie umie sam wrócić, więc pilnuje tego czat, także po restarcie Home Assistanta.
+        """
+        if action == "back":
+            if trial := self._trials.get(""):
+                await self._set_radio(clean_radio(trial["old"]))
+                self._trials.pop("", None)
+                await self.async_save()
+            return
+        new = clean_radio(value)
+        me = await self._node.async_command("send_appstart")
+        now = [me.get(key) for key in ("radio_freq", "radio_bw", "radio_sf", "radio_cr")]
+        if action == "try":
+            old = self._trials.get("", {}).get("old") or now
+            clean_radio(old)
+            # Najpierw zapis, żeby stare parametry nie zginęły, gdyby Home Assistant właśnie teraz padł
+            self._trials[""] = {"until": time.time() + TRIAL * 60, "old": old, "new": new}
+            await self.async_save()
+            try:
+                await self._set_radio(new)
+            except NetworkError:
+                await self.async_trials(time.time() + TRIAL * 60)
+                raise
+            return
+        await self._set_radio(new)
+        self._trials.pop("", None)
+        await self.async_save()
+
+    async def async_trials(self, now: float) -> bool:
+        """Zakończ próby, którym minął czas. True, gdy coś się zmieniło."""
+        over = [key for key, trial in self._trials.items() if trial["until"] <= now]
+        for key in over:
+            if key:
+                self._trials.pop(key)  # przekaźnik wraca sam, bez niczyjej pomocy
+                self._spoke(key)
+            elif self._node.online:
+                try:
+                    await self.async_radio("back")
+                except NetworkError as err:
+                    _LOGGER.debug("Powrót parametrów radia: %s", err)
+        return bool(over)
+
+    def trying(self, key: str) -> bool:
+        """Czy przekaźnik albo nasz węzeł ma teraz inne parametry, więc i tak się nie słyszą."""
+        return any(name in self._trials and self._trials[name]["until"] > time.time() for name in ("", key))
+
+    async def async_relay_radio(self, key: str, action: str, value: Any, sure: str = "") -> None:
+        """Parametry radia przekaźnika: na próbę (wraca sam) albo na stałe, z restartem."""
+        self._check(key)
+        text = radio_text(clean_radio(value))
+        if action == "radio_try":
+            await self._order(
+                key, f"tempradio {text},{TRIAL}", lambda answer: "temp params" in answer or is_error(answer)
+            )
+            self._trials[key] = {"until": time.time() + TRIAL * 60 + 5, "new": clean_radio(value)}
+            await self.async_save()
+            return
+        if sure.strip() != self._title(key):
+            raise NetworkError("bad_name")
+        await self._order(key, f"set radio {text}", lambda answer: answer.strip()[:1] != ">")
+        answer = await self._ask_sure(key, "get radio", lambda answer: fits_setting("radio", answer))
+        got = read_setting("radio", answer)
+        if got is None or not same_value("radio", got, text):
+            raise NetworkError("not_saved")
+        self._keep(key, "settings", {**self._saved.get(key, {}).get("settings", {}).get("v", {}), "radio": got})
+        self._trials.pop(key, None)
+        # Nowe parametry działają dopiero po ponownym uruchomieniu
+        await self._ask(key, RELAY_ACTIONS["reboot"], answer=False)
+
+    def _title(self, key: str) -> str:
+        return str((self._node.contact(key) or {}).get("adv_name") or self.tracked().get(key, ""))
 
     # ---- kontakty ----
 
@@ -347,6 +396,8 @@ class Nodes:
                     **self._saved.get(key, {}),
                     "copy": self.backups.key_shown(key),
                     "mute": self.mute.get(key),
+                    "fails": self._fails.get(key, (0, 0))[0],
+                    "trial": self._trials.get(key),
                     "way": codes_of(contact, "out_path_hash_mode", 1) if contact else None,
                     "firmware": self._node.firmware(key),
                 }
@@ -369,17 +420,33 @@ class Nodes:
         return status["t"] - uptime if uptime is not None else None
 
     def _silent(self, key: str) -> None:
-        self.mute.setdefault(key, time.time())
+        now = time.time()
+        self.mute.setdefault(key, now)
+        # Jedno pytanie idzie nawet trzy razy, a jeden dział to kilka pytań
+        count, last = self._fails.get(key, (0, 0.0))
+        if now - last > 60:
+            self._fails[key] = (count + 1, now)
+
+    def _spoke(self, key: str) -> None:
+        self.mute.pop(key, None)
+        self._fails.pop(key, None)
 
     async def async_relay_forget_way(self, key: str) -> None:
         """Skasuj drogę zapamiętaną w węźle. Nic nie nadaje."""
         self._check(key)
         await self._node.async_forget_route(key)
 
+    async def async_relay_use_way(self, key: str, codes: list[str]) -> None:
+        """Zapisz w węźle podaną drogę do przekaźnika. Nic nie nadaje."""
+        self._check(key)
+        if len({len(code) for code in codes}) > 1:
+            raise NetworkError("bad_value")
+        await self._node.async_use_route(key, codes)
+
     async def async_relay_ask(self, key: str, name: str) -> str | None:
         """Jedno ustawienie dla pilnowania."""
         self._check(key)
-        value = read_answer(await self._ask_sure(key, f"get {name}", lambda text: fits_setting(name, text)))
+        value = read_setting(name, await self._ask_sure(key, question(name), lambda text: fits_setting(name, text)))
         if value is not None:
             values = self._saved.get(key, {}).get("settings", {}).get("v", {})
             self._keep(key, "settings", {**values, name: value})
@@ -394,7 +461,7 @@ class Nodes:
         """Odpowiedź przekaźnika na polecenie. True = to nie jest wiadomość do czatu."""
         if self._pending and key and (self._pending[0].startswith(key) or key.startswith(self._pending[0])):
             # Spóźniona odpowiedź na poprzednie polecenie nie może udawać tej właściwej
-            self.mute.pop(self._pending[0], None)
+            self._spoke(self._pending[0])
             if not self._pending[1].done() and self._pending[2](text):
                 self._pending[1].set_result(text)
             return True
@@ -454,7 +521,7 @@ class Nodes:
                     self._silent(key)
                 if err.code != "no_reply" or number == tries:
                     raise
-        self.mute.pop(key, None)
+        self._spoke(key)
         self._keep(key, "status", {name: answer[name] for name in STATUS if isinstance(answer.get(name), int | float)})
 
     async def async_relay_neighbours(self, key: str) -> None:
@@ -491,8 +558,8 @@ class Nodes:
         for name in names:
             asked += 1
             try:
-                value = read_answer(
-                    await self._ask_sure(key, f"get {name}", lambda text, name=name: fits_setting(name, text))
+                value = read_setting(
+                    name, await self._ask_sure(key, question(name), lambda text, name=name: fits_setting(name, text))
                 )
             except NetworkError as err:
                 if err.code != "no_reply":
@@ -541,14 +608,16 @@ class Nodes:
         self._check(key)
         new, accepted, got = clean_setting(name, value), True, None
         try:
-            await self._order(key, f"set {name} {new}", lambda text: read_answer(text) is None)
+            await self._order(key, order(name, new), lambda text: text.strip()[:1] != ">")
         except NetworkError as err:
             if err.code != "no_reply":
                 raise
             accepted = False  # mogła zginąć tylko odpowiedź
         try:
-            answer = await self._ask_sure(key, f"get {name}", lambda text: fits_setting(name, text))
-            got = read_answer(answer)
+            if name == "region.home":
+                await self._order(key, "region save")
+            answer = await self._ask_sure(key, question(name), lambda text: fits_setting(name, text))
+            got = read_setting(name, answer)
         except NetworkError as err:
             if err.code != "no_reply":
                 raise

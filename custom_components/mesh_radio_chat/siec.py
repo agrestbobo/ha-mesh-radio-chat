@@ -64,6 +64,11 @@ class Network:
             return
         _shorter(self.ways, key, now, [code.lower() for code in hops_of(packet)])
 
+    def came(self, key: str) -> tuple[float, list[str]]:
+        """Ostatnie ogłoszenie przekaźnika: kiedy i którędy, w kolejności od nas do niego."""
+        at, codes = self.ways.get(key[:12]) or (0, [])
+        return at, list(reversed(codes))
+
     def way(self, key: str, book: Book) -> list[str] | None:
         """Skróty od nas do przekaźnika."""
         found = self.way_at(key, book)

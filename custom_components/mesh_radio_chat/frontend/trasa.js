@@ -36,8 +36,7 @@ class Route extends MapDialog {
       return;
     }
     this._open(client, t("rtTitle"), title, [route.km && el("div", {}, W.distance(route.km, true)),
-      el("ol", { class: "stops" }, stops.map((stop) => el("li", {}, full(stop), !stop.place && el("span", { class: "muted" }, t("rtNoPlace"))))),
-      typeof route.snr === "number" && client.state.prefs.signal && el("div", {}, `${t("rtLast")}: `, W.snr(route.snr, client.state, route.node)),
+      el("ol", { class: "stops" }, stops.map((stop) => el("li", {}, stop.end === "me" && typeof route.snr === "number" && client.state.prefs.signal ? W.heardAs(route.snr, client.state, route.node, full(stop)) : full(stop), !stop.place && el("span", { class: "muted" }, t("rtNoPlace"))))),
       parts.some((part) => !part.sure) && el("p", { class: "muted" }, t("rtDashed"))]);
     if (this._stops.length) this._start(); else this._nothing(t("rtNothing"));
   }

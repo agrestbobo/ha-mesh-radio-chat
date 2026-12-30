@@ -136,6 +136,31 @@ async def test_status_without_an_event(hass, world, hass_admin_user, monkeypatch
         assert [row["online"] for row in seen[-1]["nodes"]] == [online]
 
 
+async def test_node_loses_power(hass, world, monkeypatch):
+    """Węzeł bez prądu: MeshCore jeszcze pokazuje połączenie, a czat już wie i odlicza od ostatniego znaku życia."""
+    chat, coordinator, radio = world
+    node, entry, waits = chat.station().node, coordinator.config_entry, []
+    monkeypatch.setattr(
+        "custom_components.mesh_radio_chat.powiadomienia.async_call_later",
+        lambda _hass, wait, _action: waits.append(wait) or (lambda: None),
+    )
+    radio.script["get_bat"] = Event(EventType.BATTERY, {"level": 4100})
+    fire_raw_event(hass, entry, event_type="EventType.RX_LOG_DATA", payload={"snr": 5})
+    await hass.async_block_till_done()
+    await chat._async_probe(None)
+    assert node.online and not waits
+    radio.script["get_bat"] = Event(EventType.ERROR, {"reason": "no_event_received"})
+    node._sign -= 100
+    # Rozłączenie zgłasza biblioteka, a nie węzeł, więc nie jest znakiem życia
+    fire_raw_event(hass, entry, event_type="EventType.DISCONNECTED", payload={})
+    await hass.async_block_till_done()
+    assert node.quiet_for > 99
+    await chat._async_probe(None)
+    await chat._async_probe(None)
+    assert not node.online
+    assert len(waits) == 1 and waits[0] < chat.settings["offline"] * 60 - 95
+
+
 async def test_receiving(hass, world, hass_admin_user):
     chat, coordinator, _ = world
     now = 1700000000

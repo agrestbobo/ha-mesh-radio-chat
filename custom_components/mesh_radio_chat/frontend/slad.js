@@ -35,7 +35,7 @@ export const finder = ({ label, about, pick }) => {
 export const traceText = (result, target) => {
   const names = [result.me.name, ...result.stops.map((stop) => stop.name), result.me.name];
   return [`${t("drTitle")}: ${target}, ${W.when(result.t)} ${W.sameDay(result.t, Date.now() / 1000) ? "" : W.clock(result.t)}`.trim(),
-    ...result.snr.map((snr, i) => `${names[i]} → ${names[i + 1]}: SNR ${W.decimal(snr)} dB`)].join("\n");
+    [names[0], ...result.snr.map((snr, i) => `(${W.decimal(snr)} dB) ${names[i + 1]}`)].join(" → ")].join("\n");
 };
 
 export class TraceCard {
@@ -139,8 +139,8 @@ export class TraceCard {
     const names = [me, ...stops, me];
     const way = el("div", { class: "way" }, names.flatMap((stop, i) => {
       const end = i === 0 || i === names.length - 1, note = i - 1 === half ? "drGoal" : !end && i - 1 > half ? "drBack" : "";
-      return [...(i ? [el("div", { class: "leg", style: `--q:${W.SIGNAL[W.signal(snr[i - 1], state, this.node)]}` }), el("div", { class: "txt" }, W.snr(snr[i - 1], state, this.node), i - 1 === weakest && snr.length > 1 && el("span", { class: "muted" }, t("drWeak")))] : []),
-        el("div", { class: `n${end ? " end" : ""}` }), el("div", {}, el("b", {}, end ? stop.name || t("myNode") : stop.name), note && el("span", { class: "muted" }, ` ${t(note)}`))];
+      return [...(i ? [el("div", { class: "leg", style: `--q:${W.SIGNAL[W.signal(snr[i - 1], state, this.node)]}` }), el("div", { class: "txt" })] : []),
+        el("div", { class: `n${end ? " end" : ""}` }), el("div", {}, i ? [W.snr(snr[i - 1], state, this.node, "", ""), " "] : "", el("b", {}, end ? stop.name || t("myNode") : stop.name), i - 1 === weakest && snr.length > 1 && el("span", { class: "muted" }, ` ${t("drWeak")}`), note && el("span", { class: "muted" }, ` ${t(note)}`))];
     }));
     const note = el("p", { class: "muted", role: "status" });
     const map = async () => {

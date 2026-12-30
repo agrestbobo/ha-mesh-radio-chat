@@ -455,9 +455,23 @@ Kasuje wybrane kontakty z węzła, po potwierdzeniu. Historia rozmów zostaje.
 - **Tylko osoby:** lista nie zapełnia się przekaźnikami, a ich nazwy w trasach dalej widać.
 - **Żadnych:** dodajesz ręcznie, a usunięci nie wracają sami.
 
+## Pomiary
+
+Płytki w grupach: zasilanie, radio, ruch, praca, a przy podłączonym czujniku także otoczenie. Dotknięcie otwiera wykres z doby, 7 dni, 30 dni albo roku. Pionowa kreska to ponowne uruchomienie.
+
+Dane zapisuje Home Assistant z encji integracji MeshCore, czat o nic dodatkowo nie pyta. Gdy czegoś brakuje, sprawdź, czy encja nie jest wyłączona. Przy przekaźniku pomiary przychodzą tak często, jak ustawisz „Telemetry Refresh Rate” w integracji MeshCore.
+
+- **Odebrane i nadane:** na godzinę albo na minutę, więc restart nie psuje wykresu.
+- **Uszkodzone:** jaka część pakietów przyszła nieczytelna.
+- **Zajęty nadawaniem:** w Europie na zwykłej częstotliwości MeshCore wolno najwyżej 10% czasu.
+
 ## Siła odbioru
 
-Wykres SNR najczęściej słyszanych przekaźników z 24 godzin, 3 albo 7 dni. Im wyżej, tym lepiej. Dobre do porównania anteny lub miejsca.
+Wykres SNR najczęściej słyszanych przekaźników z 24 godzin, 3 albo 7 dni, tak jak słyszy je Twój węzeł. Im wyżej, tym lepiej. Doba jest dokładna do 15 minut, dłuższe okresy do godziny. Najedź albo dotknij, a zobaczysz wartości z tej chwili.
+
+Przerwa w linii znaczy, że nic od tego przekaźnika nie przyszło. Pod wykresem jest wtedy „ostatnio słyszany”.
+
+**Szum tła** pod spodem pokazuje, dlaczego przekaźniki znikają: im niżej, tym ciszej i tym słabsze stacje słychać. Skok w górę to zwykle zakłócenie z bliska: telewizor, zasilacz, lampa LED. Pomaga odsunięcie anteny o 2–3 metry.
 
 ## Sprawdź trasę
 
@@ -512,6 +526,32 @@ Mapka pokazuje zapisaną pozycję. Przesuń na niej znacznik, wpisz współrzęd
 
 Włączone: każdy w sieci zobaczy na mapie, gdzie jest węzeł. Wyłączone: pozycja zostaje w węźle, a czat nie pokaże odległości, bo mogłyby ją zdradzić.
 
+## Zaawansowane
+
+Ustawienia, które rzadko się zmienia: skrót trasy (`path.hash.mode`), podwójne potwierdzenia (`multi.acks`), telemetria i parametry radia (`radio`). Szara nazwa w nawiasie to oryginalna nazwa z MeshCore, taka jak w poradnikach.
+
+**Telemetria** mówi, kto może przez radio zapytać węzeł o baterię, położenie i czujniki. Położenie zdradza, gdzie jesteś.
+
+### Wypróbuj na 10 minut i Wróć teraz
+
+Zmienia parametry radia tylko na chwilę. Węzeł słyszy wtedy inną sieć, a z obecnej nic nie dochodzi, także ostrzeżenia. Po 10 minutach czat sam przywraca poprzednie parametry, także po ponownym uruchomieniu Home Assistanta. „Wróć teraz” kończy próbę wcześniej.
+
+### Zapisz na stałe
+
+Pyta dwa razy i każe wpisać nazwę węzła. Zmianę cofniesz w tym samym miejscu, bo Home Assistant łączy się z węzłem bez radia.
+
+## Zestawy ustawień
+
+Zapis ustawień pod własną nazwą, np. „Dom” i „Maszt”. Do 10 na każde urządzenie. W zestawie są też dane anteny z kalkulatora mocy, a parametry radia tylko do podglądu. Kluczy, haseł, kanałów i kontaktów nie ma, więc zestaw nie zastępuje kopii węzła.
+
+### Porównaj i Przywróć
+
+„Porównaj” pokazuje, co się różni. „Przywróć” wysyła tylko te różnice, które zostawisz zaznaczone. Przedtem zapisuje obecne ustawienia jako „Przed zmianą”, więc zawsze możesz wrócić.
+
+### Więcej: Zmień nazwę i Usuń
+
+Zmiana nazwy zestawu „Przed zmianą” chroni go przed nadpisaniem przy następnym przywracaniu.
+
 ## Kopia węzła
 
 ### Przypominaj o kopii
@@ -526,7 +566,7 @@ Zapisuje datę kopii, którą zrobiłeś w aplikacji MeshCore. Sam czat kopii ni
 
 Ile minut czekać, zanim telefon dostanie wiadomość, że węzeł nie działa.
 
-Gdy węzeł milczy ponad minutę, czat sam pyta go przez sieć domową, czy działa. Po dwóch pytaniach bez odpowiedzi pokazuje go jako niedostępny i nie wysyła przez niego wiadomości. Integracja MeshCore potrafi zauważyć brak zasilania dopiero po wielu minutach.
+Czas liczy się od ostatniego znaku życia. Gdy węzeł milczy ponad minutę, czat sam pyta go przez sieć domową, czy działa. Po dwóch pytaniach bez odpowiedzi pokazuje go jako niedostępny i nie wysyła przez niego wiadomości. Integracja MeshCore potrafi zauważyć brak zasilania dopiero po wielu minutach.
 
 # Przekaźniki {#relays} {admin}
 > zarządzanie, baza i mapa, ruch w sieci
@@ -545,6 +585,16 @@ Węzeł pamięta, przez które przekaźniki iść do Twojego. Gdy przestawisz pr
 
 :: Nadaje w radiu: nie, dopiero następne pytanie
 
+### Użyj tej drogi
+
+„Tędy przyszło ostatnie ogłoszenie” pokazuje, przez które przekaźniki dotarł advert Twojego przekaźnika. Przycisk zapisuje tę drogę w węźle, w odwrotnej kolejności. W drugą stronę radio bywa słabsze, więc gdy nie zadziała, użyj „Skasuj drogę”.
+
+:: Nadaje w radiu: nie, dopiero następne pytanie
+
+### Działa, ale nie odpowiada
+
+Pomarańczowa ramka: czat słyszał ogłoszenie przekaźnika w ciągu ostatnich 12 godzin, ale pytania zostają bez odpowiedzi. Zwykle winna jest stara droga. Czerwona ramka „Nie odpowiada” pojawia się dopiero, gdy nie ma ani odpowiedzi, ani ogłoszeń.
+
 ### Odczytaj i Odczytaj ponownie
 
 Pyta przekaźnik o stan, sąsiadów albo ustawienia. Każde ustawienie to osobne pytanie przez radio, więc odczyt może trwać kilka minut. Każdy dział czyta tylko swoje.
@@ -555,12 +605,34 @@ Pytanie bez odpowiedzi czat powtarza, razem najwyżej trzy razy. Gdy mimo to cze
 
 ### Nazwa, moc i pozycja oraz Przekazywanie i adverty
 
-Nazwa, moc, pozycja, przekazywanie, ogłoszenia, limity hopów, skrót trasy i wykrywanie pętli. Po każdej zmianie czat odczytuje wartość z przekaźnika i dopiero wtedy pisze „Potwierdzone”.
+Nazwa (`name`), moc (`tx`), pozycja (`lat`, `lon`), przekazywanie (`repeat`), ogłoszenia (`flood.advert.interval`, `advert.interval`), limity hopów (`flood.max`, `flood.max.unscoped`), skrót trasy (`path.hash.mode`) i wykrywanie pętli (`loop.detect`). Po każdej zmianie czat odczytuje wartość z przekaźnika i dopiero wtedy pisze „Potwierdzone”.
 
 - **Adverty:** co ile przekaźnik sam ogłasza się w całej sieci i osobno sąsiadom.
 - **Przekazuj wiadomości do hopów:** pakietów po większej liczbie skoków już nie powtarza. „Bez regionu” to osobny limit dla wiadomości bez regionu.
 
 **Przekazywanie: Wyłącz** sprawia, że przekaźnik nikomu nie pomaga, choć nadal odpowiada. **Włącz** to przywraca.
+
+:: Nadaje w radiu: tak
+
+### Zaawansowane ustawienia przekaźnika
+
+Wszystko, co można zmienić, poza hasłami, kluczem prywatnym, kasowaniem pamięci i wyłączeniem zasilania. Przy każdym jest wartość fabryczna. Czego ta płytka nie ma, tego nie widać.
+
+- **Limit czasu nadawania** (`dutycycle`)**:** fabrycznie 50%, a w Europie na zwykłej częstotliwości MeshCore wolno 10%. Ustaw 10%, zanim przekaźnik trafi na maszt.
+- **Czulszy odbiór** (`radio.rxgain`) i **wzmacniacze na płytce** (`radio.fem.rxgain`, `radio.fem.txgain`).
+- **Sprawdzaj, czy kanał jest wolny** (`cad`) i **próg zakłóceń** (`int.thresh`)**:** mniej zderzeń pakietów.
+- **Zerowanie czułości co** (`agc.reset.interval`)**:** gdy przekaźnik głuchnie po silnym sygnale.
+- **Cudze adverty: do hopów** (`flood.max.advert`).
+- **Opóźnienia** (`txdelay`, `direct.txdelay`, `rxdelay`)**:** gdy kilka przekaźników słyszy to samo, nie nadają naraz.
+- **Podwójne potwierdzenia** (`multi.acks`), **informacja o właścicielu** (`owner.info`), **oszczędzanie energii** (`powersaving`), **region domowy i domyślny** (`region home`, `region default`).
+
+**Parametry radia** (`radio`) mają dwa przyciski. **Wypróbuj na 10 minut** zmienia je na chwilę: przekaźnik wraca sam, po czasie albo po restarcie, także bez Home Assistanta. **Zapisz na stałe** pyta dwa razy, każe wpisać nazwę i uruchamia przekaźnik ponownie. Tej zmiany możesz nie cofnąć przez radio, bo węzeł z innymi parametrami przekaźnika nie słyszy.
+
+:: Nadaje w radiu: tak
+
+### Zestawy ustawień przekaźnika
+
+Działają jak przy węźle. Przed zapisem czat odczytuje wszystkie działy, a po każdej zmianie sprawdza ją w przekaźniku. Moc zmienia się na końcu. Gdy przekaźnik w połowie zamilknie, widać, ile przyjął i czego brakuje: **Dokończ** wyśle resztę, a **Zostaw tak** kończy przywracanie.
 
 :: Nadaje w radiu: tak
 
@@ -573,7 +645,7 @@ Włączone regiony są przekazywane dalej. „Usuń” kasuje region z przekaźn
 - **Sprawdź zegar:** pyta o czas i pokazuje różnicę.
 - **Ustaw zegar:** działa, gdy przekaźnik się spóźnia.
 - **Napraw zegar:** gdy spieszy. Zeruje zegar, uruchamia przekaźnik ponownie i ustawia czas. Przez około minutę nie działa.
-- **Pilnuj zegara:** czat sam ustawi zegar spóźniony o ponad 2 minuty, najwyżej raz na dobę. Po restarcie albo zaniku prądu zegar przekaźnika zwykle cofa się o lata, wtedy czat ustawia go od razu, najwyżej 6 razy na dobę.
+- **Pilnuj zegara:** czat sam ustawi zegar spóźniony o ponad 2 minuty, najwyżej raz na dobę. Po restarcie albo zaniku prądu zegar przekaźnika zwykle cofa się o lata, wtedy czat ustawia go od razu, najwyżej 6 razy na dobę. Gdy limit się skończy, dział to napisze. Tyle restartów zwykle oznacza kłopot z zasilaniem.
 
 ### Pilnowanie i powiadomienia
 
@@ -824,6 +896,6 @@ Zły zegar przekaźnika też blokuje polecenia.
 ## Skróty: hop, SNR, advert, flood
 
 - **Hop:** jeden skok przez przekaźnik.
-- **SNR:** o ile sygnał jest mocniejszy od szumu. Wyżej znaczy lepiej, a LoRa odbiera też poniżej zera.
+- **SNR:** o ile sygnał jest mocniejszy od szumu. Wyżej znaczy lepiej, a LoRa odbiera też poniżej zera. Liczba stoi zawsze przy tym, kto odebrał: „Komin → (4,5 dB) Ty”. Zwykły pakiet pozwala zmierzyć tylko ostatni odcinek, wszystkie zna „Sprawdź trasę”. Na listach i wykresach jest napisane, kto słyszy.
 - **Advert:** ogłoszenie węzła, dzięki któremu inni go widzą.
 - **Flood:** wysłanie wszystkimi drogami naraz.

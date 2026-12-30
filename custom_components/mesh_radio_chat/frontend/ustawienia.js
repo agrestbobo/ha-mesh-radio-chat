@@ -2,68 +2,54 @@
 const V = new URL(import.meta.url).search;
 const W = await import(`./wspolne.js${V}`);
 const { sections, SECTIONS_CSS } = await import(`./sekcje.js${V}`);
+const { plot, past, scale } = await import(`./wykres.js${V}`);
 const { t, el } = W;
 
 const CSS = `
 .note:not(:empty){position:sticky;top:8px;z-index:3;margin:0 0 12px;padding:12px 14px;border-radius:12px;border:1px solid currentColor;background:var(--card-background-color)}${W.CSS}${W.PAGE}
-.drop{display:flex;flex-direction:column;gap:10px;padding:12px!important;background:var(--secondary-background-color);border-radius:10px}.drop label{display:flex;gap:8px;align-items:center;min-height:36px}.danger{color:var(--error-color,#c62828)}
+.drop{display:flex;flex-direction:column;gap:10px;padding:12px!important;background:var(--secondary-background-color);border-radius:10px}.drop label{display:flex;gap:8px;align-items:center;min-height:36px}.danger{color:var(--st-bad)}
 .channel .link{min-height:40px}.channel{display:grid;grid-template-columns:minmax(0,1fr) 120px auto auto;align-items:center;gap:12px;min-height:52px}.channel span{overflow-wrap:anywhere}
 .channel label{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--secondary-text-color)}
 main{display:block}.card>.sec:first-child{border:0;padding-top:0;margin-top:0}.in>.pills{align-items:center;margin-bottom:16px}.error:not(:empty){margin-bottom:12px}
 .add{display:flex;gap:8px}@media(max-width:480px){.channel{grid-template-columns:minmax(0,1fr) 110px}.channel .link{justify-self:end}}${SECTIONS_CSS}`;
 
-// Jeden wspólny wykres: linie przekaźników na tle progów, pod spodem legenda od najsilniejszego
-const COLORS = ["#2196f3", "#ba68c8", "#ff7043", "#00bcd4", "#90a4ae"];
-const signed = (value) => `${value > 0 ? "+" : ""}${W.decimal(Math.round(value * 10) / 10)} dB`;
+// Jeden wspólny wykres: linie przekaźników na tle progów, pod nim szum tła, na końcu legenda od najsilniejszego
+const COLORS = ["#2196f3", "#ba68c8", "#ff7043", "#00bcd4", "#90a4ae"], NOISE = "#e9b949";
+const signed = (value) => `${W.decimal(Math.round(value * 10) / 10)} dB`;
+const middle = (values) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)];
 
-const chart = (rows, hours, levels) => {
-  const NS = "http://www.w3.org/2000/svg", [left, right, top, bottom] = [34, 392, 10, 170];
-  const now = Math.floor(Date.now() / 3600000) * 3600, first = now - (hours - 1) * 3600;
-  const svg = document.createElementNS(NS, "svg");
-  const add = (tag, attributes, text = "") => {
-    const node = document.createElementNS(NS, tag);
-    for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value);
-    node.textContent = text;
-    svg.append(node);
-  };
-  svg.setAttribute("viewBox", "0 0 400 190");
-  svg.setAttribute("role", "img");
-  svg.setAttribute("aria-label", t("snr"));
-  const x = (sec) => Math.max(left, Math.min(right, left + ((sec - first) / (now - first)) * (right - left)));
-  const y = (snr) => top + ((12 - Math.max(-17, Math.min(12, snr))) / 29) * (bottom - top);
-  for (const value of [...new Set([10, 5, 0, -5, -10, -15, ...levels])]) {
-    const index = levels.indexOf(value), color = W.SIGNAL[index];
-    add("line", { x1: left, x2: right, y1: y(value), y2: y(value), stroke: color || "currentColor", "stroke-opacity": color ? 0.9 : 0.2, ...(color && { "stroke-dasharray": "5 4" }) });
-    if (value % 5 === 0) add("text", { x: left - 6, y: y(value) + 4, "text-anchor": "end" }, String(value).replace("-", "−"));
-  }
-  const label = (sec, text) => add("text", { x: x(sec), y: 186, "text-anchor": x(sec) > right - 18 ? "end" : x(sec) < left + 14 ? "start" : "middle" }, text);
-  if (hours <= 24) for (const ago of [23, 18, 12, 6, 0]) label(now - ago * 3600, W.clock(now - ago * 3600));
-  else {
-    const day = new Date(now * 1000);
-    day.setHours(0, 0, 0, 0);
-    for (; day / 1000 >= first; day.setDate(day.getDate() - 1)) {
-      add("line", { x1: x(day / 1000), x2: x(day / 1000), y1: top, y2: bottom, stroke: "currentColor", "stroke-opacity": 0.2 });
-      label(day / 1000, `${day.getDate()}.${String(day.getMonth() + 1).padStart(2, "0")}`);
-    }
-  }
-  rows.forEach((row, n) => {
-    if (row.points.length > 1) add("polyline", { points: row.points.map(([sec, snr]) => `${x(sec).toFixed(1)},${y(snr).toFixed(1)}`).join(" "), fill: "none", stroke: COLORS[n], "stroke-width": 2, "stroke-linejoin": "round" });
-    for (const [sec, snr] of row.points) add("circle", { cx: x(sec), cy: y(snr), r: hours <= 24 ? 3 : 1.5, fill: COLORS[n] });
-  });
-  return svg;
+// Od kiedy szum jest wyraźnie wyższy niż zwykle. Zwykle to najcichsza ćwiartka, bo zakłócenia bywają codziennie
+export const disturbed = (noise) => {
+  if (noise.length < 24) return null;
+  const quiet = [...noise].map(([, value]) => value).sort((a, b) => a - b)[Math.floor(noise.length / 4)];
+  if (middle(noise.slice(-3).map(([, value]) => value)) - quiet <= 6) return null;
+  let index = noise.length - 1;
+  while (index > 0 && noise[index - 1][1] - quiet > 6) index -= 1;
+  return noise[index][0] - noise[index][2] / 2;
 };
 
-export const relayRows = (found, hours, state = window.meshRadioChat?.state, tag) => {
-  const levels = W.signalLevels(state, tag), minus = (value) => W.decimal(value);
+export const relayRows = (found, hours, state = window.meshRadioChat?.state, tag, noise = []) => {
+  const levels = W.signalLevels(state, tag), minus = (value) => W.decimal(value), now = Date.now() / 1000;
   if (!found.length) return [el("p", { class: "muted" }, t("noRelays"))];
-  const rows = [...found].sort((a, b) => b.snr - a.snr);
-  return [chart(rows, hours, levels),
+  const rows = [...found].sort((a, b) => b.snr - a.snr), values = rows.flatMap((row) => row.points.map(([, value]) => value));
+  const stamp = (sec) => `${W.when(sec)}${W.when(sec) === W.clock(sec) ? "" : ` ${W.clock(sec)}`}`;
+  const panels = [{ height: 230, unit: "dB", ticks: scale(Math.min(-10, ...values), Math.max(10, ...values), 5), levels: levels.map((value, index) => [value, W.SIGNAL[index]]), series: rows.map((row, n) => ({ name: row.name, color: COLORS[n], points: row.points })) }];
+  if (noise.length > 1) panels.push({ name: t("noise"), help: t("noiseHelp"), height: 104, unit: "dBm", digits: 0, ticks: scale(Math.min(...noise.map(([, value]) => value)), Math.max(...noise.map(([, value]) => value)), 2), series: [{ name: t("noise").toLowerCase(), color: NOISE, points: noise }] });
+  const loud = hours <= 24 && disturbed(noise);
+  return [plot({ panels, from: now - hours * 3600, to: now, label: t("snr") }),
+    loud && el("p", { class: "loud" }, `${t("noiseLoud")} ${W.clock(loud)}.`),
     el("div", { class: "relays" }, rows.map((row, n) => {
-      const [sec, last] = row.points.at(-1);
+      const last = row.last || row.points.at(-1)[0], lost = now - last > 2700;
       return el("div", {}, el("i", { style: `background:${COLORS[n]}` }), el("span", {}, el("b", {}, row.name), el("br"),
-        el("span", { class: "muted" }, `${W.when(sec)}${W.when(sec) === W.clock(sec) ? "" : ` ${W.clock(sec)}`}: ${signed(last)} · ${t("average")} ${signed(row.snr)} · ${t("packets")}: ${row.packets}`)));
+        el("span", { class: "muted" }, `${lost ? `${t("lastHeard")} ${stamp(last)}` : `${t("raNow").toLowerCase()} ${signed(row.points.at(-1)[1])}`} · ${t("average")} ${signed(row.snr)} · ${t("packets")}: ${row.packets}`)));
     })),
-    el("div", { class: "relays muted" }, el("span", {}, t("snrHourly")), W.SIGNAL.map((color, index) => el("div", {}, el("i", { class: "dash", style: `background:${color}` }), el("span", {}, `${index < 3 ? `${t("sigUp")} ${minus(levels[index])}` : `${t("sigDown")} ${minus(levels[2])}`} dB: ${t(`sig${index}`)}${index === 3 ? `, ${t("sigLoss")}` : ""}`))))];
+    el("div", { class: "relays muted" }, el("span", {}, t(hours <= 24 ? "snrQuarter" : "snrHourly")), W.SIGNAL.map((color, index) => el("div", {}, el("i", { class: "dash", style: `background:${color}` }), el("span", {}, `${index < 3 ? `${t("sigUp")} ${minus(levels[index])}` : `${t("sigDown")} ${minus(levels[2])}`} dB: ${t(`sig${index}`)}${index === 3 ? `, ${t("sigLoss")}` : ""}`))))].filter(Boolean);
+};
+
+// Szum tła węzła z historii Home Assistanta. Gdy jej nie ma, wykres zostaje bez szumu
+export const noiseOf = async (client, tag, hours) => {
+  const entity = client.state.nodes.find((node) => node.tag === tag)?.entities?.noise_floor, now = Date.now() / 1000;
+  try { return (entity && (await past(client.hass, [entity], now - hours * 3600, now))[entity]) || []; } catch (err) { return []; }
 };
 
 // Nazwa i klucz nowego kanału według tych samych zasad, co w węźle. Klucza nie powtarzamy w opisie błędu, tylko miejsce znaku

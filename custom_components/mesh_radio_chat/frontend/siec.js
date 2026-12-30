@@ -65,7 +65,7 @@ class NetworkMap extends MapDialog {
     const row = this._data.relays.find((item) => item.key === this._chosen);
     if (!row) { this._about.replaceChildren(el("span", { class: "muted" }, t("nmPick"))); return; }
     const level = this._level(row), on = this._watching(row.key);
-    const how = this._quiet(row) ? t("nmQuiet") : level < 0 ? t("nmFarLong") : el("span", {}, W.snr(row.snr, this._client.state, this._data.node), `, ${t(`sig${level}`)} (${t("nmAverage")})`);
+    const how = this._quiet(row) ? t("nmQuiet") : level < 0 ? t("nmFarLong") : el("span", {}, `${row.name} → `, W.heardAs(row.snr, this._client.state, this._data.node, W.me(this._client.state, this._data.node), t("average")), `, ${t(`sig${level}`)}`);
     this._about.replaceChildren(el("div", {}, el("b", {}, row.name), el("span", { class: "muted" }, `${typeof row.km === "number" ? `${row.km < 1 ? `${t("kmUnder")} 1` : Math.round(row.km)} km ${t("nmFrom")}, ` : ""}${t("rbHeardAt")} ${W.when(row.seen)}`), el("span", {}, how)),
       el("button", { class: "b", type: "button", "aria-pressed": String(on), onclick: async () => { await this._toggle(row.key, !on); this._tell(); } }, t(on ? "cuOff" : "cuOn")));
   }

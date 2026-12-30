@@ -308,7 +308,7 @@ mesh-radio-chat-conversation{flex:1;margin:0 -16px -14px}`;
 
     async _relays() {
       if (!this._client?.state || !this._config.chart) return;
-      try { this._rows = await this._client.call("radio", { hours: Number(this._config.hours), node: this._node.tag }); } catch (err) { this._rows = null; }
+      try { this._rows = await this._client.call("radio", { hours: Number(this._config.hours), node: this._node.tag }); this._noise = await this._S.noiseOf(this._client, this._node.tag, Number(this._config.hours)); } catch (err) { this._rows = null; }
       this._draw();
     }
 
@@ -325,7 +325,7 @@ mesh-radio-chat-conversation{flex:1;margin:0 -16px -14px}`;
       this._card(
         el("div", { class: "title" }, el("span", {}, `${this._node.name || W.t("radio")}`), el("span", { class: "muted", style: "display:flex;align-items:center;gap:8px" }, el("span", { class: `dot${this._node.online ? " on" : ""}` }), W.t(this._node.online ? "online" : "offline"))),
         values.length > 0 && el("div", { class: "values" }, values),
-        config.chart && this._rows && el("div", { style: "margin-top:12px" }, el("p", { class: "muted" }, W.t("snr")), this._S.relayRows(this._rows, Number(config.hours))),
+        config.chart && this._rows && el("div", { style: "margin-top:12px" }, el("p", { class: "muted" }, `${W.t("snr")}. ${W.t("snrNodeHears")} ${this._node.name || W.t("snrYourNode")}.`), this._S.relayRows(this._rows, Number(config.hours), undefined, this._node.tag, this._noise)),
       );
     }
   }

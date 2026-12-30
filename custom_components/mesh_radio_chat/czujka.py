@@ -200,7 +200,7 @@ class Guard:
                 continue
             for relay in station.manager.relays():
                 key = relay["key"]
-                if key not in chosen or key in done:
+                if key not in chosen or key in done or station.manager.trying(key):
                     continue
                 done.add(key)
                 row = self.rows.setdefault(key, {})
