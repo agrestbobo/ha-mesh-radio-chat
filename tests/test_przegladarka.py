@@ -224,6 +224,23 @@ class BrowserTest(unittest.TestCase):
                 tip.wait_for(state="detached")
             self.assertEqual(self.errors, [])
 
+    def test_bubble_under_my_own_message(self):
+        """Kto powtórzył: nazwa i SNR w jednym wierszu, a kliknięcie nazwy mówi, kto to."""
+        self.open(width=390)
+        self.item("#okolica").click()
+        self.page.evaluate("""() => {
+          const client = document.querySelector('mesh-radio-chat-panel')._client, conv = 'mc:c:#okolica';
+          const mine = client.cache.get(conv).list.filter((msg) => msg.o).at(-1);
+          client.receive({ type: 'update', conv, id: mine.i, x: { end: true, by: [['R0/1 KOZIEGŁOWY-S', -7.25, 'a1b2'], ['Naramowice', 3.5, 'c3d4']] } }); }""")
+        self.page.get_by_role("button", name="powtórzyły 2 przekaźniki", exact=True).click()
+        name = self.page.locator(".tip .relay", has_text="KOZIEGŁOWY-S")
+        row = name.locator("xpath=..")
+        self.assertLess(row.bounding_box()["height"], 40)
+        name.click()
+        self.page.locator(".tip .relay-info:not(:empty)").first.wait_for()
+        self.shot("dymek_moja")
+        self.assertEqual(self.errors, [])
+
     def test_new_message_keeps_opened_details_and_draft(self):
         self.open()
         self.item("#okolica").click()

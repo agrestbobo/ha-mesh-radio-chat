@@ -31,10 +31,10 @@ textarea.field:focus-visible{outline-color:color-mix(in srgb,var(--primary-text-
 .meta{display:flex;flex-wrap:wrap;align-items:center;gap:0 12px;font-size:13px;color:var(--secondary-text-color);padding:0 4px;min-height:28px}.mine .meta{justify-content:flex-end}
 .more{font-size:13px;line-height:1.5;color:var(--secondary-text-color);padding:0 4px 4px}
 .fold::after{content:" ▾";content:" ▾"/"";display:inline-block;white-space:pre;text-decoration:none}.fold[aria-expanded=true]::after{content:" ▴";content:" ▴"/""}.meta .fold[aria-expanded=true]{background:var(--primary-color);color:var(--mrc-on-primary,var(--text-primary-color,#fff));border-radius:14px;padding:2px 10px;min-height:28px;text-decoration:none;font-weight:600}
-.tip{position:relative;width:fit-content;max-width:100%;margin:10px 0 6px;padding:10px 14px;border:1px solid var(--primary-color);border-radius:12px;background:var(--card-background-color);color:var(--primary-text-color)}.mine .tip{margin-left:auto}
+.tip{position:relative;width:fit-content;max-width:100%;margin:10px 0 6px;padding:10px 50px 10px 14px;border:1px solid var(--primary-color);border-radius:12px;background:var(--card-background-color);color:var(--primary-text-color)}.mine .tip{margin-left:auto}
 .tip::before{content:"";position:absolute;top:-7px;left:var(--at,24px);width:12px;height:12px;background:inherit;border:solid var(--primary-color);border-width:1px 0 0 1px;transform:rotate(45deg)}
-.tip .x{float:right;width:36px;height:36px;margin:-4px -8px 0 10px;border:0;border-radius:50%;background:var(--secondary-background-color);color:inherit;font-size:15px}.tip .line{display:grid;grid-template-columns:minmax(76px,auto) 1fr;gap:0 10px;align-items:baseline;padding:2px 0}.tip .line>:first-child{color:var(--secondary-text-color)}.tip .line .relay-info{grid-column:2}
-.tip .foot{display:flex;flex-wrap:wrap;gap:0 20px;clear:both;margin-top:6px;padding-top:4px;border-top:1px solid var(--divider-color)}
+.tip .x{position:absolute;top:6px;right:6px;width:36px;height:36px;border:0;border-radius:50%;background:var(--secondary-background-color);color:inherit;font-size:15px}.tip .line{display:grid;grid-template-columns:minmax(76px,auto) 1fr;gap:0 10px;align-items:baseline;padding:2px 0}.tip .line>:first-child{color:var(--secondary-text-color)}.tip .line .relay-info{grid-column:2}
+.tip .foot{display:flex;flex-wrap:wrap;gap:0 20px;margin:6px -36px 0 0;padding-top:4px;border-top:1px solid var(--divider-color)}
 .older{align-self:center}
 form{border-top:1px solid var(--divider-color);padding:12px 16px;display:flex;flex-direction:column;gap:8px}
 .line{display:flex;gap:10px;align-items:flex-end}textarea.field{flex:1;padding:10px 12px;resize:none;line-height:1.35;max-height:160px}
@@ -302,6 +302,8 @@ class Conversation extends HTMLElement {
   _tip(node, more, map, remove, close) {
     const line = (item) => {
       if (typeof item === "string" && item.includes(": ")) { const cut = item.indexOf(": ") + 2; return el("div", { class: "line" }, el("span", {}, item.slice(0, cut)), el("div", {}, item.slice(cut))); }
+      // Wiersz zaczynający się od nazwy przekaźnika nie ma podpisu, więc zajmuje całą szerokość
+      if (Array.isArray(item) && typeof item[0] !== "string") return el("div", {}, el("div", {}, item), el("div", { class: "relay-info", role: "status" }));
       return Array.isArray(item) ? el("div", { class: "line" }, el("span", {}, item[0]), el("div", {}, item.slice(1)), el("div", { class: "relay-info", role: "status" })) : el("div", {}, item);
     };
     const tip = el("div", { class: "more tip", onkeydown: (ev) => { if (ev.key === "Escape") close(); } },
