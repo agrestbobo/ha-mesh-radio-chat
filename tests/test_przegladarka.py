@@ -1205,7 +1205,10 @@ class BrowserTest(unittest.TestCase):
     def test_old_page_after_update(self):
         self.open()
         self.page.evaluate("window.meshRadioChat.receive({ ...window.meshRadioChat.state, version: '9.9.9' })")
-        self.page.get_by_role("button", name="Odśwież").wait_for()
+        # O nowej wersji mówi tylko wspólny pasek (odswiez.js), a czat działa pod nim dalej
+        self.page.wait_for_timeout(200)
+        self.assertEqual(self.page.locator("text=Czat został zaktualizowany").count(), 0)
+        self.assertGreater(self.page.locator(".items button:visible").count(), 0)
 
     def test_no_relay(self):
         self.tab_relays("bezprzekaznika")

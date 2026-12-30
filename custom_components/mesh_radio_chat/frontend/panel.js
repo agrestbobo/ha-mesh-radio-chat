@@ -8,7 +8,6 @@ await import(`./bot.js${V}`);
 const S = await import(`./dzwiek.js${V}`);
 const { t, el } = W;
 const TOUCH = ["pointerdown", "keydown", "input"];
-const LOADED = new URLSearchParams(V).get("v");
 
 const CSS = `${W.CSS}
 :host{display:flex;flex-direction:column;height:100vh;height:calc(100dvh - var(--safe-area-inset-top,0px) - var(--safe-area-inset-bottom,0px));background:var(--primary-background-color)}
@@ -141,13 +140,6 @@ class Panel extends HTMLElement {
     if (event.type === "failed") { if (!this._client.state) this._message(t("noNode")); return; }
     const { state } = this._client;
     if (!state) return;
-    // Strona otwarta przed aktualizacją ma stary skrypt, a serwer mówi już po nowemu
-    const unsent = [...this._client.drafts.values()].some((text) => text.trim()); // niedokończona wiadomość by przepadła
-    if (state.version && LOADED && state.version !== LOADED && !unsent) {
-      this._message(t("stale"));
-      this.shadowRoot.lastChild.append(el("button", { class: "b", type: "button", style: "margin-top:16px", onclick: () => (window.swiezaStrona || (() => location.reload()))() }, t("reload")));
-      return;
-    }
     W.applyColors(this, state.prefs);
     if (!this._built || this._admin !== state.user.admin) this._build();
     if (event.type === "state" || event.type === "prefs") this._header();
