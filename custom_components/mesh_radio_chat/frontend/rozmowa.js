@@ -2,6 +2,7 @@
 const V = new URL(import.meta.url).search;
 const W = await import(`./wspolne.js${V}`);
 const { GROUPS } = await import(`./ikonki.js${V}`);
+const { span } = await import(`./zegar.js${V}`);
 const { t, el, bytes } = W;
 const RECENT = "mesh-radio-chat-ikonki";
 const split = (text) => String(text || "").split(/\s+/).filter(Boolean);
@@ -14,7 +15,8 @@ const CSS = `${W.CSS}
 textarea.field:focus-visible{outline-color:color-mix(in srgb,var(--primary-text-color) 60%,transparent);outline-offset:-1px}textarea.public:focus-visible{outline-color:var(--open);outline-offset:-2px}
 :host{display:flex;flex-direction:column;min-height:0;min-width:0}
 .list{flex:1;min-height:0;overflow-y:auto;padding:14px 16px;display:flex;flex-direction:column;gap:10px;overscroll-behavior:contain}
-.day{align-self:center;font-size:13px;color:var(--secondary-text-color);padding:4px 0}.day.fresh{color:var(--primary-text-color);font-weight:500}
+.day{align-self:center;font-size:13px;color:var(--secondary-text-color);padding:4px 0}.day.fresh{align-self:stretch;text-align:center;color:var(--primary-text-color);font-weight:500;border-bottom:1px solid var(--primary-color)}
+.down{position:relative;height:0;z-index:1}.down button{position:absolute;right:14px;bottom:10px;box-shadow:0 3px 12px rgba(0,0,0,.4);border-radius:22px}
 .msg{max-width:min(620px,88%);align-self:flex-start}.msg.mine{align-self:flex-end}
 .bubble{border:2px solid transparent;border-radius:14px;padding:8px 13px;line-height:1.4;background:var(--c-other);color:var(--c-other-text);overflow-wrap:anywhere;white-space:pre-wrap}
 .mine .bubble{background:var(--c-mine);color:var(--c-mine-text)}.new .bubble{border-color:var(--c-new)}.alarm .bubble{background:var(--c-alarm);color:var(--c-alarm-text)}
@@ -32,11 +34,11 @@ textarea.field:focus-visible{outline-color:color-mix(in srgb,var(--primary-text-
 form{border-top:1px solid var(--divider-color);padding:12px 16px;display:flex;flex-direction:column;gap:8px}
 .line{display:flex;gap:10px;align-items:flex-end}textarea.field{flex:1;padding:10px 12px;resize:none;line-height:1.35;max-height:160px}
 .under{display:flex;align-items:center;gap:6px 12px;flex-wrap:wrap;font-size:13px;color:var(--secondary-text-color)}.under .count{margin-left:auto}.over{color:var(--error-color,#c62828);font-weight:700}
-.via{background:var(--secondary-background-color);border:1px solid var(--divider-color);border-radius:18px;padding:0 10px;min-height:36px;font-size:14px;max-width:100%}
+.via{background:var(--secondary-background-color);border:1px solid var(--divider-color);border-radius:18px;padding:0 10px;min-height:36px;font-size:14px;min-width:0;max-width:min(100%,230px);text-overflow:ellipsis}.region{white-space:nowrap}
 .icons{border:1px solid var(--divider-color);border-radius:12px;padding:8px;display:flex;flex-direction:column;gap:6px}
 .tabs{display:flex;flex-wrap:wrap;gap:4px}.tabs button{font-size:19px;padding:0 9px}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(44px,1fr));max-height:180px;overflow-y:auto;overscroll-behavior:contain}.grid button{background:none;border:0;min-height:44px;font-size:22px;padding:0}
-.warn{font-size:14px}
+.warn{font-size:14px}.adder{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .hid{flex:none;display:flex;align-items:center;justify-content:center;gap:10px;padding:2px 16px;border-top:1px solid var(--divider-color)}.hid .link{min-height:40px}.dim{opacity:.55}.found .bubble{outline:3px solid var(--primary-color);outline-offset:2px}.person .b{height:auto;padding-top:8px;padding-bottom:8px}.person .b .muted{font-size:13px}`;
 
 class Conversation extends HTMLElement {
@@ -47,7 +49,7 @@ class Conversation extends HTMLElement {
     this.shadowRoot.addEventListener("click", (ev) => { if (this._opened && !ev.target.closest(".relay,.relay-info")) this._closeRelay(); });
     this._rows = new Map();
     this._open = new Set();
-    this._group = 0;
+    this._group = null;
     this._seen = () => this._markRead();
   }
 
@@ -65,6 +67,7 @@ class Conversation extends HTMLElement {
     this._stop?.();
     this._stop = null;
     document.removeEventListener("visibilitychange", this._seen);
+    clearTimeout(this._reading);
     this._closePerson();
   }
 
@@ -78,7 +81,8 @@ class Conversation extends HTMLElement {
 
   _build() {
     this._built = true;
-    this._list = el("div", { class: "list", role: "log", "aria-label": t("chat"), onscroll: () => { this._bottom = this._atBottom(); } });
+    this._list = el("div", { class: "list", role: "log", "aria-label": t("chat"), onscroll: () => { this._bottom = this._atBottom(); this._jump(); clearTimeout(this._reading); this._reading = setTimeout(() => this._markRead(), 250); } });
+    this._latest = el("button", { class: "go", type: "button", hidden: true, onclick: () => { this._list.scrollTop = this._list.scrollHeight; this._bottom = true; this._markRead(); this._jump(); } });
     // Ikonki, klawiatura telefonu i dłuższe pole zmniejszają listę. Najnowsza wiadomość ma zostać widoczna
     this._size = new ResizeObserver(() => { if (this._bottom) this._list.scrollTop = this._list.scrollHeight; });
     this._size.observe(this._list);
@@ -92,15 +96,15 @@ class Conversation extends HTMLElement {
     this._iconsButton = el("button", { class: "chip", type: "button", "aria-pressed": "false", onclick: () => this._toggleIcons() }, `😊 ${t("icons")}`);
     this._icons = el("div", { class: "icons", hidden: true });
     // Kursor zostaje w polu, więc ikonka trafia tam, gdzie się pisze
-    for (const type of ["pointerdown", "mousedown"]) this._icons.addEventListener(type, (ev) => ev.preventDefault());
+    for (const type of ["pointerdown", "mousedown"]) this._icons.addEventListener(type, (ev) => { if (!ev.target.closest("input")) ev.preventDefault(); });
     this._form = el("form", { onsubmit: (ev) => { ev.preventDefault(); this._send(); } },
       this._warn, el("div", { class: "line" }, this._text, this._go), this._icons,
       el("div", { class: "under" }, this._iconsButton, this._via, this._info, this._count), this._error);
     this._hiddenBar = el("div", { class: "hid muted", hidden: true });
-    this.shadowRoot.append(el("style", {}, CSS), this._list, this._hiddenBar, this._form);
+    this.shadowRoot.append(el("style", {}, CSS), this._list, el("div", { class: "down" }, this._latest), this._hiddenBar, this._form);
   }
 
-  // target: wiadomość z wyszukiwania, do której trzeba przewinąć
+  // target: wiadomość z wyszukiwania, do której trzeba przewinąć. Bez niej rozmowa otwiera się przy pierwszej nieprzeczytanej
   async open(id, target) {
     if (this._id !== id) {
       this._shownHidden = false;
@@ -111,11 +115,14 @@ class Conversation extends HTMLElement {
       this._text.value = this._client.drafts.get(id) || "";
       this._since = this.conv?.since ?? Infinity;
     }
+    // Karta z kilkoma ostatnimi wiadomościami zawsze pokazuje najnowsze
+    const fresh = !target && !this._options.count && this.conv?.unread > 0;
+    if (fresh) this._since = this.conv.since;
     this._closePerson();
     this._reset();
     this._compose();
     try {
-      await (target ? this._client.reach(id, target) : this._client.load(id));
+      await (target ? this._client.reach(id, target) : this._client.load(id, fresh ? this._since : undefined));
     } catch (err) {
       if (this._id === id) this._list.replaceChildren(el("div", { class: "error" }, W.problem(err)));
       return;
@@ -123,7 +130,30 @@ class Conversation extends HTMLElement {
     if (this._id !== id) return;
     this._draw(true);
     this._point(target);
+    if (fresh) this._toFresh();
     this._markRead();
+    this._jump();
+  }
+
+  // Gdy nieprzeczytane mieszczą się na ekranie, najlepiej widać je z samego dołu
+  _toFresh() {
+    const list = this._list, mark = this._rows.get("fresh") || list.querySelector(".msg.new");
+    if (!mark) return;
+    const top = (node) => node.getBoundingClientRect().top - list.getBoundingClientRect().top + list.scrollTop;
+    if (list.scrollHeight - top(mark) <= list.clientHeight) return;
+    let before = mark.previousElementSibling;
+    while (before && !before.classList.contains("msg")) before = before.previousElementSibling;
+    // Bardzo długa wcześniejsza wiadomość zepchnęłaby nowe poza ekran
+    const from = before && top(mark) - top(before) < list.clientHeight / 2 ? before : mark;
+    this._bottom = false;
+    list.scrollTop = top(from) - 8;
+  }
+
+  // Przycisk na dół, gdy ktoś jest wyżej
+  _jump() {
+    const list = this._list, left = list.scrollHeight - list.scrollTop - list.clientHeight, unread = this.conv?.unread || 0;
+    this._latest.hidden = !!this._options.count || left < 80 || !(unread || left > list.clientHeight / 2);
+    this._latest.textContent = `↓ ${t("latest")}${unread ? ` (${unread})` : ""}`;
   }
 
   _point(target) {
@@ -139,20 +169,34 @@ class Conversation extends HTMLElement {
   _reset() { this._rows.clear(); this._list.replaceChildren(el("div", { class: "muted day" }, t("loading"))); }
 
   _markRead() {
-    if (this.isConnected && this.conv?.unread && document.visibilityState === "visible" && this._client.cache.has(this._id)) {
-      this.conv.unread = 0;
+    const { conv } = this, cached = this._client.cache.get(this._id);
+    if (!this.isConnected || !conv?.unread || document.visibilityState !== "visible" || !cached) return;
+    if (this._options.count || this._atBottom()) {
+      conv.unread = 0;
       this._client.call("read", { conv: this._id }).catch(() => {});
+    } else {
+      // Przeczytane jest to, do czego ktoś doszedł
+      const end = this._list.getBoundingClientRect().bottom + 4;
+      const seen = cached.list.findLast((msg) => { const row = this._rows.get(msg.i); return row && row.getBoundingClientRect().bottom <= end; });
+      if (!seen || seen.t <= conv.since) return;
+      const me = this._client.state.user.id;
+      conv.since = seen.t;
+      conv.unread = cached.list.filter((msg) => msg.t > seen.t && W.isUnread(msg, me) && !W.isHidden(this._client.state, this._id, msg)).length;
+      this._client.call("read", { conv: this._id, until: seen.t }).catch(() => {});
     }
+    this._jump();
   }
 
   _event(event) {
     if (!this._id) return;
     if (event.type === "failed") return;
-    if (event.type === "state" || event.type === "prefs") { this._compose(); if (this._client.cache.has(this._id)) this._draw(); return; }
-    if (event.type === "delete") { this._draw(); return; }
-    if (event.conv !== this._id || event.type === "read") return;
+    if (event.type === "state" || event.type === "prefs") { this._compose(); if (this._client.cache.has(this._id)) { this._draw(); this._jump(); } return; }
+    if (event.type === "delete") { this._draw(); this._jump(); return; }
+    if (event.conv !== this._id) return;
+    if (event.type === "read") { this._jump(); return; }
     this._draw();
     if (event.type !== "update") this._markRead();
+    this._jump();
   }
 
   _atBottom() { return this._list.scrollHeight - this._list.scrollTop - this._list.clientHeight < 80; }
@@ -201,7 +245,7 @@ class Conversation extends HTMLElement {
   _row(node, msg, me) {
     const { state } = this._client;
     const details = state.prefs.details, open = this._open.has(msg.i), mine = W.isMine(msg, me);
-    const stamp = JSON.stringify([msg.x, msg.c, msg.st, msg.p, details, open, W.locale(), W.day(msg.t), state.prefs.size, state.prefs.distance, state.prefs.signal, state.nodes[0]?.sf, msg.km, msg.t > this._since, W.isHidden(state, this._id, msg)]);
+    const stamp = JSON.stringify([msg.x, msg.c, msg.st, msg.z, msg.p, details, open, W.locale(), W.day(msg.t), state.prefs.size, state.prefs.distance, state.prefs.signal, state.nodes[0]?.sf, msg.km, msg.t > this._since, W.isHidden(state, this._id, msg)]);
     if (node.stamp === stamp) return;
     node.stamp = stamp;
     const alarm = this.conv.name === state.alarm.channel && !msg.o && Date.now() / 1000 - msg.t < state.alarm.hours * 3600;
@@ -233,6 +277,7 @@ class Conversation extends HTMLElement {
       else if (this.conv.private && !msg.v && msg.h !== undefined) more.push(el("div", {}, t("rtKnown")));
       if (msg.km) more.push(W.distance(msg.km, true));
       if (msg.r?.length || msg.p?.length) more.push(el("button", { class: "link", type: "button", onclick: () => this._route(msg) }, t("rtShow")));
+      if (msg.z) more.push(el("div", {}, `${t("senderClock")}: ${t(msg.z > 0 ? "tfFast" : "tfSlow")} ${span(msg.z)}`));
       if (msg.d !== undefined) more.push(el("div", {}, W.snr(msg.d, state, msg.w)));
     }
     meta.append(el("button", { class: "link", type: "button", onclick: (ev) => this._copy(ev.currentTarget, msg) }, t("copyMsg")));
@@ -441,10 +486,10 @@ class Conversation extends HTMLElement {
       : this._down ? `${t("node1")} ${node.name} ${t("nodeDown")}` : conv.public ? t("publicWarn") : "";
     this._warn.hidden = !this._warn.textContent;
     if (open) this._warn.prepend(W.horn());
-    this._info.textContent = [
+    this._info.replaceChildren(...[
       !conv.private && (conv.region ? `${t("region")}: ${conv.region}` : t("noRegion")),
       state.signature && `${t("sign")}: ${state.signature}`,
-    ].filter(Boolean).join(" · ");
+    ].filter(Boolean).flatMap((text, index) => [...(index ? [" · "] : []), el("span", { class: "region" }, text)]));
     const nodes = conv.nodes || [];
     this._via.hidden = nodes.length < 2;
     this._via.replaceChildren(...nodes.map((tag) => el("option", { value: tag, selected: tag === conv.via }, `${t("via")}: ${W.nodeName(state, tag)}`)));
@@ -522,12 +567,13 @@ class Conversation extends HTMLElement {
   }
 
   _drawIcons() {
-    const groups = [["🕘", t("recent"), recent()], ["⭐", t("own"), split(this._client.state.prefs.icons)],
-      ...GROUPS.map(([sign, names, set]) => [sign, names[W.locale() === "pl" ? 0 : 1], split(set)])].filter((group) => group[2].length);
-    const group = groups[this._group] || groups[0];
+    const groups = [["🕘", t("recent"), recent()], ["⭐", t("own"), W.ownIcons(this._client)],
+      ...GROUPS.map(([sign, names, set]) => [sign, names[W.locale() === "pl" ? 0 : 1], split(set)])].filter((group) => group[0] === "⭐" || group[2].length);
+    const group = groups[this._group] || groups.find((item) => item[2].length);
     this._icons.replaceChildren(
       el("div", { class: "tabs" }, groups.map((item, index) => el("button", { class: "chip", type: "button", title: item[1], "aria-label": item[1], "aria-pressed": String(item === group), onclick: () => { this._group = index; this._drawIcons(); } }, item[0]))),
       el("div", { class: "grid" }, group[2].map((icon) => el("button", { type: "button", "aria-label": `${t("insert")} ${icon}`, onclick: () => this._insert(icon) }, icon))),
+      ...(group[0] === "⭐" ? [el("div", { class: "adder" }, !group[2].length && el("span", { class: "muted" }, t("iconsNone")), W.iconAdder(this._client, () => { this._group = groups.indexOf(group); this._drawIcons(); }))] : []),
     );
   }
 }

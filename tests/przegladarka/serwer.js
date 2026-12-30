@@ -12,10 +12,12 @@ export const hass = ({ admin = true, empty = false, language = "pl" } = {}) => {
     "mc:c:Public": [],
     "mc:d:abcdefabcdef": [m(90, "WEZEL", "Jaki masz zasięg?", { o: true, u: "robert", n: "Robert", to: "Kolega", x: { ack: false, end: true, n: 3, of: 3, all: true } }), m(12, "Kolega", "Spokojnie łapię miasto.", { h: 3, d: 5.5, km: ["least", 86.4], k: "abcdefabcdef", r: ["Las", "7c", "a41357", "Komin", "Wieża Północ"] })],
   };
-  const settings = { accounts: { ala: { channels: ["Rodzina"] }, tablet: { channels: ["Rodzina"], signature: "Kuchnia:" } }, hidden_accounts: [], regions: { "#okolica": "okolica" }, default_region: "", small: ["#test"], alarm: "#emergency", relay_map: "", relay_km: 200, relay_every: "week", relay_keep: true, relay_days: 180, records: true, records_skip: [], records_notify: false, watch: {}, guard: {}, traffic_notify: false, clock_relays: [], time_server: "", tries: 3, merge: true, alarm_hours: 24, months: 6, limit: 200, limit_small: 100, limit_direct: 1000, offline: 10 };
+  const settings = { accounts: { ala: { channels: ["Rodzina"] }, tablet: { channels: ["Rodzina"], signature: "Kuchnia:" } }, hidden_accounts: [], regions: { "#okolica": "okolica" }, default_region: "", small: ["#test"], alarm: "#emergency", relay_map: "", relay_km: 200, relay_every: "week", relay_keep: true, relay_days: 180, records: true, records_skip: [], records_notify: false, watch: {}, guard: {}, relay_news: {}, traffic_notify: false, clock_relays: [], time_server: "", tries: 3, merge: true, alarm_hours: 24, months: 6, limit: 200, limit_small: 100, limit_direct: 1000, offline: 10 };
   const users = [{ id: "robert", name: "Robert", admin: true }, { id: "ala", name: "Ala" }, { id: "tablet", name: "Tablet" }];
-  const prefs = { size: 16, details: true, collapse: true, distance: true, signal: true, map_tiles: false, filter: "all", badge: "all", modes: {}, order: [], test: ["mc:c:#test"], groups: ["private", "public", "test"], sort: {}, closed: ["test"], via: {}, colors: {}, icons: "📻 🏡", notify: { direct: true, mention: true, alarm: true, offline: true, convs: {} } };
+  const prefs = { size: 16, details: true, collapse: true, distance: true, signal: true, map_tiles: false, filter: "all", badge: "all", modes: {}, order: [], test: ["mc:c:#test"], mine: [], groups: ["mine", "private", "public", "test"], sort: {}, closed: ["test"], via: {}, colors: {}, icons: "📻 🏡", notify: { direct: true, mention: true, alarm: true, offline: true, convs: {} } };
   const read = Object.fromEntries(Object.keys(data).map((conv) => [conv, now - 30 * 60]));
+  if (location.search.includes("zalegle")) read["mc:c:#okolica"] = now - 2400 * 60 - 1;
+  if (location.search.includes("zegar")) data["mc:c:#okolica"].at(-1).z = -10800;
   if (location.search.includes("kuchnia")) settings.accounts.ala.channels.push("#emergency");
   const allowed = (conv) => admin || (settings.accounts[me].channels || []).some((name) => conv === `mc:c:${name}`);
   const sign = admin ? "" : "Ala:";
@@ -25,7 +27,7 @@ export const hass = ({ admin = true, empty = false, language = "pl" } = {}) => {
   const state = () => JSON.parse(JSON.stringify({
     type: "state", phone: admin, user: { id: me, name: admin ? "Robert" : "Ala", admin }, signature: sign,
     nodes: [{ tag: "aaaaaa", name: "WEZEL", online: true, sf: 8, entities: { battery_percentage: "sensor.b", noise_floor: "sensor.n", last_snr: "sensor.s", nb_recv: "sensor.r" } }, ...(two ? [{ tag: "bbbbbb", name: "DZIALKA", online: false, entities: { battery_percentage: "sensor.b" } }] : [])],
-    alarm: { channel: settings.alarm, hours: settings.alarm_hours }, prefs, ...(admin ? { settings, backup: { node: copy.due && copy.remind, relays: relay.copy.due && relay.copy.remind } } : {}),
+    alarm: { channel: settings.alarm, hours: settings.alarm_hours }, prefs, ...(admin ? { settings, backup: { node: copy.due && copy.remind, relays: relay.copy.due && relay.copy.remind }, firmware: { node: update.fresh, relays: relay.firmware.fresh } } : {}),
     convs: empty ? [] : Object.keys(data).filter(allowed).map((conv) => {
       const common = { nodes: two && conv === "mc:c:Rodzina" ? ["aaaaaa", "bbbbbb"] : ["aaaaaa"], via: prefs.via[conv] || "aaaaaa", id: conv, unread: unread(conv), since: read[conv], last: data[conv].findLast((x) => !hid(x)) || null };
       if (conv.startsWith("mc:d:")) return { ...common, name: "Kolega", private: true, writable: true, limit: 160 };
@@ -40,9 +42,14 @@ export const hass = ({ admin = true, empty = false, language = "pl" } = {}) => {
     ...[["aa1100000000", "Wieża Północ", 2, 720, 0, [50.12, 19.9], 7.3], ["bb2200000000", "Komin", 2, 3600, 1, [50.03, 19.75], 14], ["cc3300000000", "Dolina 2", 2, 7200, 2, [50.0, 19.6], 25.3], ["111111111111", "Wędrowiec", 1, 240, 3, null, null], ["222222222222", "Kominiarz", 1, 1500, 1, null, null], ["777777777777", "Stacja pogodowa", 4, 10800, 2, null, null]]
       .map(([key, name, type, ago, hops, place, km]) => ({ key, name, type, heard: now - ago, hops, own: false, added: false, place, km }))];
   const relay = { key: "000000000000", name: "Przekaźnik 1", hops: 0, copy: { at: null, due: true, remind: true } };
+  const silent = location.search.includes("milczy");
   const home = { state: "ok", at: now - 3600, off: 0.3, server: "tempus1.gum.gov.pl", tried: now - 3600 };
   const late = { on: false, off: -180, at: now - 7200, did: null, why: "", bad: true, ahead: false, home };
-  Object.defineProperty(relay, "guard", { enumerable: true, get: () => ({ hours: settings.guard[relay.key] ?? null, last: now - 1200, quiet: location.search.includes("milczy"), fails: 0 }) });
+  Object.defineProperty(relay, "guard", { enumerable: true, get: () => ({ hours: settings.guard[relay.key] ?? null, last: now - 1200, heard: silent ? now - 1200 : null, from: silent ? now - 3000 : null, quiet: !!silent, fails: silent ? 3 : 0, news: { quiet: true, clock: true, boot: true, battery: 3.5, repeat: false, ...settings.relay_news[relay.key] } }) });
+  const update = { entity: "update.x", own: "1.19.0", new: "1.20.0", fresh: location.search.includes("firmware"), url: "https://example.org/nowe" };
+  relay.firmware = { ...update };
+  relay.way = location.search.includes("daleko") ? ["Komin", "Las"] : [];
+  if (silent) relay.mute = now - 3000;
   relay.clock = location.search.includes("spieszy") ? { ...late, off: 172900, ahead: true } : location.search.includes("bezczasu") ? { ...late, home: { state: "unsure", at: null, off: null, server: null, tried: now } } : late;
   const copy = { at: now - 30 * 86400, due: true, remind: true, channels: ["#krakow"], changed: ["tx"], people: ["Kolega", "Wędrowiec"] };
   const fresh = (v) => ({ t: now, v });
@@ -54,6 +61,8 @@ export const hass = ({ admin = true, empty = false, language = "pl" } = {}) => {
     set: ({ name, value }) => { if (name === "tx" && value > 21) throw { code: "refused", message: "Error, max 21" }; relay.settings.v[name] = String(value); },
     region: ({ name, value }) => { relay.regions.v = value === "remove" ? relay.regions.v.filter((x) => x.name !== name) : value === "add" ? [...relay.regions.v, { name, level: 1, on: true }] : relay.regions.v.map((x) => (x.name === name ? { ...x, on: value === "on" } : x)); },
     login: () => { throw { code: "no_login" }; },
+    forget_way: () => { relay.way = null; relay.hops = null; },
+    skip_firmware: () => { relay.firmware.fresh = false; send(state()); },
     clock_ask: () => { relay.clock.at = Date.now() / 1000; },
     clock: () => { Object.assign(relay.clock, { off: 0, bad: false, ahead: false, at: Date.now() / 1000 }); },
     clock_repair: () => relayActions.clock(),
@@ -115,15 +124,15 @@ export const hass = ({ admin = true, empty = false, language = "pl" } = {}) => {
     bot_set: ({ settings: change }) => { if (change.rules?.some((x) => !x.words.length)) throw { code: "bot_no_words" }; if (change.rules?.some((x) => x.action && /^(lock|script)/.test(x.action.entity) && !x.ack)) throw { code: "bot_control_ack" }; Object.assign(bot, change); bot.rules = bot.rules.map((x, i) => ({ ...x, id: x.id || `r${i + 1}`, code: x.code && "•" })); send({ type: "bot" }); return { settings: bot }; },
     bot_try: async ({ rule }) => { await new Promise((done) => setTimeout(done, 30)); if (!rule.action.entity) throw { code: "bot_action" }; return "włączone"; },
     bot_preview: ({ rule }) => { const text = rule.answer.replace(/\{(\w+)[^}]*\}/g, (_, x) => ({ nadawca: "Wędrowiec", godzina: "12:01", hopy: "3 hopy", trasa: "przez Komin … Wieża Północ", snr: "SNR 5,5 dB", odleglosc: "ok. 86 km trasą", wynik: rule.check ? "potwierdzone: otwarte" : "włączone" })[x] || "21,5 °C"); return { text, size: new TextEncoder().encode(text).length, limit: rule.limits.length, touches: !rule.action ? {} : /^(lock|cover)/.test(rule.action.entity) ? { level: "risk", found: [], clear: true } : rule.action.entity.startsWith("script.") ? { level: "risk", found: ["Drzwi wejściowe"], clear: true } : rule.action.entity.startsWith("switch.") ? { level: "notice", found: [], clear: true } : { level: "", found: [], clear: true }, problem: rule.answer.includes("lock.") ? "secret" : !rule.chats.length && !rule.direct ? "no_chats" : null }; },
-    node_info: () => node,
+    node_info: () => ({ ...node, firmware: update }),
     node_set: ({ name, value }) => { if (name === "position") Object.assign(node, value); else if (name === "clock") node.drift = 0; else node[name] = value; return node; },
-    contacts: () => contacts,
+    contacts: () => (window.newcomer ? [...contacts, { key: "999999999999", name: "SQ0XYZ", type: 1, heard: Date.now() / 1000, first: Date.now() / 1000 - 5, hops: 2, own: false, added: false, place: null, km: null }] : contacts),
     contacts_remove: ({ keys }) => { for (const key of keys) { const at = contacts.findIndex((x) => x.key === key); if (at >= 0) contacts.splice(at, 1); } return keys.length; },
     relays: ({ node: tag }) => (location.search.includes("bezprzekaznika") ? [] : tag === "bbbbbb" ? [{ key: "dddddddddddd", name: "Maszt", hops: 2, status: fresh({ bat: 3980 }) }, { key: "eeeeeeeeeeee", name: "Szopa", hops: null, clock: late }] : [relay]),
     relay: async ({ action, ...rest }) => { await new Promise((done) => setTimeout(done, 60)); relayActions[action]?.(rest); return [action !== "set" ? relay : { ...relay, result: rest.name === "flood.max" ? { state: "other", got: "60", want: String(rest.value) } : { state: "same" } }]; },
-    messages: ({ conv, before, until }) => { const end = before ? data[conv].findIndex((x) => x.i === before) : data[conv].length, start = Math.max(0, until ? data[conv].findIndex((x) => x.i === until) - 5 : end - 50); return { messages: data[conv].slice(start, end), more: start > 0 }; },
+    messages: ({ conv, before, until, since }) => { const end = before ? data[conv].findIndex((x) => x.i === before) : data[conv].length, from = since === undefined ? Infinity : data[conv].findIndex((x) => x.t > since), start = Math.max(0, until ? data[conv].findIndex((x) => x.i === until) - 5 : Math.min(end - 50, from < 0 ? Infinity : from - 5)); return { messages: data[conv].slice(start, end), more: start > 0 }; },
     search: ({ text, author, since = 0, until = Infinity }) => Object.entries(data).filter(([conv]) => allowed(conv)).flatMap(([conv, list]) => list.filter((x) => x.t >= since && x.t < until && !hid(x)).filter((x) => (author ? !x.o && x.s === text : x.m.toLowerCase().includes(text.toLowerCase()))).map((msg) => ({ conv, msg }))),
-    read: ({ conv }) => { for (const key of conv ? [conv] : Object.keys(data)) read[key] = Date.now() / 1000; send(conv ? { type: "read", conv, since: read[conv] } : state()); },
+    read: ({ conv, until }) => { for (const key of conv ? [conv] : Object.keys(data)) read[key] = Math.max(read[key], until || Date.now() / 1000); send(conv ? { type: "read", conv, since: read[conv], unread: unread(conv) } : state()); },
     prefs: ({ prefs: change }) => { Object.assign(prefs, change); if (change.via || change.hide) send(state()); send({ type: "prefs", prefs }); },
     settings: ({ settings: change }) => { Object.assign(settings, change); send(state()); },
     accounts: () => users.map((user) => ({ admin: false, ...user, node: settings.accounts[user.id]?.node || "", phone: settings.accounts[user.id]?.phone || "", channels: settings.accounts[user.id]?.channels || [], signature: settings.accounts[user.id]?.signature ?? (user.admin ? "" : `${user.name}:`) })),
@@ -132,6 +141,7 @@ export const hass = ({ admin = true, empty = false, language = "pl" } = {}) => {
     people: () => [{ key: "abcdefabcdef", name: "Kolega", added: true, knows: true }, { key: "111111111111", name: "Nowy znajomy", added: false }, { key: "222222222222", name: "Kominiarz", added: false }, { key: "333333333333", name: "Rowerzysta", added: true }, { key: "444444444444", name: "Rowerzysta", added: false }],
     delete: ({ ids }) => { for (const key of Object.keys(data)) data[key] = data[key].filter((x) => !ids.includes(x.i)); send({ type: "delete", ids }); },
     node: ({ action, name, key, history }) => {
+      if (action === "skip_firmware") { update.fresh = false; send(state()); }
       if (action === "add_channel" && name === "#nowy") throw { code: "no_slot" };
       if (action === "add_contact") for (const item of contacts) if (item.key === key) item.added = true;
       if (action === "remove_channel") { if (history) delete data[`mc:c:${name}`]; send(state()); }

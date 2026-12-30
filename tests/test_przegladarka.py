@@ -462,7 +462,7 @@ class BrowserTest(unittest.TestCase):
         page.keyboard.press("Escape")
         # Osoba, której węzeł jeszcze nie słyszał
         page.locator("input[type=search]").first.fill("")
-        page.locator(".group", has_text="Testowe").locator(".fold").click()
+        page.locator("aside .group", has_text="Testowe").click()
         page.locator(".item", has_text="#test").click()
         page.get_by_role("button", name="Wędrowiec", exact=True).last.click()
         menu.get_by_role("button", name="Wyślij advert").wait_for()
@@ -474,10 +474,13 @@ class BrowserTest(unittest.TestCase):
         return self.page.locator(".items .item .top b").all_text_contents()
 
     def test_groups(self):
+        """Grupy w ramkach, kolejność i przenoszenie do „Moje” w „Mój czat”."""
         self.open()
         page = self.page
-        heads = page.locator(".group .fold")
-        self.assertEqual([text[1:] for text in heads.all_text_contents()], ["Prywatne", "Publiczne", "Testowe"])
+        heads = page.locator("aside .group .gname")
+        self.assertEqual(
+            [text.rstrip("0123456789 ") for text in heads.all_text_contents()], ["Prywatne", "Publiczne", "Testowe"]
+        )
         self.assertEqual(self.names(), ["#emergency", "Rodzina", "Kolega", "#okolica", "Public"])
         self.shot("grupy")
         heads.nth(2).click()
@@ -485,22 +488,133 @@ class BrowserTest(unittest.TestCase):
         heads.nth(0).click()
         self.assertNotIn("Rodzina", self.names())
         heads.nth(0).click()
-        # Własna kolejność: przeciąganie i strzałki
-        page.locator(".group", has_text="Publiczne").get_by_role("button", name="najnowsze").click()
+        self.item("Rodzina").click()
+        page.get_by_role("button", name="Mój czat").click()
+        self.section("Grupy i kolejność")
+        self.shot("kolejnosc")
+        # Strzałka włącza własną kolejność, a potem można też przeciągać na liście
+        page.get_by_role("button", name="Przesuń niżej: Rodzina").click()
+        page.wait_for_timeout(100)
+        self.assertEqual(self.names()[1:3], ["Kolega", "Rodzina"])
+        page.get_by_label("Publiczne: Kolejność").select_option("own")
+        page.wait_for_timeout(100)
         self.item("Public").drag_to(self.item("#okolica"))
         page.wait_for_timeout(100)
         self.assertEqual(self.names()[3:5], ["Public", "#okolica"])
-        self.item("Rodzina").click()
-        page.get_by_role("button", name="Mój czat").click()
+        row = lambda name: page.locator(".ord", has=page.locator(f"b:text-is('{name}')"))  # noqa: E731
+        row("#okolica").locator("b").drag_to(row("Public").locator("b"))
+        page.wait_for_timeout(100)
+        self.assertEqual(self.names()[3:5], ["#okolica", "Public"])
+        # Publicznego nie da się przenieść do prywatnych
+        pick = page.get_by_label("#okolica: w grupie")
+        self.assertEqual(pick.locator("option").evaluate_all("l => l.map((o) => o.value)"), ["mine", "public", "test"])
+        pick.select_option("mine")
+        page.wait_for_timeout(100)
+        self.assertEqual(self.calls("prefs")[-1]["prefs"]["mine"], ["mc:c:#okolica"])
+        self.assertEqual((heads.first.text_content(), self.names()[1]), ("Moje 1", "#okolica"))
+        self.assertEqual(self.item("#okolica").locator(".kind").get_attribute("title"), "Kanał publiczny")
+        page.get_by_role("button", name="Grupa wyżej: Testowe").click()
+        page.wait_for_timeout(100)
+        self.assertEqual(self.calls("prefs")[-1]["prefs"], {"groups": ["mine", "private", "test", "public"]})
         self.section("Ta rozmowa")
-        row = page.locator(".prefs .row", has_text="Rodzina: miejsce")
-        row.get_by_role("button", name="niżej").click()
+        page.locator(".in.on").get_by_label("Rodzina: w grupie").select_option("mine")
         page.wait_for_timeout(100)
-        self.assertEqual(self.names()[1:3], ["Kolega", "Rodzina"])
-        self.section("Lista i liczniki")
-        page.locator(".prefs .row", has_text="Testowe").get_by_role("button", name="wyżej").click()
+        self.assertEqual(heads.first.text_content(), "Moje 2")
+        self.shot("grupy_moje")
+
+    def test_first_unread(self):
+        """Dużo nowych: rozmowa otwiera się przy pierwszej, a licznik maleje przy przewijaniu."""
+        for width in (1280, 390):
+            self.open("zalegle", width=width)
+            page = self.page
+            self.item("#okolica").click()
+            latest = page.get_by_role("button", name="↓ Najnowsze")
+            latest.wait_for()
+            page.wait_for_timeout(400)
+            view = "e => { const l = e.closest('.list').getBoundingClientRect(), r = e.getBoundingClientRect(); return r.top - l.top; }"
+            self.assertTrue(0 <= page.locator(".day.fresh").evaluate(view) < 250)
+            before = page.locator(".msg", has=page.locator("text='Wiadomość 20'")).evaluate(view)
+            self.assertTrue(0 <= before < 60, before)
+            left = lambda: int(latest.inner_text().split("(")[1].rstrip(")"))  # noqa: E731
+            start = left()
+            self.assertTrue(10 < start < 41, start)
+            self.assertIn("until", self.calls("read")[-1])
+            self.shot(f"nieprzeczytane_{width}")
+            page.locator(".list").evaluate("e => e.scrollBy(0, 500)")
+            page.wait_for_timeout(400)
+            self.assertLess(left(), start)
+            latest.click()
+            page.wait_for_timeout(400)
+            self.assertFalse(latest.is_visible())
+            self.assertEqual(self.calls("read")[-1], {"conv": "mc:c:#okolica"})
+            if width == 1280:
+                self.page.close()
+
+    def test_few_unread_stay_at_the_bottom(self):
+        self.open("zegar")
+        self.item("#okolica").click()
+        self.page.locator(".day.fresh").wait_for()
+        self.page.wait_for_timeout(400)
+        self.assertFalse(self.page.get_by_role("button", name="↓ Najnowsze").is_visible())
+        # Zły zegar nadawcy dopiero w szczegółach
+        self.assertEqual(self.page.locator("text=Zegar nadawcy").count(), 0)
+        self.page.get_by_role("button", name="1 hop", exact=True).last.click()
+        self.page.locator("text=Zegar nadawcy: spóźnia się o 3 godz.").wait_for()
+        self.shot("zegar_nadawcy")
+
+    def test_own_icons(self):
+        self.open()
+        page = self.page
+        page.get_by_role("button", name="Mój czat").click()
+        self.section("Wygląd")
+        page.get_by_role("button", name="Usuń ikonkę 🏡").click()
         page.wait_for_timeout(100)
-        self.assertEqual(self.calls("prefs")[-1]["prefs"], {"groups": ["private", "test", "public"]})
+        page.locator(".mark").get_by_role("button", name="+ Dodaj").click()
+        page.get_by_label("Wpisz albo wklej ikonkę").fill("🎣👩‍🚒")
+        page.keyboard.press("Enter")
+        page.wait_for_timeout(100)
+        self.assertEqual(self.calls("prefs")[-1]["prefs"], {"icons": "📻 🎣 👩‍🚒"})
+        self.shot("ikonki_moje")
+        page.evaluate("document.querySelector('mesh-radio-chat-panel')._client.setPrefs({ icons: '' })")
+        page.get_by_role("button", name="Mój czat").click()
+        page.get_by_role("button", name="😊 Ikonki").click()
+        page.get_by_role("button", name="Moje", exact=True).click()
+        page.locator("text=Nie masz jeszcze własnych ikonek").wait_for()
+        page.locator(".adder").get_by_role("button", name="+ Dodaj").click()
+        page.locator(".adder input").fill("🌊")
+        page.locator(".adder").get_by_role("button", name="Dodaj", exact=True).click()
+        page.get_by_role("button", name="Wstaw 🌊").click()
+        self.assertEqual(page.locator("textarea").input_value(), "🌊")
+
+    def test_sound(self):
+        """Pola wyboru dźwięku: grupa, jedna rozmowa, oznaczenie i osoba. Zapis tylko w przeglądarce."""
+        self.open()
+        page = self.page
+        page.evaluate("window.played = []")
+        page.get_by_role("button", name="Mój czat").click()
+        self.section("Dźwięk")
+        page.locator(".row", has_text="Dźwięk nowej wiadomości").locator("input").check()
+        page.get_by_role("button", name="Pokaż rozmowy: Publiczne").click()
+        page.locator(".kids label", has_text="#okolica").locator("input").check()
+        self.assertTrue(
+            page.locator("label.tick", has_text="Publiczne").locator("input").evaluate("e => e.indeterminate")
+        )
+        page.get_by_label("Nazwa osoby").fill("Marek")
+        page.keyboard.press("Enter")
+        page.get_by_role("button", name="usuń: Marek").wait_for()
+        self.shot("dzwiek")
+        ask = """async ([id, who, text]) => { const S = await import('/custom_components/mesh_radio_chat/frontend/dzwiek.js?v=t');
+            const client = window.meshRadioChat; return S.wanted(client.state, client.conv(id), { s: who, m: text }); }"""
+        want = lambda *data: page.evaluate(ask, list(data))  # noqa: E731
+        self.assertEqual(want("mc:c:Rodzina", "Ola", "hej"), "plain")
+        self.assertEqual(want("mc:c:#okolica", "Ola", "hej"), "plain")
+        self.assertEqual(want("mc:c:Public", "Ola", "hej"), "")
+        self.assertEqual(want("mc:c:Public", "Ola", "@[WEZEL] hej"), "plain")
+        self.assertEqual(want("mc:c:Public", "marek", "hej"), "plain")
+        self.assertEqual(want("mc:c:#emergency", "Ola", "hej"), "alarm")
+        self.assertEqual(want("mc:c:#test", "Marek", "hej"), "")  # wyciszony
+        self.assertEqual(self.calls("prefs"), [])
+        page.get_by_role("button", name="▶ Alarmowy").click()
 
     def test_one_group_has_no_heading(self):
         self.open("domownik")
@@ -885,8 +999,70 @@ class BrowserTest(unittest.TestCase):
         self.assertEqual(self.calls("relay")[-1]["value"], "on")
         self.section("Stan i polecenia")
         page.get_by_role("button", name="Zaloguj ponownie").click()
-        page.locator("text=Logowanie się nie udało").wait_for()
+        page.locator("text=hasło w integracji MeshCore jest złe").wait_for()
         self.shot("przekaznik")
+
+    def test_silent_relay(self):
+        """Milczący przekaźnik: stare liczby są przygaszone, a drogę można skasować."""
+        self.tab_relays("milczy&daleko")
+        page = self.page
+        page.locator(".alarm", has_text="Nie odpowiada od").wait_for()
+        page.locator(".alarm", has_text="Skasuj drogę i odczytaj ponownie").wait_for()
+        self.assertEqual(page.locator(".secs>button", has_text="nie odpowiada od").locator("i.bad").count(), 1)
+        page.locator(".way", has_text="Komin → Las").wait_for()
+        self.shot("przekaznik_milczy")
+        page.get_by_role("button", name="Skasuj drogę").click()
+        page.locator("text=nieznana, następne pytanie pójdzie wszystkimi drogami").wait_for()
+        self.assertEqual(self.calls("relay")[-1]["action"], "forget_way")
+
+    def test_relay_news(self):
+        """Wybór powiadomień pokazuje się po włączeniu pilnowania."""
+        self.tab_relays()
+        page = self.page
+        self.section("Pilnowanie")
+        self.assertEqual(page.locator("text=Powiadom telefon, gdy").count(), 0)
+        page.locator(".row", has_text="Pilnuj przekaźnika").locator("input").check()
+        page.locator("h3", has_text="Powiadom telefon, gdy").wait_for()
+        self.shot("przekaznik_powiadomienia")
+        page.locator(".row", has_text="Przekazywanie jest wyłączone").locator("input").check()
+        page.wait_for_timeout(150)
+        self.assertTrue(self.calls("settings")[-1]["settings"]["relay_news"]["000000000000"]["repeat"])
+        page.get_by_label("Bateria spadła poniżej", exact=True).fill("3.7")
+        page.locator("text=Bateria spadła poniżej 3,7 V").wait_for()
+        page.wait_for_timeout(150)
+        self.assertEqual(self.calls("settings")[-1]["settings"]["relay_news"]["000000000000"]["battery"], 3.7)
+
+    def test_firmware(self):
+        """Kropka przy zakładce, ramka z wersjami i pominięcie wersji."""
+        self.open("firmware")
+        page = self.page
+        page.evaluate(
+            "document.querySelector('mesh-radio-chat-panel')._client.state.backup = {}; document.querySelector('mesh-radio-chat-panel')._header()"
+        )
+        self.assertEqual(page.locator("nav .todo.soft").count(), 2)
+        page.get_by_role("tab", name="Węzły").click()
+        page.locator(".soft", has_text="Jest nowe firmware 1.20.0").wait_for()
+        self.shot("firmware")
+        page.get_by_role("button", name="Pomiń tę wersję").click()
+        page.locator(".soft").wait_for(state="detached")
+        self.assertEqual(self.calls("node")[-1]["action"], "skip_firmware")
+        page.get_by_role("button", name="+ Dodaj węzeł").click()
+        page.get_by_role("button", name="1. Otwórz MeshCore").wait_for()
+        page.get_by_role("tab", name="Przekaźniki").click()
+        page.get_by_role("button", name="Pomiń tę wersję").click()
+        page.locator(".soft").wait_for(state="detached")
+
+    def test_newcomer(self):
+        """Świeżo usłyszana osoba nad kontaktami."""
+        self.open()
+        page = self.page
+        page.evaluate("window.newcomer = true")
+        page.get_by_role("tab", name="Węzły").click()
+        self.section("Kontakty")
+        page.locator(".pop", has_text="Nowy: SQ0XYZ").wait_for()
+        self.shot("nowa_osoba")
+        page.get_by_role("button", name="Schowaj: SQ0XYZ").click()
+        self.assertEqual(page.locator(".pop").count(), 0)
 
     def test_relay_missing_answer(self):
         """Zgubiona odpowiedź: widać, czego brakuje, a „Dokończ” pyta tylko o to."""
@@ -2041,7 +2217,16 @@ class BrowserTest(unittest.TestCase):
         page.locator("#nowa-wersja", has_text="Jest nowa wersja").wait_for()
         page.wait_for_timeout(6000)
         self.assertEqual(page.evaluate(visits), 1)
-        page.locator("#nowa-wersja button").click()
+        page.locator("#nowa-wersja", has_text="Mesh Radio Chat 2, ta strona działa na 1").wait_for()
+        page.get_by_role("button", name="Później").click()
+        self.assertEqual(page.locator("#nowa-wersja").count(), 0)
+        page.evaluate(update, "2")
+        page.wait_for_timeout(300)
+        self.assertEqual(page.locator("#nowa-wersja").count(), 0)  # ta sama wersja nie wraca
+        page.evaluate("noweWersje.set('alarm_gov_pl', { now: '9', own: '8' })")
+        page.evaluate(update, "3")
+        page.locator("#nowa-wersja", has_text="Ostrzeżenia dla Polski 9").wait_for()
+        page.get_by_role("button", name="Odśwież").click()
         page.wait_for_function(f"{visits} === 2", timeout=8000)
         self.assertFalse(page.evaluate("caches.has('navigation-cache')"))
 

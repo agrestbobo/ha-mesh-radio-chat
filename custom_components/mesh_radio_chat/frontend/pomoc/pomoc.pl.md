@@ -24,7 +24,7 @@ Najstarszy obsługiwany Home Assistant to 2025.8.
 
 ## Aktualizacja {admin}
 
-Zainstaluj nową wersję i uruchom ponownie Home Assistanta. Historia, konta, ustawienia i reguły bota zostają. Na otwartych stronach pojawi się pasek „Jest nowa wersja integracji”. Kliknij na nim **Odśwież**.
+Zainstaluj nową wersję i uruchom ponownie Home Assistanta. Historia, konta, ustawienia i reguły bota zostają. Na otwartych stronach pojawi się pasek „Jest nowa wersja” z numerami wersji. Kliknij na nim **Odśwież**. **Później** chowa go do następnego otwarcia strony.
 
 Przed każdą nową wersją czat zachowuje kopię ustawień. Przywrócisz ją w [Ustawienia → Integracja](#settings).
 
@@ -38,7 +38,12 @@ To wygoda, a nie zabezpieczenie przed domownikami: konto w Home Assistancie ma t
 
 ## Kilka węzłów w jednym czacie {admin}
 
-Kolejny węzeł dodaj najpierw w integracji MeshCore. Potem: **Ustawienia → Urządzenia oraz usługi → Mesh Radio Chat + Bot → menu z trzema kropkami → Zmień konfigurację**. Wiadomość usłyszana przez dwa węzły pokaże się raz.
+1. Dodaj kolejny węzeł w integracji MeshCore. To łączy go z Home Assistantem, ale czat jeszcze go nie używa.
+2. Otwórz **Ustawienia → Urządzenia oraz usługi → Mesh Radio Chat + Bot → menu z trzema kropkami → Zmień konfigurację** i zaznacz węzły, z których czat ma korzystać. Skrót do obu miejsc jest w [Węzły → Stan i nazwa → Dodaj węzeł](#node).
+
+Rozmowy z obu węzłów są na jednej liście, a wiadomość usłyszana przez oba pokazuje się raz. Przy pisaniu wybierasz, z którego węzła wysłać. Każdy nadaje niezależnie, więc gdy jeden straci zasilanie, drugi działa dalej. Historia, ustawienia i reguły bota zostają.
+
+Żeby odłączyć węzeł, odznacz go w tym samym miejscu, a dopiero potem usuń go z MeshCore. Czat nigdy sam nie przekazuje wiadomości z jednego węzła na drugi.
 
 ## Gdzie są wiadomości i co łączy się z internetem
 
@@ -65,9 +70,9 @@ Szuka od dwóch liter, w treści i nazwach nadawców, we wszystkich rozmowach, k
 
 Otwiera pola „Od” i „Do”. Zawęża wyszukiwanie do wybranych dni. Bez wpisanego słowa pokaże wszystkie wiadomości z tych dni. Drugie kliknięcie czyści daty.
 
-### Grupy: Prywatne, Publiczne, Testowe
+### Grupy: Moje, Prywatne, Publiczne, Testowe
 
-Kliknięcie nazwy grupy zwija ją lub rozwija. Napis po prawej, „najnowsze” albo „własna kolejność”, przełącza sposób układania. Przy własnej kolejności rozmowy przeciągniesz myszą. Świeża wiadomość z kanału alarmowego jest zawsze na samej górze, na czerwono.
+Kliknięcie nagłówka grupy zwija ją lub rozwija. Obok nazwy jest liczba rozmów i liczba nowych. Do „Moje” sam przenosisz rozmowy, w **Mój czat → Grupy i kolejność**. Tam też wybierasz, czy na górze są najnowsze, czy Twoja kolejność. Przy własnej kolejności rozmowy przeciągniesz myszą także na liście. Świeża wiadomość z kanału alarmowego jest zawsze na samej górze, na czerwono.
 
 :: Kto zobaczy: tylko Ty
 
@@ -94,7 +99,7 @@ Wysyła wiadomość na otwarty kanał albo do osoby. Licznik pokazuje, ile bajt�
 
 ### Ikonki
 
-Otwiera zestaw ikonek: ostatnio używane, Twoje własne i gotowe grupy. Własne wpiszesz w „Mój czat”.
+Otwiera zestaw ikonek: ostatnio używane, Twoje własne i gotowe grupy. Własne są w zakładce ⭐. Dodasz je tam albo w „Mój czat”.
 
 ### Nadaje
 
@@ -104,7 +109,7 @@ Widać go tylko przy kilku węzłach. Wybiera, z którego węzła pójdą Twoje 
 
 ### Hopy, odebrane wprost, szczegóły
 
-Kliknięcie rozwija: trasę przez przekaźniki, odległość, siłę odbioru (SNR) i mapę. Kliknięcie nazwy przekaźnika w trasie mówi, kto to i skąd czat go zna.
+Kliknięcie rozwija: trasę przez przekaźniki, odległość, siłę odbioru (SNR) i mapę. „Zegar nadawcy” pojawia się tylko wtedy, gdy myli się o ponad 5 minut. Godzina przy wiadomości to zawsze czas odebrania, więc cudzy zły zegar niczego nie miesza. Kliknięcie nazwy przekaźnika w trasie mówi, kto to i skąd czat go zna.
 
 ### Pokaż na mapie
 
@@ -128,9 +133,11 @@ Nadaje tę samą wiadomość jeszcze raz. Pojawia się, gdy nikt jej nie powtór
 
 :: Nadaje w radiu: tak
 
-### Wcześniejsze wiadomości
+### Nowe, Najnowsze i Wcześniejsze wiadomości
 
-Dokłada na górę następną porcję starszych wiadomości.
+Gdy nieprzeczytane nie mieszczą się na ekranie, rozmowa otwiera się przy pierwszej z nich. Nad nią jest jedna wcześniejsza i napis „Nowe” z kreską. Przeczytane są tylko wiadomości, do których doszedłeś, więc po powrocie zaczniesz od tego samego miejsca. **Najnowsze** prowadzi na sam dół i oznacza wszystko jako przeczytane.
+
+**Wcześniejsze wiadomości** dokłada na górę następną porcję starszych.
 
 ### Usuń z historii {admin}
 
@@ -210,9 +217,9 @@ Kropka przy SNR: zielona mocny, żółta dobry, pomarańczowa słaby, czerwona n
 
 Własne kolory dymków. **Przywróć kolory z motywu** cofa wszystkie naraz.
 
-### Moje ikonki, rozdzielone spacją
+### Ikonki pod przyciskiem „Ikonki”
 
-Wpisane tu ikonki dostaną własną grupę pod przyciskiem Ikonki.
+Twoje własne ikonki, w zakładce ⭐ pod przyciskiem Ikonki. **Dodaj** otwiera pole, w które wpisujesz albo wklejasz jedną lub kilka naraz. Kliknięcie ikonki, czyli **Usuń ikonkę**, usuwa ją stąd.
 
 ## Lista i liczniki
 
@@ -231,6 +238,21 @@ Który filtr listy jest włączony po otwarciu czatu.
 ### Liczba nowych w menu bocznym
 
 Co liczyć przy nazwie „Czat radiowy”: wszystko, co nie jest wyciszone, tylko prywatne i alarmowe, tylko prywatne albo nic.
+
+## Grupy i kolejność
+
+Wszystkie rozmowy w grupach. Przeciągasz je za ⠿, a na telefonie używasz strzałek, czyli **Przesuń wyżej** i **Przesuń niżej**. Pole przy rozmowie przenosi ją do innej grupy, a pole przy nazwie grupy wybiera kolejność: najnowsze na górze albo własna. **Grupa wyżej** i **Grupa niżej** przesuwają całą grupę.
+
+## Dźwięk
+
+Krótki dźwięk nowej wiadomości, gdy czat jest otwarty. Na początku wyłączony. Ustawienia zostają na tym urządzeniu, więc tablet może milczeć, a komputer grać.
+
+- **Kiedy ma grać:** zaznacz całą grupę albo rozwiń ją strzałką **Pokaż rozmowy** i wybierz pojedyncze kanały i osoby.
+- **Gdy ktoś mnie oznaczy** i **Gdy pisze wybrana osoba** działają na każdym kanale, także niezaznaczonym.
+- Wyciszone rozmowy i Twoje wiadomości są zawsze bez dźwięku. Kanał alarmowy ma osobny dźwięk i gra zawsze, chyba że go wyciszysz.
+- **Zwykły** i **Alarmowy** odtwarzają oba dźwięki na próbę.
+
+Po odświeżeniu strony przeglądarka pozwala na dźwięk dopiero po pierwszym kliknięciu.
 
 ## Powiadomienia na telefon
 
@@ -256,6 +278,10 @@ Osobno dla otwartego kanału. Kanały prywatne powiadamiają od razu, publiczne 
 
 O tym, że węzeł przestał działać, i o Twoich wiadomościach, których nie udało się wysłać.
 
+### Powiadom o nowym firmware węzła i przekaźnika {admin}
+
+Jedno powiadomienie na wersję. Wersje sprawdza integracja MeshCore. Czat niczego nie wgrywa.
+
 ## Ta rozmowa
 
 ### Zwykły, wyciszony, ukryty
@@ -264,9 +290,9 @@ O tym, że węzeł przestał działać, i o Twoich wiadomościach, których nie 
 - **Wyciszony:** jest na końcu listy i nie liczy się do nowych.
 - **Ukryty:** znika z listy. Wróci przez „Ukryte rozmowy → Pokaż”. Ukryty kanał alarmowy pokaże się mimo to, gdy przyjdzie na nim wiadomość.
 
-### Miejsce na liście, wyżej i niżej
+### W grupie
 
-Przesuwa rozmowę na liście. Działa jak przeciąganie, ale także na telefonie. Całe grupy przesuniesz w dziale „Lista i liczniki”.
+Przenosi otwartą rozmowę do „Moje” i z powrotem, a kanał publiczny także do „Testowe”, na start zwiniętej. Kanał publiczny w „Moje” dalej ma megafon i pomarańczowe ostrzeżenie. Do „Prywatne” przenieść się go nie da, żeby nikt nie wziął go za prywatny.
 
 ### Usuń rozmowę {admin}
 
@@ -274,10 +300,6 @@ Widać przy otwartej rozmowie prywatnej. Kasuje całą jej historię z Home Assi
 
 :: Kto zobaczy: znika dla wszystkich kont
 :: Cofnięcie: nie da się
-
-### W grupie testowych
-
-Przenosi kanał publiczny do grupy „Testowe”, na start zwiniętej.
 
 ## Ukryte rozmowy i Ukryte osoby
 
@@ -354,6 +376,10 @@ Zapisanie od razu działa na żywo. Powielenie tworzy kopię bez kodu i bez zgó
 
 Chroni przed dwoma botami, które odpowiadałyby sobie bez końca. Bot pomija też wiadomości zaczynające się od 🤖.
 
+## Powiadom o sterowaniu
+
+Gdy ktoś steruje domem przez radio, administratorzy dostają osobne powiadomienie: kto, co i z jakim skutkiem. Przychodzi zamiast zwykłego powiadomienia o tej wiadomości. Po trzech złych kodach od jednej osoby w ciągu godziny przychodzi ostrzeżenie. Na początku włączone.
+
 ## Dziennik i Wyczyść dziennik
 
 Co bot zrobił, a czego nie i dlaczego. Filtrujesz według reguły i wyniku, a „Cały dziennik tej reguły” w regule otwiera go od razu przefiltrowany. Wyczyszczenie usuwa wpisy, ale limity reguł liczą się dalej.
@@ -362,6 +388,14 @@ Co bot zrobił, a czego nie i dlaczego. Filtrujesz według reguły i wyniku, a �
 > stan, kontakty, trasa, moc, kopia
 
 ## Stan i nazwa
+
+### Dodaj węzeł
+
+Pokazuje dwa kroki z przyciskami: **1. Otwórz MeshCore**, gdzie dodajesz węzeł do Home Assistanta, i **2. Otwórz integrację czatu**, gdzie zaznaczasz go w „Zmień konfigurację”.
+
+### Jest nowe firmware, Pomiń tę wersję
+
+Ramka i pomarańczowa kropka przy zakładce, gdy węzeł albo przekaźnik ma starsze firmware niż najnowsze. „Co nowego” otwiera opis wydania. **Pomiń tę wersję** chowa ramkę do następnej, tak samo jak w Home Assistancie. Czat niczego nie wgrywa.
 
 ### Nazwa
 
@@ -384,6 +418,10 @@ Ogłasza Twój węzeł w sieci. Wystarczy raz na jakiś czas.
 Uruchamia węzeł ponownie. Przez kilkanaście sekund czat jest niepołączony, a wiadomości z tego czasu mogą przepaść.
 
 ## Kontakty
+
+### Nowy, Schowaj
+
+Osoba, którą węzeł właśnie usłyszał po raz pierwszy, przez 15 minut jest nad listą, z przyciskiem Dodaj. **Schowaj** ją stąd usuwa. Zostaje na liście „Usłyszane”.
 
 ### Zapisane i Usłyszane
 
@@ -497,6 +535,16 @@ Gdy węzeł milczy ponad minutę, czat sam pyta go przez sieć domową, czy dzia
 
 Przekaźniki, którymi zarządzasz. Tylko te, które dodasz w integracji MeshCore przez „Add Repeater Station”. Hasło zostaje tam, czat go nie zna.
 
+### Kropki przy działach
+
+Zielona: w porządku. Pomarańczowa: do sprawdzenia, np. przekazywanie jest wyłączone. Czerwona: nie działa. Szara: nie wiadomo, bo dział nie był odczytany albo przekaźnik milczy.
+
+### Skasuj drogę
+
+Węzeł pamięta, przez które przekaźniki iść do Twojego. Gdy przestawisz przekaźnik, pyta dalej starą drogą i nie dostaje odpowiedzi. Po skasowaniu następne pytanie idzie wszystkimi drogami, a węzeł zapamiętuje tę, która zadziałała.
+
+:: Nadaje w radiu: nie, dopiero następne pytanie
+
 ### Odczytaj i Odczytaj ponownie
 
 Pyta przekaźnik o stan, sąsiadów albo ustawienia. Każde ustawienie to osobne pytanie przez radio, więc odczyt może trwać kilka minut. Każdy dział czyta tylko swoje.
@@ -527,11 +575,19 @@ Włączone regiony są przekazywane dalej. „Usuń” kasuje region z przekaźn
 - **Napraw zegar:** gdy spieszy. Zeruje zegar, uruchamia przekaźnik ponownie i ustawia czas. Przez około minutę nie działa.
 - **Pilnuj zegara:** czat sam ustawi zegar spóźniony o ponad 2 minuty, najwyżej raz na dobę. Po restarcie albo zaniku prądu zegar przekaźnika zwykle cofa się o lata, wtedy czat ustawia go od razu, najwyżej 6 razy na dobę.
 
-### Pilnowanie
+### Pilnowanie i powiadomienia
 
-**Pilnuj przekaźnika:** czat co kilka godzin pyta, czy przekaźnik działa. Gdy słyszał go niedawno, nie pyta. Po trzech pytaniach bez odpowiedzi, zadanych co 10 minut, powiadamia telefony administratorów. Powie też, gdy przekaźnik wróci.
+**Pilnuj przekaźnika:** czat co kilka godzin pyta, czy przekaźnik działa. Gdy słyszał go niedawno, nie pyta. Advert też jest znakiem życia. Po trzech pytaniach bez odpowiedzi, zadanych co 10 minut, powiadamia telefony administratorów. Przed alarmem raz kasuje zapamiętaną drogę i pyta jeszcze raz, bo przekaźnik mógł zmienić miejsce. Powie też, gdy przekaźnik wróci.
 
 **Sprawdzaj co** ustawia, jak często, od 1 do 24 godzin. Cudze przekaźniki możesz pilnować w **Baza i mapa**. Tam czat tylko słucha, więc dowiesz się później.
+
+**Powiadom telefon, gdy** wybierasz osobno dla każdego przekaźnika:
+
+- **Przekaźnik zamilkł albo wrócił:** z dźwiękiem także w nocy. Pozostałe od 22 do 7 przychodzą bez dźwięku.
+- **Zegara nie udało się naprawić:** gdy czat poradził sobie sam, nie przeszkadza.
+- **Uruchomił się ponownie:** z liczbą restartów w ciągu doby. Częste zwykle oznaczają kłopot z zasilaniem.
+- **Bateria spadła poniżej** wybranego napięcia.
+- **Przekazywanie jest wyłączone:** czat sprawdza raz na dobę.
 
 :: Nadaje w radiu: tak
 
@@ -759,7 +815,11 @@ Czat nie usłyszał jeszcze ogłoszenia tego przekaźnika albo skrót pasuje do 
 
 ## Przekaźnik nie odpowiada
 
-Może być poza zasięgiem. Kliknij „Zaloguj ponownie” i odczytaj jeszcze raz. Zły zegar przekaźnika też blokuje polecenia.
+1. Gdy zmienił miejsce, kliknij **Skasuj drogę**, a potem **Odczytaj ponownie**.
+2. Kliknij **Zaloguj ponownie** i odczytaj jeszcze raz. Gdy hasło jest złe, przekaźnik też milczy.
+3. Może być poza zasięgiem albo bez prądu. Ostatni advert widać w ramce „Nie odpowiada od”.
+
+Zły zegar przekaźnika też blokuje polecenia.
 
 ## Skróty: hop, SNR, advert, flood
 

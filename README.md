@@ -6,7 +6,7 @@
 
 *Obrazki w tym opisie są na przykładowych danych. Kliknij, żeby powiększyć.*
 
-> **W trakcie testów, projekt nieoficjalny.** Czat, bot, węzeł, powiadomienia i karty działają u mnie na co dzień, ale sprawdziło je dotąd niewiele osób. Zarządzania przekaźnikami nie sprawdziłem jeszcze na prawdziwym sprzęcie. Błędy i pomysły zgłaszaj w [Issues](https://github.com/agrestbobo/ha-mesh-radio-chat/issues).
+> **W trakcie testów, projekt nieoficjalny.** Czat, bot, węzeł, powiadomienia i karty działają u mnie na co dzień, ale sprawdziło je dotąd niewiele osób. Zarządzanie przekaźnikami sprawdziłem na razie na jednym prawdziwym przekaźniku (RAK4631). Błędy i pomysły zgłaszaj w [Issues](https://github.com/agrestbobo/ha-mesh-radio-chat/issues).
 >
 > Po instalacji bot jest wyłączony, a czat sam nic nie nadaje.
 
@@ -49,7 +49,9 @@ Meshtastic i MeshCom w tym samym czacie. Dziś działa MeshCore.
 
 ## Wszystkie funkcje
 
-- **Czat w menu bocznym:** kanały i rozmowy prywatne prosto z węzła, licznik nowych, grupy Prywatne, Publiczne i Testowe z wybraną kolejnością.
+- **Czat w menu bocznym:** kanały i rozmowy prywatne prosto z węzła, licznik nowych, grupy Moje, Prywatne, Publiczne i Testowe z wybraną kolejnością. Do „Moje” przeniesiesz każdą rozmowę.
+- **Otwieranie przy pierwszej nieprzeczytanej:** gdy nowych jest dużo, zaczynasz od najstarszej z nich, a „Najnowsze” prowadzi na dół. Przeczytane jest tylko to, do czego ktoś doszedł.
+- **Dźwięk nowej wiadomości**, gdy czat jest otwarty: wybierasz grupy, pojedyncze rozmowy i osoby, osobno na każdym urządzeniu. Na początku wyłączony.
 - **Liczba nowych przy nazwie w menu bocznym:** każdy wybiera, czy liczyć wszystkie, prywatne i alarmowe, tylko prywatne, czy nic.
 - **Menu osoby:** kliknij nazwę nad wiadomością, żeby dodać kontakt, wysłać swój advert, napisać prywatnie, zobaczyć ją na mapie, przejrzeć jej wiadomości, ukryć ją albo usunąć z kontaktów. Całą rozmowę prywatną administrator usunie w „Mój czat”.
 - **Ukrywanie osoby:** jej wiadomości znikają na kanałach, bez liczników i powiadomień, tylko u Ciebie. Nic się nie kasuje, a „Pokaż” pod rozmową na chwilę je przywraca.
@@ -70,7 +72,9 @@ Meshtastic i MeshCom w tym samym czacie. Dziś działa MeshCore.
 - **Przypomnienie o kopii** (tylko administrator): czerwona kropka i napis, gdy kopia węzła z aplikacji MeshCore jest nieaktualna albo nie masz zapisanego klucza przekaźnika. Osobny wyłącznik przy każdym urządzeniu.
 - **Przekaźniki** dodane w integracji MeshCore (tylko administrator, funkcja próbna): stan, sąsiedzi, ustawienia, regiony i polecenia. Po każdej zmianie integracja odczytuje ustawienie z przekaźnika i dopiero wtedy pokazuje „Potwierdzone”. Zgubione odpowiedzi powtarza, a czego brakuje, dopyta przycisk „Dokończ”. Hasło przekaźnika zostaje w MeshCore.
 - **Zegar przekaźnika** (tylko administrator): czat pokazuje, czy zegar przekaźnika jest dobry, a po włączeniu „Pilnuj zegara” sam ustawia ten, który się spóźnia o ponad 2 minuty, najwyżej raz na dobę. Po restarcie przekaźnika, gdy zegar cofa się o lata, robi to od razu. Najpierw porównuje zegar Home Assistanta z serwerem czasu (w Polsce wzorzec Głównego Urzędu Miar, można wpisać własny) i sprawdza zegar węzła. Gdy zegar przekaźnika spieszy, dostajesz powiadomienie i przycisk „Napraw zegar”, bo cofnięcie wymaga ponownego uruchomienia przekaźnika.
-- **Pilnowanie przekaźnika** (tylko administrator): czat co 1–24 godziny pyta własny przekaźnik, czy działa, i powiadamia telefon, gdy nie odpowie trzy razy. Gdy słyszał go niedawno, nie pyta.
+- **Pilnowanie przekaźnika** (tylko administrator): czat co 1–24 godziny pyta własny przekaźnik, czy działa, i powiadamia telefon, gdy nie odpowie trzy razy. Gdy słyszał go niedawno, nie pyta. Do wyboru także powiadomienia o restarcie, słabej baterii, zegarze i wyłączonym przekazywaniu.
+- **Droga do przekaźnika** (tylko administrator): widać, którędy węzeł do niego trafia. Gdy zmieni miejsce, „Skasuj drogę” pozwala znaleźć nową.
+- **Nowe firmware** (tylko administrator): informacja przy węźle i przekaźniku oraz jedno powiadomienie na wersję. Czat niczego nie wgrywa.
 - **Nazwy przekaźników:** czat zapamiętuje każdy usłyszany przekaźnik i uzupełnia nazwy także w starych wiadomościach. Kliknięcie nazwy lub kodu w trasie mówi, kto to. Bazę można przeszukać, posortować (ostatnio słyszane, najdawniej, według nazwy, najbliższe), wyłączyć i usunąć. Na życzenie pobiera też nazwy z [oficjalnej mapy MeshCore](https://map.meshcore.io) dla okolicy, kraju albo kraju i sąsiadów.
 - **Mapa sieci** (tylko administrator, Przekaźniki → Baza i mapa): wszystkie przekaźniki, które Twój węzeł zna z ostatniego tygodnia, na jednej mapie, z powiększeniem na cały ekran. Kolor mówi, jak dobrze słychać ten, który dociera wprost, które są znane tylko przez inne i które milczą ponad dobę. Można pokazać trasy z ostatniej godziny, a dotknięcie podaje odległość, siłę odbioru i „Pilnuj”.
 - **Ruch w sieci** (tylko administrator, Przekaźniki → Ruch w sieci): co naprawdę dzieje się w eterze, według tego, co słyszy Twój węzeł.
@@ -129,7 +133,7 @@ Zakres i kolejność prac: [docs/zakres.md](docs/zakres.md).
 1. **Ustawienia → Urządzenia oraz usługi → Dodaj integrację → Mesh Radio Chat + Bot** i wybierz węzeł.
 2. W menu bocznym otwórz **Czat radiowy**, a w nim **Ustawienia → Konta**, wybierz konto domownika i zaznacz mu kanały.
 
-**Aktualizacja:** po nowej wersji uruchom ponownie Home Assistanta. Na otwartych stronach, także na tabletach, pojawi się pasek „Jest nowa wersja integracji” z przyciskiem **Odśwież**. Nic nie odświeża się samo.
+**Aktualizacja:** po nowej wersji uruchom ponownie Home Assistanta. Na otwartych stronach, także na tabletach, pojawi się pasek „Jest nowa wersja” z numerami wersji i przyciskami **Odśwież** i **Później**. Nic nie odświeża się samo.
 
 Integracja niczego nie nadaje sama, dopóki nie włączysz bota. Wiadomość, advert, polecenie do przekaźnika i próba zasięgu wychodzą dopiero po kliknięciu. Niepotwierdzoną wiadomość prywatną czat ponawia najwyżej dwa razy (można to wyłączyć).
 
@@ -195,7 +199,7 @@ Dwa węzły z tym samym kluczem nie mogą działać jednocześnie. Procedura wyn
 
 **MeshCore chat and bot for Home Assistant: write from your phone or computer, see on a map which way a message came, and control your home over the radio, even without internet.**
 
-- **Chat:** phone notifications you can reply to, delivery state, automatic retries of private messages, separate channels for each household member.
+- **Chat:** opens at the first unread message, your own “Mine” group, an optional sound, phone notifications you can reply to, delivery state, automatic retries of private messages, separate channels for each household member.
 - **Radio:** message route on a map, roughly where a sender is, a route check with the signal on every leg, a map of all repeaters your node knows with signal colours, distance and range records, signal colour, range test, a watch that tells you when a repeater goes quiet or its clock is wrong, a view of network traffic, node and repeater settings, a reminder when the node backup is out of date.
 - **Bot:** replies to your own phrases with hops, route, distance, SNR or any Home Assistant state. It can also control lights, heating, gates, scenes and scripts, and reports whether the command really worked. Only chosen people or a channel with a secret key can control anything, never public channels. [Rules and safety](docs/bot.en.md).
 - **Built-in help:** every button explained, with search, in English and Polish.
@@ -203,7 +207,7 @@ Dwa węzły z tym samym kluczem nie mogą działać jednocześnie. Procedura wyn
 
 **Installation.** Home Assistant 2026.11 or newer: Settings → Marketplace → add from a link, paste `https://github.com/agrestbobo/ha-mesh-radio-chat`. Older versions (from 2025.8): HACS → ⋮ → Custom repositories, the same link, type: integration. Then restart Home Assistant, add **Mesh Radio Chat + Bot** in Settings → Devices & services and choose your node. It needs the [MeshCore](https://github.com/meshcore-dev/meshcore-ha) integration 3.0 or newer with a connected node.
 
-**Still being tested,** unofficial. After installation the bot is off and the chat transmits nothing by itself. Repeater management has not been tested on real hardware yet. The interface is in Polish and English.
+**Still being tested,** unofficial. After installation the bot is off and the chat transmits nothing by itself. Repeater management has been tested on one real repeater (RAK4631) so far. The interface is in Polish and English.
 
 **Node, Home Assistant and the phone app.** A MeshCore node keeps no history. It only holds messages nobody has collected yet (16 to 256, depending on the device) and hands each one out once. After an outage Home Assistant collects whatever is waiting. If the MeshCore phone app connects to the same node first, those messages stay in the phone only. From node firmware 1.19 the app can stay connected over Bluetooth next to Home Assistant on Wi-Fi, and both get the messages. Use the chat in the Home Assistant app or a separate node for your phone.
 

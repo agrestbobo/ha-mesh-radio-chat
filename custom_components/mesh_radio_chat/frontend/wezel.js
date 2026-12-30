@@ -18,7 +18,7 @@ const CSS = `${W.CSS}${W.PAGE}${W.PARTS_CSS}${SLAD_CSS}
 .person+.person{border-top:1px solid var(--divider-color)}.person .line{display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:10px;align-items:center;padding:6px 4px 6px 12px}.person .line.heard{grid-template-columns:minmax(0,1fr) auto auto;gap:4px}.person label{cursor:pointer;padding:4px 0}
 .people input{width:18px;height:18px;margin:0;accent-color:var(--primary-color)}.people span{overflow-wrap:anywhere}.person .more{background:none;border:0;min-width:44px;min-height:44px;color:var(--secondary-text-color)}.person .about{display:flex;flex-direction:column;gap:10px;padding:4px 12px 12px}
 .find{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:8px}.seg{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--divider-color);border-radius:10px;overflow:hidden}.seg button{background:none;border:0;min-height:44px}.seg button+button{border-left:1px solid var(--divider-color)}.seg [aria-pressed=true]{background:var(--primary-color);color:var(--mrc-on-primary,var(--text-primary-color,#fff));font-weight:500}
-h3{margin:8px 0 0;font-size:15px;font-weight:500;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;border-top:1px solid var(--divider-color);padding-top:12px}h3 .muted{font-weight:400}h3:first-child{border:0;padding:0;margin:0}
+h3{margin:8px 0 0;font-size:18px;font-weight:600;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;border-top:1px solid var(--divider-color);padding-top:12px}h3 .muted{font-weight:400}h3:first-child{border:0;padding:0;margin:0}
 table{width:100%;border-collapse:collapse;font-size:14px}td{padding:6px 0;border-top:1px solid var(--divider-color)}td:not(:first-child){text-align:right;white-space:nowrap;padding-left:12px}
 .erp b{font-weight:500}.over{color:var(--error-color,#c62828)}summary{cursor:pointer;padding:10px 0;color:var(--primary-color)}
 .tidy{border-top:1px solid var(--divider-color)}.tidy>div{display:flex;flex-direction:column;gap:10px}.sort{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px;align-items:center}
@@ -27,6 +27,7 @@ table{width:100%;border-collapse:collapse;font-size:14px}td{padding:6px 0;border
 .how{margin:0;padding-left:22px;display:grid;gap:6px;line-height:1.45}.which{max-width:1240px;margin:0 auto;padding:16px 16px 0}
 .tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,230px),1fr));gap:10px}.tile{text-align:left;display:flex;flex-direction:column;gap:2px;padding:12px 14px;border-radius:12px;border:2px solid var(--divider-color);background:var(--ha-card-background,var(--card-background-color));overflow-wrap:anywhere}
 .tile[aria-pressed=true]{border-color:var(--primary-color)}.tile b{display:flex;align-items:center;gap:8px;font-weight:500}.dot{flex:none;width:10px;height:10px;border-radius:50%;background:var(--error-color,#c62828)}.dot.on{background:var(--success-color,#43a047)}
+.secs i.gone{background:#7b8f85}.old{opacity:.5}.alarm{border:1px solid var(--error-color,#c62828);background:color-mix(in srgb,var(--error-color,#c62828) 18%,transparent);border-radius:10px;padding:12px 14px;line-height:1.45}.soft{border:1px solid #fb8c00;background:color-mix(in srgb,#fb8c00 16%,transparent);border-radius:10px;padding:12px 14px;line-height:1.45}.soft .pills{margin-top:10px}.way{display:flex;align-items:center;gap:12px;flex-wrap:wrap;border:1px solid var(--divider-color);border-radius:10px;padding:10px 14px}.way>span{flex:1 1 200px;overflow-wrap:anywhere}.pop{border:1px solid var(--primary-color);border-radius:10px;padding:8px 8px 8px 14px;display:flex;align-items:center;gap:8px}.pop>span{flex:1;min-width:0;overflow-wrap:anywhere}.pop .more{background:none;border:0;min-width:44px;min-height:44px;color:var(--secondary-text-color)}h2 .b{font-size:15px;font-weight:400}.soft .pills{align-items:center}.soft .link{font-size:15px}
 .missing{padding:10px 14px;border:1px solid var(--warning-color,#fb8c00);border-radius:10px}
 .bar{position:sticky;bottom:0;max-width:1240px;margin:0 auto;padding:0 16px 16px}.bar .note{margin:0;padding:12px 16px;border:1px solid var(--divider-color);border-radius:12px;box-shadow:0 4px 16px rgba(0,0,0,.35)}.danger{color:var(--error-color,#c62828)}.busy{opacity:.55;pointer-events:none}.parts{display:flex;flex-direction:column;gap:14px}.note{position:sticky;top:0;z-index:1;margin:0 -16px;padding:8px 16px;background:var(--ha-card-background,var(--card-background-color))}.note:empty{display:none}.facts .muted::first-letter{text-transform:uppercase}`;
 
@@ -69,6 +70,13 @@ export class Page extends HTMLElement {
     }
   }
 
+  // Nowe firmware albo jedno słowo, że jest najnowsze. Czat niczego nie wgrywa
+  _firmware(item, skip) {
+    if (!item?.fresh) return null;
+    const link = /^https:\/\//.test(item.url) && el("a", { class: "link", href: item.url, target: "_blank", rel: "noopener noreferrer" }, `${t("fwWhat")} ↗`);
+    return el("div", { class: "soft" }, el("b", {}, `${t("fwNew")} ${item.new}`), el("div", { class: "muted" }, `${t("fwOwn")} ${item.own}.`), el("div", { class: "pills" }, link, el("button", { class: "b", type: "button", onclick: skip }, t("fwSkip"))));
+  }
+
   // Przycisk, który pyta drugi raz przed czymś, czego nie da się cofnąć
   _ask(label, run, question, kind = "b") {
     let sure = !question;
@@ -84,7 +92,7 @@ export class Page extends HTMLElement {
 
   _slide(label, value, unit, min, max, save, help, live) {
     const text = (number) => `${label}: ${number} ${unit}`.trim();
-    const title = el("span", {}, text(value ?? "–"));
+    const title = el("span", { class: "nm" }, text(value ?? "–"));
     return el("div", { class: "stack" }, el("label", { class: "stack" }, title, el("input", { type: "range", min, max, value: value ?? min, oninput: (ev) => { title.textContent = text(ev.target.value); live?.(Number(ev.target.value)); }, onchange: (ev) => save(Number(ev.target.value)) })),
       el("div", { class: "scale muted" }, el("span", {}, `${min} ${unit}`.trim()), el("span"), el("span", {}, `${max} ${unit}`.trim())), help && el("span", { class: "muted" }, help));
   }
@@ -133,7 +141,7 @@ export class Page extends HTMLElement {
 
   _pick(label, value, options, save, help) {
     const known = options.some(([id]) => String(id) === String(value));
-    return el("div", { class: "stack" }, el("label", { class: "stack" }, el("span", {}, label), el("select", { class: "field", onchange: (ev) => save(ev.target.value) },
+    return el("div", { class: "stack" }, el("label", { class: "stack" }, el("span", { class: "nm" }, label), el("select", { class: "field", onchange: (ev) => save(ev.target.value) },
       [...(known ? [] : [[value ?? "", value ? String(value) : t("unknown")]]), ...options].map(([id, name]) => el("option", { value: id, selected: String(id) === String(value ?? "") }, name)))), help && el("span", { class: "muted" }, help));
   }
 }
@@ -150,7 +158,7 @@ class Node extends Page {
     this._sort = { saved: "old", heard: "new" };
   }
 
-  disconnectedCallback() { super.disconnectedCallback(); this._tracing?.stop(); }
+  disconnectedCallback() { super.disconnectedCallback(); this._tracing?.stop(); clearInterval(this._timer); }
 
   _start() {
     if (this._stop) return;
@@ -158,7 +166,25 @@ class Node extends Page {
     const seen = () => JSON.stringify([this._client.state.backup, this._client.state.convs.map((conv) => conv.id)]);
     this._stop = this._client.listen((event) => { if (event.type === "state") { this._choice(); if (seen() !== this._seen) { this._seen = seen(); this._loadCopy().catch(() => {}); } } });
     this._seen = seen();
+    this._hidden = new Set();
+    // Nowa osoba ma się pokazać sama, bez odświeżania strony
+    clearInterval(this._timer);
+    this._timer = setInterval(() => { if (document.visibilityState === "visible" && W.isOpen("node", "contacts") && this._contacts) this._look().catch(() => {}); }, 20000);
     this._load();
+  }
+
+  // Tylko osoby, których węzeł wcześniej nie znał, i tylko z ostatnich 15 minut
+  _newcomers() {
+    const now = Date.now() / 1000;
+    return (this._contacts || []).filter((item) => item.type === 1 && !item.added && item.first && now - item.first < 900 && !this._hidden.has(item.key)).sort((a, b) => b.first - a.first).slice(0, 3);
+  }
+
+  async _look() {
+    const known = () => this._newcomers().map((item) => item.key).join(), before = known(), list = await this._call("contacts");
+    const old = this._contacts;
+    this._contacts = list;
+    if (known() === before || this.shadowRoot.activeElement?.matches("input,select")) { this._contacts = known() === before ? list : old; return; }
+    this._drawContacts();
   }
 
   _choice() {
@@ -225,8 +251,12 @@ class Node extends Page {
     const [freq, bw, sf, cr] = info.radio;
     const offBy = Math.abs(info.drift ?? 0), clock = info.drift === null ? "–" : offBy < 5 ? t("clockOk") : `${t("clockOff")} ${offBy < 60 ? `${offBy} s` : span(offBy)}`;
     const node = this._client.state.nodes.find((item) => item.tag === this._tag);
-    fill(mine, el("h2", {}, t("myNode")),
-      el("div", { class: "facts" }, [[t("model"), info.model || "–"], [t("version"), info.version || "–"], [t("key"), info.key], [t("radioSet"), `${num(freq, "MHz")}, ${num(bw, "kHz")}, SF${sf}, CR 4/${cr}`]].map(([name, value]) => el("span", {}, el("span", { class: "muted" }, name), el("b", {}, value)))),
+    const mesh = "/config/integrations/integration/", steps = el("div", { hidden: true, class: "stack" }, el("p", { class: "muted" }, t("adNodeHow")),
+      el("div", { class: "pills" }, el("button", { class: "b", type: "button", onclick: () => W.goTo(`${mesh}meshcore`) }, t("adOpenMesh")), el("button", { class: "b", type: "button", onclick: () => W.goTo(`${mesh}mesh_radio_chat`) }, t("adOpenChat"))));
+    const more = el("button", { class: "b", type: "button", "aria-expanded": "false", onclick: () => { steps.hidden = !steps.hidden; more.setAttribute("aria-expanded", String(!steps.hidden)); } }, `+ ${t("adNode")}`);
+    const skip = () => send(mine, async () => { await this._call("node", { action: "skip_firmware" }); this._info = await this._call("node_info"); });
+    fill(mine, el("h2", { class: "row" }, el("span", {}, t("myNode")), more), steps, this._firmware(info.firmware, skip),
+      el("div", { class: "facts" }, [[t("model"), info.model || "–"], [t("version"), `${info.version || "–"}${info.firmware && !info.firmware.fresh && info.firmware.own === info.firmware.new ? ` (${t("fwLatest")})` : ""}`], [t("key"), info.key], [t("radioSet"), `${num(freq, "MHz")}, ${num(bw, "kHz")}, SF${sf}, CR 4/${cr}`]].map(([name, value]) => el("span", {}, el("span", { class: "muted" }, name), el("b", {}, value)))),
       el("p", { class: "muted" }, t("radioHelp")), el("p", { class: "muted" }, t("oneClient")),
       W.part(t("nodeName"), this._text(t("nodeName"), info.name, (value) => save(mine, "name", value), t("nodeNameHelp"))),
       W.part(t("sClock"), el("div", { class: "row" }, el("span", {}, `${t("clock")}: ${clock}`), el("button", { class: "b", type: "button", onclick: () => save(mine, "clock") }, t("setClock"))),
@@ -305,7 +335,9 @@ class Node extends Page {
       if (!this._chosen.size) this._contactCard.querySelector("[role=alert]").textContent = t("noOld");
     };
     const view = (id, name) => el("button", { type: "button", "aria-pressed": String(this._view === id), onclick: () => { this._view = id; this._filter = "all"; this._chosen.clear(); this._drawContacts(); } }, `${t(name)} ${all.filter((item) => item.added === (id === "saved")).length}`);
-    this._contactCard.replaceChildren(...[el("h2", {}, t("contacts")), el("div", { class: "seg" }, view("saved", "ctSaved"), view("heard", "ctHeard")),
+    const fresh = this._newcomers().map((item) => el("div", { class: "pop" }, el("span", {}, el("b", {}, `${t("nwNew")}: ${item.name}`), el("br"), el("span", { class: "muted" }, `${t("nwHeard")} ${now - item.first < 90 ? t("nwJust") : ago(now - item.first)}${item.hops === null ? "" : `, ${item.hops ? W.hopCount(item.hops) : t("direct")}`}`)),
+      el("button", { class: "go", type: "button", "aria-label": `${t("ctAdd")}: ${item.name}`, onclick: (ev) => add(item, ev.currentTarget) }, t("ctAdd")), el("button", { class: "more", type: "button", "aria-label": `${t("nwHide")}: ${item.name}`, title: t("nwHide"), onclick: () => { this._hidden.add(item.key); this._drawContacts(); } }, "✕")));
+    this._contactCard.replaceChildren(...[el("h2", {}, t("contacts")), ...fresh, el("div", { class: "seg" }, view("saved", "ctSaved"), view("heard", "ctHeard")),
       el("p", { class: "muted" }, heard ? t("ctHeardHelp") : `${t("inNode")}: ${mine.length}${this._info?.max_contacts ? ` / ${this._info.max_contacts}` : ""}. ${t("contactsHelp")}`),
       el("div", { class: "pills" }, [["all", "all"], ["people", "kPeople"], ["relays", "relays"], ["other", "kOther"]].map(([id, name]) => el("button", { class: "chip", type: "button", "aria-pressed": String(id === this._filter), onclick: () => { this._filter = id; this._chosen.clear(); this._drawContacts(); } }, `${t(name)} ${count(mine, id)}`))),
       el("div", { class: "find" }, field, sort),
@@ -427,14 +459,22 @@ class Relays extends Page {
         missing.length > 0 && el("div", { class: "row missing" }, el("span", {}, el("b", {}, `${t("rdGot")} ${all - missing.length} ${t("ndOf")} ${all}. `), `${t("rdMissing")}: ${missing.map((name) => t(SETTING_NAMES[name])).join(", ")}.`), el("button", { class: "go", type: "button", onclick: () => run("read", { name: id, value: 1 }) }, t("rdFinish"))));
     };
 
+    // Kto milczy, tego stare liczby nie mogą wyglądać jak obecne
+    const { guard } = relay, silent = relay.mute || (guard?.quiet && (guard.from || guard.last)) || null;
+    const moment = (sec) => `${W.when(sec)}${W.when(sec) === W.clock(sec) ? "" : ` ${W.clock(sec)}`}`, alive = silent && guard?.heard > silent;
+
     const volt = status?.v.bat && num(Math.round(status.v.bat / 10) / 100, "V");
-    part("state", t("ndRelay"), status ? `${volt ? `${volt}, ` : ""}${stamp(status.t)}` : t("notRead"));
-    add(el("h2", {}, relay.name), el("p", { class: "muted" }, [`${t("key")} ${relay.key}`, relay.hops === null ? t("noRoute") : relay.hops ? W.hopCount(relay.hops) : t("direct"), nodes.length > 1 && `${t("viaNode")} ${nodeName(relay.node)}`, version && `${t("version")}: ${version.v}`].filter(Boolean).join(", ")));
+    part("state", t("ndRelay"), silent ? `${t("rlSilent").toLowerCase()} ${moment(silent)}` : status ? `${volt ? `${volt}, ` : ""}${stamp(status.t)}` : t("notRead"), silent ? "bad" : status ? "ok" : "gone");
+    add(el("h2", {}, relay.name), el("p", { class: "muted" }, [`${t("key")} ${relay.key}`, nodes.length > 1 && `${t("viaNode")} ${nodeName(relay.node)}`, version && `${t("version")}: ${version.v}${relay.firmware && !relay.firmware.fresh && relay.firmware.own === relay.firmware.new ? ` (${t("fwLatest")})` : ""}`].filter(Boolean).join(", ")),
+      silent && el("div", { class: "alarm" }, el("b", {}, `${t("rlSilent")} ${moment(silent)}.`), status && ` ${t("rlRead")} ${moment(status.t)}.`, el("div", {}, alive ? `${t("rlAdvert")} ${moment(guard.heard)}, ${t("rlMoved")}` : t("rlFar"))),
+      this._firmware(relay.firmware, () => run("skip_firmware")));
     add(title("state", status, "status"));
     if (status) {
       const s = status.v;
-      add(el("div", { class: "facts" }, [[t("battery"), num(s.bat && Math.round(s.bat / 10) / 100, "V")], [t("uptime"), s.uptime ? span(s.uptime) : "–"], [t("noise"), num(s.noise_floor, "dBm")], [t("lastSnr"), num(s.last_snr, "dB")], [t("received"), num(s.nb_recv)], [t("sentCount"), num(s.nb_sent)], [t("airtime"), s.uptime ? `${W.decimal(Math.round((s.airtime / s.uptime) * 1000) / 10)} %` : "–"]].map(([name, value]) => el("span", {}, el("span", { class: "muted" }, name), el("b", {}, value)))));
+      add(el("div", { class: `facts${silent ? " old" : ""}` }, [[t("battery"), num(s.bat && Math.round(s.bat / 10) / 100, "V")], [t(silent ? "rlUptime" : "uptime"), s.uptime ? span(s.uptime) : "–"], [t("noise"), num(s.noise_floor, "dBm")], [t("lastSnr"), num(s.last_snr, "dB")], [t("received"), num(s.nb_recv)], [t("sentCount"), num(s.nb_sent)], [t("airtime"), s.uptime ? `${W.decimal(Math.round((s.airtime / s.uptime) * 1000) / 10)} %` : "–"]].map(([name, value]) => el("span", {}, el("span", { class: "muted" }, name), el("b", {}, value)))));
     }
+    const way = relay.way ?? (relay.hops === null || relay.hops === undefined ? null : []);
+    add(el("h3", {}, t("rlWay")), el("div", { class: "way" }, el("span", {}, el("b", {}, way ? (way.length ? way.join(" → ") : t("rlStraight")) : t("rlNoWay")), way && el("span", { class: "muted" }, el("br"), t("rlSaved"))), way && el("button", { class: silent ? "go" : "b", type: "button", onclick: () => run("forget_way") }, t("rlForget"))), way && el("p", { class: "muted" }, t("rlForgetHelp")));
     add(el("h3", {}, t("orders")), el("div", { class: "pills" }, el("button", { class: "b", type: "button", onclick: () => run("advert") }, t("advert")), el("button", { class: "b", type: "button", onclick: () => run("zerohop") }, t("advertNear")), el("button", { class: "b", type: "button", onclick: () => run("login") }, t("login")), this._ask(t("rebootRelay"), () => run("reboot"), t("rebootSure"))), el("p", { class: "muted" }, t("loginHelp")));
 
     part("near", t("neighbours"), neighbours ? `${t("ndCount")}: ${neighbours.v.length}` : t("notRead"));
@@ -445,12 +485,12 @@ class Relays extends Page {
     const intervals = (list, unit) => [[0, t("off")], ...list.map((value) => [value, `${value} ${t(unit)}`])];
     const has = (name) => values[name] !== undefined;
     if (relay.clock) {
-      part("clock", t("zgTitle"), relay.clock.off === null ? t("notRead") : relay.clock.bad ? offText(relay.clock) : t("zgGood"), relay.clock.off === null ? "" : relay.clock.bad ? "bad" : "ok");
+      part("clock", t("zgTitle"), relay.clock.off === null ? t("notRead") : silent && !relay.clock.bad ? `${t("rlOld")} ${moment(relay.clock.at)}` : relay.clock.bad ? offText(relay.clock) : t("zgGood"), relay.clock.off === null || (silent && !relay.clock.bad) ? "gone" : relay.clock.bad ? "bad" : "ok");
       add(...clockParts(this._client, relay, run, (...args) => this._ask(...args)));
     }
 
     if (relay.guard) {
-      const { guard } = relay, on = guard.hours !== null;
+      const on = guard.hours !== null, { news } = guard;
       const chosen = () => ({ ...this._client.state.settings.guard });
       const keep = async (hours) => {
         const { [relay.key]: _old, ...others } = chosen();
@@ -465,7 +505,21 @@ class Relays extends Page {
         el("label", { class: "row" }, el("span", {}, t("gdOn"), el("span", { class: "muted" }, el("br"), t("gdHelp"))), el("input", { type: "checkbox", class: "sw", checked: on, onchange: (ev) => keep(ev.target.checked ? 3 : 0) })),
         on && this._slide(t("gdEvery"), guard.hours, t("hoursShort"), 1, 24, keep, t("gdDelay")),
         guard.quiet && el("p", { class: "error" }, `${t("gdQuiet")}.`),
-        el("p", { class: "muted" }, `${t("gdLast")}: ${guard.last ? W.when(guard.last) : "–"}.`));
+        el("p", { class: "muted" }, `${t("gdLast")}: ${guard.last ? moment(guard.last) : "–"}.`));
+      if (on && news) {
+        const tell = async (change) => {
+          try {
+            await this._client.call("settings", { settings: { relay_news: { ...this._client.state.settings.relay_news, [relay.key]: { ...news, ...change } } } });
+            this._merge(relay.node, await this._client.call("relays", { node: relay.node }));
+          } catch (err) { this._problem = W.problem(err); }
+          this._draw();
+        };
+        const line = (id, name, help, checked = news[id], change = (value) => ({ [id]: value })) => el("label", { class: "row" }, el("span", {}, el("b", { class: "nm" }, name), help && el("span", { class: "muted" }, el("br"), help)), el("input", { type: "checkbox", class: "sw", checked, onchange: (ev) => tell(change(ev.target.checked)) }));
+        const volts = (value) => `${t("nwBattery")} ${W.decimal(value.toFixed(1))} V`, low = line("battery", volts(news.battery || 3.5), "", news.battery > 0, (value) => ({ battery: value ? 3.5 : 0 }));
+        add(W.part(t("nwTitle"), line("quiet", t("nwQuiet"), t("nwQuietHelp")), line("clock", t("nwClock"), t("nwClockHelp")), line("boot", t("nwBoot"), t("nwBootHelp")), low,
+          news.battery > 0 && el("input", { type: "range", min: 3, max: 4, step: 0.1, value: news.battery, "aria-label": t("nwBattery"), oninput: (ev) => { low.querySelector(".nm").textContent = volts(Number(ev.target.value)); }, onchange: (ev) => tell({ battery: Number(ev.target.value) }) }),
+          line("repeat", t("nwRepeat"), t("nwRepeatHelp")), el("p", { class: "muted" }, t("nwNight"))));
+      }
     }
 
     part("basic", t("ndBasic"), has("tx") ? `${values.tx} dBm` : t("notRead"));
@@ -478,9 +532,10 @@ class Relays extends Page {
 
     part("forward", t("ndForward"), has("repeat") ? `${t("repeat").toLowerCase()}: ${t(values.repeat === "on" ? "on" : "off")}` : t("notRead"), has("repeat") ? (values.repeat === "on" ? "ok" : "warn") : "");
     read("forward");
+    if (values.repeat === "off") add(el("div", { class: "soft" }, el("b", {}, t("rlOff")), ` ${t("rlOffHelp")}`));
     add(...[
       has("repeat") || has("flood.max") || has("flood.max.unscoped") || has("path.hash.mode") || has("loop.detect") ? W.part(t("sForward"),
-        has("repeat") && el("div", { class: "row" }, el("span", {}, `${t("repeat")}: ${t(values.repeat === "on" ? "on" : "off")}`, el("span", { class: "muted" }, el("br"), t("repeatHelp"))), values.repeat === "on" ? this._ask(t("turnOff"), () => run("set", { name: "repeat", value: "off" }), t("repeatSure")) : el("button", { class: "b", type: "button", onclick: () => run("set", { name: "repeat", value: "on" }) }, t("turnOn"))),
+        has("repeat") && el("div", { class: "row" }, el("span", {}, el("b", { class: "nm" }, t("repeat")), " ", el("b", { class: `tag ${values.repeat === "on" ? "on" : "off"}` }, t(values.repeat === "on" ? "on" : "off")), el("span", { class: "muted" }, el("br"), t("repeatHelp"))), values.repeat === "on" ? this._ask(t("turnOff"), () => run("set", { name: "repeat", value: "off" }), t("repeatSure")) : el("button", { class: "b", type: "button", onclick: () => run("set", { name: "repeat", value: "on" }) }, t("turnOn"))),
         has("flood.max") && this._slide(t("floodMax"), Number(values["flood.max"]), "", 0, 64, set("flood.max"), t("floodMaxHelp")),
         has("flood.max.unscoped") && this._slide(t("floodUnscoped"), Number(values["flood.max.unscoped"]), "", 0, 64, set("flood.max.unscoped"), t("floodUnscopedHelp")),
         has("path.hash.mode") && this._pick(t("hash"), values["path.hash.mode"], [[0, t("hash1")], [1, t("hash2")], [2, t("hash3")]], set("path.hash.mode"), t("hashHelp")),
@@ -510,7 +565,7 @@ class Relays extends Page {
         this._draw();
       }, true));
     }
-    const list = W.parts("relay", items);
+    const list = W.parts("relay", items, [el("span", { class: "muted" }, el("b", {}, t("rlDots")), ` ${t("rlDotsHelp")}`)]);
     for (const state of states) list.status(...state);
     this._main.replaceChildren(list.root);
     // Zawsze widoczne, bo przycisk bywa daleko od góry strony

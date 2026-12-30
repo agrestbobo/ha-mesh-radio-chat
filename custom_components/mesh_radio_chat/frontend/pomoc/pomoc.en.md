@@ -24,7 +24,7 @@ The oldest supported Home Assistant is 2025.8.
 
 ## Updating {admin}
 
-Install the new version and restart Home Assistant. History, accounts, settings and bot rules are kept. Open pages show a bar saying “A new version of the integration is ready.” Click **Refresh** on it.
+Install the new version and restart Home Assistant. History, accounts, settings and bot rules are kept. Open pages show a bar saying “A new version is ready” with version numbers. Click **Refresh** on it. **Later** hides it until the page is opened again.
 
 Before each new version the chat keeps a copy of its settings. Restore it in [Settings → Integration](#settings).
 
@@ -38,7 +38,12 @@ This is convenience, not protection from people at home: a Home Assistant accoun
 
 ## Several nodes in one chat {admin}
 
-Add the next node to the MeshCore integration first. Then: **Settings → Devices & services → Mesh Radio Chat + Bot → three-dot menu → Reconfigure**. A message heard by two nodes is shown once.
+1. Add the next node to the MeshCore integration. This connects it to Home Assistant, but the chat does not use it yet.
+2. Open **Settings → Devices & services → Mesh Radio Chat + Bot → three-dot menu → Reconfigure** and select the nodes the chat should use. Shortcuts to both places are in [Nodes → State and name → Add a node](#node).
+
+Conversations from both nodes are on one list, and a message heard by both is shown once. When writing you choose which node sends. Each one sends on its own, so when one loses power, the other keeps working. History, settings and bot rules stay.
+
+To disconnect a node, clear it in the same place first and only then remove it from MeshCore. The chat never passes messages from one node to the other by itself.
 
 ## Where messages are kept and what uses the internet
 
@@ -65,9 +70,9 @@ Searches from two letters, in the text and sender names, in every conversation y
 
 Opens “From” and “To”. Limits the search to those days. With no word typed it lists all messages from those days. A second click clears the dates.
 
-### Groups: Private, Public, Test
+### Groups: Mine, Private, Public, Test
 
-Click a group name to fold or unfold it. The word on the right, “newest” or “own order”, switches how it is sorted. In your own order you drag conversations with the mouse. A fresh message from the alarm channel is always at the very top, in red.
+Click a group heading to fold or unfold it. Next to the name are the number of conversations and the number of new messages. You move conversations to “Mine” yourself, in **My chat → Groups and order**. There you also choose whether the newest are on top or your own order applies. In your own order you can also drag conversations on the list with the mouse. A fresh message from the alarm channel is always at the very top, in red.
 
 :: Who sees it: only you
 
@@ -94,7 +99,7 @@ Sends the message to the open channel or person. The counter shows how many byte
 
 ### Emoji
 
-Opens icons: recent ones, your own and ready-made groups. Add your own in “My chat”.
+Opens icons: recent ones, your own and ready-made groups. Your own are on the ⭐ tab. Add them there or in “My chat”.
 
 ### Sends via
 
@@ -104,7 +109,7 @@ Visible only with several nodes. Chooses which node sends your messages in this 
 
 ### Hops, received directly, details
 
-A click unfolds the route through repeaters, distance, signal (SNR) and the map. Clicking a repeater in the route tells who it is and how the chat knows it.
+A click unfolds the route through repeaters, distance, signal (SNR) and the map. “Sender’s clock” appears only when it is wrong by more than 5 minutes. The time next to a message is always the time it was received, so a wrong clock elsewhere mixes nothing up. Clicking a repeater in the route tells who it is and how the chat knows it.
 
 ### Show on the map
 
@@ -128,9 +133,11 @@ Transmits the same message once more. Appears when nobody repeated it or the oth
 
 :: Transmits: yes
 
-### Earlier messages
+### New, Latest and Earlier messages
 
-Adds the next batch of older messages at the top.
+When unread messages do not fit on the screen, the conversation opens at the first of them. Above it are one earlier message and the word “New” with a line. Only messages you reached count as read, so next time you start from the same place. **Latest** goes to the very bottom and marks everything as read.
+
+**Earlier messages** adds the next batch of older ones at the top.
 
 ### Delete from history {admin}
 
@@ -210,9 +217,9 @@ A dot next to SNR: green strong, yellow good, orange weak, red on the edge. It i
 
 Your own bubble colours. **Restore theme colours** undoes them all.
 
-### My icons, separated by spaces
+### Emoji under the “Emoji” button
 
-Icons typed here get their own group under the Emoji button.
+Your own emoji, on the ⭐ tab under the Emoji button. **Add** opens a field where you type or paste one or several. Clicking an emoji, **Remove emoji**, removes it from here.
 
 ## List and counters
 
@@ -231,6 +238,21 @@ Which list filter is on when the chat opens.
 ### Number of new messages in the sidebar
 
 What to count next to “Radio chat”: everything not muted, private and alarm, private only, or nothing.
+
+## Groups and order
+
+All conversations in their groups. Drag them by ⠿, or on a phone use the arrows, **Move up** and **Move down**. The field next to a conversation moves it to another group, and the one next to a group name chooses the order: newest on top or your own. **Group up** and **Group down** move the whole group.
+
+## Sound
+
+A short sound for a new message while the chat is open. Off at first. The settings stay on this device, so a tablet can be silent while a computer plays.
+
+- **When to play:** select a whole group, or unfold it with the **Show conversations** arrow and choose single channels and people.
+- **When someone mentions me** and **When a chosen person writes** work on every channel, also one not selected.
+- Muted conversations and your own messages are always silent. The emergency channel has its own sound and always plays unless you mute it.
+- **Normal** and **Emergency** play both sounds as a trial.
+
+After a page reload the browser allows sound only after the first click.
 
 ## Phone notifications
 
@@ -256,6 +278,10 @@ Separately for the open channel. Private channels notify from the start, public 
 
 When the node stops working, and about your messages that could not be sent.
 
+### Notify about new node and repeater firmware {admin}
+
+One notification per version. The MeshCore integration checks the versions. The chat installs nothing.
+
 ## This conversation
 
 ### Normal, muted, hidden
@@ -264,9 +290,9 @@ When the node stops working, and about your messages that could not be sent.
 - **Muted:** at the end of the list, not counted.
 - **Hidden:** disappears from the list. Bring it back in “Hidden conversations → Show”. A hidden alarm channel still appears when a message arrives.
 
-### Place on the list, up and down
+### In group
 
-Moves a conversation on the list. Like dragging, but works on a phone too. Move whole groups in “List and counters”.
+Moves the open conversation to “Mine” and back, and a public channel also to “Test”, folded at start. A public channel in “Mine” still has the megaphone and the orange warning. It cannot be moved to “Private”, so nobody takes it for a private one.
 
 ### Delete the conversation {admin}
 
@@ -274,10 +300,6 @@ Visible in an open private conversation. Deletes its whole history from Home Ass
 
 :: Who sees it: it disappears for all accounts
 :: Undo: not possible
-
-### In the test group
-
-Moves a public channel to the “Test” group, folded at start.
 
 ## Hidden conversations and Hidden people
 
@@ -354,6 +376,10 @@ Saving takes effect at once. Duplicating makes a copy without the code and witho
 
 Protects from two bots answering each other forever. The bot also skips messages starting with 🤖.
 
+## Notify about control
+
+When someone controls your home over radio, administrators get a separate notification: who, what and with what result. It replaces the ordinary notification about that message. After three wrong codes from one person within an hour there is a warning. On at first.
+
 ## Log and Clear the log
 
 What the bot did or did not do, and why. Filter by rule and result, or click “Whole log of this rule” in a rule. Clearing removes the entries, but rule limits still count.
@@ -362,6 +388,14 @@ What the bot did or did not do, and why. Filter by rule and result, or click “
 > state, contacts, route, power, backup
 
 ## State and name
+
+### Add a node
+
+Shows two steps with buttons: **1. Open MeshCore**, where you add the node to Home Assistant, and **2. Open the chat integration**, where you select it under Reconfigure.
+
+### New firmware, Skip this version
+
+A box and an orange dot (“New firmware is available”) next to the tab when a node or a repeater runs older firmware than the latest. “What is new” opens the release notes. **Skip this version** hides the box until the next one, just like in Home Assistant. The chat installs nothing.
 
 ### Name
 
@@ -384,6 +418,10 @@ Announces your node. Once in a while is enough.
 Restarts the node. For a dozen seconds the chat is disconnected and messages from that time may be lost.
 
 ## Contacts
+
+### New, Hide
+
+A person the node has just heard for the first time is shown above the list for 15 minutes, with an Add button. **Hide** removes them from here. They stay on the “Heard” list.
 
 ### Saved and Heard
 
@@ -497,6 +535,16 @@ When the node has been silent for over a minute, the chat asks it over your home
 
 Repeaters you manage. Only those you add in the MeshCore integration with “Add Repeater Station”. The password stays there; the chat does not know it.
 
+### Dots next to sections
+
+Green: fine. Orange: needs a look, for example forwarding is off. Red: does not work. Grey: not known, because the section was not read or the repeater is silent.
+
+### Clear the route
+
+The node remembers which repeaters lead to yours. When you move the repeater, it keeps asking by the old route and gets no answer. After clearing, the next question goes by all routes and the node saves the one that worked.
+
+:: Transmits: no, only the next question does
+
 ### Read and Read again
 
 Asks the repeater for its state, neighbours or settings. Each setting is a separate question by radio, so it may take a few minutes. Each section reads only its own settings.
@@ -527,11 +575,19 @@ Regions that are on are passed on. “Remove” deletes a region from the repeat
 - **Repair clock:** when it is fast. Resets the clock, restarts the repeater and sets the time. It is down for about a minute.
 - **Watch the clock:** the chat itself sets a clock more than 2 minutes slow, at most once a day. After a restart or a power cut the repeater’s clock usually goes back by years. The chat then sets it right away, at most 6 times a day.
 
-### Monitoring
+### Monitoring and notifications
 
-**Monitor the repeater:** every few hours the chat asks whether the repeater works. If it has heard it recently, it does not ask. After three unanswered questions, 10 minutes apart, it notifies the administrators’ phones. It also tells you when the repeater is back.
+**Monitor the repeater:** every few hours the chat asks whether the repeater works. If it has heard it recently, it does not ask. An advert is a sign of life too. After three unanswered questions, 10 minutes apart, it notifies the administrators’ phones. Before the alarm it clears the saved route once and asks again, because the repeater may have moved. It also tells you when the repeater is back.
 
 **Check every** sets how often, from 1 to 24 hours. You can monitor other people’s repeaters in **Database and map**. There the chat only listens, so you learn later.
+
+**Notify the phone when** is chosen separately for each repeater:
+
+- **The repeater went quiet or came back:** with a sound also at night. The others have no sound from 22 to 7.
+- **Its clock could not be repaired:** when the chat managed by itself, it does not bother you.
+- **It restarted:** with the number of restarts in 24 hours. Frequent ones usually mean a power problem.
+- **The battery fell below** the chosen voltage.
+- **Repeating is off:** checked once a day.
 
 :: Transmits: yes
 
@@ -759,7 +815,11 @@ The chat has not heard that repeater’s advert yet, or the code matches several
 
 ## The repeater does not answer
 
-It may be out of range. Click “Log in again” and read once more. A wrong repeater clock also blocks commands.
+1. If it has moved, click **Clear the route** and then **Read again**.
+2. Click **Log in again** and read once more. With a wrong password the repeater is silent too.
+3. It may be out of range or without power. The last advert is shown in the “Not answering since” box.
+
+A wrong repeater clock also blocks commands.
 
 ## Terms: hop, SNR, advert, flood
 
