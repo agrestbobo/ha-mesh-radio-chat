@@ -3,6 +3,7 @@
 from datetime import datetime, timedelta
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+import json
 from pathlib import Path
 import sys
 import threading
@@ -330,16 +331,16 @@ class BrowserTest(unittest.TestCase):
         )
         self.assertEqual(style, ["rgb(255, 255, 170)", "rgb(17, 17, 17)"])
         self.page.get_by_role("button", name="Przywróć kolory z motywu").click()
-        self.section("Powiadomienia na telefon")
-        self.page.locator(".prefs label", has_text="Powiadom: Rodzina").locator("input").uncheck()
+        self.section("Rozmowy")
+        row = self.page.locator(".talks").get_by_role("group", name="Rodzina")
+        row.get_by_role("checkbox").uncheck()
         self.page.wait_for_timeout(100)
         self.assertEqual(self.calls("prefs")[-1]["prefs"]["notify"]["convs"], {"mc:c:Rodzina": False})
-        self.section("Ta rozmowa")
-        self.page.locator(".prefs .in.on select").first.select_option("hidden")
+        row.get_by_role("button", name="Ukryta").click()
         self.page.wait_for_timeout(100)
         self.assertEqual(self.item("Rodzina").count(), 0)
-        self.section("Ukryte")
-        self.page.locator(".prefs").get_by_role("button", name="Pokaż").click()
+        self.page.locator(".secs>button", has_text="ukryte: 1").wait_for()
+        row.get_by_role("button", name="Zwykła").click()
         self.page.wait_for_timeout(100)
         self.assertEqual(self.item("Rodzina").count(), 1)
 
@@ -560,7 +561,6 @@ class BrowserTest(unittest.TestCase):
         page.get_by_role("button", name="Grupa wyżej: Testowe").click()
         page.wait_for_timeout(100)
         self.assertEqual(self.calls("prefs")[-1]["prefs"], {"groups": ["mine", "private", "test", "public"]})
-        self.section("Ta rozmowa")
         page.locator(".in.on").get_by_label("Rodzina: w grupie").select_option("mine")
         page.wait_for_timeout(100)
         self.assertEqual(heads.first.text_content(), "Moje 2")
@@ -740,11 +740,14 @@ class BrowserTest(unittest.TestCase):
         self.tab_node()
         page = self.page
         self.shot("wezel")
+        self.assertEqual(
+            page.locator(".secs-head:visible").all_text_contents(), ["Podgląd", "Ustawienia", "Testy", "Kopie"]
+        )
+        self.section("Nazwa i pozycja")
         name = page.get_by_role("textbox", name="Nazwa", exact=True)
         name.fill("NOWY")
         page.get_by_role("button", name="Zapisz", exact=True).click()
         page.locator("text=Zapisano ✓").wait_for()
-        self.section("Pozycja")
         page.get_by_role("button", name="Wstaw z Home Assistanta").click()
         page.get_by_role("button", name="Zapisz pozycję").click()
         self.section("Kontakty")
@@ -758,7 +761,7 @@ class BrowserTest(unittest.TestCase):
                 {"name": "auto", "value": "people"},
             ],
         )
-        self.section("Stan i nazwa")
+        self.section("Stan i zegar")
         reboot = page.get_by_role("button", name="Restart węzła")
         reboot.click()
         self.assertEqual(self.calls("node"), [])
@@ -898,7 +901,7 @@ class BrowserTest(unittest.TestCase):
         page.locator(".person").get_by_role("button", name="Dodaj kontakt").wait_for()
         self.assertEqual(self.calls("contacts_remove")[0]["keys"], ["abcdefabcdef"])
         page.get_by_role("button", name="Mój czat").click()
-        self.section("Ta rozmowa")
+        self.section("Rozmowy")
         page.get_by_role("button", name="Usuń rozmowę: Kolega").click()
         # Ustawienia nie mogą na siebie zachodzić, także gdy jest ich dużo
         clash = """() => { const boxes = [...document.querySelector('mesh-radio-chat-panel').shadowRoot.querySelectorAll('.prefs .in.on .set > *')].map((node) => [node.offsetLeft, node.offsetTop, node.offsetLeft + node.offsetWidth, node.offsetTop + Math.max(node.offsetHeight, node.scrollHeight)]);
@@ -1695,6 +1698,169 @@ class BrowserTest(unittest.TestCase):
         self.assertTrue(sent.is_disabled())
         self.assertEqual([call["action"] for call in self.calls("node")], ["advert"])
         self.shot("advert")
+
+    def test_new_person(self):
+        """Okienko: do kogo napisać i kogo dodać. Z kim rozmowa już jest, ten wraca dopiero przy szukaniu."""
+        for width in (1280, 390):
+            self.open(width=width)
+            page = self.page
+            page.get_by_role("button", name="Nowa rozmowa lub osoba").click()
+            box = page.locator("mesh-radio-chat-people")
+            write, fresh = box.locator(".st-box").nth(0), box.locator(".st-box").nth(1)
+            write.get_by_role("button", name="Rowerzysta").wait_for()
+            self.shot(f"nowa_osoba_{width}")
+            self.assertEqual(write.get_by_role("button", name="Kolega").count(), 0)
+            # Ostatnio słyszani na górze
+            self.assertEqual(fresh.locator("b").all_text_contents(), ["Kominiarz", "Nowy znajomy", "Rowerzysta"])
+            box.get_by_role("searchbox").fill("kol")
+            write.get_by_role("button", name="Kolega Otwórz rozmowę").wait_for()
+            box.get_by_role("searchbox").fill("")
+            fresh.get_by_role("button", name="Dodaj do węzła: Kominiarz").click()
+            write.get_by_role("button", name="Kominiarz").click()
+            box.wait_for(state="detached")
+            page.locator(".head h2", has_text="Kominiarz").wait_for()
+            self.assertEqual(self.calls("node")[-1]["key"], "222222222222")
+            if width == 1280:
+                page.close()
+
+    def test_split(self):
+        """Podział listy i rozmowy: mysz, klawiatura, dwuklik i pamięć po odświeżeniu."""
+        self.open()
+        page, line = self.page, self.page.get_by_role("separator")
+
+        def side():
+            return page.locator("aside").bounding_box()["width"]
+
+        self.assertEqual(side(), 340)
+        at = line.bounding_box()
+        page.mouse.move(at["x"] + 6, 400)
+        page.mouse.down()
+        page.mouse.move(at["x"] + 106, 420, steps=4)
+        page.mouse.up()
+        self.assertEqual(side(), 440)
+        page.reload()
+        page.wait_for_function("window.gotowe === true")
+        line.wait_for()
+        self.assertEqual(side(), 440)
+        self.shot("podzial")
+        line.press("ArrowLeft")
+        self.assertEqual(side(), 420)
+        page.mouse.move(at["x"] + 86, 400)
+        page.mouse.down()
+        page.mouse.move(20, 400, steps=4)
+        page.mouse.up()
+        self.assertEqual(side(), 300)
+        # Najwęższa lista nadal mieści filtry i „+” w jednym wierszu
+        tops = page.locator(".filters>*").evaluate_all("(all) => all.map((e) => [e.offsetHeight, e.getBoundingClientRect().right])")
+        self.assertTrue(all(right <= 300 for _, right in tops), tops)
+        self.assertEqual({height for height, _ in tops[:3]}, {34})
+        line.dblclick()
+        self.assertEqual(side(), 340)
+        self.assertIsNone(page.evaluate("localStorage.getItem('mesh-radio-chat-podzial')"))
+
+    def test_frame_fades(self):
+        """Ramka nowej wiadomości gaśnie po przeczytaniu, a niższe czekają."""
+        self.open("zalegle")
+        page = self.page
+        self.item("#okolica").click()
+        page.locator(".msg.new").first.wait_for()
+        before = page.locator(".msg.new").count()
+        page.wait_for_timeout(2600)
+        after = page.locator(".msg.new").count()
+        self.assertTrue(0 < after < before, (before, after))
+        page.locator(".day.fresh").wait_for()
+        page.get_by_role("button", name="↓ Najnowsze").click()
+        page.wait_for_timeout(2600)
+        self.assertEqual(page.locator(".msg.new").count(), 0)
+        page.locator(".day.fresh").wait_for(state="attached")
+
+    def test_about_me(self):
+        """Nazwa przekaźnika i własne słowo: znaczek na liście, podświetlenie, spis podobnych znaków."""
+        self.open()
+        page = self.page
+        self.item("#okolica").locator(".badge.at").wait_for()
+        page.get_by_role("button", name="Mój czat").click()
+        self.section("Powiadomienia na telefon")
+        box = page.locator(".st-box", has_text="Gdy ktoś o mnie napisze")
+        self.assertEqual(box.locator(".auto").all_text_contents(), ["WEZEL", "Przekaźnik 1"])
+        box.get_by_role("textbox").fill("sq")
+        box.get_by_role("button", name="Dodaj").click()
+        box.locator("text=co najmniej 3 znaki").wait_for()
+        box.get_by_role("textbox").fill("sq3i")
+        box.get_by_role("button", name="Dodaj").click()
+        box.locator("text=(1 z 10)").wait_for()
+        self.assertEqual(self.calls("prefs")[-1]["prefs"], {"words": ["sq3i"]})
+        box.get_by_role("button", name="Spis podobnych znaków").click()
+        box.locator(".tip", has_text="SP3O = SP30 = SP3Ø").wait_for()
+        self.shot("o_mnie")
+        box.get_by_role("button", name="Zamknij").click()
+        self.assertEqual(box.locator(".tip").count(), 0)
+        box.get_by_role("button", name="Spis podobnych znaków").hover()
+        box.locator(".tip").wait_for()
+        page.mouse.move(5, 5)
+        box.locator(".tip").wait_for(state="detached")
+        page.get_by_role("button", name="Mój czat").click()
+        self.item("#okolica").click()
+        page.locator(".msg.about mark", has_text="WEZEL").wait_for()
+        page.evaluate("""window.hass.add('mc:c:#okolica', { i: 'n1', t: Date.now() / 1000, s: 'Ola', h: 1,
+          m: 'Czy SQ31-ANA działa? https://example.org/sq3i' })""")
+        row = page.locator(".msg", has_text="działa?")
+        row.locator("mark").wait_for()
+        self.assertEqual(row.locator("mark").all_text_contents(), ["SQ31"])
+        self.assertEqual(row.locator("a").text_content(), "https://example.org/sq3i")
+        page.evaluate("""window.hass.add('mc:c:#okolica', { i: 'n2', t: Date.now() / 1000, s: 'WEZEL', o: true, u: 'ala', m: 'moje sq3i' })""")
+        page.locator(".msg", has_text="moje sq3i").wait_for()
+        self.assertEqual(page.locator(".msg", has_text="moje sq3i").locator("mark").count(), 0)
+        self.shot("o_mnie_rozmowa")
+
+    def test_similar_signs(self):
+        """Te same przykłady sprawdza serwer."""
+        cases = json.loads((Path(__file__).parent / "wzmianka.json").read_text())
+        self.open()
+        wrong = self.page.evaluate(
+            """async (cases) => {
+              const { marks } = await import('/custom_components/mesh_radio_chat/frontend/wzmianka.js?v=t'), wrong = [];
+              for (const [kind, similar, key] of [['words', true, 'words'], ['names', true, 'names'], ['plain', false, 'words']])
+                for (const [word, text, expected] of cases[kind]) {
+                  const [spot] = marks(text, { [key]: [word], similar }), got = spot ? text.slice(...spot) : null;
+                  if (got !== expected) wrong.push([word, text, got]);
+                }
+              return wrong; }""",
+            cases,
+        )
+        self.assertEqual(wrong, [])
+
+    def test_all_conversations(self):
+        """Tabela rozmów na szerokim i wąskim ekranie oraz zbiorczy przełącznik prywatnych."""
+        for width in (1280, 390):
+            self.open(width=width)
+            page = self.page
+            if width == 390:
+                self.item("Rodzina").click()
+            page.get_by_role("button", name="Mój czat").click()
+            self.section("Rozmowy")
+            self.assertEqual(page.locator(".talks .now b").text_content(), "Rodzina" if width == 390 else page.locator(".head h2").text_content())
+            self.assertEqual(page.locator(".talks .say span").first.is_visible(), width == 390)
+            page.locator(".talks").scroll_into_view_if_needed()
+            self.shot(f"tabela_rozmow_{width}")
+            page.locator(".talks").get_by_role("group", name="#emergency").get_by_role("checkbox").uncheck()
+            page.wait_for_timeout(80)
+            self.assertFalse(self.calls("prefs")[-1]["prefs"]["notify"]["alarm"])
+            page.locator(".talks").get_by_role("group", name="Kolega").get_by_role("checkbox").uncheck()
+            page.wait_for_timeout(80)
+            self.assertEqual(self.calls("prefs")[-1]["prefs"]["notify"]["convs"], {"mc:d:abcdefabcdef": False})
+            self.section("Powiadomienia na telefon")
+            self.assertFalse(page.get_by_role("checkbox", name="Kanał alarmowy").is_checked())
+            page.get_by_role("button", name="włączone 0 z 1").click()
+            page.locator(".tip").get_by_role("checkbox", name="Kolega").check()
+            page.get_by_role("button", name="włączone 1 z 1").wait_for()
+            self.shot(f"powiadomienia_{width}")
+            page.get_by_role("checkbox", name="Wiadomości prywatne").uncheck()
+            page.wait_for_timeout(80)
+            change = self.calls("prefs")[-1]["prefs"]["notify"]
+            self.assertEqual((change["direct"], change["convs"]), (False, {}))
+            if width == 1280:
+                page.close()
 
     def test_hiding_accounts(self):
         self.open()

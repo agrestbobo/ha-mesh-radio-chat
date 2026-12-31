@@ -140,6 +140,15 @@ class Chat:
         """Nazwy własnych węzłów."""
         return tuple(station.node.node_name for station in self.stations.values() if station.node.node_name)
 
+    @property
+    def own_relays(self) -> tuple[str, ...]:
+        """Nazwy przekaźników dodanych w integracji MeshCore."""
+        found = {}
+        for station in self.stations.values():
+            for key, name in station.manager.tracked().items():
+                found[str((station.node.contact(key) or {}).get("adv_name") or name)] = True
+        return tuple(name for name in found if name not in self.names)
+
     def contact(self, key: str) -> dict[str, Any] | None:
         """Kontakt znany któremukolwiek węzłowi."""
         return next((found for item in self.stations.values() if (found := item.node.contact(key))), None)
@@ -969,6 +978,7 @@ class Chat:
             ],
             "alarm": {"channel": self.settings["alarm"], "hours": self.settings["alarm_hours"]},
             "prefs": self.prefs(user),
+            "mentions": [*self.names, *self.own_relays],
             "phone": bool((self.settings["accounts"].get(user.id) or {}).get("phone")),
             "convs": [self._conv(user, conv) for conv in convs if self.allowed(user, conv)],
         }
@@ -991,6 +1001,19 @@ class Chat:
         messages = [msg for msg in self._messages.get(conv, []) if not logic.is_hidden(prefs, conv, msg)]
         return logic.unread(messages, user.id, self._since(user, conv))
 
+    def _mentioned(self, user: User, conv: str) -> bool:
+        """Czy wśród nieprzeczytanych jest wiadomość o tym koncie."""
+        since, prefs = self._since(user, conv), self.prefs(user)
+        fresh = [
+            msg
+            for msg in self._messages.get(conv, [])
+            if msg["t"] > since and not msg.get("o") and not logic.is_hidden(prefs, conv, msg)
+        ]
+        if not fresh or logic.channel_name(conv) is None:
+            return False
+        names, relays = self.names, self.own_relays
+        return any(logic.mentioned(prefs, conv, msg, names, relays) for msg in fresh)
+
     def _conv(self, user: User, conv: str) -> dict[str, Any]:
         prefs = self.prefs(user)
         messages = [msg for msg in self._messages.get(conv, []) if not logic.is_hidden(prefs, conv, msg)]
@@ -1003,6 +1026,7 @@ class Chat:
             "nodes": [item.tag for item in able],
             "unread": logic.unread(messages, user.id, self._since(user, conv)),
             "since": self._since(user, conv),
+            "mention": self._mentioned(user, conv),
             "last": self._shown(messages[-1]) if messages else None,
         }
         if name is None:
@@ -1086,7 +1110,13 @@ class Chat:
         if conv is None:
             self.async_reset(user.id)
         else:
-            self._send_user(user.id, {"type": "read", "conv": conv, "since": now, "unread": left})
+            self._send_user(user.id, {
+                    "type": "read",
+                    "conv": conv,
+                    "since": now,
+                    "unread": left,
+                    "mention": bool(left) and self._mentioned(user, conv),
+                })
         if self._notifier and not left:
             await self._notifier.async_clear(user.id, conv)
 
@@ -1101,8 +1131,9 @@ class Chat:
         data = self._user(user)
         data["prefs"] = logic.clean_prefs(data["prefs"], change)
         await self._save_config()
-        if "via" in change or "hide" in change:
-            self.async_reset(user.id)  # inny węzeł to inny limit znaków, a ukryte osoby zmieniają liczniki
+        if {"via", "hide", "words", "similar"} & set(change):
+            # Inny węzeł to inny limit znaków, a ukryte osoby i własne słowa zmieniają liczniki i znaczki
+            self.async_reset(user.id)
         self._send_user(user.id, {"type": "prefs", "prefs": self.prefs(user)})
 
     async def async_set_settings(self, change: dict[str, Any]) -> None:

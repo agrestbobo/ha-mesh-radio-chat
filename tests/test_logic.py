@@ -1,6 +1,7 @@
 """Reguły czatu i siła odbioru."""
 
 import importlib
+import json
 from pathlib import Path
 import sys
 import types
@@ -11,6 +12,7 @@ sys.modules["mrc"] = types.ModuleType("mrc")
 sys.modules["mrc"].__path__ = [str(ROOT)]
 logic = importlib.import_module("mrc.logic")
 radio = importlib.import_module("mrc.radio")
+wzmianka = importlib.import_module("mrc.wzmianka")
 
 RELAYS = {"aa11" + "0" * 60: "Wieża", "aa22" + "0" * 60: "Komin", "bb33" + "0" * 60: "Las"}
 
@@ -116,7 +118,7 @@ class LogicTest(unittest.TestCase):
 
     def test_notifications(self):
         def why(conv, msg, **choice):
-            prefs = {"notify": {**logic.DEFAULT_PREFS["notify"], **choice}}
+            prefs = {**logic.DEFAULT_PREFS, "notify": {**logic.DEFAULT_PREFS["notify"], **choice}}
             return logic.notify_reason(prefs, conv, {"m": "hej", "s": "x", **msg}, ("WEZEL",), "#emergency")
 
         self.assertEqual(why("mc:d:abc", {}), "direct")
@@ -131,6 +133,40 @@ class LogicTest(unittest.TestCase):
         self.assertIsNone(why("mc:c:#wlkp", {"m": "stary wezelek"}))
         self.assertEqual(why("mc:c:#emergency", {}), "alarm")
         self.assertNotIn("phone", logic.clean_account({"phone": "persistent_notification"}))
+        # Każda rozmowa ma własny przełącznik, a nowa osoba ma tak, jak wszystkie prywatne
+        self.assertIsNone(why("mc:d:abc", {}, convs={"mc:d:abc": False}))
+        self.assertEqual(why("mc:d:abc", {}, direct=False, convs={"mc:d:abc": True}), "direct")
+        self.assertIsNone(why("mc:c:#emergency", {}, alarm=False))
+        self.assertEqual(why("mc:c:#emergency", {"m": "wezel?"}, alarm=False), "mention")
+
+    def test_own_words(self):
+        """Przekaźnik i własne słowo też powiadamiają. Bez własnych wiadomości i rozmów prywatnych."""
+        prefs = logic.clean_prefs(logic.DEFAULT_PREFS, {"words": [" sq3i ", "SQ3I", "ab", 5, "Smolniki"]})
+        self.assertEqual(prefs["words"], ["sq3i", "Smolniki"])
+
+        def why(text, conv="mc:c:#wlkp", **more):
+            msg = {"m": text, "s": "x", **more}
+            return logic.notify_reason(prefs, conv, msg, ("WEZEL",), "#emergency", ("Wieża 1",))
+
+        self.assertEqual(why("Czy SQ31-ANA działa?"), "word")
+        self.assertEqual(why("wieza 1 padła"), "word")
+        self.assertEqual(why("wezel i sq3i"), "mention")
+        self.assertIsNone(why("sq3i", o=True, u="ala"))
+        self.assertEqual(why("sq3i", conv="mc:d:abc"), "direct")
+        prefs = logic.clean_prefs(prefs, {"similar": False})
+        self.assertIsNone(why("SQ31"))
+        prefs = logic.clean_prefs(prefs, {"notify": {**prefs["notify"], "mention": False}})
+        self.assertIsNone(why("wezel i sq3i"))
+        self.assertEqual(len(logic.clean_prefs({}, {"words": [f"slowo{i}" for i in range(30)]})["words"]), 10)
+
+    def test_similar_signs(self):
+        """Te same przykłady sprawdza strona w przeglądarce."""
+        cases = json.loads((Path(__file__).parent / "wzmianka.json").read_text())
+        for kind, similar, whole in (("words", True, False), ("names", True, True), ("plain", False, False)):
+            for word, text, expected in cases[kind]:
+                with self.subTest(f"{word}: {text}"):
+                    found = wzmianka.spot(text, word, similar, whole)
+                    self.assertEqual(found and text[slice(*found)], expected)
 
     def test_trim(self):
         settings = {**logic.DEFAULT_SETTINGS, "limit": 3, "limit_small": 2, "months": 1}

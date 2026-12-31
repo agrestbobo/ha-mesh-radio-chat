@@ -19,7 +19,7 @@ textarea.field:focus-visible{outline-color:color-mix(in srgb,var(--primary-text-
 .down{position:relative;height:0;z-index:1}.down button{position:absolute;right:14px;bottom:10px;box-shadow:0 3px 12px rgba(0,0,0,.4);border-radius:22px}
 .msg{max-width:min(620px,88%);align-self:flex-start}.msg.mine{align-self:flex-end}
 .bubble{border:2px solid transparent;border-radius:14px;padding:8px 13px;line-height:1.4;background:var(--c-other);color:var(--c-other-text);overflow-wrap:anywhere;white-space:pre-wrap}
-.mine .bubble{background:var(--c-mine);color:var(--c-mine-text)}.new .bubble{border-color:var(--c-new)}.alarm .bubble{background:var(--c-alarm);color:var(--c-alarm-text)}
+.mine .bubble{background:var(--c-mine);color:var(--c-mine-text)}.bubble{transition:border-color 1.2s}.new .bubble{border-color:var(--c-new)}.about .bubble{border-color:var(--primary-color)}.bubble mark{background:var(--primary-color);color:var(--mrc-on-primary,var(--text-primary-color,#fff));border-radius:5px;padding:1px 5px;font-weight:600}.alarm .bubble{background:var(--c-alarm);color:var(--c-alarm-text)}
 .bubble b{display:block;font-weight:600}.bubble .who{display:block;font:inherit;font-weight:600;color:inherit;background:none;border:0;padding:6px 13px 4px;margin:-8px -13px -2px;text-align:left;text-decoration:underline dotted;text-underline-offset:3px;max-width:calc(100% + 26px);overflow-wrap:anywhere}
 /* Neutralna szarość, żeby menu odcinało się od dymków w każdym motywie */
 .person{--grey:color-mix(in srgb,#8a8a8a 42%,var(--card-background-color,#fff));width:min(340px,100%);margin:6px 0 8px;overflow:hidden;background:var(--grey);border:1px solid color-mix(in srgb,#8a8a8a 75%,var(--card-background-color,#fff));border-radius:10px;box-shadow:0 6px 18px rgba(0,0,0,.35)}
@@ -30,10 +30,10 @@ textarea.field:focus-visible{outline-color:color-mix(in srgb,var(--primary-text-
 .bubble a{color:inherit}
 .meta{display:flex;flex-wrap:wrap;align-items:center;gap:0 12px;font-size:13px;color:var(--secondary-text-color);padding:0 4px;min-height:28px}.mine .meta{justify-content:flex-end}
 .more{font-size:13px;line-height:1.5;color:var(--secondary-text-color);padding:0 4px 4px}
-.fold::after{content:" ▾";content:" ▾"/"";display:inline-block;white-space:pre;text-decoration:none}.fold[aria-expanded=true]::after{content:" ▴";content:" ▴"/""}.meta .fold[aria-expanded=true]{background:var(--primary-color);color:var(--mrc-on-primary,var(--text-primary-color,#fff));border-radius:14px;padding:2px 10px;min-height:28px;text-decoration:none;font-weight:600}
-.tip{position:relative;width:fit-content;max-width:100%;margin:10px 0 6px;padding:10px 50px 10px 14px;border:1px solid var(--primary-color);border-radius:12px;background:var(--card-background-color);color:var(--primary-text-color)}.mine .tip{margin-left:auto}
-.tip::before{content:"";position:absolute;top:-7px;left:var(--at,24px);width:12px;height:12px;background:inherit;border:solid var(--primary-color);border-width:1px 0 0 1px;transform:rotate(45deg)}
-.tip .x{position:absolute;top:6px;right:6px;width:36px;height:36px;border:0;border-radius:50%;background:var(--secondary-background-color);color:inherit;font-size:15px}.tip .line{display:grid;grid-template-columns:minmax(76px,auto) 1fr;gap:0 10px;align-items:baseline;padding:2px 0}.tip .line>:first-child{color:var(--secondary-text-color)}.tip .line .relay-info{grid-column:2}
+${W.TIP_CSS}
+.meta .fold[aria-expanded=true]{background:var(--primary-color);color:var(--mrc-on-primary,var(--text-primary-color,#fff));border-radius:14px;padding:2px 10px;min-height:28px;text-decoration:none;font-weight:600}
+.more.tip{padding:10px 50px 10px 14px;color:var(--primary-text-color)}.mine .tip{margin-left:auto}
+.tip .line{display:grid;grid-template-columns:minmax(76px,auto) 1fr;gap:0 10px;align-items:baseline;padding:2px 0}.tip .line>:first-child{color:var(--secondary-text-color)}.tip .line .relay-info{grid-column:2}
 .tip .foot{display:flex;flex-wrap:wrap;gap:0 20px;margin:6px -36px 0 0;padding-top:4px;border-top:1px solid var(--divider-color)}
 .older{align-self:center}
 form{border-top:1px solid var(--divider-color);padding:12px 16px;display:flex;flex-direction:column;gap:8px}
@@ -55,7 +55,7 @@ class Conversation extends HTMLElement {
     this._rows = new Map();
     this._open = new Set();
     this._group = null;
-    this._seen = () => this._markRead();
+    this._seen = () => { this._markRead(); this._calm(); };
   }
 
   // writable: false ukrywa pole do pisania, count ogranicza liczbę wiadomości (karta)
@@ -73,6 +73,7 @@ class Conversation extends HTMLElement {
     this._stop = null;
     document.removeEventListener("visibilitychange", this._seen);
     clearTimeout(this._reading);
+    clearTimeout(this._fading);
     this._closePerson();
   }
 
@@ -119,6 +120,7 @@ class Conversation extends HTMLElement {
       this._open.clear();
       this._text.value = this._client.drafts.get(id) || "";
       this._since = this.conv?.since ?? Infinity;
+      this._read = this._calmed = 0;
     }
     // Karta z kilkoma ostatnimi wiadomościami zawsze pokazuje najnowsze
     const fresh = !target && !this._options.count && this.conv?.unread > 0;
@@ -178,6 +180,8 @@ class Conversation extends HTMLElement {
     if (!this.isConnected || !conv?.unread || document.visibilityState !== "visible" || !cached) return;
     if (this._options.count || this._atBottom()) {
       conv.unread = 0;
+      conv.mention = false;
+      this._read = cached.list.at(-1)?.t || 0;
       this._client.call("read", { conv: this._id }).catch(() => {});
     } else {
       // Przeczytane jest to, do czego ktoś doszedł
@@ -185,11 +189,23 @@ class Conversation extends HTMLElement {
       const seen = cached.list.findLast((msg) => { const row = this._rows.get(msg.i); return row && row.getBoundingClientRect().bottom <= end; });
       if (!seen || seen.t <= conv.since) return;
       const me = this._client.state.user.id;
-      conv.since = seen.t;
+      conv.since = this._read = seen.t;
       conv.unread = cached.list.filter((msg) => msg.t > seen.t && W.isUnread(msg, me) && !W.isHidden(this._client.state, this._id, msg)).length;
       this._client.call("read", { conv: this._id, until: seen.t }).catch(() => {});
     }
+    this._calm();
     this._jump();
+  }
+
+  // Ramka nowej wiadomości łagodnie gaśnie chwilę po przeczytaniu. Przy schowanej karcie czeka
+  _calm() {
+    if (!(this._read > this._calmed) || document.visibilityState !== "visible") return;
+    clearTimeout(this._fading);
+    this._fading = setTimeout(() => {
+      if (document.visibilityState !== "visible") return;
+      this._calmed = this._read;
+      for (const msg of this._client.cache.get(this._id)?.list || []) if (msg.t <= this._calmed) this._rows.get(msg.i)?.classList.remove("new");
+    }, 2000);
   }
 
   _event(event) {
@@ -250,11 +266,12 @@ class Conversation extends HTMLElement {
   _row(node, msg, me) {
     const { state } = this._client;
     const details = state.prefs.details, open = this._open.has(msg.i), mine = W.isMine(msg, me);
-    const stamp = JSON.stringify([msg.x, msg.c, msg.st, msg.z, msg.p, details, open, W.locale(), W.day(msg.t), state.prefs.size, state.prefs.distance, state.prefs.signal, state.nodes[0]?.sf, msg.km, msg.t > this._since, W.isHidden(state, this._id, msg)]);
+    const stamp = JSON.stringify([msg.x, msg.c, msg.st, msg.z, msg.p, details, open, W.locale(), W.day(msg.t), state.prefs.size, state.prefs.distance, state.prefs.signal, state.nodes[0]?.sf, msg.km, msg.t > this._since, W.isHidden(state, this._id, msg), state.mentions, state.prefs.words, state.prefs.similar]);
     if (node.stamp === stamp) return;
     node.stamp = stamp;
     const alarm = this.conv.name === state.alarm.channel && !msg.o && Date.now() / 1000 - msg.t < state.alarm.hours * 3600;
-    node.className = `msg${W.isUnread(msg, me) ? "" : " mine"}${msg.t > this._since && W.isUnread(msg, me) ? " new" : ""}${alarm ? " alarm" : ""}${W.isHidden(state, this._id, msg) ? " dim" : ""}`;
+    const about = W.about(state, this._id, msg);
+    node.className = `msg${W.isUnread(msg, me) ? "" : " mine"}${msg.t > Math.max(this._since, this._calmed || 0) && W.isUnread(msg, me) ? " new" : ""}${about.length ? " about" : ""}${alarm ? " alarm" : ""}${W.isHidden(state, this._id, msg) ? " dim" : ""}`;
     const meta = el("div", { class: "meta" }, el("span", {}, msg.st ? `${t("sentAt")} ${W.sameDay(msg.st, msg.t) ? "" : `${W.day(msg.st)} `}${W.clock(msg.st)}, ${t("gotAt")} ${W.clock(msg.t)}` : W.clock(msg.t)));
     const turn = () => {
       if (!this._open.delete(msg.i)) this._open.add(msg.i);
@@ -292,7 +309,7 @@ class Conversation extends HTMLElement {
     if (msg.rn) more = [...more, `${t("ruleOf")}: ${msg.rn}`];
     // Usuwanie musi być dostępne także bez hopów i stanu
     if (state.user.admin && !meta.querySelector("[aria-expanded]")) meta.append(toggle(t("details")));
-    const parts = [el("div", { class: "bubble", style: `font-size:${state.prefs.size}px` }, this._author(node, msg, me), ...W.linkify(W.body(msg))), meta];
+    const parts = [el("div", { class: "bubble", style: `font-size:${state.prefs.size}px` }, this._author(node, msg, me), ...W.linkify(W.body(msg), about)), meta];
     if (open) parts.push(this._tip(node, more, map, state.user.admin && this._remove(msg), turn));
     if (this._person?.node === node) parts.push(this._person.box);
     node.replaceChildren(...parts);
@@ -306,13 +323,7 @@ class Conversation extends HTMLElement {
       if (Array.isArray(item) && typeof item[0] !== "string") return el("div", {}, el("div", {}, item), el("div", { class: "relay-info", role: "status" }));
       return Array.isArray(item) ? el("div", { class: "line" }, el("span", {}, item[0]), el("div", {}, item.slice(1)), el("div", { class: "relay-info", role: "status" })) : el("div", {}, item);
     };
-    const tip = el("div", { class: "more tip", onkeydown: (ev) => { if (ev.key === "Escape") close(); } },
-      el("button", { class: "x", type: "button", title: t("close"), "aria-label": t("close"), onclick: close }, "✕"), more.map(line), (map || remove) && el("div", { class: "foot" }, map, remove));
-    requestAnimationFrame(() => {
-      const button = node.querySelector(".fold");
-      if (button && tip.isConnected) tip.style.setProperty("--at", `${Math.max(12, Math.min(tip.offsetWidth - 26, button.offsetLeft + button.offsetWidth / 2 - tip.offsetLeft - 7))}px`);
-    });
-    return tip;
+    return W.tip(() => node.querySelector(".fold"), close, ...more.map(line), (map || remove) && el("div", { class: "foot" }, map, remove));
   }
 
   async _copy(button, msg) {

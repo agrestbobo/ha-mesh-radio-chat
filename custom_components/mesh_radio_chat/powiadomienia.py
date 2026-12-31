@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections import OrderedDict
 import logging
+import time
 from typing import TYPE_CHECKING, Any
 import uuid
 
@@ -24,12 +25,14 @@ if TYPE_CHECKING:
 _LOGGER = logging.getLogger(__name__)
 _ACTION = "MESH_RADIO_CHAT_"
 _KEEP = 200
+_WORD_PAUSE = 300
 _DAY = (7, 22)  # godziny, w których drobne sprawy przekaźnika mają dźwięk
 _TEXTS = {
     "pl": {
         "title": "Czat radiowy",
         "alarm": "Kanał alarmowy",
         "mention": "oznaczył(a) Cię",
+        "word": "pisze o",
         "reply": "Odpowiedz",
         "read": "Przeczytane",
         "failed": "Nie wysłano odpowiedzi",
@@ -79,6 +82,7 @@ _TEXTS = {
         "title": "Radio chat",
         "alarm": "Emergency channel",
         "mention": "mentioned you",
+        "word": "writes about",
         "reply": "Reply",
         "read": "Mark as read",
         "failed": "Reply not sent",
@@ -155,6 +159,7 @@ class Notifier:
         self._shown: set[tuple[str, str]] = set()
         self._timers: dict[str, CALLBACK_TYPE] = {}
         self._offline: set[str] = set()
+        self._words: dict[tuple[str, str], float] = {}  # kiedy ostatnio o własnym słowie
         self.replying = False  # o nieudanej odpowiedzi z telefonu mówi osobne powiadomienie
         self._unsub = hass.bus.async_listen("mobile_app_notification_action", self._on_action)
 
@@ -194,9 +199,21 @@ class Notifier:
                 continue
             if logic.is_hidden(prefs := self._chat.prefs(user), conv, msg):
                 continue
-            reason = logic.notify_reason(prefs, conv, msg, self._chat.names, self._chat.settings["alarm"])
+            names, relays, alarm = self._chat.names, self._chat.own_relays, self._chat.settings["alarm"]
+            reason = logic.notify_reason(prefs, conv, msg, names, alarm, relays)
+            if reason == "word" and not self._due(user_id, conv):
+                # Rozmowa o przekaźniku to zwykle kilka wiadomości pod rząd. Zostaje przełącznik kanału
+                reason = "channel" if logic.wants(prefs, conv, alarm) else None
             if reason:
                 await self._send(user_id, phone, conv, name, msg, reason)
+
+    def _due(self, user_id: str, conv: str) -> bool:
+        """O nazwie przekaźnika i własnym słowie najwyżej raz na kilka minut z jednego kanału."""
+        now = time.monotonic()
+        if now - self._words.get((user_id, conv), -_WORD_PAUSE) < _WORD_PAUSE:
+            return False
+        self._words[user_id, conv] = now
+        return True
 
     async def _send(self, user_id: str, phone: str, conv: str, name: str, msg: dict[str, Any], reason: str) -> None:
         token = uuid.uuid4().hex[:10]
@@ -212,6 +229,9 @@ class Notifier:
             text = text[len(msg["g"]) + 1 :]
         head = {"alarm": f"{self._text('alarm')}: ", "mention": ""}.get(reason, "")
         who = f"{author} {self._text('mention')}" if reason == "mention" else author
+        if reason == "word" and (user := await self._hass.auth.async_get_user(user_id)):
+            found = logic.mentioned(self._chat.prefs(user), conv, msg, (), self._chat.own_relays)
+            who = f"{author} {self._text('word')} „{found[1]}”" if found else author
         address = f"/{PANEL_URL}#{conv.replace('#', '%23').replace(' ', '%20')}"
         data: dict[str, Any] = {
             "tag": f"mesh_radio_chat_{conv}",

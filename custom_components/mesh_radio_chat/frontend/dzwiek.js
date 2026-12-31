@@ -24,8 +24,7 @@ export const wanted = (state, conv, msg) => {
   if (!conv.private && conv.name === state.alarm.channel && !msg.o) return "alarm";
   if (chosen(state, conv)) return "plain";
   if (conv.private || msg.o) return "";
-  const text = msg.m.toLowerCase();
-  if (mention && state.nodes.some(({ name }) => name && text.includes(name.toLowerCase()))) return "plain";
+  if (mention && W.about(state, conv.id, msg).length) return "plain";
   return people.some((name) => name.toLowerCase() === msg.s.trim().toLowerCase()) ? "plain" : "";
 };
 

@@ -39,7 +39,7 @@ To wygoda, a nie zabezpieczenie przed domownikami: konto w Home Assistancie ma t
 ## Kilka węzłów w jednym czacie {admin}
 
 1. Dodaj kolejny węzeł w integracji MeshCore. To łączy go z Home Assistantem, ale czat jeszcze go nie używa.
-2. Otwórz **Ustawienia → Urządzenia oraz usługi → Mesh Radio Chat + Bot → menu z trzema kropkami → Zmień konfigurację** i zaznacz węzły, z których czat ma korzystać. Skrót do obu miejsc jest w [Węzły → Stan i nazwa → Dodaj węzeł](#node).
+2. Otwórz **Ustawienia → Urządzenia oraz usługi → Mesh Radio Chat + Bot → menu z trzema kropkami → Zmień konfigurację** i zaznacz węzły, z których czat ma korzystać. Skrót do obu miejsc jest w [Węzły → Stan i zegar → Dodaj węzeł](#node).
 
 Rozmowy z obu węzłów są na jednej liście, a wiadomość usłyszana przez oba pokazuje się raz. Przy pisaniu wybierasz, z którego węzła wysłać. Każdy nadaje niezależnie, więc gdy jeden straci zasilanie, drugi działa dalej. Historia, ustawienia i reguły bota zostają.
 
@@ -83,9 +83,22 @@ Zeruje liczniki nowych we wszystkich rozmowach. Wiadomości zostają.
 :: Kto zobaczy: tylko Ty
 :: Cofnięcie: nie da się
 
-### Nowa rozmowa lub osoba {admin}
+### + czyli Nowa rozmowa lub osoba {admin}
 
-Pokazuje osoby, które usłyszał węzeł. Dodaną klikasz, żeby napisać. Niedodaną najpierw dodasz do węzła. Kogoś nie ma na liście? Pojawi się, gdy wyśle swoje ogłoszenie (advert).
+Okrągły przycisk **+** nad listą otwiera okienko z dwiema częściami:
+
+- **Napisz do:** osoby dodane do węzła, z którymi nie ma jeszcze rozmowy. Kliknięcie otwiera rozmowę.
+- **Nowe osoby:** usłyszane, ale niedodane, ostatnio słyszane na górze. **Dodaj** zapisuje osobę w węźle.
+
+Ktoś, z kim rozmowa już jest, pojawi się po wpisaniu nazwy, z przyciskiem **Otwórz rozmowę**. Kogoś nie ma? Pojawi się sam, gdy wyśle swoje ogłoszenie (advert).
+
+### Szerokość listy rozmów
+
+Na szerokim ekranie przeciągnij kreskę między listą a rozmową. Dwuklik przywraca początkową szerokość. Każde urządzenie pamięta swoją.
+
+### Znaczek @
+
+Wśród nieprzeczytanych jest wiadomość z nazwą Waszego węzła, przekaźnika albo z Twoim słowem („ktoś o Tobie pisze”). W rozmowie ma ona ramkę, a znalezione słowo jest podświetlone. Słowa dodasz w **Mój czat → Powiadomienia na telefon**.
 
 ## Pisanie
 
@@ -135,7 +148,7 @@ Nadaje tę samą wiadomość jeszcze raz. Pojawia się, gdy nikt jej nie powtór
 
 ### Nowe, Najnowsze i Wcześniejsze wiadomości
 
-Gdy nieprzeczytane nie mieszczą się na ekranie, rozmowa otwiera się przy pierwszej z nich. Nad nią jest jedna wcześniejsza i napis „Nowe” z kreską. Przeczytane są tylko wiadomości, do których doszedłeś, więc po powrocie zaczniesz od tego samego miejsca. **Najnowsze** prowadzi na sam dół i oznacza wszystko jako przeczytane.
+Gdy nieprzeczytane nie mieszczą się na ekranie, rozmowa otwiera się przy pierwszej z nich. Nad nią jest jedna wcześniejsza i napis „Nowe” z kreską. Przeczytane są tylko wiadomości, do których doszedłeś, więc po powrocie zaczniesz od tego samego miejsca. **Najnowsze** prowadzi na sam dół i oznacza wszystko jako przeczytane. Ramka nowej wiadomości gaśnie chwilę po przeczytaniu, a kreska „Nowe” zostaje do wyjścia z rozmowy.
 
 **Wcześniejsze wiadomości** dokłada na górę następną porcję starszych.
 
@@ -193,7 +206,7 @@ Kasuje osobę z listy w węźle. Nie napiszesz do niej prywatnie, dopóki jej zn
 # Mój czat {#mine}
 > wygląd i powiadomienia, tylko u Ciebie
 
-Przycisk w ramce, w prawym górnym rogu rozmowy. To ustawienia całego czatu, tylko na Twoim koncie, na wszystkich Twoich urządzeniach. Wyjątkiem jest dział „Ta rozmowa” i jedno powiadomienie: dotyczą otwartego kanału, podanego z nazwy.
+Przycisk w ramce, w prawym górnym rogu rozmowy. To ustawienia całego czatu, tylko na Twoim koncie, na wszystkich Twoich urządzeniach. Wyjątkiem jest dźwięk, który ustawia się osobno na każdym urządzeniu.
 
 ## Wygląd
 
@@ -248,31 +261,65 @@ Wszystkie rozmowy w grupach. Przeciągasz je za ⠿, a na telefonie używasz str
 Krótki dźwięk nowej wiadomości, gdy czat jest otwarty. Na początku wyłączony. Ustawienia zostają na tym urządzeniu, więc tablet może milczeć, a komputer grać.
 
 - **Kiedy ma grać:** zaznacz całą grupę albo rozwiń ją strzałką **Pokaż rozmowy** i wybierz pojedyncze kanały i osoby.
-- **Gdy ktoś mnie oznaczy** i **Gdy pisze wybrana osoba** działają na każdym kanale, także niezaznaczonym.
+- **Gdy ktoś o mnie napisze** i **Gdy pisze wybrana osoba** działają na każdym kanale, także niezaznaczonym.
 - Wyciszone rozmowy i Twoje wiadomości są zawsze bez dźwięku. Kanał alarmowy ma osobny dźwięk i gra zawsze, chyba że go wyciszysz.
 - **Zwykły** i **Alarmowy** odtwarzają oba dźwięki na próbę.
 
 Po odświeżeniu strony przeglądarka pozwala na dźwięk dopiero po pierwszym kliknięciu.
 
+## Rozmowy
+
+Tabela wszystkich rozmów, także ukrytych. Otwarta teraz jest wyróżniona. Do innej grupy przeniesiesz rozmowę w dziale **Grupy i kolejność**.
+
+### Zwykła, Wyciszona, Ukryta
+
+- **Zwykła:** liczy się do nowych.
+- **Wyciszona:** jest na końcu listy i nie liczy się do nowych.
+- **Ukryta:** znika z listy. Przywrócisz ją tutaj, klikając „Zwykła”. Ukryty kanał alarmowy pokaże się mimo to, gdy przyjdzie na nim wiadomość.
+
+### Przełącznik powiadomień przy rozmowie
+
+Widać go, gdy administrator przypisał Ci telefon. O powiadomieniach z rozmowy decyduje tylko on, także przy ukrytej i wyciszonej. Na początku są włączone rozmowy prywatne, kanały z tajnym kluczem i kanał alarmowy, a publiczne wyłączone.
+
+### Usuń rozmowę {admin}
+
+Widać pod tabelą, gdy otwarta jest rozmowa prywatna. Kasuje całą jej historię z Home Assistanta. Kontakt w węźle zostaje, a nowa wiadomość od tej osoby zacznie rozmowę od początku.
+
+:: Kto zobaczy: znika dla wszystkich kont
+:: Cofnięcie: nie da się
+
 ## Powiadomienia na telefon
 
-Widać je, gdy administrator przypisał Ci telefon. Tu wybierasz, o czym ma powiadamiać. Z powiadomienia możesz od razu odpisać albo oznaczyć wiadomość jako przeczytaną.
+Telefon przypisuje administrator. Tu wybierasz, o czym ma powiadamiać. Z powiadomienia możesz od razu odpisać albo oznaczyć wiadomość jako przeczytaną.
 
-### Powiadom: wiadomości prywatne {admin}
+### Wiadomości prywatne {admin}
 
-O każdej wiadomości prywatnej do węzła.
+Włącza albo wyłącza wszystkie rozmowy prywatne naraz i decyduje o nowych osobach. Gdy są ustawione różnie, przełącznik stoi w połowie. Napis pod nim, np. „włączone 1 z 2”, otwiera listę osób z ich przełącznikami.
 
-### Powiadom, gdy ktoś napisze nazwę węzła
+### Kanał alarmowy
 
-Gdy w treści na kanale, który widzisz, padnie nazwa Waszego węzła.
+O każdej wiadomości z kanału wybranego przez administratora jako alarmowy. To ten sam przełącznik co w dziale „Rozmowy”.
 
-### Powiadom: kanał alarmowy
+### Gdy ktoś o mnie napisze
 
-O każdej wiadomości z kanału wybranego przez administratora jako alarmowy.
+Powiadamia, gdy ktoś na kanale, który widzisz, napisze jedną z nazw. Działa też na wyciszonym kanale i na takim z wyłączonym przełącznikiem.
 
-### Powiadom: nazwa kanału
+- **Z węzłów i przekaźników, same:** nazwy Waszych węzłów i przekaźników dodanych w integracji MeshCore. Muszą być osobnym słowem.
+- **Także te słowa:** najwyżej 10 własnych, od 3 znaków, np. znak wywoławczy albo miejscowość. Wystarczy część nazwy: „sq3i” znajdzie też „SQ3I-ANA” i „sq3itest”. Wielkość liter i polskie znaki nie mają znaczenia.
 
-Osobno dla otwartego kanału. Kanały prywatne powiadamiają od razu, publiczne dopiero po włączeniu.
+O nazwie przekaźnika i własnym słowie powiadomienie przychodzi najwyżej raz na 5 minut z jednego kanału. Bez telefonu słowa też działają: wiadomość dostaje ramkę, a kanał znaczek @.
+
+### Uwzględniaj podobne znaki
+
+W nazwach z cyfrą wiele osób myli podobne znaki. Przycisk **?** pokazuje spis podobnych znaków:
+
+- 1 i I: „SQ31” to też „SQ3I”.
+- małe l i I: „SQ3l” to też „SQ3I”, gdy reszta jest wielkimi literami.
+- 0, O i Ø: „SP3O”, „SP30” i „SP3Ø” to to samo.
+- odstęp, myślnik, podkreślnik, kropka i ukośnik w środku: „SQ 3I”, „SQ-3-I”.
+- litery cyrylicy, które wyglądają jak łacińskie.
+
+Nie zamieniamy SQ3L ani par 5 i S, 8 i B, 2 i Z, U i V, bo to może być znak innej osoby.
 
 ### Powiadom o braku węzła i gdy wiadomość nie wyszła {admin}
 
@@ -282,28 +329,9 @@ O tym, że węzeł przestał działać, i o Twoich wiadomościach, których nie 
 
 Jedno powiadomienie na wersję. Wersje sprawdza integracja MeshCore. Czat niczego nie wgrywa.
 
-## Ta rozmowa
+## Ukryte osoby
 
-### Zwykły, wyciszony, ukryty
-
-- **Zwykły:** liczy się do nowych.
-- **Wyciszony:** jest na końcu listy i nie liczy się do nowych.
-- **Ukryty:** znika z listy. Wróci przez „Ukryte rozmowy → Pokaż”. Ukryty kanał alarmowy pokaże się mimo to, gdy przyjdzie na nim wiadomość.
-
-### W grupie
-
-Przenosi otwartą rozmowę do „Moje” i z powrotem, a kanał publiczny także do „Testowe”, na start zwiniętej. Kanał publiczny w „Moje” dalej ma megafon i pomarańczowe ostrzeżenie. Do „Prywatne” przenieść się go nie da, żeby nikt nie wziął go za prywatny.
-
-### Usuń rozmowę {admin}
-
-Widać przy otwartej rozmowie prywatnej. Kasuje całą jej historię z Home Assistanta. Kontakt w węźle zostaje, a nowa wiadomość od tej osoby zacznie rozmowę od początku.
-
-:: Kto zobaczy: znika dla wszystkich kont
-:: Cofnięcie: nie da się
-
-## Ukryte rozmowy i Ukryte osoby
-
-Dział pojawia się, gdy coś schowasz. **Pokaż** przywraca.
+Dział pojawia się, gdy kogoś ukryjesz. **Pokaż** przywraca jego wiadomości.
 
 # Bot {#bot} {admin}
 > reguły, tryby, bezpieczeństwo
@@ -387,7 +415,7 @@ Co bot zrobił, a czego nie i dlaczego. Filtrujesz według reguły i wyniku, a �
 # Węzły {#node} {admin}
 > stan, kontakty, trasa, moc, kopia
 
-## Stan i nazwa
+## Stan i zegar
 
 ### Dodaj węzeł
 
@@ -396,12 +424,6 @@ Pokazuje dwa kroki z przyciskami: **1. Otwórz MeshCore**, gdzie dodajesz węze�
 ### Jest nowe firmware, Pomiń tę wersję
 
 Ramka i pomarańczowa kropka przy zakładce, gdy węzeł albo przekaźnik ma starsze firmware niż najnowsze. „Co nowego” otwiera opis wydania. **Pomiń tę wersję** chowa ramkę do następnej, tak samo jak w Home Assistancie. Czat niczego nie wgrywa.
-
-### Nazwa
-
-Zmienia nazwę, pod którą widzą Cię inni. Encje w Home Assistancie zachowają starą.
-
-:: Kto zobaczy: cała sieć, po następnym ogłoszeniu
 
 ### Ustaw zegar
 
@@ -516,7 +538,13 @@ Zatrzymuje próbę. Wynik do tej chwili zostaje.
 
 Suwak „Moc nadawania” ustawia moc w węźle. Pod suwakiem czat liczy moc promieniowaną z anteną i mówi, czy mieści się w limicie. Do rachunku wpisz niżej urządzenie, zysk anteny i kabel. Gdy moc jest za duża, czat podaje, jaką ustawić.
 
-## Pozycja
+## Nazwa i pozycja
+
+### Nazwa
+
+Zmienia nazwę, pod którą widzą Cię inni. Encje w Home Assistancie zachowają starą.
+
+:: Kto zobaczy: cała sieć, po następnym ogłoszeniu
 
 ### Zapisz pozycję, Wstaw z Home Assistanta
 
@@ -562,7 +590,7 @@ Wyłącza przypomnienie i czerwoną kropkę przy nazwie zakładki.
 
 Zapisuje datę kopii, którą zrobiłeś w aplikacji MeshCore. Sam czat kopii nie robi. Od tej daty pilnuje, czy coś się zmieniło, np. doszedł kanał.
 
-## Powiadomienie o braku węzła
+## Pilnowanie węzła i powiadomienia
 
 Ile minut czekać, zanim telefon dostanie wiadomość, że węzeł nie działa.
 

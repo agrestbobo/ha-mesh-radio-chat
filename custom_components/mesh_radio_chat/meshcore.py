@@ -248,6 +248,7 @@ class MeshCore:
                     "key": key[:12],
                     "name": str(item.get("adv_name") or key[:12]),
                     "added": bool(item.get("added_to_node")),
+                    "heard": item.get("lastmod") or item.get("last_advert") or None,
                 }
                 for key, item in self.contacts.items()
                 if item.get("type") == _PERSON

@@ -10,6 +10,8 @@ from collections.abc import Callable
 import re
 from typing import Any
 
+from .wzmianka import about, clean_words
+
 TEXT_MAX = 160  # bajtów razem z nazwą węzła, którą MeshCore dokleja na kanałach
 SMALL_CHANNELS = ("#test", "#bot")
 SIGNATURE_MAX = 30
@@ -79,6 +81,8 @@ DEFAULT_PREFS: dict[str, Any] = {
     "sort": {},
     "closed": ["test"],
     "via": {},
+    "words": [],
+    "similar": True,
     "notify": {
         "direct": True,
         "mention": True,
@@ -260,26 +264,43 @@ def unread(messages: list[dict[str, Any]], user_id: str, since: float) -> int:
     return sum(1 for msg in messages if msg["t"] > since and (not msg.get("o") or msg.get("u") not in (None, user_id)))
 
 
-def _named(node: str, text: str) -> bool:
-    """Czy w treści jest nazwa węzła jako osobne słowo, także bez @[ ]."""
-    return len(node) > 2 and re.search(rf"(?<!\w){re.escape(node)}(?!\w)", text, re.IGNORECASE) is not None
+def mentioned(
+    prefs: dict[str, Any], conv: str, msg: dict[str, Any], nodes: tuple[str, ...], relays: tuple[str, ...] = ()
+) -> tuple[str, str] | None:
+    """Czy cudza wiadomość na kanale dotyczy tego konta: rodzaj i nazwa, która zadziałała."""
+    if msg.get("o") or channel_name(conv) is None:
+        return None
+    return about(msg["m"], nodes, relays, prefs["words"], prefs["similar"])
+
+
+def wants(prefs: dict[str, Any], conv: str, alarm: str) -> bool:
+    """Przełącznik powiadomień jednej rozmowy."""
+    choice, name = prefs["notify"], channel_name(conv)
+    if name == alarm and name:
+        return choice["alarm"]
+    # Kanał prywatny powiadamia od razu, publiczny dopiero po włączeniu. Nowa osoba tak jak wszystkie prywatne
+    return choice["convs"].get(conv, choice["direct"] if name is None else not is_public(name))
 
 
 def notify_reason(
-    prefs: dict[str, Any], conv: str, msg: dict[str, Any], nodes: tuple[str, ...], alarm: str
+    prefs: dict[str, Any],
+    conv: str,
+    msg: dict[str, Any],
+    nodes: tuple[str, ...],
+    alarm: str,
+    relays: tuple[str, ...] = (),
 ) -> str | None:
     """Dlaczego powiadomić o wiadomości. None = nie powiadamiać."""
-    choice, name = prefs["notify"], channel_name(conv)
+    name, on = channel_name(conv), wants(prefs, conv, alarm)
     if name is None:
-        return "direct" if choice["direct"] and not msg.get("o") else None
+        return "direct" if on and not msg.get("o") else None
     if msg.get("o") and not msg.get("u"):
         return None  # nadane z automatyzacji
-    if name == alarm and choice["alarm"]:
+    if on and name == alarm:
         return "alarm"
-    if choice["mention"] and not msg.get("o") and any(_named(node, msg["m"]) for node in nodes):
-        return "mention"
-    # Kanał prywatny powiadamia od razu, publiczny dopiero po włączeniu
-    return "channel" if choice["convs"].get(conv, not is_public(name)) else None
+    if prefs["notify"]["mention"] and (found := mentioned(prefs, conv, msg, nodes, relays)):
+        return found[0]
+    return "channel" if on else None
 
 
 def trim(conv: str, messages: list[dict[str, Any]], settings: dict[str, Any], now: float) -> list[dict[str, Any]]:
@@ -471,7 +492,7 @@ def clean_prefs(old: dict[str, Any], change: dict[str, Any]) -> dict[str, Any]:
     new = dict(old)
     if isinstance(change.get("size"), int | float):
         new["size"] = max(12, min(28, int(change["size"])))
-    for key in ("details", "collapse", "distance", "map_tiles", "signal", "enter"):
+    for key in ("details", "collapse", "distance", "map_tiles", "signal", "enter", "similar"):
         if isinstance(change.get(key), bool):
             new[key] = change[key]
     if change.get("filter") in FILTERS:
@@ -482,6 +503,8 @@ def clean_prefs(old: dict[str, Any], change: dict[str, Any]) -> dict[str, Any]:
         new["modes"] = {str(conv)[:90]: mode for conv, mode in list(change["modes"].items())[:300] if mode in MODES}
     if "hide" in change:
         new["hide"] = [name.strip() for name in _names(change["hide"], 200) if name.strip()]
+    if "words" in change:
+        new["words"] = clean_words(change["words"])
     if "order" in change:
         new["order"] = _names(change["order"], 300)
     if "mine" in change:

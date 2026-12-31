@@ -199,6 +199,22 @@ async def test_phone(hass, chat, radio, hass_read_only_user, hass_admin_user):
 
     assert await receive("#okolica", "@[WEZEL] hej") == {"mobile_app_admin"}
     assert await receive("#okolica", "zwykła") == set()
+    # Własne słowo: tylko dla tego konta, najwyżej raz na 5 minut z kanału. Nazwa węzła bez limitu
+    await service.async_set_prefs(hass_admin_user, {"words": ["sq3i"]})
+    assert await receive("#okolica", "Czy SQ31-ANA działa?") == {"mobile_app_admin"}
+    assert phone[0][1]["message"].startswith("Kolega pisze o „sq3i”: ") or "writes about" in phone[0][1]["message"]
+    state = service.async_state(hass_admin_user)
+    assert next(row for row in state["convs"] if row["id"] == "mc:c:#okolica")["mention"]
+    assert await receive("#okolica", "sq3i znowu") == set()
+    assert await receive("#okolica", "@[WEZEL] i jeszcze") == {"mobile_app_admin"}
+    # Przełącznik jednej osoby
+    private = {"message_type": "direct", "pubkey_prefix": "abcdefabcdef"}
+    choice = service.prefs(hass_admin_user)["notify"]
+    await service.async_set_prefs(
+        hass_admin_user, {"notify": {**choice, "convs": {"mc:d:abcdefabcdef": False}}}
+    )
+    assert await receive("", "cicho", **private) == set()
+    await service.async_set_prefs(hass_admin_user, {"notify": choice})
     assert await receive("", "tajne", message_type="direct", pubkey_prefix="abcdefabcdef") == {"mobile_app_admin"}
     secret = phone[0][1]["data"]["actions"][0]["action"]
     assert await receive("Rodzina", "obiad") == {"mobile_app_admin", "mobile_app_ala"}

@@ -39,7 +39,7 @@ This is convenience, not protection from people at home: a Home Assistant accoun
 ## Several nodes in one chat {admin}
 
 1. Add the next node to the MeshCore integration. This connects it to Home Assistant, but the chat does not use it yet.
-2. Open **Settings → Devices & services → Mesh Radio Chat + Bot → three-dot menu → Reconfigure** and select the nodes the chat should use. Shortcuts to both places are in [Nodes → State and name → Add a node](#node).
+2. Open **Settings → Devices & services → Mesh Radio Chat + Bot → three-dot menu → Reconfigure** and select the nodes the chat should use. Shortcuts to both places are in [Nodes → State and clock → Add a node](#node).
 
 Conversations from both nodes are on one list, and a message heard by both is shown once. When writing you choose which node sends. Each one sends on its own, so when one loses power, the other keeps working. History, settings and bot rules stay.
 
@@ -83,9 +83,22 @@ Clears the unread counts in all conversations. The messages stay.
 :: Who sees it: only you
 :: Undo: not possible
 
-### New conversation or person {admin}
+### + or New conversation or person {admin}
 
-Shows people heard by the node. Click an added one to write. Add the others to the node first. Someone missing? They appear once they send an advert.
+The round **+** button above the list opens a window with two parts:
+
+- **Write to:** people added to the node you have no conversation with yet. A click opens the conversation.
+- **New people:** heard but not added, the most recently heard on top. **Add** saves the person on the node.
+
+Someone you already talk to shows up once you type the name, with **Open conversation**. Someone missing? They appear once they send an advert.
+
+### Conversation list width
+
+On a wide screen, drag the line between the list and the conversation. A double click restores the default width. Each device remembers its own.
+
+### The @ badge
+
+Among the unread messages is one with the name of your node, your repeater or your own word (“someone writes about you”). In the conversation it has a frame, and the word is highlighted. Add words in **My chat → Phone notifications**.
 
 ## Writing
 
@@ -135,7 +148,7 @@ Transmits the same message once more. Appears when nobody repeated it or the oth
 
 ### New, Latest and Earlier messages
 
-When unread messages do not fit on the screen, the conversation opens at the first of them. Above it are one earlier message and the word “New” with a line. Only messages you reached count as read, so next time you start from the same place. **Latest** goes to the very bottom and marks everything as read.
+When unread messages do not fit on the screen, the conversation opens at the first of them. Above it are one earlier message and the word “New” with a line. Only messages you reached count as read, so next time you start from the same place. **Latest** goes to the very bottom and marks everything as read. The frame of a new message fades shortly after it is read, and the “New” line stays until you leave the conversation.
 
 **Earlier messages** adds the next batch of older ones at the top.
 
@@ -193,7 +206,7 @@ Deletes the person from the node’s list. You cannot write to them privately un
 # My chat {#mine}
 > look and notifications, only for you
 
-The framed button in the top right corner of a conversation. These are settings of the whole chat, only for your account, on all your devices. The exceptions are the “This conversation” section and one notification: they are about the open channel, shown by name.
+The framed button in the top right corner of a conversation. These are settings of the whole chat, only for your account, on all your devices. The exception is sound, which is set separately on each device.
 
 ## Look
 
@@ -248,31 +261,65 @@ All conversations in their groups. Drag them by ⠿, or on a phone use the arrow
 A short sound for a new message while the chat is open. Off at first. The settings stay on this device, so a tablet can be silent while a computer plays.
 
 - **When to play:** select a whole group, or unfold it with the **Show conversations** arrow and choose single channels and people.
-- **When someone mentions me** and **When a chosen person writes** work on every channel, also one not selected.
+- **When someone writes about me** and **When a chosen person writes** work on every channel, also one not selected.
 - Muted conversations and your own messages are always silent. The emergency channel has its own sound and always plays unless you mute it.
 - **Normal** and **Emergency** play both sounds as a trial.
 
 After a page reload the browser allows sound only after the first click.
 
+## Conversations
+
+A table of all conversations, hidden ones too. The one open now is highlighted. Move a conversation to another group under **Groups and order**.
+
+### Normal, Muted, Hidden
+
+- **Normal:** counts as new.
+- **Muted:** at the end of the list, not counted.
+- **Hidden:** disappears from the list. Bring it back here by clicking “Normal”. A hidden alarm channel still appears when a message arrives.
+
+### Notification switch in a row
+
+Visible once an administrator assigned you a phone. It alone decides about notifications from that conversation, also a hidden or muted one. At first, direct messages, channels with a secret key and the emergency channel are on, public channels off.
+
+### Delete the conversation {admin}
+
+Below the table when a private conversation is open. Deletes its whole history from Home Assistant. The contact stays on the node, and a new message from that person starts the conversation afresh.
+
+:: Who sees it: it disappears for all accounts
+:: Undo: not possible
+
 ## Phone notifications
 
-Visible once an administrator assigned you a phone. Here you choose what to be notified about. You can reply or mark as read straight from the notification.
+An administrator assigns the phone. Here you choose what to be notified about. You can reply or mark as read straight from the notification.
 
-### Notify: private messages {admin}
+### Direct messages {admin}
 
-About every private message to the node.
+Turns all private conversations on or off at once, and decides about new people. When they differ, the switch stands in the middle. The text below, e.g. “on: 1 of 2”, opens a list of people with their switches.
 
-### Notify when someone writes the node name
+### Emergency channel
 
-When your node’s name appears on a channel you can see.
+About every message on the channel chosen as the emergency channel. The same switch as under “Conversations”.
 
-### Notify: alarm channel
+### When someone writes about me
 
-About every message on the channel chosen as the alarm channel.
+Notifies when someone writes one of the names on a channel you can see. It also works on a muted channel and on one with its switch off.
 
-### Notify: channel name
+- **From nodes and repeaters, automatic:** names of your nodes and of the repeaters added in the MeshCore integration. They must be separate words.
+- **These words too:** up to 10 of your own, from 3 characters, e.g. a call sign or your town. A part of the name is enough: “sq3i” also finds “SQ3I-ANA” and “sq3itest”. Letter case and accents do not matter.
 
-Separately for the open channel. Private channels notify from the start, public ones only after you turn it on.
+About a repeater name or your own word, a notification comes at most once in 5 minutes per channel. Without a phone the words work too: the message gets a frame and the channel the @ badge.
+
+### Include similar characters
+
+In names with a digit people often mix up similar characters. The **?** button shows the list of similar characters:
+
+- 1 and I: “SQ31” is also “SQ3I”.
+- small l and I: “SQ3l” is also “SQ3I” when the rest is in capitals.
+- 0, O and Ø: “SP3O”, “SP30” and “SP3Ø” are the same.
+- a space, hyphen, underscore, dot or slash inside: “SQ 3I”, “SQ-3-I”.
+- Cyrillic letters that look like Latin ones.
+
+SQ3L and the pairs 5 and S, 8 and B, 2 and Z, U and V are not replaced, because that can be someone else’s call sign.
 
 ### Notify about a missing node and failed messages {admin}
 
@@ -282,28 +329,9 @@ When the node stops working, and about your messages that could not be sent.
 
 One notification per version. The MeshCore integration checks the versions. The chat installs nothing.
 
-## This conversation
+## Hidden people
 
-### Normal, muted, hidden
-
-- **Normal:** counts as new.
-- **Muted:** at the end of the list, not counted.
-- **Hidden:** disappears from the list. Bring it back in “Hidden conversations → Show”. A hidden alarm channel still appears when a message arrives.
-
-### In group
-
-Moves the open conversation to “Mine” and back, and a public channel also to “Test”, folded at start. A public channel in “Mine” still has the megaphone and the orange warning. It cannot be moved to “Private”, so nobody takes it for a private one.
-
-### Delete the conversation {admin}
-
-Visible in an open private conversation. Deletes its whole history from Home Assistant. The contact stays on the node, and a new message from that person starts the conversation afresh.
-
-:: Who sees it: it disappears for all accounts
-:: Undo: not possible
-
-## Hidden conversations and Hidden people
-
-This section appears once you hide something. **Show** brings it back.
+This section appears once you hide someone. **Show** brings their messages back.
 
 # Bot {#bot} {admin}
 > rules, modes, safety
@@ -387,7 +415,7 @@ What the bot did or did not do, and why. Filter by rule and result, or click “
 # Nodes {#node} {admin}
 > state, contacts, route, power, backup
 
-## State and name
+## State and clock
 
 ### Add a node
 
@@ -396,12 +424,6 @@ Shows two steps with buttons: **1. Open MeshCore**, where you add the node to Ho
 ### New firmware, Skip this version
 
 A box and an orange dot (“New firmware is available”) next to the tab when a node or a repeater runs older firmware than the latest. “What is new” opens the release notes. **Skip this version** hides the box until the next one, just like in Home Assistant. The chat installs nothing.
-
-### Name
-
-Changes the name others see. Entities in Home Assistant keep the old one.
-
-:: Who sees it: the whole network, after the next advert
 
 ### Set clock
 
@@ -516,7 +538,13 @@ Ends the test. The result so far stays.
 
 The slider sets the transmit power on the node. Below, the chat works out the radiated power with your antenna and whether it is within the limit. For that, enter the device, antenna gain and cable below. When the power is too high, the chat says what to set.
 
-## Position
+## Name and position
+
+### Name
+
+Changes the name others see. Entities in Home Assistant keep the old one.
+
+:: Who sees it: the whole network, after the next advert
 
 ### Save position, Use the Home Assistant position
 
@@ -562,7 +590,7 @@ Turns off the reminder and the red dot next to the tab name.
 
 Saves the date of the backup you made in the MeshCore app. The chat does not make it. From then on it watches for changes, e.g. a new channel.
 
-## Missing node notification
+## Node monitoring and notifications
 
 How many minutes to wait before the phone is told the node is not working.
 

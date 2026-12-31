@@ -215,8 +215,9 @@ class Node extends Page {
       after: async () => { this._info = await this._call("node_info"); this._drawMine(); } });
     this._measures = new Pomiary({ client: this._client, node: tag, told: (text) => this._list.status("measures", text) });
     this._list = W.parts("node", [["state", t("ndState"), this._mine], ["contacts", t("contacts"), this._contactCard, this._auto], ["measures", t("msTitle"), this._measures.root], ["signal", t("signal"), this._signal],
-      ["route", t("drTitle"), this._traceBox], ["trial", t("trTitle"), this._trial], ["power", t("sPower"), this._powerCard], ["position", t("sPosition"), this._spot], ["advanced", t("ndAdvanced"), this._advanced], ["sets", t("stTitle"), this._sets.root], ["copy", t("kpTitle"), this._copy],
-      ...(settings ? [["missing", t("sMissing"), this._gone]] : [])]);
+      ["route", t("drTitle"), this._traceBox], ["trial", t("trTitle"), this._trial], ["power", t("sPower"), this._powerCard], ["position", t("ndNamePlace"), this._spot], ["advanced", t("ndAdvanced"), this._advanced], ["sets", t("stTitle"), this._sets.root], ["copy", t("kpTitle"), this._copy],
+      ...(settings ? [["missing", t("gdTitle"), this._gone]] : [])], undefined,
+    [[t("gView"), ["state", "measures", "signal", "contacts"]], [t("gSet"), ["position", "power", "missing", "advanced"]], [t("gTests"), ["route", "trial"]], [t("gCopies"), ["sets", "copy"]]]);
     this._list.status("trial", t("ndTrial"));
     this.shadowRoot.replaceChildren(el("style", {}, CSS), this._which, el("main", {}, this._list.root));
     this._trial.setup(this._client, this._client.state.nodes.length > 1 ? this._tag : undefined);
@@ -266,7 +267,6 @@ class Node extends Page {
     fill(mine, el("h2", { class: "row" }, el("span", {}, t("myNode")), more), steps, this._firmware(info.firmware, skip),
       el("div", { class: "facts" }, [[t("model"), info.model || "–"], [t("version"), `${info.version || "–"}${info.firmware && !info.firmware.fresh && info.firmware.own === info.firmware.new ? ` (${t("fwLatest")})` : ""}`], [t("key"), info.key], [t("radioSet"), `${num(freq, "MHz")}, ${num(bw, "kHz")}, SF${sf}, CR 4/${cr}`]].map(([name, value]) => el("span", {}, el("span", { class: "muted" }, name), el("b", {}, value)))),
       el("p", { class: "muted" }, t("radioHelp")), el("p", { class: "muted" }, t("oneClient")),
-      W.part([t("nodeName"), W.raw("name")], this._text(t("nodeName"), info.name, (value) => save(mine, "name", value), t("nodeNameHelp"))),
       W.part(t("sClock"), el("div", { class: "row" }, el("span", {}, `${t("clock")}: ${clock}`), el("button", { class: "b", type: "button", onclick: () => save(mine, "clock") }, t("setClock"))),
       el("div", { class: "pills" }, W.advertButton(this._client, (text) => { mine.querySelector(".fail").textContent = text; }, this._tag), this._ask(t("reboot"), () => send(mine, () => this._call("node", { action: "reboot" })), t("rebootSure"))),
       el("p", { class: "muted" }, t("advertHelp"))),
@@ -276,8 +276,8 @@ class Node extends Page {
     const box = powerBox({ client: this._client, id: this._tag, model: info.model, radio: info.radio, tx: info.tx, max: info.tx_max || 22, told: ({ over, known }) => list.status("power", `${this._info.tx} dBm${known ? `, ${t(over ? "ndOver" : "ndFits")}` : ""}`, over ? "bad" : known ? "ok" : "") });
     fill(power, el("h2", {}, t("sPower")), this._slide(t("tx"), info.tx, "dBm", 1, info.tx_max || 22, (value) => save(power, "tx", value), t("txHelp"), box.update, "tx"), box.box);
 
-    fill(spot, el("h2", {}, t("sPosition")), this._place(info.lat, info.lon, (value) => save(spot, "position", value)),
-      el("label", { class: "row" }, el("span", {}, t("share"), el("span", { class: "muted" }, el("br"), t("shareHelp"))), el("input", { type: "checkbox", class: "sw", checked: info.share, onchange: (ev) => save(spot, "share", ev.target.checked) })));
+    fill(spot, el("h2", {}, t("ndNamePlace")), W.part([t("nodeName"), W.raw("name")], this._text(t("nodeName"), info.name, (value) => save(spot, "name", value), t("nodeNameHelp"))),
+      W.part(t("sPosition"), this._place(info.lat, info.lon, (value) => save(spot, "position", value)), el("label", { class: "row" }, el("span", {}, t("share"), el("span", { class: "muted" }, el("br"), t("shareHelp"))), el("input", { type: "checkbox", class: "sw", checked: info.share, onchange: (ev) => save(spot, "share", ev.target.checked) }))));
     list.status("position", info.lat || info.lon ? t(info.share ? "ndShared" : "ndHidden") : t("ndNoPlace"));
 
     fill(auto, this._pick(t("auto"), info.auto, [["all", t("autoAll")], ["people", t("autoPeople")], ["none", t("autoNone")], ...(info.auto === "other" ? [["other", t("autoOther")]] : [])], (value) => value !== "other" && save(auto, "auto", value), t("autoHelp")));
@@ -289,8 +289,8 @@ class Node extends Page {
     this._list.status("advanced", info.trial ? `${t("raTrial").toLowerCase()} ${W.clock(info.trial.until)}` : radio ? `${W.decimal(info.radio[0])} MHz` : "", info.trial ? "warn" : "");
 
     if (!settings) return;
-    fill(gone, el("h2", {}, t("sMissing")), this._slide(t("offlineAfter"), settings.offline, "min", 1, 60, (value) => send(gone, () => this._client.call("settings", { settings: { offline: value } }))));
-    list.status("missing", `${t("ndAfter")} ${settings.offline} min`);
+    fill(gone, el("h2", {}, t("gdTitle")), W.part(t("sMissing"), this._slide(t("offlineAfter"), settings.offline, "min", 1, 60, (value) => send(gone, () => this._client.call("settings", { settings: { offline: value } })))));
+    list.status("missing", `${t("ndMissing")}: ${t("ndAfter")} ${settings.offline} min`);
   }
 
   async _loadSignal(hours) {
@@ -620,7 +620,8 @@ class Relays extends Page {
         this._draw();
       }, true));
     }
-    const list = W.parts("relay", items, [el("span", { class: "muted" }, el("b", {}, t("rlDots")), ` ${t("rlDotsHelp")}`)]);
+    const list = W.parts("relay", items, [el("span", { class: "muted" }, el("b", {}, t("rlDots")), ` ${t("rlDotsHelp")}`)],
+      [[t("gView"), ["state", "measures", "near"]], [t("gSet"), ["basic", "forward", "regions", "clock", "guard", "advanced"]], [t("gCopies"), ["sets", "copy"]]]);
     for (const state of states) list.status(...state);
     this._parts = list;
     for (const [id, , card] of items) if (!["sets", "measures"].includes(id)) W.boxed(card, { first: true });

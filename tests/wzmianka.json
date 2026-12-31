@@ -1,0 +1,12 @@
+{
+  "words": [
+    ["sq3i", "Czy SQ3I-ANA działa?", "SQ3I"], ["sq3i", "sq3itest", "sq3i"], ["sq31", "SQ3I-ANA", "SQ3I"], ["SQ3I", "cześć SQ31, słychać", "SQ31"],
+    ["SQ3I", "SQ3l dziś nie działa", "SQ3l"], ["SQ3I", "sq3l to ktoś inny", null], ["SQ3I", "SQ3L to ktoś inny", null], ["SQ3l", "tu SQ3I", "SQ3I"],
+    ["SQ3I", "SQ 3I nadaje", "SQ 3I"], ["SQ3I", "SQ-3-I nadaje", "SQ-3-I"], ["sq3i-ana", "mój sq3i ana", "sq3i ana"], ["SP3O", "SP30 i już", "SP30"], ["SP3Ø", "sp3o", "sp3o"],
+    ["SQ3I", "SQ3І cyrylicą", "SQ3І"], ["SP5A", "SPSA", null], ["SQ8B", "SQ88", null], ["SQ2Z", "SQ22", null], ["SQ3U", "SQ3V", null],
+    ["Smolniki", "w smolnikach pada", null], ["Smolnik", "w smolnikach pada", "smolnik"], ["Łódź", "z lodzi", "lodz"], ["Łódź", "pozdrowienia, LODZ!", "LODZ"], ["lodz", "Łódź słyszy", "Łódź"],
+    ["Milowka", "MlLOWKA", null], ["ab", "ab ab", null], ["a.c", "abc", null], ["a.c", "x A.C y", "A.C"], ["kod(1)", "kod(1", null], ["kod(1)", "KOD(1)!", "KOD(1)"], ["sq3i", "📻📻 sq3i ok", "sq3i"], ["sq3i", "żółć 📻 ąę SQ3I", "SQ3I"]
+  ],
+  "names": [["WEZEL", "@[WEZEL] hej", "WEZEL"], ["WEZEL", "wezelek", null], ["WEZEL", "wezel_2", null], ["Dom", "nie w domu", null], ["Dom", "dom, tak", "dom"], ["Wieża 1", "wieza 1 nie działa", "wieza 1"], ["Wieża 1", "wieza 12", null], ["Wieża 1", "wieża I", "wieża I"], ["SQ3I-POZ", "sq3i poz?", "sq3i poz"]],
+  "plain": [["sq3i", "SQ31", null], ["sq3i", "SQ 3I", null], ["sq3i", "SQ3I-ANA", "SQ3I"], ["SP3O", "SP30", null]]
+}
