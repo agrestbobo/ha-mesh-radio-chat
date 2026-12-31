@@ -235,7 +235,9 @@ class Node extends Page {
     if (!this._frame) return;
     if (view === "traffic" && !this._traffic) { this._traffic = document.createElement("mesh-radio-chat-traffic"); this._traffic.setup(this._client); }
     if (view === "traffic") this._traffic.choose(this._tag);
-    this._frame.replaceChildren(view === "traffic" ? this._traffic : this._list.root);
+    // Ponowne wstawienie tego samego zaczynałoby pytania od nowa
+    const part = view === "traffic" ? this._traffic : this._list.root;
+    if (this._frame.firstChild !== part) this._frame.replaceChildren(part);
   }
 
   _load() {
@@ -262,7 +264,7 @@ class Node extends Page {
     [[t("gView"), ["state", "measures", "signal", "contacts"]], [t("gSet"), ["channels", "position", "power", "missing", "advanced"]], [t("gTests"), ["route", "trial"]], [t("gCopies"), ["sets", "copy"]]]);
     this._list.status("trial", t("ndTrial"));
     this._list.status("channels", told);
-    this.shadowRoot.replaceChildren(el("style", {}, CSS), el("main", {}, this._which, this._frame));
+    if (!this._frame.isConnected) this.shadowRoot.replaceChildren(el("style", {}, CSS), el("main", {}, this._which, this._frame));
     this.show(this._shown || "mine");
     this._trial.dataset.titled = "";
     this._trial.setup(this._client, this._client.state.nodes.length > 1 ? this._tag : undefined);

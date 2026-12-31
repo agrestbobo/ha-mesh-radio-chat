@@ -172,7 +172,7 @@ async def test_receiving(hass, world, hass_admin_user):
     got = last(chat, hass_admin_user, "mc:c:Rodzina")
     assert (got["s"], got["m"], got["h"], got["d"], got["r"]) == ("Ktoś", "hej: tam", 1, 4.5, ["Wieża"])
     assert got["km"] == ["route", 35.7]
-    assert chat.ranges.listed()["best"][0]["km"] == 35.7
+    assert chat.ranges.listed(chat.station().tag)["best"][0]["km"] == 35.7
 
     message = {"text": "prywatnie", "pubkey_prefix": FRIEND[:12], "path_len": 255, "SNR": 2.0}
     handle_contact_message(Event(EventType.CONTACT_MSG_RECV, message), coordinator)

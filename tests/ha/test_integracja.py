@@ -431,7 +431,7 @@ async def test_distance(hass, chat, hass_ws_client, monkeypatch):
     main._add(conv, {"s": "Ktoś", "m": "krótkie skróty", "h": 2, "p": ["cc", "dd"], "r": ["x", "y"]}, station.tag)
     assert (await ask(admin, "records", clear=True))["result"] == {}
     main.ranges.recount(main._messages)
-    assert main.ranges.listed() == {}
+    assert main.ranges.listed(station.tag) == {}
     who = (await ask(admin, "relay_who", code="dd55"))["result"]["found"][0]
     assert (who["name"], who["km"]) == ("Las", 35.7)
 
