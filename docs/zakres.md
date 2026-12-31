@@ -14,7 +14,7 @@ Lista funkcji jest w [README](../README.md), a opis każdego przycisku w czacie,
 - Kolor SNR: zapas do najsłabszego możliwego odbioru przy danym SF. 10 dB i więcej zielony, od 5 żółty, od 2 pomarańczowy, mniej czerwony.
 - Czujka: liczy adverty i podane dalej wiadomości. Po przerwie w pracy Home Assistanta albo węzła cisza liczy się od nowa. Czas jest osobny dla każdego przekaźnika, a podpowiedź to najdłuższa przerwa z 30 dni i ćwierć zapasu. Czat nie zmienia go sam, bo przyzwyczaiłby się do psującego się przekaźnika.
 - Próba zasięgu: 3–10 wiadomości co 30–120 s, 20 ostatnich wyników.
-- Rekordy zasięgu: dzień, miesiąc, wszech czasów, po pięć miejsc, każdy nadawca raz. Wybór kanałów, powiadomienie i czyszczenie. Trasa z krótkim, jednobajtowym skrótem się nie liczy, bo mógłby wskazać zły przekaźnik.
+- Rekordy zasięgu: dzień, miesiąc, wszech czasów, po pięć miejsc, każdy nadawca raz, osobno dla każdego węzła. Wybór kanałów, powiadomienie i czyszczenie. Trasa z krótkim, jednobajtowym skrótem się nie liczy, bo mógłby wskazać zły przekaźnik.
 - Gdzie jest nadawca: położenie z jego advertu, a bez niego pierwszy przekaźnik z trasy tej wiadomości, z dopiskiem „przybliżone”. Gdy skrót pasuje do kilku przekaźników, czat nie zgaduje.
 - Sprawdź trasę: „Automatycznie” wysyła pakiet dokładnie tą drogą, którą widać na stronie. Samo pokazanie drogi niczego nie nadaje.
 - Klikalne linki, starsze wiadomości pogrupowane dniami, wyszukiwanie, usuwanie z historii.

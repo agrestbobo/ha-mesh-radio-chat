@@ -677,6 +677,10 @@ Widać przy kilku węzłach: ile z tego, co słyszy ten węzeł, słyszą też p
 
 Rysuje na mapie, jak pakiety wędrowały w wybranej godzinie, do doby wstecz. **Odtwarzaj** pokazuje je po kolei.
 
+### Rekordy zasięgu {#traffic.best}
+
+Pięć najdłuższych dróg wiadomości: dziś, w tym miesiącu i w ogóle. Każdy nadawca ma na liście jedno miejsce, ze swoim najlepszym wynikiem. Każdy węzeł ma własne rekordy, a przełączniki i wybór kanałów są wspólne. **Wyczyść rekordy** zaczyna liczenie tego węzła od nowa i nie da się tego cofnąć.
+
 # Przekaźniki {#relays} {admin}
 > zarządzanie, baza i mapa
 
@@ -809,10 +813,6 @@ Powiadomi Cię, gdy przekaźnik ucichnie na dłużej, niż ustawisz, i gdy znów
 ### Mapa sieci {#base.map}
 
 Pierwszy dział na liście. Przekaźniki znane z ostatniego tygodnia. Kolor mówi, jak dobrze słychać te, które docierają wprost. „Pokaż trasy z ostatniej godziny” rysuje, kto komu podawał. „Ukryj milczące” chowa niesłyszane od doby. **Na cały ekran** powiększa mapę. Na telefonie w tym widoku przesuwasz ją palcem w każdą stronę, a w dziale tylko w bok, żeby dało się przewijać stronę.
-
-### Rekordy zasięgu {#base.best}
-
-Pięć najdłuższych dróg wiadomości: dziś, w tym miesiącu i w ogóle. Każdy nadawca ma na liście jedno miejsce, ze swoim najlepszym wynikiem. **Wyczyść rekordy** zaczyna liczenie od nowa i nie da się tego cofnąć.
 
 ### Pamiętaj usłyszane przekaźniki
 

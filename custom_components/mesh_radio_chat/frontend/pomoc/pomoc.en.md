@@ -677,6 +677,10 @@ Visible with several nodes: how much of what this node hears the others hear too
 
 Replays on a map how packets travelled in the chosen hour, up to a day back.
 
+### Range records {#traffic.best}
+
+The five longest ways of a message: today, this month and ever. Each sender has one place on the list, with their best result. Each node has its own records; the switches and the choice of channels are shared. **Clear records** starts this node over and cannot be undone.
+
 # Repeaters {#relays} {admin}
 > managing, base and map
 
@@ -809,10 +813,6 @@ Tells you when a repeater goes silent for longer than you set, and when it is ba
 ### Network map {#base.map}
 
 The first section on the list. Repeaters known from the last week. The colour tells how well those heard directly come in. “Show routes from the last hour” draws who passed to whom. “Hide silent” hides those not heard for a day. **Full screen** enlarges the map. On a phone you can drag it in any direction there, and only sideways in the section, so that the page can still scroll.
-
-### Range records {#base.best}
-
-The five longest ways of a message: today, this month and ever. Each sender has one place on the list, with their best result. **Clear records** starts over and cannot be undone.
 
 ### Remember heard repeaters
 

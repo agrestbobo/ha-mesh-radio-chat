@@ -20,7 +20,12 @@ NOW = time.time()
 
 class RecordTest(unittest.TestCase):
     def setUp(self):
-        chat = types.SimpleNamespace(settings={"records": True, "records_skip": ["#test"]}, name_of=lambda conv: conv)
+        chat = types.SimpleNamespace(
+            settings={"records": True, "records_skip": ["#test"]},
+            name_of=lambda conv: conv,
+            stations={"dom": None, "las": None},
+            station=lambda: types.SimpleNamespace(tag="dom"),
+        )
         self.ranges = zasieg.Ranges(chat)
         self.ranges.measure = lambda msg: ("route", msg["km"])
         self.ranges.route = lambda row: "trasa"
@@ -28,8 +33,8 @@ class RecordTest(unittest.TestCase):
     def add(self, sender, km, conv="#wlkp", moment=NOW, **more):
         return self.ranges.add(conv, {"s": sender, "km": km, "t": moment, "p": ["aa11"], **more})
 
-    def shown(self, period="best"):
-        return [(row["s"], row["km"]) for row in self.ranges.listed().get(period, [])]
+    def shown(self, period="best", tag="dom"):
+        return [(row["s"], row["km"]) for row in self.ranges.listed(tag).get(period, [])]
 
     def test_five_places_one_per_sender(self):
         for number in range(7):
@@ -69,11 +74,33 @@ class RecordTest(unittest.TestCase):
         for _ in range(2):
             self.ranges.recount(history)
         self.assertEqual(self.shown(), [("Ala", 50.0), ("Ola", 20.0)])
-        self.assertNotIn("for", self.ranges.records["best"]["rows"][0])
-        self.assertFalse(self.ranges.load(self.ranges.records))
-        self.ranges.clear()
-        self.assertFalse(self.ranges.load(self.ranges.records))
+        self.assertNotIn("for", self.ranges.records["dom"]["best"]["rows"][0])
+        self.assertFalse(self.ranges.load(self.ranges.saved()))
+        self.assertEqual(len(self.shown()), 2)
+        self.ranges.clear("dom")
+        self.assertFalse(self.ranges.load(self.ranges.saved()))
+        self.assertEqual(self.shown(), [])
         self.assertTrue(self.ranges.load(None))
+
+    def test_each_node_has_its_own(self):
+        self.add("Ala", 50.0, w="dom")
+        self.assertIsNone(self.add("Ala", 90.0, w="las"))  # pierwszy wpis węzła to jeszcze nie pobity rekord
+        self.assertEqual((self.shown(), self.shown(tag="las")), ([("Ala", 50.0)], [("Ala", 90.0)]))
+        self.assertEqual(self.add("Ola", 60.0, w="dom")["w"], "dom")
+        self.ranges.clear("las")
+        self.assertIsNone(self.add("Ela", 95.0, w="las", moment=NOW - 60))
+        self.assertEqual((len(self.shown()), self.shown(tag="las")), (2, []))
+
+    def test_shared_records_are_split(self):
+        """Do 0.24 rekordy były wspólne. Każdy trafia do węzła, który go usłyszał."""
+        rows = [
+            {"s": s, "km": km, "t": NOW, "p": ["aa11"], "c": "#wlkp", **w}
+            for s, km, w in (("Ala", 90.0, {"w": "las"}), ("Ola", 50.0, {}))
+        ]
+        self.assertTrue(self.ranges.load({"best": {"for": "", "rows": rows}, "since": NOW - 10}))
+        self.assertEqual((self.shown(), self.shown(tag="las")), ([("Ola", 50.0)], [("Ala", 90.0)]))
+        self.assertIsNone(self.add("Ela", 99.0, w="las", moment=NOW - 20))  # sprzed czyszczenia
+        self.assertEqual(len(self.shown(tag="las")), 1)
 
 
 class WhereTest(unittest.TestCase):

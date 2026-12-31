@@ -23,7 +23,7 @@ class Ranges:
         """Przygotuj pamięć."""
         self._chat = chat
         self._names: dict[str, list[dict[str, Any]]] = {}
-        self.records: dict[str, Any] = {}
+        self.records: dict[str, dict[str, Any]] = {}  # osobno dla każdego węzła
 
     def learn(self) -> None:
         """Osoby po nazwie, bo na kanale nie ma klucza."""
@@ -105,9 +105,10 @@ class Ranges:
         return {"day": day, "month": day[:7], "best": ""}
 
     def add(self, conv: str, msg: dict[str, Any]) -> dict[str, Any] | None:
-        """Sprawdź, czy to rekord. Zwraca wpis, gdy pobity został rekord wszech czasów."""
+        """Sprawdź, czy to rekord węzła. Zwraca wpis, gdy pobity został jego rekord wszech czasów."""
         settings = self._chat.settings
         codes = msg.get("p") or []
+        records = self.records.setdefault(msg.get("w") or self._chat.station().tag, {})
         # Krótki skrót mógłby wskazać zły przekaźnik i zrobić fałszywy rekord
         if (
             not settings["records"]
@@ -115,7 +116,7 @@ class Ranges:
             or msg.get("o")
             or not codes
             or any(len(code) < 4 for code in codes)
-            or msg["t"] < self.records.get("since", 0)
+            or msg["t"] < records.get("since", 0)
             or (found := self.measure(msg)) is None
             or found[0] != "route"
         ):
@@ -125,13 +126,13 @@ class Ranges:
             "c": conv,
             **{key: msg[key] for key in ("t", "s", "p", "h", "k", "w", "d") if key in msg},
         }
-        best = self.records.get("best")
+        best = records.get("best")
         before = best["rows"][0]["km"] if best else None
         who = self._who(row)
         for period, stamp in self._keys(msg["t"]).items():
-            old = self.records.get(period)
+            old = records.get(period)
             if old is None or stamp > old["for"]:
-                self.records[period] = {"for": stamp, "rows": [row]}
+                records[period] = {"for": stamp, "rows": [row]}
             elif stamp == old["for"]:
                 # Jeden nadawca ma jedno miejsce. Przy remisie zostaje ten, kto był pierwszy
                 mine = next((item for item in old["rows"] if self._who(item) == who), None)
@@ -147,13 +148,23 @@ class Ranges:
 
     def load(self, saved: dict[str, Any] | None) -> bool:
         """Wczytaj zapisane. Zwraca, czy trzeba dopełnić listę z historii."""
-        self.records = dict(saved or {})
-        # Do wersji 0.17 był jeden rekord na okres
-        old = [period for period in PERIODS if "km" in self.records.get(period, {})]
-        for period in old:
-            row = self.records[period]
-            self.records[period] = {"for": row["for"], "rows": [{k: v for k, v in row.items() if k != "for"}]}
-        return bool(old) or not self.records
+        if saved and "nodes" in saved:
+            self.records = dict(saved["nodes"])
+            return False
+        # Do wersji 0.24 rekordy były wspólne dla wszystkich węzłów, a do 0.17 był jeden na okres
+        first, old = self._chat.station().tag, saved or {}
+        self.records = {tag: {"since": old["since"]} for tag in self._chat.stations} if "since" in old else {}
+        for period in PERIODS:
+            if not (found := old.get(period)):
+                continue
+            for row in found.get("rows") or [{key: value for key, value in found.items() if key != "for"}]:
+                mine = self.records.setdefault(row.get("w") or first, {})
+                mine.setdefault(period, {"for": found["for"], "rows": []})["rows"].append(row)
+        return True
+
+    def saved(self) -> dict[str, Any]:
+        """Do zapisania."""
+        return {"nodes": self.records}
 
     def recount(self, messages: dict[str, list[dict[str, Any]]]) -> None:
         """Policz z historii, np. gdy mapa podała położenia. Zapisane rekordy zostają."""
@@ -161,15 +172,15 @@ class Ranges:
             for msg in items:
                 self.add(conv, msg)
 
-    def clear(self) -> None:
-        """Od teraz liczy od nowa, bez wiadomości z historii."""
-        self.records = {"since": time.time()}
+    def clear(self, tag: str) -> None:
+        """Od teraz ten węzeł liczy od nowa, bez wiadomości z historii."""
+        self.records[tag] = {"since": time.time()}
 
-    def listed(self) -> dict[str, Any]:
+    def listed(self, tag: str) -> dict[str, Any]:
         """Do panelu. Wczorajszy rekord nie jest rekordem dnia."""
-        now = self._keys(time.time())
+        now, records = self._keys(time.time()), self.records.get(tag, {})
         return {
             period: [{**row, "name": self._chat.name_of(row["c"]), "route": self.route(row)} for row in found["rows"]]
             for period in PERIODS
-            if (found := self.records.get(period)) and found["for"] == now[period]
+            if (found := records.get(period)) and found["for"] == now[period]
         }

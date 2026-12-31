@@ -9,7 +9,7 @@ const TINTS = { chat: "#3987e5", advert: "#d9762b", poll: "#9085e9", private: "#
 const RANKS = ["air", "advert", "poll", "talk", "channel", "again", "way", "work"];
 
 const CSS = `${W.CSS}${W.PAGE}${W.PARTS_CSS}
-main{max-width:none;padding:0}main>.error:not(:empty){padding:10px 16px}.pick{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;padding:12px 16px;border-bottom:1px solid var(--divider-color)}.pick>.field{flex:1 1 220px;width:auto}.pick>.found{flex:1 0 100%}.found:empty{display:none}.level{display:flex;justify-content:space-between;align-items:baseline;gap:8px 16px;flex-wrap:wrap}.level b{font-size:22px;font-weight:500}
+main{max-width:none;padding:0}main>.error:not(:empty){padding:10px 16px}.top{padding:10px 0}.top h3{margin:0;font-size:15px;font-weight:500}.top ol{margin:0;padding-left:22px}.top li::marker{color:var(--secondary-text-color)}.entry{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;padding:8px 0}.entry b{font-weight:500;overflow-wrap:anywhere}.entry span{display:block}.pick{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;padding:12px 16px;border-bottom:1px solid var(--divider-color)}.pick>.field{flex:1 1 220px;width:auto}.pick>.found{flex:1 0 100%}.found:empty{display:none}.level{display:flex;justify-content:space-between;align-items:baseline;gap:8px 16px;flex-wrap:wrap}.level b{font-size:22px;font-weight:500}
 .hours{display:flex;align-items:flex-end;gap:3px;height:96px}.hours i{flex:1;min-width:0;min-height:2px;border-radius:2px 2px 0 0;background:var(--c)}
 .hours i.mix{display:flex;flex-direction:column-reverse;overflow:hidden;gap:1px;background:none}.mix u{display:block;background:var(--t);min-height:0}
 .hue{display:inline-block;width:10px;height:10px;border-radius:3px;background:var(--t);margin-right:8px}
@@ -67,6 +67,7 @@ class Traffic extends HTMLElement {
     this._drawRows();
     this._live();
     this._loadOwn();
+    this._run(() => this._records());
   }
 
   disconnectedCallback() { clearInterval(this._slow); clearInterval(this._fast); this._slow = null; }
@@ -75,6 +76,7 @@ class Traffic extends HTMLElement {
     if (this._slow) return;
     const card = () => el("section", { class: "card" });
     [this._crowd, this._kinds, this._ranks, this._feed, this._check, this._pair, this._again] = Array.from({ length: 7 }, card);
+    this._best = card();
     this._admins = card();
     this._admins.classList.add("do");
     this._error = el("p", { class: "error", role: "alert" });
@@ -82,7 +84,7 @@ class Traffic extends HTMLElement {
     this._pick = el("div", { class: "pick" });
     this._one = card();
     this._parts = W.parts("traffic", [["one", t("ndOne"), this._one], ["crowd", t("tfCrowd"), this._crowd], ["kinds", t("tfKinds"), this._kinds], ["ranks", t("tfRanks"), this._ranks], ["feed", t("tfLive"), this._feed],
-      ["check", t("tfCheck"), this._check, this._admins], ["pair", t("tfPair"), this._pair], ["again", t("tfReplay"), this._again]]);
+      ["check", t("tfCheck"), this._check, this._admins], ["pair", t("tfPair"), this._pair], ["again", t("tfReplay"), this._again], ["best", t("rcTitle"), this._best]]);
     this._parts.status("feed", t("ndLive"));
     this._parts.status("again", t("ndReplay"));
     this.shadowRoot.replaceChildren(el("style", {}, CSS), el("main", {}, this._pick, this._error, this._parts.root));
@@ -94,6 +96,7 @@ class Traffic extends HTMLElement {
     this._load();
     this._live();
     this._loadOwn();
+    this._run(() => this._records());
     this._slow = setInterval(() => this._shown() && this._load(), 60000);
     this._fast = setInterval(() => this._shown() && !this._paused && this._live(), 4000);
   }
@@ -206,10 +209,40 @@ class Traffic extends HTMLElement {
     const empty = !this._data?.since, one = !!this._relay;
     const hide = (ids, hidden) => { for (const id of ids) this._parts.hide(id, hidden); };
     hide(["one"], !one);
-    hide(["crowd", "feed"], one);
+    hide(["crowd", "feed", "best"], one);
     hide(["kinds", "ranks", "check"], one || empty);
     hide(["again"], empty);
     if (one) this._parts.status("one", this._relay.name);
+  }
+
+  // Najdalsze wiadomości. Kliknięcie pokazuje drogę na mapie
+  async _records(clear = false) {
+    const node = this._node, found = await this._client.call("records", { ...(node ? { node } : {}), ...(clear ? { clear: true } : {}) });
+    if (node !== this._node) return;
+    const { _client: client } = this, { settings, nodes } = client.state;
+    const save = (change) => this._run(async () => { await client.call("settings", { settings: change }); await this._records(); });
+    const toggle = (key, label) => el("label", { class: "row" }, el("span", {}, t(label)), el("input", { class: "sw", type: "checkbox", checked: settings[key], onchange: (ev) => save({ [key]: ev.target.checked }) }));
+    const open = async (row) => { const { openRoute } = await import(`./trasa.js${V}`); openRoute(this.shadowRoot, client, row.route, `${row.s}, ${W.when(row.t)}`); };
+    const channels = client.state.convs.filter((conv) => conv.id.startsWith("mc:c:"));
+    this._best.replaceChildren(...[el("h2", {}, t("rcTitle")), el("p", { class: "muted" }, t("rcHelp")), nodes.length > 1 && el("p", { class: "muted" }, t("rcShared")), toggle("records", "rcOn"),
+      ...(settings.records ? [el("div", { class: "lines" }, ["day", "month", "best"].map((id) => el("div", { class: "top" }, el("h3", {}, t(`rc_${id}`)), found[id]
+          ? el("ol", {}, found[id].map((row) => el("li", {}, el("div", { class: "entry best" }, el("div", {}, el("b", {}, `${Math.round(row.km)} km, ${row.s}`), el("span", { class: "muted" }, `${row.name}, ${W.when(row.t)}`)), el("button", { class: "link", type: "button", "aria-label": `${t("rtShow")}: ${row.s}`, onclick: () => open(row) }, t("rtShow"))))))
+          : el("p", { class: "muted" }, t("rcNone"))))),
+        toggle("records_notify", "rcNotify"),
+        el("div", { class: "stack" }, t("rcCount"), el("div", { class: "pills" }, channels.map((conv) => { const on = !settings.records_skip.includes(conv.id); return el("button", { class: "chip", type: "button", "aria-pressed": String(on), onclick: () => save({ records_skip: on ? [...settings.records_skip, conv.id] : settings.records_skip.filter((id) => id !== conv.id) }) }, conv.name); }))),
+        el("div", {}, this._sure(t("rcClear"), t("rcClearSure"), () => this._run(() => this._records(true)))), el("p", { class: "muted" }, t("rcClearHelp"))] : [])].filter(Boolean));
+    this._parts.status("best", !settings.records ? t("off") : found.best ? `${Math.round(found.best[0].km)} km, ${found.best[0].s}` : t("rcNone"));
+  }
+
+  async _run(run) {
+    this._error.textContent = "";
+    try { await run(); } catch (err) { this._error.textContent = W.problem(err); }
+  }
+
+  // Przycisk, który pyta drugi raz
+  _sure(label, question, run, kind = "b") {
+    let sure = !question;
+    return el("button", { class: kind, type: "button", onclick: (ev) => { if (!sure) { sure = true; ev.currentTarget.textContent = question; ev.currentTarget.style.color = "var(--error-color,#c62828)"; return; } run(); } }, label);
   }
 
   async _loadOwn() {

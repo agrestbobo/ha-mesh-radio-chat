@@ -5,7 +5,6 @@ const { t, el } = W;
 
 const CSS = `${W.CSS}${W.PAGE}${W.PARTS_CSS}
 .entry{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;padding:8px 0}.entry b{font-weight:500;overflow-wrap:anywhere}.entry span{display:block}.acts{display:flex;gap:14px}.guard{padding-bottom:12px}
-.top{padding:10px 0}.top h3{margin:0;font-size:15px;font-weight:500}.top ol{margin:0;padding-left:22px}.top li::marker{color:var(--secondary-text-color)}
 .find{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:8px}.sort{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px;align-items:center}`;
 
 class Base extends HTMLElement {
@@ -28,7 +27,6 @@ class Base extends HTMLElement {
     if (this._stop) return;
     this._stop = this._client.listen((event) => { if (event.type === "relay_book") { this._book = event.status; this._drawSetup(); this._find(); } });
     this._setup = el("section", { class: "card" });
-    this._best = el("section", { class: "card" });
     this._guard = el("section", { class: "card" });
     this._error = el("p", { class: "error", role: "alert" });
     this._rows = [];
@@ -40,9 +38,9 @@ class Base extends HTMLElement {
     const sort = el("label", { class: "sort" }, `${t("ctSort")}:`, el("select", { class: "field", onchange: (ev) => { this._order = ev.target.value; this._find(); } }, W.SORTING.map(([id, name]) => el("option", { value: id }, t(name)))));
     this._map = el("section", { class: "card" });
     import(`./siec.js${V}`).then(({ networkBox }) => this._map.replaceChildren(networkBox(this.shadowRoot, this._client, (key) => key in this._settings.watch, (key, on) => this._guarded(key, on))), (err) => { this._error.textContent = W.problem(err); });
-    this.shadowRoot.replaceChildren(el("style", {}, CSS), el("main", {}, this._error, (this._parts = W.parts("base", [["map", t("nmTitle"), this._map], ["list", t("ndAll"), el("section", { class: "card" }, el("h2", {}, t("ndAll")), el("div", { class: "find" }, this._text, sort), this._count, this._list, this._more)], ["guard", t("cuTitle"), this._guard], ["best", t("rcTitle"), this._best], ["names", t("rbTitle"), this._setup]])).root));
+    this.shadowRoot.replaceChildren(el("style", {}, CSS), el("main", {}, this._error, (this._parts = W.parts("base", [["map", t("nmTitle"), this._map], ["list", t("ndAll"), el("section", { class: "card" }, el("h2", {}, t("ndAll")), el("div", { class: "find" }, this._text, sort), this._count, this._list, this._more)], ["guard", t("cuTitle"), this._guard], ["names", t("rbTitle"), this._setup]])).root));
     this._parts.status("map", t("nmBrief"));
-    this._run(async () => { this._book = await this._client.call("relay_book"); this._drawSetup(); await this._watch(); await this._records(); await this._find(); });
+    this._run(async () => { this._book = await this._client.call("relay_book"); this._drawSetup(); await this._watch(); await this._find(); });
   }
 
   // Pilnowane przekaźniki. Dodaje się je z listy obok
@@ -68,23 +66,6 @@ class Base extends HTMLElement {
   _guarded(key, on) {
     const { [key]: _old, ...watch } = this._settings.watch;
     return this._run(async () => { await this._client.call("settings", { settings: { watch: on ? { ...watch, [key]: 26 } : watch } }); await this._watch(); this._drawRows(); });
-  }
-
-  // Najdalsze wiadomości. Kliknięcie pokazuje drogę na mapie
-  async _records(clear = false) {
-    const found = await this._client.call("records", clear ? { clear: true } : {}), { _settings: settings, _client: client } = this;
-    const save = (change) => this._run(async () => { await client.call("settings", { settings: change }); await this._records(); });
-    const toggle = (key, label) => el("label", { class: "row" }, el("span", {}, t(label)), el("input", { class: "sw", type: "checkbox", checked: settings[key], onchange: (ev) => save({ [key]: ev.target.checked }) }));
-    const open = async (row) => { const { openRoute } = await import(`./trasa.js${V}`); openRoute(this.shadowRoot, client, row.route, `${row.s}, ${W.when(row.t)}`); };
-    const channels = client.state.convs.filter((conv) => conv.id.startsWith("mc:c:"));
-    this._best.replaceChildren(...[el("h2", {}, t("rcTitle")), el("p", { class: "muted" }, t("rcHelp")), toggle("records", "rcOn"),
-      ...(settings.records ? [el("div", { class: "lines" }, ["day", "month", "best"].map((id) => el("div", { class: "top" }, el("h3", {}, t(`rc_${id}`)), found[id]
-          ? el("ol", {}, found[id].map((row) => el("li", {}, el("div", { class: "entry best" }, el("div", {}, el("b", {}, `${Math.round(row.km)} km, ${row.s}`), el("span", { class: "muted" }, `${row.name}, ${W.when(row.t)}`)), el("button", { class: "link", type: "button", "aria-label": `${t("rtShow")}: ${row.s}`, onclick: () => open(row) }, t("rtShow"))))))
-          : el("p", { class: "muted" }, t("rcNone"))))),
-        toggle("records_notify", "rcNotify"),
-        el("div", { class: "stack" }, t("rcCount"), el("div", { class: "pills" }, channels.map((conv) => { const on = !settings.records_skip.includes(conv.id); return el("button", { class: "chip", type: "button", "aria-pressed": String(on), onclick: () => save({ records_skip: on ? [...settings.records_skip, conv.id] : settings.records_skip.filter((id) => id !== conv.id) }) }, conv.name); }))),
-        el("div", {}, this._sure(t("rcClear"), t("rcClearSure"), () => this._run(() => this._records(true)))), el("p", { class: "muted" }, t("rcClearHelp"))] : [])].filter(Boolean));
-    this._parts.status("best", !settings.records ? t("off") : found.best ? `${Math.round(found.best[0].km)} km, ${found.best[0].s}` : t("rcNone"));
   }
 
   async _run(run) {

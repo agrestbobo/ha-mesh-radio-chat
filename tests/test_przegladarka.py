@@ -2311,8 +2311,8 @@ class BrowserTest(unittest.TestCase):
         self.page.locator("dialog >> text=wymaga Home Assistanta 2026.9").wait_for()
         self.assertEqual(self.page.locator("dialog img").count(), 0)
         self.page.keyboard.press("Escape")
-        self.page.locator("nav button", has_text="Przekaźniki").click()
-        self.page.locator("button", has_text="Baza").first.click()
+        self.page.locator("nav button", has_text="Węzły").click()
+        self.page.locator(".subs button", has_text="Ruch w sieci").click()
         self.section("Rekordy zasięgu")
         best = self.page.locator(".top", has_text="W ogóle")
         self.assertEqual(best.locator("li").count(), 5)
@@ -2555,6 +2555,12 @@ class BrowserTest(unittest.TestCase):
         self.page.locator(".secs>button:visible", has_text="Rankingi").wait_for()
         self.card("Dwa węzły").locator("text=42% wspólnych pakietów").wait_for()
         self.shot("ruch-telefon")
+        # Rekordy ma każdy węzeł osobno
+        self.section("Rekordy zasięgu")
+        self.page.locator("text=Każdy węzeł ma własne rekordy").wait_for()
+        self.page.locator(".tile", has_text="DZIALKA").click()
+        self.page.wait_for_timeout(300)
+        self.assertEqual([call["node"] for call in self.calls("records")], ["aaaaaa", "bbbbbb"])
 
     def test_traffic_chart(self):
         """Doba, tydzień i miesiąc na obu wykresach."""

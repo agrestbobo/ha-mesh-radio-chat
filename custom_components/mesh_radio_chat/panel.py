@@ -575,11 +575,13 @@ async def _trials(chat: Chat, connection: websocket_api.ActiveConnection, msg: d
     return chat.trials.listed()
 
 
-@_command("records", {vol.Optional("clear", default=False): bool}, admin=True)
+@_command("records", {**_NODE, vol.Optional("clear", default=False): bool}, admin=True)
 async def _records(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
+    """Najdłuższe drogi do jednego węzła."""
+    station = chat.station(msg.get("node"))
     if msg["clear"]:
-        chat.async_clear_records()
-    return chat.ranges.listed()
+        chat.async_clear_records(station)
+    return chat.ranges.listed(station.tag)
 
 
 @_command("relay_book", {vol.Optional("download", default=False): bool}, admin=True)

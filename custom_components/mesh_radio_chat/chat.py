@@ -351,6 +351,9 @@ class Chat:
         if not direct and self._echo(conv, msg):
             return
         if not direct and self._again(station, conv, msg):
+            # Druga kopia nie trafia do rozmowy, ale do tego węzła też doszła, i to własną drogą
+            self._record(conv, {"t": time.time(), **msg, "w": station.tag})
+            self._save()
             return
         if not (direct and self._repeated(conv, msg)):
             # O sterowaniu domem mówi osobne powiadomienie, więc zwykłe byłoby drugim o tym samym
@@ -541,9 +544,9 @@ class Chat:
         self._send_admins({"type": "trials", "trials": self.trials.listed()})
 
     @callback
-    def async_clear_records(self) -> None:
-        """Rekordy od nowa."""
-        self.ranges.clear()
+    def async_clear_records(self, station: Station) -> None:
+        """Rekordy jednego węzła od nowa."""
+        self.ranges.clear(station.tag)
         self._save()
 
     def counts(self) -> dict[str, Any]:
@@ -786,7 +789,10 @@ class Chat:
 
     def _record(self, conv: str, msg: dict[str, Any]) -> None:
         if (best := self.ranges.add(conv, msg)) and self._notifier and self.settings["records_notify"]:
-            self.hass.async_create_task(self._notifier.async_record(best["km"], best["s"], self.name_of(conv)))
+            names = [self.name_of(conv)]
+            if len(self.stations) > 1 and (station := self.stations.get(best.get("w", ""))):
+                names.append(station.node.node_name)
+            self.hass.async_create_task(self._notifier.async_record(best["km"], best["s"], ", ".join(names)))
 
     def _shown(self, msg: dict[str, Any]) -> dict[str, Any]:
         """Z obecnymi nazwami przekaźników i odległością."""
@@ -872,7 +878,7 @@ class Chat:
                 tag: {"fine": item.radio.fine, "last": item.radio.last} for tag, item in self.stations.items()
             },
             "network": {tag: item.network.data() for tag, item in self.stations.items()},
-            "records": self.ranges.records,
+            "records": self.ranges.saved(),
             "watch": self.watch.data,
             "trials": self.trials.rows,
         }
