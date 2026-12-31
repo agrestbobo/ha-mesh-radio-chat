@@ -70,6 +70,9 @@ type _Handler = Callable[[Chat, websocket_api.ActiveConnection, dict[str, Any]],
 
 def _command(name: str, schema: dict[Any, Any] | None = None, admin: bool = False) -> Callable[[_Handler], Any]:
     """Polecenie z obsługą błędów. Uprawnienia do rozmów sprawdza Chat."""
+    # Te dwa pola należą do Home Assistanta: numer wiadomości i nazwa polecenia
+    if {"id", "type"} & {str(key) for key in schema or {}}:
+        raise ValueError(f"{name}: id i type są zajęte")
 
     def decorate(handler: _Handler) -> Any:
         @functools.wraps(handler)
@@ -140,6 +143,11 @@ async def _messages(chat: Chat, connection: websocket_api.ActiveConnection, msg:
 )
 async def _search(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
     return chat.async_search(connection.user, msg["text"], msg["author"], msg["since"], msg["until"])
+
+
+@_command("find", {vol.Required("conv"): _CONV, vol.Required("text"): vol.All(str, vol.Length(max=80))})
+async def _find(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
+    return chat.async_find(connection.user, msg["conv"], msg["text"])
 
 
 @_command(
@@ -311,7 +319,7 @@ async def _node_radio(chat: Chat, connection: websocket_api.ActiveConnection, ms
         vol.Optional("action", default="list"): vol.In(
             ("list", "add", "rename", "remove", "restore", "finish", "drop")
         ),
-        vol.Optional("id", default=""): vol.All(str, vol.Length(max=20)),
+        vol.Optional("set_id", default=""): vol.All(str, vol.Length(max=20)),
         vol.Optional("name", default=""): vol.All(str, vol.Length(max=60)),
         vol.Optional("items", default=list): vol.All([vol.All(str, vol.Length(max=60))], vol.Length(max=100)),
         **_NODE,
@@ -329,15 +337,15 @@ async def _sets(chat: Chat, connection: websocket_api.ActiveConnection, msg: dic
     if action == "add":
         await sets.async_add(key, msg["name"], antenna, progress)
     elif action == "rename":
-        await sets.async_rename(key, msg["id"], msg["name"])
+        await sets.async_rename(key, msg["set_id"], msg["name"])
     elif action == "remove":
-        await sets.async_remove(key, msg["id"])
+        await sets.async_remove(key, msg["set_id"])
     elif action == "restore":
         auto = "Przed zmianą" if chat.hass.config.language == "pl" else "Before the change"
         if any(name == "antenna" for name in msg["items"]):
-            saved = sets.antenna(key, msg["id"])
+            saved = sets.antenna(key, msg["set_id"])
             await chat.async_set_settings({"antennas": {**chat.settings["antennas"], place: saved}})
-        await sets.async_restore(key, msg["id"], msg["items"], antenna, progress, auto)
+        await sets.async_restore(key, msg["set_id"], msg["items"], antenna, progress, auto)
     elif action == "finish":
         await sets.async_finish(key, progress)
     elif action == "drop":

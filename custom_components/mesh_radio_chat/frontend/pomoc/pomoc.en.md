@@ -76,6 +76,12 @@ Click a group heading to fold or unfold it. Next to the name are the number of c
 
 :: Who sees it: only you
 
+### Search this conversation (magnifier)
+
+The magnifier is next to the conversation name. It searches from two letters, ignoring case and accents, in older messages too. It starts from the newest; ▲ and ▼ go to the earlier and the later one. Enter goes back, Esc and ✕ (“Close search”) close it. When there is nothing, “Search all conversations” moves the text above the list.
+
+:: Who sees it: only you
+
 ### Mark all as read
 
 Clears the unread counts in all conversations. The messages stay.
@@ -208,11 +214,17 @@ Deletes the person from the node’s list. You cannot write to them privately un
 
 The framed button in the top right corner of a conversation. These are settings of the whole chat, only for your account, on all your devices. The exception is sound, which is set separately on each device.
 
-## Look
+## Look {#mine.look}
 
 ### Text size
 
 Changes the size of message text, from 14 to 24 pixels.
+
+### Theme background
+
+The chat shows the same background your theme uses on dashboards. The switch appears only when your theme has one.
+
+:: Who sees it: only your account
 
 ### Hops, route and SNR next to messages
 
@@ -234,7 +246,7 @@ Your own bubble colours. **Restore theme colours** undoes them all.
 
 Your own emoji, on the ⭐ tab under the Emoji button. **Add** opens a field where you type or paste one or several. Clicking an emoji, **Remove emoji**, removes it from here.
 
-## List and counters
+## List and counters {#mine.list}
 
 ### Collapse conversations without new messages
 
@@ -252,11 +264,11 @@ Which list filter is on when the chat opens.
 
 What to count next to “Radio chat”: everything not muted, private and alarm, private only, or nothing.
 
-## Groups and order
+## Groups and order {#mine.order}
 
 All conversations in their groups. Drag them by ⠿, or on a phone use the arrows, **Move up** and **Move down**. The field next to a conversation moves it to another group, and the one next to a group name chooses the order: newest on top or your own. **Group up** and **Group down** move the whole group.
 
-## Sound
+## Sound {#mine.sound}
 
 A short sound for a new message while the chat is open. Off at first. The settings stay on this device, so a tablet can be silent while a computer plays.
 
@@ -267,7 +279,7 @@ A short sound for a new message while the chat is open. Off at first. The settin
 
 After a page reload the browser allows sound only after the first click.
 
-## Conversations
+## Conversations {#mine.talks}
 
 A table of all conversations, hidden ones too. The one open now is highlighted. Move a conversation to another group under **Groups and order**.
 
@@ -288,7 +300,7 @@ Below the table when a private conversation is open. Deletes its whole history f
 :: Who sees it: it disappears for all accounts
 :: Undo: not possible
 
-## Phone notifications
+## Phone notifications {#mine.notify}
 
 An administrator assigns the phone. Here you choose what to be notified about. You can reply or mark as read straight from the notification.
 
@@ -329,7 +341,7 @@ When the node stops working, and about your messages that could not be sent.
 
 One notification per version. The MeshCore integration checks the versions. The chat installs nothing.
 
-## Hidden people
+## Hidden people {#mine.put}
 
 This section appears once you hide someone. **Show** brings their messages back.
 
@@ -415,7 +427,7 @@ What the bot did or did not do, and why. Filter by rule and result, or click “
 # Nodes {#node} {admin}
 > state, contacts, route, power, backup
 
-## State and clock
+## State and clock {#node.state}
 
 ### Add a node
 
@@ -439,7 +451,7 @@ Announces your node. Once in a while is enough.
 
 Restarts the node. For a dozen seconds the chat is disconnected and messages from that time may be lost.
 
-## Contacts
+## Contacts {#node.contacts}
 
 ### New, Hide
 
@@ -477,7 +489,7 @@ Deletes the chosen contacts from the node, after confirmation. Conversation hist
 - **People only:** the list does not fill up with repeaters; their names still show in routes.
 - **None:** you add them yourself, and removed ones do not return.
 
-## Readings
+## Readings {#node.measures relay.measures}
 
 Tiles in groups: power, radio, traffic, operation, and with a sensor connected also surroundings. A touch opens a chart for a day, 7 days, 30 days or a year. A vertical line is a restart.
 
@@ -487,7 +499,7 @@ Home Assistant records the data from the entities of the MeshCore integration, t
 - **Damaged:** the part of packets that arrived unreadable.
 - **Busy sending:** in Europe the limit on the usual MeshCore frequency is 10% of the time.
 
-## Signal strength
+## Signal strength {#node.signal}
 
 SNR chart of the most often heard repeaters for 24 hours, 3 or 7 days, as your node hears them. Higher is better. A day is shown in 15-minute steps, longer periods by the hour. Hover or touch to see the values of that moment.
 
@@ -495,7 +507,7 @@ A gap in the line means nothing came from that repeater. Below the chart you the
 
 **Noise floor** underneath shows why repeaters disappear: the lower, the quieter, and weaker stations can be heard. A jump up is usually interference from nearby: a TV, a power supply, an LED lamp. Moving the antenna 2–3 metres away helps.
 
-## Check the route
+## Check the route {#node.route}
 
 Find a repeater by name or the start of its key and click it on the list, or use “Check the route” next to it in Contacts. The result appears below the list. A packet goes there and returns the same way. You see SNR for every leg and which is weakest. SNR is reported by whoever received it.
 
@@ -521,7 +533,7 @@ Copies the legs and their SNR as text, e.g. to send to the repeater’s keeper.
 
 A leg is too weak, a repeater did not pass it on, or another one shares its short key. Try again or use another way.
 
-## Range test
+## Range test {#node.trial}
 
 ### Start the test
 
@@ -534,11 +546,34 @@ Sends a few short messages on the chosen channel and counts which repeaters repe
 
 Ends the test. The result so far stays.
 
-## Power and antenna
+## Power and antenna {#node.power}
 
 The slider sets the transmit power on the node. Below, the chat works out the radiated power with your antenna and whether it is within the limit. For that, enter the device, antenna gain and cable below. When the power is too high, the chat says what to set.
 
-## Name and position
+## Channels and regions {#node.channels}
+
+Every node has its own channels and its own regions. A change applies to the node chosen at the top.
+
+### Region
+
+A message with a region is passed on only by repeaters that have it set. With a wrong region it may reach nobody. **Region for new channels** applies to those without their own.
+
+### New channel: Public (#)
+
+The key comes from the name, so anyone who knows the name can read it. Lower-case letters, digits and hyphens. “Add” works only when the name is correct.
+
+### New channel: Private (with a key)
+
+Take the key from the MeshCore app of someone who has the channel. It goes straight to the node: the chat does not store it, show it or leave it in Home Assistant’s events. The counter under the field shows how many of the 32 characters are typed and which one is not allowed. The name can have 31 bytes, a letter with an accent takes 2.
+
+### Remove from the node
+
+The channel disappears from this node. If another node has it too, the conversation and account access stay, unless you tick “Also in the other nodes”. When no node has it, accounts lose access to it. The history stays unless you tick “Delete the conversation history too”.
+
+:: Who sees it: it disappears for all accounts
+:: Undo: a # channel can be added again. A private one is lost without its key
+
+## Name and position {#node.position}
 
 ### Name
 
@@ -554,7 +589,7 @@ The map shows the saved position. Move the marker, type the coordinates or use �
 
 On: everyone in the network sees the node on the map. Off: the position stays on the node and the chat shows no distances, because they could reveal it.
 
-## Advanced
+## Advanced {#node.advanced}
 
 Settings that rarely change: the route code (`path.hash.mode`), double confirmations (`multi.acks`), telemetry and radio parameters (`radio`). The grey name in brackets is the original MeshCore name, the same as in guides.
 
@@ -568,7 +603,7 @@ Changes the radio parameters only for a while. The node then hears another netwo
 
 Asks twice and has you type the name of the node. You can undo the change in the same place, because Home Assistant does not use the radio to reach the node.
 
-## Setting sets
+## Setting sets {#node.sets}
 
 Settings saved under your own name, e.g. “Home” and “Mast”. Up to 10 for each device. A set also holds the antenna from the power calculator, and the radio parameters only for viewing. There are no keys, passwords, channels or contacts, so a set does not replace a node backup.
 
@@ -580,7 +615,7 @@ Settings saved under your own name, e.g. “Home” and “Mast”. Up to 10 for
 
 Renaming the set “Before the change” protects it from being overwritten by the next restore.
 
-## Node backup
+## Node backup {#node.copy}
 
 ### Remind me about the backup
 
@@ -590,7 +625,7 @@ Turns off the reminder and the red dot next to the tab name.
 
 Saves the date of the backup you made in the MeshCore app. The chat does not make it. From then on it watches for changes, e.g. a new channel.
 
-## Node monitoring and notifications
+## Node monitoring and notifications {#node.missing}
 
 How many minutes to wait before the phone is told the node is not working.
 
@@ -623,7 +658,7 @@ The node remembers which repeaters lead to yours. When you move the repeater, it
 
 Orange frame: the chat heard an advert of the repeater within the last 12 hours, but questions get no answer. Usually an old route is to blame. The red frame “Not answering since” appears only when there are neither answers nor adverts.
 
-### Read and Read again
+### Read and Read again {#relay.state}
 
 Asks the repeater for its state, neighbours or settings. Each setting is a separate question by radio, so it may take a few minutes. Each section reads only its own settings.
 
@@ -631,7 +666,7 @@ The chat repeats an unanswered question, at most three times in total. If someth
 
 :: Transmits: yes
 
-### Name, power and position, and Forwarding and adverts
+### Name, power and position, and Forwarding and adverts {#relay.basic relay.forward}
 
 Name (`name`), power (`tx`), position (`lat`, `lon`), forwarding (`repeat`), adverts (`flood.advert.interval`, `advert.interval`), hop limits (`flood.max`, `flood.max.unscoped`), route hash (`path.hash.mode`) and loop detection (`loop.detect`). After each change the chat reads the value back and only then says “Confirmed”.
 
@@ -642,7 +677,7 @@ Name (`name`), power (`tx`), position (`lat`, `lon`), forwarding (`repeat`), adv
 
 :: Transmits: yes
 
-### Advanced repeater settings
+### Advanced repeater settings {#relay.advanced}
 
 Everything that can be changed, except passwords, the private key, erasing the memory and switching off. Each one shows its factory value. What this board does not have is not shown.
 
@@ -658,24 +693,24 @@ Everything that can be changed, except passwords, the private key, erasing the m
 
 :: Transmits: yes
 
-### Repeater setting sets
+### Repeater setting sets {#relay.sets}
 
 They work as for a node. Before saving, the chat reads all sections, and after every change it checks it in the repeater. The power changes last. If the repeater falls silent halfway, you see how much it took and what is missing: **Finish** sends the rest, and **Leave it** ends the restoring.
 
 :: Transmits: yes
 
-### Regions
+### Regions {#relay.regions}
 
 Regions that are on are passed on. “Remove” deletes a region from the repeater.
 
-### Clock and commands
+### Clock and commands {#relay.clock}
 
 - **Check the clock:** asks for the time and shows the difference.
 - **Set clock:** works when the repeater is slow.
 - **Repair clock:** when it is fast. Resets the clock, restarts the repeater and sets the time. It is down for about a minute.
 - **Watch the clock:** the chat itself sets a clock more than 2 minutes slow, at most once a day. After a restart or a power cut the repeater’s clock usually goes back by years. The chat then sets it right away, at most 6 times a day. When the limit is used up, the section says so. That many restarts usually mean a power problem.
 
-### Monitoring and notifications
+### Monitoring and notifications {#relay.guard}
 
 **Monitor the repeater:** every few hours the chat asks whether the repeater works. If it has heard it recently, it does not ask. An advert is a sign of life too. After three unanswered questions, 10 minutes apart, it notifies the administrators’ phones. Before the alarm it clears the saved route once and asks again, because the repeater may have moved. It also tells you when the repeater is back.
 
@@ -703,25 +738,25 @@ Use it when the repeater stopped answering. The password comes from the MeshCore
 
 Restarts it. For a moment it passes on nobody’s messages.
 
-### I have the key saved
+### I have the key saved {#relay.copy}
 
 Saves the date since when you have a copy of the repeater’s private key. It can be read only over USB, so do it before mounting.
 
 ## Database and map
 
-### Search and Sort on the repeater list
+### Search and Sort on the repeater list {#base.list}
 
 Searches by name and the start of the key. Order: heard most recently, heard longest ago, by name or nearest. Those without that information come last.
 
-### Watch and Stop watching
+### Watch and Stop watching {#base.guard}
 
 Tells you when a repeater goes silent for longer than you set, and when it is back. **Set to** sets the time from how often it is really heard.
 
-### Network map
+### Network map {#base.map}
 
 The first section on the list. Repeaters known from the last week. The colour tells how well those heard directly come in. “Show routes from the last hour” draws who passed to whom. “Hide silent” hides those not heard for a day. **Full screen** enlarges the map. On a phone you can drag it in any direction there, and only sideways in the section, so that the page can still scroll.
 
-### Range records
+### Range records {#base.best}
 
 The five longest ways of a message: today, this month and ever. Each sender has one place on the list, with their best result. **Clear records** starts over and cannot be undone.
 
@@ -729,7 +764,7 @@ The five longest ways of a message: today, this month and ever. Each sender has 
 
 Names in routes come from this base. When off, the chat knows only those the MeshCore integration has now, and asks about the collected ones: “Keep for later” or “Delete collected”.
 
-### Also download from the official map and Download now
+### Also download from the official map and Download now {#base.names}
 
 Adds names and positions from map.meshcore.io for the chosen area. Downloads about 60 MB. Your home position is sent nowhere.
 
@@ -745,19 +780,19 @@ Describes what your node hears, not the whole network. It transmits nothing.
 
 The whole network or one repeater: how many packets passed through it, who it gets them from and who it passes them to. For your own repeater you also see its counters.
 
-### Is it crowded
+### Is it crowded {#traffic.crowd}
 
 How busy the air is now and on a chart for a day, a week or a month. **Notify when it gets crowded** tells administrators, at most once every 6 hours.
 
-### Rankings
+### Rankings {#traffic.ranks}
 
 Who takes the most air time, sends adverts most often, polls most, which channels are busiest and where messages go. A well-placed repeater is often high up, so this is not a list of culprits.
 
-### Live and Pause
+### Live and Pause {#traffic.feed}
 
 The latest packets, without message text. “Pause” stops only the list; statistics keep counting.
 
-### Worth checking
+### Worth checking {#traffic.check}
 
 Wrong clocks, identical hashes, too frequent adverts, new and silent ones.
 
@@ -765,14 +800,14 @@ Wrong clocks, identical hashes, too frequent adverts, new and silent ones.
 
 In the same section, below the list of things to check. **Copy the report for admins** puts a summary on the clipboard. **Prepare a short message** writes a shorter one into the text field of the chosen conversation, and you send it yourself.
 
-### Show the traffic map
+### Show the traffic map {#traffic.again}
 
 Replays on a map how packets travelled in the chosen hour, up to a day back.
 
 # Settings {#settings} {admin}
 > accounts, channels, conversations, history
 
-## Accounts
+## Accounts {#settings.accounts}
 
 ### Channel access
 
@@ -798,32 +833,7 @@ Visible at your own account. Opens **Chat → My chat → Phone notifications**.
 
 Only tidies this list. Permissions do not change.
 
-## Channels
-
-### Region
-
-A message with a region is passed on only by repeaters that have it set. With a wrong region it may reach nobody. **Region for new channels** applies to those without their own.
-
-### Small history
-
-For busy channels. They have their own, smaller message limit and are muted at start.
-
-### New channel: Public (#)
-
-The key comes from the name, so anyone who knows the name can read it. Lower-case letters, digits and hyphens. “Add” works only when the name is correct.
-
-### New channel: Private (with a key)
-
-Take the key from the MeshCore app of someone who has the channel. It goes straight to the node: the chat does not store it, show it or leave it in Home Assistant’s events. The counter under the field shows how many of the 32 characters are typed and which one is not allowed. The name can have 31 bytes, a letter with an accent takes 2.
-
-### Remove from the node
-
-The channel disappears from the node and accounts lose access to it. The history stays unless you tick “Delete the conversation history too”.
-
-:: Who sees it: it disappears for all accounts
-:: Undo: a # channel can be added again. A private one is lost without its key
-
-## Conversations
+## Conversations {#settings.talks}
 
 ### Alarm channel and Highlight a message for
 
@@ -837,13 +847,17 @@ How many times to repeat an unconfirmed private message. The last attempt goes a
 
 The same private message repeated within 30 minutes is shown once, with the number of repeats.
 
-## History
+### Small history
+
+For busy channels. They have their own, smaller message limit and are muted at start.
+
+## History {#settings.history}
 
 ### Keep messages for and Most messages
 
 Older ones are deleted by themselves, only from Home Assistant. Lowering a limit deletes the surplus at once, for good.
 
-## Integration
+## Integration {#settings.integration}
 
 ### Settings copy: Restore
 

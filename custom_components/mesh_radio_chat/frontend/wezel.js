@@ -7,6 +7,7 @@ const { powerBox, bandFor } = await import(`./moc.js${V}`);
 const { radioBox, relayAdvanced, nodeAdvanced, NASTAWY_CSS } = await import(`./nastawy.js${V}`);
 const { Pomiary, POMIARY_CSS } = await import(`./pomiary.js${V}`);
 const { Zestawy, ZESTAWY_CSS, nameOf } = await import(`./zestawy.js${V}`);
+const { Kanaly, KANALY_CSS } = await import(`./kanaly.js${V}`);
 await import(`./baza.js${V}`);
 await import(`./ruch.js${V}`);
 await import(`./proba.js${V}`);
@@ -14,7 +15,7 @@ const { TraceCard, SLAD_CSS, finder } = await import(`./slad.js${V}`);
 const { relayRows, noiseOf } = await import(`./ustawienia.js${V}`);
 const { t, el } = W;
 
-const CSS = `${W.CSS}${W.PAGE}${W.PARTS_CSS}${SLAD_CSS}${NASTAWY_CSS}${ZESTAWY_CSS}${POMIARY_CSS}
+const CSS = `${W.CSS}${W.PAGE}${W.PARTS_CSS}${SLAD_CSS}${NASTAWY_CSS}${ZESTAWY_CSS}${KANALY_CSS}${POMIARY_CSS}
 .pair{display:grid;grid-template-columns:1fr 1fr;gap:8px}.save{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
 .facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}.facts span{display:block}.facts b{font-weight:500;overflow-wrap:anywhere}
 .people{max-height:min(520px,65vh);overflow-y:auto;border:1px solid var(--divider-color);border-radius:10px}
@@ -167,7 +168,7 @@ class Node extends Page {
     if (this._stop) return;
     this._tag = this._client.state.nodes[0].tag;
     const seen = () => JSON.stringify([this._client.state.backup, this._client.state.convs.map((conv) => conv.id)]);
-    this._stop = this._client.listen((event) => { if (event.type === "state") { this._choice(); if (seen() !== this._seen) { this._seen = seen(); this._loadCopy().catch(() => {}); } } });
+    this._stop = this._client.listen((event) => { if (event.type === "state") { this._choice(); this._channels?.refresh(); if (seen() !== this._seen) { this._seen = seen(); this._loadCopy().catch(() => {}); } } });
     this._seen = seen();
     this._hidden = new Set();
     // Nowa osoba ma się pokazać sama, bez odświeżania strony
@@ -214,12 +215,16 @@ class Node extends Page {
     this._sets = new Zestawy({ call: (data) => this._client.call("sets", { ...data, node: tag }), relay: false, told: (...told) => this._list.status("sets", ...told),
       after: async () => { this._info = await this._call("node_info"); this._drawMine(); } });
     this._measures = new Pomiary({ client: this._client, node: tag, told: (text) => this._list.status("measures", text) });
+    let told = "";
+    this._channels = new Kanaly({ client: this._client, tag, told: (text) => { told = text; this._list?.status("channels", text); } });
     this._list = W.parts("node", [["state", t("ndState"), this._mine], ["contacts", t("contacts"), this._contactCard, this._auto], ["measures", t("msTitle"), this._measures.root], ["signal", t("signal"), this._signal],
-      ["route", t("drTitle"), this._traceBox], ["trial", t("trTitle"), this._trial], ["power", t("sPower"), this._powerCard], ["position", t("ndNamePlace"), this._spot], ["advanced", t("ndAdvanced"), this._advanced], ["sets", t("stTitle"), this._sets.root], ["copy", t("kpTitle"), this._copy],
+      ["route", t("drTitle"), this._traceBox], ["trial", t("trTitle"), this._trial], ["power", t("sPower"), this._powerCard], ["channels", t("secNodeChannels"), this._channels.root], ["position", t("ndNamePlace"), this._spot], ["advanced", t("ndAdvanced"), this._advanced], ["sets", t("stTitle"), this._sets.root], ["copy", t("kpTitle"), this._copy],
       ...(settings ? [["missing", t("gdTitle"), this._gone]] : [])], undefined,
-    [[t("gView"), ["state", "measures", "signal", "contacts"]], [t("gSet"), ["position", "power", "missing", "advanced"]], [t("gTests"), ["route", "trial"]], [t("gCopies"), ["sets", "copy"]]]);
+    [[t("gView"), ["state", "measures", "signal", "contacts"]], [t("gSet"), ["channels", "position", "power", "missing", "advanced"]], [t("gTests"), ["route", "trial"]], [t("gCopies"), ["sets", "copy"]]]);
     this._list.status("trial", t("ndTrial"));
+    this._list.status("channels", told);
     this.shadowRoot.replaceChildren(el("style", {}, CSS), this._which, el("main", {}, this._list.root));
+    this._trial.dataset.titled = "";
     this._trial.setup(this._client, this._client.state.nodes.length > 1 ? this._tag : undefined);
     this._choice();
     this._drawTrace();
@@ -266,7 +271,7 @@ class Node extends Page {
     const skip = () => send(mine, async () => { await this._call("node", { action: "skip_firmware" }); this._info = await this._call("node_info"); });
     fill(mine, el("h2", { class: "row" }, el("span", {}, t("myNode")), more), steps, this._firmware(info.firmware, skip),
       el("div", { class: "facts" }, [[t("model"), info.model || "–"], [t("version"), `${info.version || "–"}${info.firmware && !info.firmware.fresh && info.firmware.own === info.firmware.new ? ` (${t("fwLatest")})` : ""}`], [t("key"), info.key], [t("radioSet"), `${num(freq, "MHz")}, ${num(bw, "kHz")}, SF${sf}, CR 4/${cr}`]].map(([name, value]) => el("span", {}, el("span", { class: "muted" }, name), el("b", {}, value)))),
-      el("p", { class: "muted" }, t("radioHelp")), el("p", { class: "muted" }, t("oneClient")),
+      el("p", { class: "muted" }, t("oneClient")),
       W.part(t("sClock"), el("div", { class: "row" }, el("span", {}, `${t("clock")}: ${clock}`), el("button", { class: "b", type: "button", onclick: () => save(mine, "clock") }, t("setClock"))),
       el("div", { class: "pills" }, W.advertButton(this._client, (text) => { mine.querySelector(".fail").textContent = text; }, this._tag), this._ask(t("reboot"), () => send(mine, () => this._call("node", { action: "reboot" })), t("rebootSure"))),
       el("p", { class: "muted" }, t("advertHelp"))),

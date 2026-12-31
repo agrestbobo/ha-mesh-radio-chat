@@ -6,6 +6,7 @@ body{margin:0;background:var(--primary-background-color)}ha-card{display:block;b
 import { hass } from "./serwer.js";
 const q = new URLSearchParams(location.search), base = "../../custom_components/mesh_radio_chat/frontend/";
 document.documentElement.classList.toggle("jasny", q.has("jasny"));
+if (q.has("tlo")) document.documentElement.style.setProperty("--lovelace-background", "radial-gradient(circle at 85% 12%, #f0b84a 0 40px, transparent 41px), linear-gradient(#0b1030, #301040)");
 window.hass = hass({ admin: !q.has("domownik"), empty: q.has("pusty"), language: q.get("jezyk") || "pl" });
 if (q.has("start")) window.hass.config = { ...window.hass.config, state: "STARTING", components: [] };
 if (q.has("karty")) {

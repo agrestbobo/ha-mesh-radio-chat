@@ -22,6 +22,8 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "hidden_accounts": [],
     "regions": {},
     "default_region": "",
+    # Od wersji 0.24 każdy węzeł ma swoje. Powyższe obowiązują, dopóki węzeł nie ma własnych
+    "node_regions": {},
     "small": list(SMALL_CHANNELS),
     "alarm": "#emergency",
     "alarm_hours": 24,
@@ -83,6 +85,7 @@ DEFAULT_PREFS: dict[str, Any] = {
     "via": {},
     "words": [],
     "similar": True,
+    "backdrop": True,
     "notify": {
         "direct": True,
         "mention": True,
@@ -398,8 +401,19 @@ def clean_settings(old: dict[str, Any], change: dict[str, Any]) -> dict[str, Any
     if isinstance(change.get("default_region"), str):
         new["default_region"] = clean_region(change["default_region"])
     if isinstance(change.get("regions"), dict):
-        new["regions"] = {
-            str(name)[:80]: clean_region(str(region)) for name, region in list(change["regions"].items())[:100]
+        new["regions"] = _regions(change["regions"])
+    if isinstance(change.get("node_regions"), dict):
+        # Tylko podane węzły, pozostałe bez zmian
+        new["node_regions"] = {
+            **new["node_regions"],
+            **{
+                str(tag)[:12]: {
+                    "default": clean_region(str(item.get("default") or "")),
+                    "channels": _regions(item.get("channels")),
+                }
+                for tag, item in list(change["node_regions"].items())[:20]
+                if isinstance(item, dict)
+            },
         }
     if isinstance(change.get("accounts"), dict):
         new["accounts"] = {
@@ -469,14 +483,29 @@ def clean_account(account: dict[str, Any]) -> dict[str, Any]:
     return result
 
 
+def _regions(found: Any) -> dict[str, str]:
+    if not isinstance(found, dict):
+        return {}
+    return {str(name)[:80]: clean_region(str(region)) for name, region in list(found.items())[:100]}
+
+
 def clean_region(region: str) -> str:
     """Nazwa regionu bez „#”: małe litery, cyfry i myślniki."""
     return re.sub(r"[^a-z0-9-]", "", region.lower())[:30]
 
 
-def region_for(settings: dict[str, Any], name: str) -> str | None:
-    """Region kanału w postaci, której oczekuje MeshCore."""
-    region = settings["regions"].get(name, settings["default_region"])
+def regions_of(settings: dict[str, Any], tag: str) -> dict[str, Any]:
+    """Regiony jednego węzła: domyślny i kanałów."""
+    return settings["node_regions"].get(tag) or {
+        "default": settings["default_region"],
+        "channels": settings["regions"],
+    }
+
+
+def region_for(settings: dict[str, Any], name: str, tag: str) -> str | None:
+    """Region kanału w tym węźle, w postaci, której oczekuje MeshCore."""
+    mine = regions_of(settings, tag)
+    region = mine["channels"].get(name, mine["default"])
     return f"#{region}" if region else None
 
 
@@ -492,7 +521,7 @@ def clean_prefs(old: dict[str, Any], change: dict[str, Any]) -> dict[str, Any]:
     new = dict(old)
     if isinstance(change.get("size"), int | float):
         new["size"] = max(12, min(28, int(change["size"])))
-    for key in ("details", "collapse", "distance", "map_tiles", "signal", "enter", "similar"):
+    for key in ("details", "collapse", "distance", "map_tiles", "signal", "enter", "similar", "backdrop"):
         if isinstance(change.get(key), bool):
             new[key] = change[key]
     if change.get("filter") in FILTERS:

@@ -3,6 +3,7 @@ const V = new URL(import.meta.url).search;
 const W = await import(`./wspolne.js${V}`);
 const { GROUPS } = await import(`./ikonki.js${V}`);
 const { span } = await import(`./zegar.js${V}`);
+const { places } = await import(`./szukaj.js${V}`);
 const { t, el, bytes } = W;
 const RECENT = "mesh-radio-chat-ikonki";
 const split = (text) => String(text || "").split(/\s+/).filter(Boolean);
@@ -44,6 +45,9 @@ form{border-top:1px solid var(--divider-color);padding:12px 16px;display:flex;fl
 .tabs{display:flex;flex-wrap:wrap;gap:4px}.tabs button{font-size:19px;padding:0 9px}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(44px,1fr));max-height:180px;overflow-y:auto;overscroll-behavior:contain}.grid button{background:none;border:0;min-height:44px;font-size:22px;padding:0}
 .warn{font-size:14px}.adder{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.bubble mark.hit{background:color-mix(in srgb,var(--primary-color) 45%,transparent);color:inherit;padding:1px 0;font-weight:inherit}.hitnow .bubble{border-color:var(--primary-color)}.hitnow .bubble mark.hit{background:var(--primary-color);color:var(--mrc-on-primary,var(--text-primary-color,#fff))}
+/* Tło motywu: małe napisy stoją na nim wprost, więc dostają podkładkę */
+:host([backdrop]) .meta,:host([backdrop]) .day:not(.fresh){width:fit-content;max-width:100%;box-sizing:border-box;border-radius:10px;padding:0 8px;background:color-mix(in srgb,var(--primary-background-color) 78%,transparent)}:host([backdrop]) .mine .meta{margin-left:auto}:host([backdrop]) form,:host([backdrop]) .hid{background:color-mix(in srgb,var(--primary-background-color) 85%,transparent)}
 .hid{flex:none;display:flex;align-items:center;justify-content:center;gap:10px;padding:2px 16px;border-top:1px solid var(--divider-color)}.hid .link{min-height:40px}.dim{opacity:.55}.found .bubble{outline:3px solid var(--primary-color);outline-offset:2px}.person .b{height:auto;padding-top:8px;padding-bottom:8px}.person .b .muted{font-size:13px}`;
 
 class Conversation extends HTMLElement {
@@ -114,6 +118,8 @@ class Conversation extends HTMLElement {
   async open(id, target) {
     if (this._id !== id) {
       this._shownHidden = false;
+      this._query = "";
+      this._hit = null;
       this._saveDraft();
       this._id = id;
       this._error.textContent = "";
@@ -170,6 +176,19 @@ class Conversation extends HTMLElement {
     row.scrollIntoView({ block: "center" });
     row.classList.add("found");
     setTimeout(() => row.classList.remove("found"), 4000);
+  }
+
+  // Szukanie w tej rozmowie: podświetl tekst i pokaż wskazaną wiadomość, także starszą, jeszcze niewczytaną
+  async mark(query, id) {
+    const conv = this._id;
+    this._query = query;
+    this._hit = id;
+    if (!this._client.cache.has(conv)) return;
+    if (id) { try { await this._client.reach(conv, id); } catch (err) { return; } }
+    if (this._id !== conv || this._hit !== id) return;
+    this._draw();
+    const row = id && this._rows.get(id);
+    if (row) { this._bottom = false; row.scrollIntoView({ block: "center" }); }
   }
 
   _saveDraft() { if (this._id) this._client.drafts.set(this._id, this._text.value); }
@@ -266,12 +285,13 @@ class Conversation extends HTMLElement {
   _row(node, msg, me) {
     const { state } = this._client;
     const details = state.prefs.details, open = this._open.has(msg.i), mine = W.isMine(msg, me);
-    const stamp = JSON.stringify([msg.x, msg.c, msg.st, msg.z, msg.p, details, open, W.locale(), W.day(msg.t), state.prefs.size, state.prefs.distance, state.prefs.signal, state.nodes[0]?.sf, msg.km, msg.t > this._since, W.isHidden(state, this._id, msg), state.mentions, state.prefs.words, state.prefs.similar]);
+    const stamp = JSON.stringify([this._query, this._hit === msg.i, msg.x, msg.c, msg.st, msg.z, msg.p, details, open, W.locale(), W.day(msg.t), state.prefs.size, state.prefs.distance, state.prefs.signal, state.nodes[0]?.sf, msg.km, msg.t > this._since, W.isHidden(state, this._id, msg), state.mentions, state.prefs.words, state.prefs.similar]);
     if (node.stamp === stamp) return;
     node.stamp = stamp;
     const alarm = this.conv.name === state.alarm.channel && !msg.o && Date.now() / 1000 - msg.t < state.alarm.hours * 3600;
-    const about = W.about(state, this._id, msg);
-    node.className = `msg${W.isUnread(msg, me) ? "" : " mine"}${msg.t > Math.max(this._since, this._calmed || 0) && W.isUnread(msg, me) ? " new" : ""}${about.length ? " about" : ""}${alarm ? " alarm" : ""}${W.isHidden(state, this._id, msg) ? " dim" : ""}`;
+    const wanted = this._query ? places(W.body(msg), this._query) : [];
+    const about = W.about(state, this._id, msg), marks = this._query ? wanted.map((place) => [...place, "hit"]) : about;
+    node.className = `msg${W.isUnread(msg, me) ? "" : " mine"}${msg.t > Math.max(this._since, this._calmed || 0) && W.isUnread(msg, me) ? " new" : ""}${about.length ? " about" : ""}${this._hit === msg.i ? " hitnow" : ""}${alarm ? " alarm" : ""}${W.isHidden(state, this._id, msg) ? " dim" : ""}`;
     const meta = el("div", { class: "meta" }, el("span", {}, msg.st ? `${t("sentAt")} ${W.sameDay(msg.st, msg.t) ? "" : `${W.day(msg.st)} `}${W.clock(msg.st)}, ${t("gotAt")} ${W.clock(msg.t)}` : W.clock(msg.t)));
     const turn = () => {
       if (!this._open.delete(msg.i)) this._open.add(msg.i);
@@ -309,7 +329,7 @@ class Conversation extends HTMLElement {
     if (msg.rn) more = [...more, `${t("ruleOf")}: ${msg.rn}`];
     // Usuwanie musi być dostępne także bez hopów i stanu
     if (state.user.admin && !meta.querySelector("[aria-expanded]")) meta.append(toggle(t("details")));
-    const parts = [el("div", { class: "bubble", style: `font-size:${state.prefs.size}px` }, this._author(node, msg, me), ...W.linkify(W.body(msg), about)), meta];
+    const parts = [el("div", { class: "bubble", style: `font-size:${state.prefs.size}px` }, this._author(node, msg, me), ...W.linkify(W.body(msg), marks)), meta];
     if (open) parts.push(this._tip(node, more, map, state.user.admin && this._remove(msg), turn));
     if (this._person?.node === node) parts.push(this._person.box);
     node.replaceChildren(...parts);

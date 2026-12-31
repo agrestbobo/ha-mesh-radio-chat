@@ -76,6 +76,12 @@ Kliknięcie nagłówka grupy zwija ją lub rozwija. Obok nazwy jest liczba rozm�
 
 :: Kto zobaczy: tylko Ty
 
+### Szukaj w tej rozmowie (lupa)
+
+Lupa „Szukaj w tej rozmowie” jest obok nazwy rozmowy. Szuka od dwóch liter, bez wielkości liter i polskich znaków, także w starszych wiadomościach. Zaczyna od najnowszej, a ▲ i ▼ prowadzą do wcześniejszej i późniejszej. Enter idzie wstecz, a Esc i ✕ („Zamknij szukanie”) zamykają. Gdy nic nie ma, „Szukaj we wszystkich rozmowach” przenosi tekst nad listę.
+
+:: Kto zobaczy: tylko Ty
+
 ### Oznacz wszystkie jako przeczytane
 
 Zeruje liczniki nowych we wszystkich rozmowach. Wiadomości zostają.
@@ -208,11 +214,17 @@ Kasuje osobę z listy w węźle. Nie napiszesz do niej prywatnie, dopóki jej zn
 
 Przycisk w ramce, w prawym górnym rogu rozmowy. To ustawienia całego czatu, tylko na Twoim koncie, na wszystkich Twoich urządzeniach. Wyjątkiem jest dźwięk, który ustawia się osobno na każdym urządzeniu.
 
-## Wygląd
+## Wygląd {#mine.look}
 
 ### Wielkość tekstu
 
 Zmienia rozmiar treści wiadomości, od 14 do 24 pikseli.
+
+### Tło z motywu
+
+Pod czatem widać to samo tło, które motyw daje na dashboardach. Przełącznik jest tylko wtedy, gdy Twój motyw ma takie tło.
+
+:: Kto zobaczy: tylko Twoje konto
 
 ### Hopy, trasa i SNR przy wiadomości
 
@@ -234,7 +246,7 @@ Własne kolory dymków. **Przywróć kolory z motywu** cofa wszystkie naraz.
 
 Twoje własne ikonki, w zakładce ⭐ pod przyciskiem Ikonki. **Dodaj** otwiera pole, w które wpisujesz albo wklejasz jedną lub kilka naraz. Kliknięcie ikonki, czyli **Usuń ikonkę**, usuwa ją stąd.
 
-## Lista i liczniki
+## Lista i liczniki {#mine.list}
 
 ### Zwijaj rozmowy bez nowych
 
@@ -252,11 +264,11 @@ Który filtr listy jest włączony po otwarciu czatu.
 
 Co liczyć przy nazwie „Czat radiowy”: wszystko, co nie jest wyciszone, tylko prywatne i alarmowe, tylko prywatne albo nic.
 
-## Grupy i kolejność
+## Grupy i kolejność {#mine.order}
 
 Wszystkie rozmowy w grupach. Przeciągasz je za ⠿, a na telefonie używasz strzałek, czyli **Przesuń wyżej** i **Przesuń niżej**. Pole przy rozmowie przenosi ją do innej grupy, a pole przy nazwie grupy wybiera kolejność: najnowsze na górze albo własna. **Grupa wyżej** i **Grupa niżej** przesuwają całą grupę.
 
-## Dźwięk
+## Dźwięk {#mine.sound}
 
 Krótki dźwięk nowej wiadomości, gdy czat jest otwarty. Na początku wyłączony. Ustawienia zostają na tym urządzeniu, więc tablet może milczeć, a komputer grać.
 
@@ -267,7 +279,7 @@ Krótki dźwięk nowej wiadomości, gdy czat jest otwarty. Na początku wyłącz
 
 Po odświeżeniu strony przeglądarka pozwala na dźwięk dopiero po pierwszym kliknięciu.
 
-## Rozmowy
+## Rozmowy {#mine.talks}
 
 Tabela wszystkich rozmów, także ukrytych. Otwarta teraz jest wyróżniona. Do innej grupy przeniesiesz rozmowę w dziale **Grupy i kolejność**.
 
@@ -288,7 +300,7 @@ Widać pod tabelą, gdy otwarta jest rozmowa prywatna. Kasuje całą jej histori
 :: Kto zobaczy: znika dla wszystkich kont
 :: Cofnięcie: nie da się
 
-## Powiadomienia na telefon
+## Powiadomienia na telefon {#mine.notify}
 
 Telefon przypisuje administrator. Tu wybierasz, o czym ma powiadamiać. Z powiadomienia możesz od razu odpisać albo oznaczyć wiadomość jako przeczytaną.
 
@@ -329,7 +341,7 @@ O tym, że węzeł przestał działać, i o Twoich wiadomościach, których nie 
 
 Jedno powiadomienie na wersję. Wersje sprawdza integracja MeshCore. Czat niczego nie wgrywa.
 
-## Ukryte osoby
+## Ukryte osoby {#mine.put}
 
 Dział pojawia się, gdy kogoś ukryjesz. **Pokaż** przywraca jego wiadomości.
 
@@ -415,7 +427,7 @@ Co bot zrobił, a czego nie i dlaczego. Filtrujesz według reguły i wyniku, a �
 # Węzły {#node} {admin}
 > stan, kontakty, trasa, moc, kopia
 
-## Stan i zegar
+## Stan i zegar {#node.state}
 
 ### Dodaj węzeł
 
@@ -439,7 +451,7 @@ Ogłasza Twój węzeł w sieci. Wystarczy raz na jakiś czas.
 
 Uruchamia węzeł ponownie. Przez kilkanaście sekund czat jest niepołączony, a wiadomości z tego czasu mogą przepaść.
 
-## Kontakty
+## Kontakty {#node.contacts}
 
 ### Nowy, Schowaj
 
@@ -477,7 +489,7 @@ Kasuje wybrane kontakty z węzła, po potwierdzeniu. Historia rozmów zostaje.
 - **Tylko osoby:** lista nie zapełnia się przekaźnikami, a ich nazwy w trasach dalej widać.
 - **Żadnych:** dodajesz ręcznie, a usunięci nie wracają sami.
 
-## Pomiary
+## Pomiary {#node.measures relay.measures}
 
 Płytki w grupach: zasilanie, radio, ruch, praca, a przy podłączonym czujniku także otoczenie. Dotknięcie otwiera wykres z doby, 7 dni, 30 dni albo roku. Pionowa kreska to ponowne uruchomienie.
 
@@ -487,7 +499,7 @@ Dane zapisuje Home Assistant z encji integracji MeshCore, czat o nic dodatkowo n
 - **Uszkodzone:** jaka część pakietów przyszła nieczytelna.
 - **Zajęty nadawaniem:** w Europie na zwykłej częstotliwości MeshCore wolno najwyżej 10% czasu.
 
-## Siła odbioru
+## Siła odbioru {#node.signal}
 
 Wykres SNR najczęściej słyszanych przekaźników z 24 godzin, 3 albo 7 dni, tak jak słyszy je Twój węzeł. Im wyżej, tym lepiej. Doba jest dokładna do 15 minut, dłuższe okresy do godziny. Najedź albo dotknij, a zobaczysz wartości z tej chwili.
 
@@ -495,7 +507,7 @@ Przerwa w linii znaczy, że nic od tego przekaźnika nie przyszło. Pod wykresem
 
 **Szum tła** pod spodem pokazuje, dlaczego przekaźniki znikają: im niżej, tym ciszej i tym słabsze stacje słychać. Skok w górę to zwykle zakłócenie z bliska: telewizor, zasilacz, lampa LED. Pomaga odsunięcie anteny o 2–3 metry.
 
-## Sprawdź trasę
+## Sprawdź trasę {#node.route}
 
 Znajdź przekaźnik po nazwie albo początku klucza i kliknij go na liście, albo użyj „Sprawdź trasę” przy nim w Kontaktach. Wynik pokazuje się pod listą. Pakiet idzie do niego i wraca tą samą drogą. Widać SNR każdego odcinka i najsłabszy z nich. SNR podaje ten, kto odebrał.
 
@@ -521,7 +533,7 @@ Kopiuje odcinki i ich SNR jako tekst, np. do wysłania opiekunowi przekaźnika.
 
 Któryś odcinek jest za słaby, przekaźnik nie przekazał próby albo skrót jego klucza ma też ktoś inny. Spróbuj jeszcze raz albo inną drogą.
 
-## Próba zasięgu
+## Próba zasięgu {#node.trial}
 
 ### Zacznij próbę
 
@@ -534,11 +546,34 @@ Wysyła kilka krótkich wiadomości na wybrany kanał i liczy, które przekaźni
 
 Zatrzymuje próbę. Wynik do tej chwili zostaje.
 
-## Moc i antena
+## Moc i antena {#node.power}
 
 Suwak „Moc nadawania” ustawia moc w węźle. Pod suwakiem czat liczy moc promieniowaną z anteną i mówi, czy mieści się w limicie. Do rachunku wpisz niżej urządzenie, zysk anteny i kabel. Gdy moc jest za duża, czat podaje, jaką ustawić.
 
-## Nazwa i pozycja
+## Kanały i regiony {#node.channels}
+
+Każdy węzeł ma własną listę kanałów i własne regiony. Zmiana dotyczy węzła wybranego na górze.
+
+### Region
+
+Wiadomość z regionem przekazują dalej tylko przekaźniki, które mają go ustawiony. Zły region oznacza, że może nigdzie nie dotrzeć. **Region dla nowych kanałów** dotyczy tych, które nie mają własnego.
+
+### Nowy kanał: Publiczny (#)
+
+Klucz wynika z nazwy, więc taki kanał czyta każdy, kto ją zna. Małe litery bez polskich znaków, cyfry i myślniki. „Dodaj” działa dopiero, gdy nazwa jest poprawna.
+
+### Nowy kanał: Prywatny (z kluczem)
+
+Klucz weź z aplikacji MeshCore od osoby, która ma ten kanał. Trafia prosto do węzła: czat go nie zapisuje, nie pokazuje i nie zostawia w zdarzeniach Home Assistanta. Licznik pod polem pokazuje, ile z 32 znaków jest wpisanych i który znak jest niedozwolony. Nazwa ma do 31 bajtów, polska litera zajmuje 2.
+
+### Usuń kanał z węzła
+
+Kanał znika z tego węzła. Gdy masz go też w innym, rozmowa i dostęp kont zostają, chyba że zaznaczysz „Także w pozostałych węzłach”. Gdy nie ma go już nigdzie, konta tracą do niego dostęp. Historia zostaje, chyba że zaznaczysz „Usuń też historię rozmowy”.
+
+:: Kto zobaczy: znika dla wszystkich kont
+:: Cofnięcie: kanał z # dodasz od nowa. Prywatnego bez klucza nie odzyskasz
+
+## Nazwa i pozycja {#node.position}
 
 ### Nazwa
 
@@ -554,7 +589,7 @@ Mapka pokazuje zapisaną pozycję. Przesuń na niej znacznik, wpisz współrzęd
 
 Włączone: każdy w sieci zobaczy na mapie, gdzie jest węzeł. Wyłączone: pozycja zostaje w węźle, a czat nie pokaże odległości, bo mogłyby ją zdradzić.
 
-## Zaawansowane
+## Zaawansowane {#node.advanced}
 
 Ustawienia, które rzadko się zmienia: skrót trasy (`path.hash.mode`), podwójne potwierdzenia (`multi.acks`), telemetria i parametry radia (`radio`). Szara nazwa w nawiasie to oryginalna nazwa z MeshCore, taka jak w poradnikach.
 
@@ -568,7 +603,7 @@ Zmienia parametry radia tylko na chwilę. Węzeł słyszy wtedy inną sieć, a z
 
 Pyta dwa razy i każe wpisać nazwę węzła. Zmianę cofniesz w tym samym miejscu, bo Home Assistant łączy się z węzłem bez radia.
 
-## Zestawy ustawień
+## Zestawy ustawień {#node.sets}
 
 Zapis ustawień pod własną nazwą, np. „Dom” i „Maszt”. Do 10 na każde urządzenie. W zestawie są też dane anteny z kalkulatora mocy, a parametry radia tylko do podglądu. Kluczy, haseł, kanałów i kontaktów nie ma, więc zestaw nie zastępuje kopii węzła.
 
@@ -580,7 +615,7 @@ Zapis ustawień pod własną nazwą, np. „Dom” i „Maszt”. Do 10 na każd
 
 Zmiana nazwy zestawu „Przed zmianą” chroni go przed nadpisaniem przy następnym przywracaniu.
 
-## Kopia węzła
+## Kopia węzła {#node.copy}
 
 ### Przypominaj o kopii
 
@@ -590,7 +625,7 @@ Wyłącza przypomnienie i czerwoną kropkę przy nazwie zakładki.
 
 Zapisuje datę kopii, którą zrobiłeś w aplikacji MeshCore. Sam czat kopii nie robi. Od tej daty pilnuje, czy coś się zmieniło, np. doszedł kanał.
 
-## Pilnowanie węzła i powiadomienia
+## Pilnowanie węzła i powiadomienia {#node.missing}
 
 Ile minut czekać, zanim telefon dostanie wiadomość, że węzeł nie działa.
 
@@ -623,7 +658,7 @@ Węzeł pamięta, przez które przekaźniki iść do Twojego. Gdy przestawisz pr
 
 Pomarańczowa ramka: czat słyszał ogłoszenie przekaźnika w ciągu ostatnich 12 godzin, ale pytania zostają bez odpowiedzi. Zwykle winna jest stara droga. Czerwona ramka „Nie odpowiada” pojawia się dopiero, gdy nie ma ani odpowiedzi, ani ogłoszeń.
 
-### Odczytaj i Odczytaj ponownie
+### Odczytaj i Odczytaj ponownie {#relay.state}
 
 Pyta przekaźnik o stan, sąsiadów albo ustawienia. Każde ustawienie to osobne pytanie przez radio, więc odczyt może trwać kilka minut. Każdy dział czyta tylko swoje.
 
@@ -631,7 +666,7 @@ Pytanie bez odpowiedzi czat powtarza, razem najwyżej trzy razy. Gdy mimo to cze
 
 :: Nadaje w radiu: tak
 
-### Nazwa, moc i pozycja oraz Przekazywanie i adverty
+### Nazwa, moc i pozycja oraz Przekazywanie i adverty {#relay.basic relay.forward}
 
 Nazwa (`name`), moc (`tx`), pozycja (`lat`, `lon`), przekazywanie (`repeat`), ogłoszenia (`flood.advert.interval`, `advert.interval`), limity hopów (`flood.max`, `flood.max.unscoped`), skrót trasy (`path.hash.mode`) i wykrywanie pętli (`loop.detect`). Po każdej zmianie czat odczytuje wartość z przekaźnika i dopiero wtedy pisze „Potwierdzone”.
 
@@ -642,7 +677,7 @@ Nazwa (`name`), moc (`tx`), pozycja (`lat`, `lon`), przekazywanie (`repeat`), og
 
 :: Nadaje w radiu: tak
 
-### Zaawansowane ustawienia przekaźnika
+### Zaawansowane ustawienia przekaźnika {#relay.advanced}
 
 Wszystko, co można zmienić, poza hasłami, kluczem prywatnym, kasowaniem pamięci i wyłączeniem zasilania. Przy każdym jest wartość fabryczna. Czego ta płytka nie ma, tego nie widać.
 
@@ -658,24 +693,24 @@ Wszystko, co można zmienić, poza hasłami, kluczem prywatnym, kasowaniem pami�
 
 :: Nadaje w radiu: tak
 
-### Zestawy ustawień przekaźnika
+### Zestawy ustawień przekaźnika {#relay.sets}
 
 Działają jak przy węźle. Przed zapisem czat odczytuje wszystkie działy, a po każdej zmianie sprawdza ją w przekaźniku. Moc zmienia się na końcu. Gdy przekaźnik w połowie zamilknie, widać, ile przyjął i czego brakuje: **Dokończ** wyśle resztę, a **Zostaw tak** kończy przywracanie.
 
 :: Nadaje w radiu: tak
 
-### Regiony
+### Regiony {#relay.regions}
 
 Włączone regiony są przekazywane dalej. „Usuń” kasuje region z przekaźnika.
 
-### Zegar i polecenia
+### Zegar i polecenia {#relay.clock}
 
 - **Sprawdź zegar:** pyta o czas i pokazuje różnicę.
 - **Ustaw zegar:** działa, gdy przekaźnik się spóźnia.
 - **Napraw zegar:** gdy spieszy. Zeruje zegar, uruchamia przekaźnik ponownie i ustawia czas. Przez około minutę nie działa.
 - **Pilnuj zegara:** czat sam ustawi zegar spóźniony o ponad 2 minuty, najwyżej raz na dobę. Po restarcie albo zaniku prądu zegar przekaźnika zwykle cofa się o lata, wtedy czat ustawia go od razu, najwyżej 6 razy na dobę. Gdy limit się skończy, dział to napisze. Tyle restartów zwykle oznacza kłopot z zasilaniem.
 
-### Pilnowanie i powiadomienia
+### Pilnowanie i powiadomienia {#relay.guard}
 
 **Pilnuj przekaźnika:** czat co kilka godzin pyta, czy przekaźnik działa. Gdy słyszał go niedawno, nie pyta. Advert też jest znakiem życia. Po trzech pytaniach bez odpowiedzi, zadanych co 10 minut, powiadamia telefony administratorów. Przed alarmem raz kasuje zapamiętaną drogę i pyta jeszcze raz, bo przekaźnik mógł zmienić miejsce. Powie też, gdy przekaźnik wróci.
 
@@ -703,25 +738,25 @@ Użyj, gdy przekaźnik przestał odpowiadać. Hasło bierze z integracji MeshCor
 
 Uruchamia go ponownie. Przez chwilę nie przekazuje wiadomości innych.
 
-### Mam zapisany klucz
+### Mam zapisany klucz {#relay.copy}
 
 Zapisuje datę, od której masz kopię klucza prywatnego przekaźnika. Klucz odczytasz tylko kablem USB, więc zrób to przed montażem.
 
 ## Baza i mapa
 
-### Szukaj i Sortuj na liście przekaźników
+### Szukaj i Sortuj na liście przekaźników {#base.list}
 
 Szuka po nazwie i początku klucza. Kolejność: ostatnio słyszane, najdawniej słyszane, według nazwy albo najbliższe. Na końcu są te, o których tego nie wiadomo.
 
-### Pilnuj i Nie pilnuj
+### Pilnuj i Nie pilnuj {#base.guard}
 
 Powiadomi Cię, gdy przekaźnik ucichnie na dłużej, niż ustawisz, i gdy znów się odezwie. **Dobierz** ustawia czas według tego, jak często naprawdę go słychać.
 
-### Mapa sieci
+### Mapa sieci {#base.map}
 
 Pierwszy dział na liście. Przekaźniki znane z ostatniego tygodnia. Kolor mówi, jak dobrze słychać te, które docierają wprost. „Pokaż trasy z ostatniej godziny” rysuje, kto komu podawał. „Ukryj milczące” chowa niesłyszane od doby. **Na cały ekran** powiększa mapę. Na telefonie w tym widoku przesuwasz ją palcem w każdą stronę, a w dziale tylko w bok, żeby dało się przewijać stronę.
 
-### Rekordy zasięgu
+### Rekordy zasięgu {#base.best}
 
 Pięć najdłuższych dróg wiadomości: dziś, w tym miesiącu i w ogóle. Każdy nadawca ma na liście jedno miejsce, ze swoim najlepszym wynikiem. **Wyczyść rekordy** zaczyna liczenie od nowa i nie da się tego cofnąć.
 
@@ -729,7 +764,7 @@ Pięć najdłuższych dróg wiadomości: dziś, w tym miesiącu i w ogóle. Każ
 
 Z tej bazy pochodzą nazwy w trasach. Po wyłączeniu czat zna tylko te, które ma teraz integracja MeshCore, i pyta, co z zebranymi: „Zostaw na później” albo „Usuń zebrane”.
 
-### Pobieraj też z oficjalnej mapy i Pobierz teraz
+### Pobieraj też z oficjalnej mapy i Pobierz teraz {#base.names}
 
 Dokłada nazwy i położenia z map.meshcore.io dla wybranego obszaru. Pobiera około 60 MB. Położenie domu nie jest nigdzie wysyłane.
 
@@ -745,19 +780,19 @@ Opisuje to, co słyszy Twój węzeł, a nie całą sieć. Niczego nie nadaje.
 
 Cała sieć albo jeden przekaźnik: ile pakietów przez niego przeszło, od kogo je dostaje i komu podaje. Przy Twoim przekaźniku są też jego własne liczniki.
 
-### Czy jest tłok
+### Czy jest tłok {#traffic.crowd}
 
 Zajętość eteru teraz i na wykresie z doby, tygodnia lub miesiąca. **Powiadom, gdy zrobi się tłok** wysyła wiadomość administratorom, najwyżej raz na 6 godzin.
 
-### Rankingi
+### Rankingi {#traffic.ranks}
 
 Kto najwięcej zajmuje eter, najczęściej się ogłasza, najwięcej odpytuje, które kanały są najruchliwsze i skąd dokąd idą wiadomości. Wysoko bywa też dobrze położony przekaźnik, więc to nie lista winnych.
 
-### Na żywo i Zatrzymaj
+### Na żywo i Zatrzymaj {#traffic.feed}
 
 Ostatnie pakiety, bez treści wiadomości. „Zatrzymaj” zatrzymuje samą listę, a statystyki liczą się dalej.
 
-### Warto sprawdzić
+### Warto sprawdzić {#traffic.check}
 
 Złe zegary, takie same skróty, zbyt częste ogłoszenia, nowi i zamilkli.
 
@@ -765,14 +800,14 @@ Złe zegary, takie same skróty, zbyt częste ogłoszenia, nowi i zamilkli.
 
 W tym samym dziale, pod listą rzeczy do sprawdzenia. **Kopiuj raport dla adminów** kopiuje zestawienie do schowka. **Przygotuj krótką wiadomość** wpisuje skrót do pola w wybranej rozmowie, a wysyłasz go sam.
 
-### Pokaż mapę ruchu
+### Pokaż mapę ruchu {#traffic.again}
 
 Rysuje na mapie, jak pakiety wędrowały w wybranej godzinie, do doby wstecz. **Odtwarzaj** pokazuje je po kolei.
 
 # Ustawienia {#settings} {admin}
 > konta, kanały, rozmowy, historia
 
-## Konta
+## Konta {#settings.accounts}
 
 ### Dostęp do kanałów
 
@@ -798,32 +833,7 @@ Widać przy własnym koncie. Otwiera **Czat → Mój czat → Powiadomienia na t
 
 Porządkuje tylko tę listę. Uprawnienia się nie zmieniają.
 
-## Kanały
-
-### Region
-
-Wiadomość z regionem przekazują dalej tylko przekaźniki, które mają go ustawiony. Zły region oznacza, że może nigdzie nie dotrzeć. **Region dla nowych kanałów** dotyczy tych, które nie mają własnego.
-
-### Mała historia
-
-Dla kanałów, na których dużo się dzieje. Mają osobny, mniejszy limit wiadomości i na start są wyciszone.
-
-### Nowy kanał: Publiczny (#)
-
-Klucz wynika z nazwy, więc taki kanał czyta każdy, kto ją zna. Małe litery bez polskich znaków, cyfry i myślniki. „Dodaj” działa dopiero, gdy nazwa jest poprawna.
-
-### Nowy kanał: Prywatny (z kluczem)
-
-Klucz weź z aplikacji MeshCore od osoby, która ma ten kanał. Trafia prosto do węzła: czat go nie zapisuje, nie pokazuje i nie zostawia w zdarzeniach Home Assistanta. Licznik pod polem pokazuje, ile z 32 znaków jest wpisanych i który znak jest niedozwolony. Nazwa ma do 31 bajtów, polska litera zajmuje 2.
-
-### Usuń kanał z węzła
-
-Kanał znika z węzła, a konta tracą do niego dostęp. Historia zostaje, chyba że zaznaczysz „Usuń też historię rozmowy”.
-
-:: Kto zobaczy: znika dla wszystkich kont
-:: Cofnięcie: kanał z # dodasz od nowa. Prywatnego bez klucza nie odzyskasz
-
-## Rozmowy
+## Rozmowy {#settings.talks}
 
 ### Kanał alarmowy i Wyróżniaj wiadomość przez
 
@@ -837,13 +847,17 @@ Ile razy ponowić wiadomość prywatną bez potwierdzenia. Ostatnia próba idzie
 
 Ta sama wiadomość prywatna ponowiona w ciągu 30 minut pokaże się raz, z liczbą powtórzeń.
 
-## Historia
+### Mała historia
+
+Dla kanałów, na których dużo się dzieje. Mają osobny, mniejszy limit wiadomości i na start są wyciszone.
+
+## Historia {#settings.history}
 
 ### Trzymaj wiadomości przez i Najwięcej wiadomości
 
 Starsze usuwają się same, tylko z Home Assistanta. Po zmniejszeniu nadmiar znika od razu i nie da się go odzyskać.
 
-## Integracja
+## Integracja {#settings.integration}
 
 ### Kopia ustawień: Przywróć
 

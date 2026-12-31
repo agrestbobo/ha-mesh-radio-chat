@@ -647,6 +647,17 @@ class ChatTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(self.chat.async_search(ADMIN, "TAJNE")), 1)
         self.assertEqual(self.chat.async_search(ADMIN, "tajne", True), [])
         self.assertEqual(self.chat.async_search(who, "Kolega", True), [])
+        self.assertEqual(len(self.chat.async_find(ADMIN, f"mc:d:{KEY}", "TAJNE")), 1)
+        self.assertEqual(self.chat.async_find(who, f"mc:d:{KEY}", "tajne"), [])
+
+    async def test_find_in_one_conversation(self):
+        for text in ("Zażółć gęślą", "nic", "ZAZOLC jeszcze raz"):
+            self.receive("#wlkp", text)
+        found = self.chat.async_find(ADMIN, "mc:c:#wlkp", "zażółć")
+        messages = self.chat.async_messages(ADMIN, "mc:c:#wlkp", None)["messages"]
+        self.assertEqual(found, [messages[0]["i"], messages[2]["i"]])
+        self.assertEqual(self.chat.async_find(ADMIN, "mc:c:#wlkp", "z"), [])
+        self.assertEqual(self.chat.async_find(ADMIN, "mc:c:#wlkp", "Kolega"), [])  # tylko w treści
 
     async def test_new_channel_is_hidden_from_users(self):
         self.node.channels["#nowy"] = 3

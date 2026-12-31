@@ -80,7 +80,7 @@ class BrowserTest(unittest.TestCase):
     def test_help(self):
         """Pomoc otwiera się na dziale zakładki, szuka bez polskich liter i prowadzi do zakładek."""
         self.open()
-        help_button = self.page.get_by_role("button", name="Pomoc")
+        help_button = self.page.get_by_role("button", name="Pomoc", exact=True)
         help_button.click()
         self.page.get_by_role("heading", name="Czat", exact=True).wait_for()
         self.assertEqual(self.page.get_by_role("tab").count(), 0)
@@ -105,7 +105,7 @@ class BrowserTest(unittest.TestCase):
     def test_help_household(self):
         """Zwykłe konto nie widzi opisów dla administratora."""
         self.open("domownik")
-        self.page.get_by_role("button", name="Pomoc").click()
+        self.page.get_by_role("button", name="Pomoc", exact=True).click()
         self.page.locator(".man").wait_for()
         text = self.page.locator(".man").evaluate("e => e.textContent")
         for word in ("Usuń kontakt", "Pilnuj zegara", "Usuń kanał z węzła"):
@@ -344,6 +344,33 @@ class BrowserTest(unittest.TestCase):
         self.page.wait_for_timeout(100)
         self.assertEqual(self.item("Rodzina").count(), 1)
 
+    def test_question_marks(self):
+        """Każdy „?” pokazuje swoje hasło z Pomocy, w obu językach."""
+        for query, tabs, start in (
+            ("", ("Węzły", "Przekaźniki", "Bot", "Ustawienia"), "Pomoc: "),
+            ("jezyk=en", ("Nodes", "Repeaters", "Bot", "Settings"), "Help: "),
+        ):
+            self.open(query)
+            seen = 0
+            for tab in tabs:
+                self.page.get_by_role("tab", name=tab).click()
+                self.page.wait_for_timeout(400)
+                sections = self.page.locator(".secs>button")
+                for i in range(sections.count()):
+                    if sections.nth(i).get_attribute("aria-expanded") != "true":
+                        sections.nth(i).click()
+                    ask = self.page.locator(f"button[aria-label^='{start}']:visible")
+                    if not ask.count():
+                        continue
+                    ask.first.click()
+                    box = self.page.locator("dialog.asked")
+                    box.wait_for()
+                    self.assertGreater(len(box.inner_text()), 60, (tab, i, box.inner_text()))
+                    self.page.keyboard.press("Escape")
+                    box.wait_for(state="detached")
+                    seen += 1
+            self.assertGreater(seen, 12, query)
+
     def test_settings(self):
         self.open()
         self.page.get_by_role("tab", name="Ustawienia").click()
@@ -353,13 +380,13 @@ class BrowserTest(unittest.TestCase):
             self.page.get_by_role("button", name="Robert", exact=True).get_attribute("aria-pressed"), "true"
         )
         self.shot("ustawienia")
-        for name in ("Kanały", "Rozmowy", "Historia", "Integracja", "Konta"):
+        for name in ("Rozmowy", "Historia", "Integracja", "Konta"):
             self.section(name)
             self.assertEqual(self.page.locator(".secs>.in:visible").count(), 1)
             self.shot(f"ustawienia-{name}")
         self.page.get_by_role("button", name="Ala", exact=True).click()
         self.shot("ustawienia-konto")
-        self.page.locator("label.row", has_text="#okolica").locator("input").check()
+        self.page.locator("label.row:visible", has_text="#okolica").locator("input").check()
         self.page.wait_for_timeout(100)
         saved = self.calls("settings")[-1]["settings"]["accounts"]
         self.assertEqual(saved["ala"]["channels"], ["Rodzina", "#okolica"])
@@ -369,7 +396,12 @@ class BrowserTest(unittest.TestCase):
         self.assertEqual(self.calls("settings")[-1]["settings"]["accounts"]["ala"]["phone"], "mobile_app_telefon_ali")
         # Odświeżenie danych nie zamyka sekcji ani nie zmienia osoby
         self.assertEqual(self.page.get_by_role("button", name="Ala", exact=True).get_attribute("aria-pressed"), "true")
-        self.section("Kanały")
+        self.section("Rozmowy")
+        self.page.get_by_label("Mała historia: Public").check()
+        self.page.wait_for_timeout(100)
+        self.assertEqual(self.calls("settings")[-1]["settings"], {"small": ["#test", "Public"]})
+        self.page.get_by_role("tab", name="Węzły").click()
+        self.section("Kanały i regiony")
         field = self.page.locator("input[placeholder*='#krakow']")
         for wrong in ("poznań", "dwa słowa"):
             field.fill(wrong)
@@ -378,7 +410,7 @@ class BrowserTest(unittest.TestCase):
         field.fill("Nowy")
         self.page.get_by_role("button", name="Dodaj", exact=True).click()
         self.page.locator("text=W węźle nie ma miejsca").wait_for()
-        self.assertEqual(self.calls("node"), [{"action": "add_channel", "name": "#nowy"}])
+        self.assertEqual(self.calls("node"), [{"action": "add_channel", "name": "#nowy", "node": "aaaaaa"}])
         # Powód stoi pod formularzem, a nazwa zostaje do poprawienia
         self.assertEqual(field.input_value(), "Nowy")
         gap = self.page.locator("text=W węźle nie ma miejsca").bounding_box()["y"] - field.bounding_box()["y"]
@@ -392,9 +424,8 @@ class BrowserTest(unittest.TestCase):
         self.assertEqual(shown.count(), 0)
         self.assertEqual(self.page.locator(".secs>button[aria-expanded=true]").count(), 0)
         self.shot("ustawienia-telefon")
-        self.section("Kanały")
+        self.section("Rozmowy")
         self.assertEqual(shown.count(), 1)
-        self.shot("ustawienia-telefon-kanaly")
         self.section("Konta")
         self.assertEqual(shown.count(), 1)
         self.assertTrue(self.page.get_by_role("button", name="Ala", exact=True).is_visible())
@@ -528,6 +559,9 @@ class BrowserTest(unittest.TestCase):
         )
         self.assertEqual(self.names(), ["#emergency", "Rodzina", "Kolega", "#okolica", "Public"])
         self.shot("grupy")
+        # Jedna strzałka: wspólny styl dymka nie może dorysować drugiej
+        arrow = "e => getComputedStyle(e, '::after').content"
+        self.assertEqual(page.locator("aside .group").first.evaluate(arrow), "none")
         heads.nth(2).click()
         self.assertIn("#test", self.names())
         heads.nth(0).click()
@@ -659,6 +693,129 @@ class BrowserTest(unittest.TestCase):
         self.assertEqual(want("mc:c:#test", "Marek", "hej"), "")  # wyciszony
         self.assertEqual(self.calls("prefs"), [])
         page.get_by_role("button", name="▶ Alarmowy").click()
+
+    def test_seek_in_conversation(self):
+        """Lupa w nagłówku: podświetlenie, licznik, strzałki i starsze, jeszcze niewczytane wiadomości."""
+        self.open()
+        page = self.page
+        self.item("#okolica").click()
+        lens = page.locator(".head").get_by_role("button", name="Szukaj w tej rozmowie")
+        lens.click()
+        field = page.locator(".seekbar input")
+        field.fill("wiadomosc")
+        many = page.locator(".seekbar .many")
+        page.locator(".seekbar .many", has_text="60 z 60").wait_for()
+        self.assertTrue(page.get_by_role("button", name="Późniejsza").is_disabled())
+        now = page.locator(".hitnow .bubble")
+        self.assertIn("Wiadomość 60", now.inner_text())
+        self.assertEqual(now.locator("mark.hit").inner_text(), "Wiadomość")
+        self.shot("szukaj")
+        field.press("Enter")
+        page.locator(".seekbar .many", has_text="59 z 60").wait_for()
+        field.fill("wiadomość 1")  # 1 i od 10 do 19
+        page.locator(".seekbar .many", has_text="11 z 11").wait_for()
+        for _ in range(10):
+            page.get_by_role("button", name="Wcześniejsza").click()
+        page.locator(".seekbar .many", has_text="1 z 11").wait_for()
+        page.locator(".hitnow .bubble", has_text="Wiadomość 1").wait_for()
+        self.assertTrue(now.is_visible())
+        field.fill("dzien")
+        page.locator(".seekbar .many", has_text="z").wait_for()
+        field.fill("chleb")
+        page.locator("text=W tej rozmowie nie ma „chleb”.").wait_for()
+        self.assertEqual(many.inner_text(), "brak")
+        page.get_by_role("button", name="Szukaj we wszystkich rozmowach").click()
+        self.assertFalse(page.locator(".seekbar").is_visible())
+        page.locator("aside .item", has_text="Jadę po chleb").first.wait_for()
+        self.assertEqual(page.locator("mark.hit").count(), 0)
+        # Esc zamyka, a zmiana rozmowy też
+        lens.click()
+        field.fill("dzien")
+        field.press("Escape")
+        self.assertEqual(lens.get_attribute("aria-pressed"), "false")
+
+    def test_seek_on_phone(self):
+        self.open(width=360, height=700)
+        self.item("#okolica").click()
+        self.page.locator(".head").get_by_role("button", name="Szukaj w tej rozmowie").click()
+        self.page.locator(".seekbar input").fill("agregat")
+        self.page.locator("text=W tej rozmowie nie ma „agregat”.").wait_for()
+        self.shot("szukaj_telefon")
+        self.page.get_by_role("button", name="Szukaj we wszystkich rozmowach").click()
+        self.page.locator(".root:not(.open)").wait_for()
+        self.assertEqual(self.page.get_by_label("Szukaj w wiadomościach").input_value(), "agregat")
+
+    def test_theme_background(self):
+        """Tło motywu bez zmian, tylko pod czatem i z wyłącznikiem. Bez niego nie ma nawet przełącznika."""
+        self.open()
+        page = self.page
+        page.get_by_role("button", name="Mój czat").click()
+        self.section("Wygląd")
+        self.assertEqual(page.locator("text=Tło z motywu").count(), 0)
+        page.close()
+        self.open("tlo")
+        page = self.page
+        image = lambda: page.locator(".body").evaluate("e => getComputedStyle(e).backgroundImage")  # noqa: E731
+        self.assertIn("gradient", image())
+        self.item("#okolica").click()
+        self.shot("tlo")
+        page.get_by_role("tab", name="Ustawienia").click()
+        self.assertEqual(image(), "none")
+        page.get_by_role("tab", name="Czat").click()
+        page.get_by_role("button", name="Mój czat").click()
+        self.section("Wygląd")
+        page.locator("label.row", has_text="Tło z motywu").locator("input").uncheck()
+        page.wait_for_timeout(100)
+        self.assertEqual(image(), "none")
+        self.assertEqual(self.calls("prefs")[-1]["prefs"], {"backdrop": False})
+
+    def test_group_headings_stay_with_filters(self):
+        """Przy „Nowe” i „Prywatne” też widać, z jakiej grupy są rozmowy."""
+        self.open()
+        heads = self.page.locator("aside .group .gname")
+        for name, wanted in (("Prywatne", "Prywatne"), ("Nowe", None)):
+            self.page.locator(".filters").get_by_role("button", name=name).click()
+            self.page.wait_for_timeout(100)
+            self.assertGreater(heads.count(), 0)
+            if wanted:
+                self.assertIn(wanted, heads.first.text_content())
+        self.assertEqual(self.page.locator("aside .grp").count(), heads.count())
+
+    def side_menu(self, address=""):
+        self.page.evaluate(
+            "to => { history.pushState(null, '', location.pathname + location.search + to);"
+            " dispatchEvent(new CustomEvent('location-changed')); }",
+            address,
+        )
+
+    def test_side_menu_returns_to_chat(self):
+        """Kliknięcie „Czat radiowy” w menu bocznym otwiera czat z ostatnią rozmową."""
+        self.open()
+        page = self.page
+        self.item("Rodzina").click()
+        page.get_by_role("tab", name="Ustawienia").click()
+        self.side_menu()
+        page.get_by_role("tab", name="Czat", selected=True).wait_for()
+        self.assertEqual(page.locator(".head h2").inner_text(), "Rodzina")
+        self.side_menu("#mc%3Ac%3A%23okolica")  # dotknięte powiadomienie
+        page.locator(".head h2", has_text="#okolica").wait_for()
+        # Niezapisana reguła bota najpierw pyta
+        page.get_by_role("tab", name="Bot").click()
+        page.get_by_role("button", name="Gotowa: odpowiedź na test").click()
+        page.locator(".chip", has_text="Rodzina").click()
+        self.side_menu()
+        page.locator("text=Porzucić zmiany?").wait_for()
+        page.get_by_role("tab", name="Bot", selected=True).wait_for()
+        self.side_menu()
+        page.get_by_role("tab", name="Czat", selected=True).wait_for()
+
+    def test_side_menu_on_phone(self):
+        self.open(width=400, height=800)
+        self.item("Rodzina").click()
+        self.page.locator(".root.open").wait_for()
+        self.side_menu()
+        self.page.locator(".root:not(.open)").wait_for()
+        self.assertTrue(self.item("Rodzina").is_visible())
 
     def test_one_group_has_no_heading(self):
         self.open("domownik")
@@ -975,8 +1132,9 @@ class BrowserTest(unittest.TestCase):
         """Kanał prywatny z kluczem i usuwanie z pytaniem."""
         self.open()
         page = self.page
-        page.get_by_role("tab", name="Ustawienia").click()
-        self.section("Kanały")
+        page.get_by_role("tab", name="Węzły").click()
+        self.section("Kanały i regiony")
+        self.shot("kanaly")
         page.get_by_role("button", name="Prywatny (z kluczem)").click()
         page.get_by_label("Nazwa kanału, np. Rodzina").fill("Sąsiedzi")
         key = page.get_by_label("Klucz kanału, 32 znaki")
@@ -1011,7 +1169,7 @@ class BrowserTest(unittest.TestCase):
         self.assertEqual(name.input_value(), "Sąsiedzi")
         add.click()
         page.get_by_role("button", name="Dodaj ✓").wait_for()
-        self.assertEqual(self.calls("node")[-1], {"action": "add_channel", "name": "Sąsiedzi", "secret": "ab" * 16})
+        self.assertEqual(self.calls("node")[-1], {"action": "add_channel", "name": "Sąsiedzi", "secret": "ab" * 16, "node": "aaaaaa"})
         self.assertEqual(key.input_value(), "")
         page.get_by_role("button", name="Usuń: Rodzina").click()
         page.locator("text=razem z kluczem").wait_for()
@@ -1026,6 +1184,37 @@ class BrowserTest(unittest.TestCase):
             self.calls("node")[-1], {"action": "remove_channel", "name": "#test", "node": "aaaaaa", "history": True}
         )
         self.assertEqual(page.get_by_role("button", name="Usuń: #test").count(), 0)
+
+    def test_regions_of_each_node(self):
+        """Każdy węzeł ma własne regiony. Stare, wspólne, przechodzą do niego przy pierwszej zmianie."""
+        self.open("dwa")
+        page = self.page
+        page.get_by_role("tab", name="Węzły").click()
+        self.section("Kanały i regiony")
+        self.assertEqual(page.get_by_label("Region: #okolica").input_value(), "okolica")
+        page.get_by_label("Region: Rodzina").fill("dom")
+        page.get_by_label("Region: Rodzina").press("Tab")
+        page.wait_for_timeout(100)
+        mine = {"default": "", "channels": {"#okolica": "okolica", "Rodzina": "dom"}}
+        self.assertEqual(self.calls("settings")[-1], {"settings": {"node_regions": {"aaaaaa": mine}}})
+        # Kanał w obu węzłach: usuwanie z jednego nie kusi kasowaniem historii
+        page.get_by_role("button", name="Usuń: Rodzina").click()
+        page.locator("text=Kanał zniknie tylko z tego węzła").wait_for()
+        self.assertFalse(page.get_by_label("Usuń też historię rozmowy").is_visible())
+        page.locator(".drop").get_by_label("Także w pozostałych węzłach").check()
+        self.assertTrue(page.get_by_label("Usuń też historię rozmowy").is_visible())
+        self.shot("kanaly_dwa")
+        page.get_by_role("button", name="Anuluj").click()
+        page.get_by_label("nazwa kanału").first.fill("nowe-miejsce")
+        page.locator(".st-box, .sec", has_text="Nowy kanał").get_by_label("Także w pozostałych węzłach").check()
+        page.get_by_role("button", name="Dodaj", exact=True).click()
+        page.get_by_role("button", name="Dodaj ✓").wait_for()
+        self.assertEqual([call["node"] for call in self.calls("node")], ["aaaaaa", "bbbbbb"])
+        # Drugi węzeł ma tylko swoje kanały i nietknięte regiony
+        page.locator(".which button", has_text="DZIALKA").click()
+        page.get_by_label("Region: Rodzina").wait_for()
+        self.assertEqual(page.get_by_label("Region: Rodzina").input_value(), "")
+        self.assertEqual(page.get_by_label("Region: #okolica").count(), 0)
 
     def tab_relays(self, *flags):
         self.open(*flags)

@@ -15,6 +15,9 @@ export const POMIARY_CSS = `
 .measure b{font-size:18px;font-weight:600}.measure svg{width:100%;height:20px;margin-top:auto}.measure polyline{fill:none;stroke:var(--secondary-text-color);stroke-width:1.3;vector-effect:non-scaling-stroke}
 .big{display:flex;flex-direction:column;gap:10px;grid-column:1/-1;border-top:1px solid var(--divider-color);padding-top:12px}.sums{display:flex;flex-wrap:wrap;gap:4px 24px}.sums b{font-weight:600}`;
 
+// Integracja podaje czas pracy raz w dniach, raz w sekundach. Historia i statystyki mają tę samą jednostkę, co stan
+const MINUTES = { d: 1440, h: 60, min: 1, s: 1 / 60 };
+
 const span = (minutes) => {
   if (minutes < 90) return `${Math.round(minutes)} ${t("u_min")}`;
   return minutes < 2880 ? `${Math.round(minutes / 60)} ${t("hoursShort")}` : `${Math.round(minutes / 1440)} ${t("u_d")}`;
@@ -54,6 +57,8 @@ export class Pomiary {
   async fetch(hours) {
     const to = Date.now() / 1000, from = to - hours * 3600, rows = this.rows(), counters = rows.filter((row) => row.kind !== "gauge").flatMap((row) => [row.entity, row.with]).filter(Boolean);
     const raw = await past(this.client.hass, [...new Set([...rows.map((row) => row.entity), ...counters, this.data.uptime].filter(Boolean))], from, to, counters);
+    const { uptime } = this.data;
+    if (raw[uptime]) raw[uptime] = raw[uptime].map(([at, value, step]) => [at, value * this.minutes(uptime), step]);
     const grown = (id) => raw[id] || [];
     const found = Object.fromEntries(rows.map((row) => {
       if (row.kind === "gauge") return [row.id, raw[row.entity] || []];
@@ -68,6 +73,8 @@ export class Pomiary {
     return { from, to, found, marks };
   }
 
+  minutes(id) { return MINUTES[this.client.hass.states?.[id]?.attributes?.unit_of_measurement] ?? 1; }
+
   text(row, value) {
     if (row.id === "uptime") return span(value);
     if (row.kind === "count") return value >= 120 ? `${pretty(value / 60)}/${t("u_min")}` : `${pretty(value, value < 10 ? 1 : 0)}/${t("perHour")}`;
@@ -77,7 +84,7 @@ export class Pomiary {
   // Teraz: ostatni stan, a przy licznikach średnia z ostatniej godziny
   now(row) {
     const points = this.day.found[row.id], state = this.client.hass.states?.[row.entity]?.state;
-    if (row.kind === "gauge") return state !== undefined && state !== "" && Number.isFinite(Number(state)) ? Number(state) : null;
+    if (row.kind === "gauge") return state !== undefined && state !== "" && Number.isFinite(Number(state)) ? Number(state) * (row.id === "uptime" ? this.minutes(row.entity) : 1) : null;
     const last = points.filter(([at]) => at > this.day.to - 4500);
     return last.length ? last.reduce((sum, [, value]) => sum + value, 0) / last.length : null;
   }

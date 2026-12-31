@@ -62,8 +62,8 @@ Meshtastic i MeshCom w tym samym czacie. Dziś działa MeshCore.
 - **Pisanie:** ikonki, licznik znaków z podpisem i blokada za długiej wiadomości. „Kopiuj” przy każdej wiadomości, a na komputerze może wysyłać Enter (do włączenia w „Mój czat”).
 - **Co stało się z wiadomością:** które przekaźniki ją powtórzyły albo czy odbiorca potwierdził. Jeśli nie, „Wyślij ponownie”.
 - **Ponawianie prywatnych:** bez potwierdzenia czat wysyła jeszcze raz, a ostatnią próbę wszystkimi drogami, i pokazuje, która to próba. Ta sama wiadomość przysłana kilka razy jest jedna, z liczbą powtórzeń.
-- **Kanały** (tylko administrator, Ustawienia → Kanały): dodawanie publicznych z `#` i prywatnych z kluczem oraz usuwanie. Klucz idzie prosto do węzła: czat go nie zapisuje, nie pokazuje i nie zostawia w zdarzeniach Home Assistanta.
-- **Regiony** osobno dla każdego kanału.
+- **Kanały i regiony osobno dla każdego węzła** (tylko administrator, Węzły → Kanały i regiony): dodawanie publicznych z `#` i prywatnych z kluczem oraz usuwanie. Klucz idzie prosto do węzła: czat go nie zapisuje, nie pokazuje i nie zostawia w zdarzeniach Home Assistanta.
+- **Region** każdego kanału w każdym węźle.
 - **Mój czat:** każdy ustawia sobie wielkość tekstu, kolory, kolejność i wyciszanie kanałów. Dział „Rozmowy” to tabela wszystkich rozmów: zwykła, wyciszona albo ukryta, i przełącznik powiadomień przy każdej.
 - **Gdy ktoś o Tobie pisze:** powiadomienie, znaczek @ na liście i podświetlone słowo, gdy na kanale padnie nazwa Waszego węzła, przekaźnika albo Twoje własne słowo. Rozpoznaje też „SQ31” zamiast „SQ3I” i podobne pomyłki.
 - **Szerokość listy:** kreskę między listą a rozmową przeciągniesz myszą albo palcem. Każde urządzenie pamięta swoją.
@@ -103,8 +103,10 @@ Meshtastic i MeshCom w tym samym czacie. Dziś działa MeshCore.
 - **Rekordy zasięgu** (tylko administrator, Przekaźniki → Baza i mapa): pięć najdłuższych dróg dnia, miesiąca i wszech czasów, każdy nadawca raz. Liczą się tylko trasy ze wszystkimi znanymi przekaźnikami.
 - **Bot** (tylko administrator, po instalacji wyłączony): własne reguły „słowo → odpowiedź” na wybranych kanałach i w wiadomościach prywatnych. W odpowiedzi mogą być nadawca, hopy, trasa, przybliżona odległość, SNR i stan z Home Assistanta. Każda reguła ma limity i podgląd, a dziennik pokazuje, co bot zrobił i czego nie wysłał.
 - **Stan integracji** (tylko administrator, Ustawienia → Integracja): ile zajmuje miejsca, ile pracuje procesor, jak długo się uruchamia, ile ma wiadomości i przekaźników. Przycisk **Kopiuj** przygotuje dane do zgłoszenia, bez nazw, treści i położeń.
+- **Szukanie:** we wszystkich rozmowach albo tylko w otwartej, ze skokiem do kolejnych trafień i podświetleniem, także w starszych wiadomościach.
+- **Tło z motywu:** pod czatem widać to samo tło co na dashboardach. Każdy może je u siebie wyłączyć.
 - **Kopia ustawień:** przed każdą nową wersją czat sam zachowuje ustawienia, konta i reguły bota. Dwie ostatnie kopie przywrócisz w Ustawienia → Integracja.
-- **Pomoc w czacie:** przycisk **? Pomoc** opisuje każdy przycisk i ustawienie: co robi, kto zobaczy skutek, jak to cofnąć i czy nadaje w radiu. Ma wyszukiwarkę, działa bez internetu, a zwykłe konto widzi tylko to, z czego może korzystać.
+- **Pomoc w czacie:** przycisk **? Pomoc** opisuje każdy przycisk i ustawienie: co robi, kto zobaczy skutek, jak to cofnąć i czy nadaje w radiu. Ma wyszukiwarkę, działa bez internetu, a zwykłe konto widzi tylko to, z czego może korzystać. **?** przy dziale pokazuje sam jego opis w okienku.
 
   <a href="https://raw.githubusercontent.com/agrestbobo/ha-mesh-radio-chat/main/docs/obrazki/pomoc.png"><img src="https://raw.githubusercontent.com/agrestbobo/ha-mesh-radio-chat/main/docs/obrazki/pomoc.png" width="600" alt="Pomoc: wyszukany opis przycisku „Usuń kontakt”"></a>
 

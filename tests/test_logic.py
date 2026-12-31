@@ -184,14 +184,22 @@ class LogicTest(unittest.TestCase):
                 "limit": "dużo",
                 "obce": 1,
                 "regions": {"#wlkp": "#WLKP; reboot"},
+                "node_regions": {"bbbbbb": {"default": "#PL", "channels": {"Rodzina": "Dom!"}}, "zly": 5},
                 "accounts": {"a": {"channels": ["x", "x"], "signature": "ą" * 40, "admin": True}},
             },
         )
         self.assertEqual(new["months"], 24)
         self.assertEqual(new["limit"], 200)
         self.assertNotIn("obce", new)
-        self.assertEqual(logic.region_for(new, "#wlkp"), "#wlkpreboot")
-        self.assertIsNone(logic.region_for(new, "#inny"))
+        self.assertEqual(logic.region_for(new, "#wlkp", "aaaaaa"), "#wlkpreboot")
+        self.assertIsNone(logic.region_for(new, "#inny", "aaaaaa"))
+        # Węzeł z własnymi regionami nie patrzy już na wspólne
+        self.assertEqual(list(new["node_regions"]), ["bbbbbb"])
+        self.assertEqual(logic.region_for(new, "Rodzina", "bbbbbb"), "#dom")
+        self.assertEqual(logic.region_for(new, "#wlkp", "bbbbbb"), "#pl")
+        more = logic.clean_settings(new, {"node_regions": {"cccccc": {}}})
+        self.assertEqual(set(more["node_regions"]), {"bbbbbb", "cccccc"})
+        self.assertIsNone(logic.region_for(more, "#wlkp", "cccccc"))
         self.assertEqual(new["accounts"]["a"], {"channels": ["x"], "signature": "ą" * 15})
 
     def test_prefs_are_checked(self):

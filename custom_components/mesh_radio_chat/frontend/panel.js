@@ -6,6 +6,8 @@ await import(`./ustawienia.js${V}`);
 await import(`./wezel.js${V}`);
 await import(`./bot.js${V}`);
 const S = await import(`./dzwiek.js${V}`);
+const { Seek, SZUKAJ_CSS } = await import(`./szukaj.js${V}`);
+const { onAgain } = await import(`./adres.js${V}`);
 const { t, el } = W;
 const TOUCH = ["pointerdown", "keydown", "input"];
 const LOADED = new URLSearchParams(V).get("v");
@@ -39,7 +41,9 @@ input[type=color]{width:52px;height:36px;padding:3px;border:1px solid var(--divi
 .menu{display:none}.narrow .menu{display:block}.narrow aside{width:100%;border:0}.narrow .talk{display:none}.narrow.open aside{display:none}.narrow.open .talk{display:flex}.back{display:none}.narrow .back{display:block}
 .narrow nav{order:9;flex:0 0 100%}.narrow nav{overflow-x:auto}.narrow nav button{flex:1 0 auto;padding:0 10px}.narrow h1{flex:1}.narrow.open header{display:none}
 .own{border:2px solid var(--primary-color);flex:none}.own[aria-pressed=true]{background:var(--primary-color);color:var(--mrc-on-primary,var(--text-primary-color,#fff))}.named{display:flex;flex:1;flex-direction:column;min-width:0;padding:6px 0}.narrow .named h1{flex:none;margin:0;line-height:1.2}.narrow .named .node{font-size:13px}.scroll:has(.man){padding:0}
-${W.TIP_CSS}
+${W.TIP_CSS}${SZUKAJ_CSS}
+/* Tło dokładnie takie, jakie motyw daje na dashboardach */
+.body.backdrop{background:var(--lovelace-background)}.backdrop .head{background:color-mix(in srgb,var(--primary-background-color) 85%,transparent)}
 /* Tabela rozmów: na szerokim trzy kolumny, na wąskim trzy wiersze */
 .talks{container-type:inline-size;display:flex;flex-direction:column}.talks .g{padding:14px 8px 6px;font-weight:700}.talks .r{display:grid;grid-template-columns:minmax(0,1fr) 222px 104px;align-items:center;gap:6px 14px;min-height:56px;padding:6px 8px;border-top:1px solid var(--divider-color)}.talks .two{grid-template-columns:minmax(0,1fr) 222px}.talks .h{min-height:0;border:0;padding:0 8px;font-size:13px;color:var(--secondary-text-color)}.talks b{font-weight:600;overflow-wrap:anywhere}.talks .off b{color:var(--secondary-text-color)}.talks .r>div>.muted{display:block;font-size:13px}.talks .say{display:flex;align-items:center;justify-content:space-between;gap:12px}.talks .say span{display:none}.talks .h .seg{border:0}
 .seg{display:inline-grid;grid-template-columns:repeat(3,auto);border:1px solid var(--divider-color);border-radius:10px;overflow:hidden}.seg button{border:0;background:none;min-height:38px;padding:0 11px;font-size:14px}.seg button+button{border-left:1px solid var(--divider-color)}.seg button[aria-pressed=true]{background:var(--primary-color);color:var(--mrc-on-primary,var(--text-primary-color,#fff));font-weight:600}.seg button:focus-visible{outline-offset:-3px}
@@ -47,8 +51,8 @@ ${W.TIP_CSS}
 .stacked{display:flex;flex-direction:column;gap:16px}.tip .ln{display:flex;align-items:center;justify-content:space-between;gap:24px;min-height:42px}.tip{min-width:min(100%,280px)}.tip .link{min-height:0}.q{width:30px;height:30px;margin-left:10px;border:1.5px solid var(--primary-color);border-radius:50%;background:none;font-size:14px;font-weight:700;color:color-mix(in srgb,var(--primary-color) 75%,var(--primary-text-color))}.q[aria-expanded=true]{background:var(--primary-color);color:var(--mrc-on-primary,var(--text-primary-color,#fff))}
 .same{border-collapse:collapse;margin:6px 0 12px;font-size:14px}.same th,.same td{padding:6px 14px 6px 0;border-top:1px solid var(--divider-color);text-align:left;font-weight:500;vertical-align:top}.same td{font-weight:400;color:var(--secondary-text-color)}.auto{border:1px dashed var(--divider-color);border-radius:18px;padding:6px 12px;font-size:14px;color:var(--secondary-text-color)}
 /* Szeroki ekran: rozmowa w kolumnie przy liście, a „Mój czat” obok niej, gdy jest na niego miejsce */
-.side-top{display:none}.column>.head,.column>mesh-radio-chat-conversation{width:100%;max-width:900px}
-.wide{display:grid!important;grid-template-columns:900px minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}.wide>*{grid-column:1}.wide>.center{grid-row:2}.wide>.prefs{grid-column:2;grid-row:1/-1;max-height:none;border:0;border-left:1px solid var(--divider-color)}.wide>.prefs{--secs-top:66px}.wide .side-top{display:flex;align-items:center;justify-content:space-between;position:sticky;top:-12px;z-index:3;margin:-12px 0 0;padding:10px 0;background:var(--ha-card-background,var(--card-background-color))}.wide .prefs>.foot{display:none}.side-top button{width:40px;height:40px;border:0;border-radius:50%;background:var(--secondary-background-color)}
+.side-top{display:none}.column>.head,.column>.seekbar,.column>mesh-radio-chat-conversation{width:100%;max-width:900px}
+.wide{display:grid!important;grid-template-columns:900px minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr)}.wide>*{grid-column:1}.wide>.head{grid-row:1}.wide>.seekbar{grid-row:2}.wide>.center,.wide>mesh-radio-chat-conversation{grid-row:3}.wide>.prefs{grid-column:2;grid-row:1/-1;max-height:none;border:0;border-left:1px solid var(--divider-color)}.wide>.prefs{--secs-top:66px}.wide .side-top{display:flex;align-items:center;justify-content:space-between;position:sticky;top:-12px;z-index:3;margin:-12px 0 0;padding:10px 0;background:var(--ha-card-background,var(--card-background-color))}.wide .prefs>.foot{display:none}.side-top button{width:40px;height:40px;border:0;border-radius:50%;background:var(--secondary-background-color)}
 .root{display:contents}
 :host([embed]){height:100%;background:none}:host([embed]) header,:host([embed]) .few{display:none}`;
 
@@ -82,6 +86,7 @@ class Panel extends HTMLElement {
   set hass(hass) {
     const first = !this._client;
     this._client = W.Client.get(hass);
+    if (hass.themes !== this._themes) { this._themes = hass.themes; requestAnimationFrame(() => this._backdrop()); }
     if (first && this.isConnected) this._start();
   }
 
@@ -99,6 +104,7 @@ class Panel extends HTMLElement {
     this._stop?.();
     this._stop = null;
     window.removeEventListener("popstate", this._back);
+    this._quiet?.();
     window.removeEventListener("location-changed", this._moved);
     for (const type of TOUCH) this.removeEventListener(type, this._touch);
     this._width?.disconnect();
@@ -118,6 +124,14 @@ class Panel extends HTMLElement {
     this._show(id);
     this._wait();
     return true;
+  }
+
+  // Ta sama pozycja w menu bocznym: czat z ostatnią rozmową, a na telefonie lista
+  _again(id) {
+    if (!this._built || (this._tab === "bot" && !this._body.querySelector("mesh-radio-chat-bot")?.ready())) return;
+    if (this._tab !== "chat") this._switch("chat");
+    if (this._client.conv(id)) { this._show(id); return; }
+    if (this._narrow) { this._prefs.hidden = true; this._mine.setAttribute("aria-pressed", "false"); this._show(null); } else if (this._current) history.replaceState(history.state, "", `#${encodeURIComponent(this._current)}`);
   }
 
   _wait() {
@@ -140,7 +154,10 @@ class Panel extends HTMLElement {
       window.addEventListener("location-changed", this._moved);
       for (const type of TOUCH) this.addEventListener(type, this._touch);
       if (this._built && !this._linked()) this._show(this._startId());
-    } else window.addEventListener("popstate", this._back);
+    } else {
+      window.addEventListener("popstate", this._back);
+      this._quiet = onAgain((id) => this._again(id));
+    }
     if (this._client.state) this._event({ type: "state" });
     else this._message(t(this._client.failed ? "noNode" : "loading"));
   }
@@ -156,7 +173,7 @@ class Panel extends HTMLElement {
     if (!state) return;
     W.applyColors(this, state.prefs);
     if (!this._built || this._admin !== state.user.admin) this._build();
-    if (event.type === "state" || event.type === "prefs") this._header();
+    if (event.type === "state" || event.type === "prefs") { this._header(); this._backdrop(); }
     this._items();
     // Kolejność mogła się zmienić przeciąganiem na liście obok
     if (event.type === "prefs" && !this._prefs.hidden && W.isOpen("mine", "order")) { this._lift = null; this._drawPrefs(); }
@@ -168,6 +185,7 @@ class Panel extends HTMLElement {
     this._built = true;
     this._admin = state.user.admin;
     this._filter ??= state.prefs.filter;
+    if (!this._embed) this._askable();
     this._header1 = el("header");
     this._list = el("div", { class: "items" });
     this._filters = el("div", { class: "filters" });
@@ -189,13 +207,15 @@ class Panel extends HTMLElement {
     this._prefs = el("div", { class: "prefs", hidden: true });
     this._talk = document.createElement("mesh-radio-chat-conversation");
     this._pick = el("div", { class: "center muted" });
-    this._head = el("div", { class: "head" }, el("button", { class: "menu back", type: "button", "aria-label": t("back"), onclick: () => this._go(null) }, icon("M19 12H5M11 6l-6 6 6 6")), el("div", {}, this._name, this._kind), !this._embed && this._mine);
+    this._seeker = new Seek({ client: this._client, talk: this._talk, told: () => this._lens.setAttribute("aria-pressed", String(this._seeker.on)), everywhere: (text) => { this._searchField.value = text; if (this._narrow) this._go(null); this._typing(); } });
+    this._lens = el("button", { class: "lens", type: "button", "aria-pressed": "false", title: t("skHere"), "aria-label": t("skHere"), onclick: () => (this._seeker.on ? this._seeker.close() : this._seeker.open()) }, icon("M11 4a7 7 0 1 0 0 14a7 7 0 0 0 0-14M16 16l5 5"));
+    this._head = el("div", { class: "head" }, el("button", { class: "menu back", type: "button", "aria-label": t("back"), onclick: () => this._go(null) }, icon("M19 12H5M11 6l-6 6 6 6")), el("div", {}, this._name, this._kind), this._lens, !this._embed && this._mine);
     this._body = el("div", { class: "body" });
     this._chat = [
       el("aside", {}, this._filters, this._seek, this._dates, this._list, ...(this._embed ? [] : [
         el("button", { class: "b", type: "button", onclick: () => this._client.call("read").catch(() => {}) }, t("readAll"))])),
       this._splitter(),
-      el("section", { class: "talk" }, this._head, this._prefs, this._pick, this._talk),
+      el("section", { class: "talk" }, this._head, this._seeker.root, this._prefs, this._pick, this._talk),
     ];
     this._room?.disconnect();
     this._room = new ResizeObserver(([entry]) => {
@@ -222,6 +242,14 @@ class Panel extends HTMLElement {
     this._root?.classList.toggle("open", !!this._current && this._tab === "chat");
   }
 
+  // Motyw podaje obrazek albo gradient. Bez niego zostaje zwykłe tło
+  _hasBackdrop() { return !!getComputedStyle(document.documentElement).getPropertyValue("--lovelace-background").trim(); }
+  _backdrop() {
+    const on = !this._embed && this._tab === "chat" && this._client.state?.prefs.backdrop !== false && this._hasBackdrop();
+    this._body?.classList.toggle("backdrop", on);
+    this._talk?.toggleAttribute("backdrop", on);
+  }
+
   _header() {
     const { state } = this._client;
     const tab = (id, name = id) => el("button", { type: "button", role: "tab", "aria-selected": String(this._tab === id), onclick: () => this._switch(id) }, t(name), state.backup?.[id] ? el("span", { class: "todo", role: "img", "aria-label": t("kpDot"), title: t("kpDot") }) : state.firmware?.[id] && el("span", { class: "todo soft", role: "img", "aria-label": t("fwDot"), title: t("fwDot") }));
@@ -240,14 +268,25 @@ class Panel extends HTMLElement {
     return el("button", { class: "help-button", type: "button", "aria-label": open ? name.slice(2) : t("help"), onclick: () => this._switch(open ? this._before : "help") }, name);
   }
 
+  async _words() {
+    const [{ parse }, answer] = await Promise.all([import(`./podrecznik.js${V}`), fetch(new URL(`./pomoc/pomoc.${W.locale()}.md${V}`, import.meta.url))]);
+    if (!answer.ok) throw new Error(answer.statusText);
+    return parse(await answer.text());
+  }
+  _goTo(id) { if (id === "mine") this._openMine(); else this._switch(id); }
+  // „?” przy działach: jedno hasło w okienku, bez opuszczania strony
+  _askable() {
+    W.setHelper(import(`./podrecznik.js${V}`).then(({ helper }) => helper({ load: () => this._words(), admin: this._admin, go: (id) => this._goTo(id), more: (id) => { this._aim = id; this._switch("help"); }, texts: { close: t("close"), more: t("helpMore") } })));
+  }
+
   // Pomoc otwiera się na dziale zakładki, z której ktoś przyszedł
   async _help(box) {
-    const open = this._before === "chat" && !this._prefs.hidden ? "mine" : this._before;
-    const [{ buildManual, parse }, answer] = await Promise.all([import(`./podrecznik.js${V}`), fetch(new URL(`./pomoc/pomoc.${W.locale()}.md${V}`, import.meta.url))]);
-    if (!answer.ok) throw new Error(answer.statusText);
+    const open = this._aim || (this._before === "chat" && !this._prefs.hidden ? "mine" : this._before);
+    this._aim = "";
+    const [{ buildManual }, words] = await Promise.all([import(`./podrecznik.js${V}`), this._words()]);
     box.replaceChildren(await buildManual({
-      parts: parse(await answer.text()), admin: this._admin, open, texts: { search: t("helpSearch"), none: t("helpNone") }, foot: `Mesh Radio Chat + Bot ${this._client.state.version || LOADED}`,
-      go: (id) => (id === "mine" ? this._openMine() : this._switch(id)),
+      parts: words, admin: this._admin, open, texts: { search: t("helpSearch"), none: t("helpNone") }, foot: `Mesh Radio Chat + Bot ${this._client.state.version || LOADED}`,
+      go: (id) => this._goTo(id),
     }));
   }
 
@@ -278,6 +317,7 @@ class Panel extends HTMLElement {
       this._body.replaceChildren(el("div", { class: "scroll" }, settings));
     } else if (this._body.firstChild !== this._chat[0]) this._body.replaceChildren(...this._chat);
     this._header();
+    this._backdrop();
     this._layout();
     this._items();
   }
@@ -300,6 +340,7 @@ class Panel extends HTMLElement {
   }
 
   _show(id, target) {
+    if (id !== this._current) this._seeker.close();
     this._current = id;
     if (!id && !this._narrow && this._client.state) id = this._first()?.id;
     this._shown = id;
@@ -344,12 +385,14 @@ class Panel extends HTMLElement {
   _grouped(convs, folding) {
     const { state } = this._client, { prefs } = state;
     const { alarm, groups } = W.groupConvs(state, convs);
+    // Przy „Nowe” z jednej grupy też widać, z której
+    const named = groups.length > 1 || W.groupConvs(state, W.filterConvs(state, "all")).groups.length > 1;
     const save = (change) => this._client.setPrefs(change).catch(() => {});
     return [...alarm.map((conv) => this._item(conv)), ...groups.map(({ id, own, convs: items }) => {
       const closed = folding && prefs.closed.includes(id) && groups.length > 1;
       const unread = items.filter((conv) => W.modeOf(prefs, conv) !== "muted").reduce((sum, conv) => sum + conv.unread, 0);
       const quiet = items.reduce((sum, conv) => sum + conv.unread, 0) - unread;
-      const head = groups.length > 1 && el("button", { class: "group fold", type: "button", disabled: !folding, "aria-expanded": String(!closed), onclick: () => save({ closed: closed ? prefs.closed.filter((item) => item !== id) : [...prefs.closed, id] }) },
+      const head = named && el("button", { class: "group fold", type: "button", disabled: !folding, "aria-expanded": String(!closed), onclick: () => save({ closed: closed ? prefs.closed.filter((item) => item !== id) : [...prefs.closed, id] }) },
         el("span", { "aria-hidden": "true" }, W.SIGNS_OF[id]), el("span", { class: "gname" }, t(`g_${id}`), el("span", { class: "muted" }, ` ${items.length}`)),
         unread > 0 && el("span", { class: "badge" }, W.newCount(unread)), closed && !unread && quiet > 0 && el("span", { class: "badge quiet" }, String(quiet)), folding && el("span", { "aria-hidden": "true" }, closed ? "▸" : "▾"));
       return el("div", { class: "grp" }, head, ...(closed ? [] : items.map((conv) => this._item(conv, own && folding && { id, items }))));
@@ -669,7 +712,7 @@ class Panel extends HTMLElement {
     const box = (...rows) => el("div", { class: "set" }, rows.filter(Boolean));
     const items = [["look", t("ndLook"), box(
       el("label", { class: "stack" }, size, el("input", { type: "range", min: 14, max: 24, value: prefs.size, oninput: (ev) => { size.textContent = `${t("size")}: ${ev.target.value} px`; }, onchange: (ev) => save({ size: Number(ev.target.value) }) })),
-      toggle("details", "showDetails"), toggle("distance", "showDistance", "showDistanceHelp"), toggle("signal", "showSignal", "showSignalHelp"),
+      this._hasBackdrop() && toggle("backdrop", "backdrop", "backdropHelp"), toggle("details", "showDetails"), toggle("distance", "showDistance", "showDistanceHelp"), toggle("signal", "showSignal", "showSignalHelp"),
       ...["mine", "other", "new", "alarm"].map((key) => el("label", { class: "row" }, el("span", {}, `${t("color")}: ${t(`c_${key}`)}`), el("input", { type: "color", value: shown(key), onchange: (ev) => save({ colors: { ...prefs.colors, [key]: ev.target.value } }) }))),
       Object.keys(prefs.colors).length > 0 && el("button", { class: "b", type: "button", onclick: () => save({ colors: {} }) }, t("themeColors")),
       el("div", { class: "stack" }, el("b", { class: "nm" }, t("myIcons")), el("span", { class: "muted" }, t("iconsHelp")),

@@ -40,6 +40,7 @@ from .siec import Network
 from .stan import METER
 from .trasa import Tracer
 from .wezel import Nodes
+from .wzmianka import plain
 from .zasieg import Ranges
 from .zegar import Clocks
 
@@ -48,6 +49,7 @@ _SAVE_DELAY = 30
 _PAGE = 50
 _CHANGES = ("x", "c", "st", "z", "p", "r", "km")  # co może się zmienić w pokazanej wiadomości
 _SEARCH = 60
+_FIND = 500  # w jednej rozmowie
 
 
 SETTLE = (5, 10, 15, 30, 60, 120)  # sekundy między sprawdzeniami kanałów po starcie
@@ -1040,7 +1042,7 @@ class Chat:
         return data | {
             "name": name,
             "public": logic.is_public(name),
-            "region": (logic.region_for(self.settings, name) or "")[1:],
+            "region": (logic.region_for(self.settings, name, station.tag) or "")[1:],
             "small": name in self.settings["small"],
             "writable": bool(able),
         }
@@ -1093,6 +1095,19 @@ class Chat:
         ]
         newest = sorted(found, key=lambda item: -item["msg"]["t"])[:_SEARCH]
         return [{"conv": item["conv"], "msg": self._shown(item["msg"])} for item in newest]
+
+    def async_find(self, user: User, conv: str, text: str) -> list[str]:
+        """Numery wiadomości z tym tekstem w jednej rozmowie, od najstarszej. Wielkość liter i polskie znaki bez znaczenia."""
+        if not self.allowed(user, conv) or len(text := plain(text.strip()).lower()) < 2:
+            return []
+        prefs = self.prefs(user)
+        found = [
+            msg["i"]
+            for msg in self._messages.get(conv, ())
+            if text in plain(msg["m"].removeprefix(f"{msg['g']} ") if msg.get("g") else msg["m"]).lower()
+            and not logic.is_hidden(prefs, conv, msg)
+        ]
+        return found[-_FIND:]
 
     async def async_read(self, user: User, conv: str | None, until: float | None = None) -> None:
         """Oznacz jedną albo wszystkie rozmowy jako przeczytane. until = tylko do tej chwili."""
@@ -1162,6 +1177,10 @@ class Chat:
     async def async_remove_channel(self, station: Station, name: str, history: bool) -> None:
         """Usuń kanał z węzła. Dostęp i ustawienia znikają, gdy nie ma go już w żadnym."""
         await station.node.async_remove_channel(name)
+        mine = logic.regions_of(self.settings, station.tag)
+        if name in mine["channels"]:
+            left = {key: value for key, value in mine["channels"].items() if key != name}
+            await self.async_set_settings({"node_regions": {station.tag: {**mine, "channels": left}}})
         if any(name in item.node.channels for item in self.stations.values()):
             return
         # Nowy kanał o tej samej nazwie może mieć inny klucz, więc znów najpierw widzi go tylko administrator
@@ -1284,7 +1303,7 @@ class Chat:
             station.pending["target"] = ("channel", node.channels[name])
             context = Context(user_id=user_id)
             try:
-                region = logic.region_for(self.settings, name)
+                region = logic.region_for(self.settings, name, station.tag)
                 await node.async_send_channel(name, content, region, context)
             except HomeAssistantError as err:
                 # Powód bywa już w zdarzeniu, wtedy jest dokładniejszy

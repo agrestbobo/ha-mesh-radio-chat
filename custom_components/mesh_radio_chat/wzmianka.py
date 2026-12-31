@@ -29,7 +29,7 @@ _LOOKS = {
 }
 
 
-def _plain(text: str) -> str:
+def plain(text: str) -> str:
     """Bez polskich znaków, znak w znak, żeby miejsca się nie przesunęły."""
     if text.isascii():
         return text
@@ -58,7 +58,7 @@ def _sign(char: str, raised: bool) -> str:
 @lru_cache(maxsize=256)
 def _pattern(word: str, similar: bool) -> tuple[re.Pattern[str], int] | None:
     """Wzór słowa i liczba „l” w nim. None, gdy słowo jest za krótkie."""
-    word = _plain(word.strip())
+    word = plain(word.strip())
     # Podobne znaki tylko w nazwach z cyfrą, w zwykłych słowach dałyby pomyłki
     if similar and any(char in "0123456789" for char in word):
         chars = [char for char in word if char not in " -_./"]
@@ -79,7 +79,7 @@ def spot(text: str, word: str, similar: bool = True, whole: bool = False) -> tup
     if (found := _pattern(word, similar)) is None:
         return None
     pattern, own = found
-    text = _plain(text)
+    text = plain(text)
     for match in pattern.finditer(text):
         start, end = match.span()
         if whole and not (_edge(text, start - 1) and _edge(text, end)):

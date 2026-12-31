@@ -569,6 +569,20 @@ async def test_relay_database(hass, chat, hass_ws_client, hass_storage):
     assert (await ask(admin, "relay_list"))["result"]["count"] == 0
 
 
+async def test_sets_command(hass, chat, hass_ws_client, monkeypatch):
+    """Prawdziwy Home Assistant odrzucał pytanie o zestawy, bo pole nazywało się tak, jak numer wiadomości."""
+    from custom_components.mesh_radio_chat import zestawy
+
+    async def nothing(*_args, **_more):
+        return {"rows": [], "left": None, "stale": []}
+
+    monkeypatch.setattr(zestawy.Sets, "async_listed", nothing)
+    admin = await hass_ws_client(hass)
+    for more in ({}, {"action": "drop"}, {"action": "list", "set_id": "z1"}):
+        found = await ask(admin, "sets", **more)
+        assert found["success"], found
+
+
 async def test_every_command_is_registered(hass, chat, hass_ws_client):
     """Ruch wybranego przekaźnika przez kilka wydań nie był zgłoszony w Home Assistancie."""
     from custom_components.mesh_radio_chat import panel

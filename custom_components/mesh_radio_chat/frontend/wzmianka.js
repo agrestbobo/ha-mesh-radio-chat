@@ -7,7 +7,7 @@ const LETTER = /[\p{L}\p{N}_]/u;
 const safe = (text) => text.replace(/[\\^$.*+?()[\]{}|/-]/g, "\\$&");
 
 // Bez polskich znaków, znak w znak, żeby miejsca się nie przesunęły
-const plain = (text) => (/^[\x00-\x7f]*$/.test(text) ? text : [...text].map((char) => {
+export const plain = (text) => (/^[\x00-\x7f]*$/.test(text) ? text : [...text].map((char) => {
   if (char === "ł" || char === "Ł") return char === "ł" ? "l" : "L";
   const base = char.normalize("NFD").replace(/\p{M}/gu, "");
   return base.length === char.length ? base : char;

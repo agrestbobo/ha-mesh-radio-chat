@@ -192,6 +192,9 @@ class Bot extends Page {
 
   // ---- jedna reguła ----
 
+  // Czy można wyjść z zakładki. Niezapisana reguła najpierw pyta
+  ready() { return !this._rule || this._leave(); }
+
   // Pierwsze kliknięcie tylko pyta, gdy są niezapisane zmiany
   _leave() {
     if (this._dirty && !this._sure) {
