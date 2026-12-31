@@ -46,10 +46,13 @@ ${W.TIP_CSS}
 @container (max-width:519px){.talks .r{grid-template-columns:minmax(0,1fr);padding:10px 8px}.talks .h{display:none}.talks .say span{display:inline}.talks .seg{display:grid;grid-template-columns:repeat(3,1fr)}.talks .seg button{min-height:42px;padding:0 4px}}
 .stacked{display:flex;flex-direction:column;gap:16px}.tip .ln{display:flex;align-items:center;justify-content:space-between;gap:24px;min-height:42px}.tip{min-width:min(100%,280px)}.tip .link{min-height:0}.q{width:30px;height:30px;margin-left:10px;border:1.5px solid var(--primary-color);border-radius:50%;background:none;font-size:14px;font-weight:700;color:color-mix(in srgb,var(--primary-color) 75%,var(--primary-text-color))}.q[aria-expanded=true]{background:var(--primary-color);color:var(--mrc-on-primary,var(--text-primary-color,#fff))}
 .same{border-collapse:collapse;margin:6px 0 12px;font-size:14px}.same th,.same td{padding:6px 14px 6px 0;border-top:1px solid var(--divider-color);text-align:left;font-weight:500;vertical-align:top}.same td{font-weight:400;color:var(--secondary-text-color)}.auto{border:1px dashed var(--divider-color);border-radius:18px;padding:6px 12px;font-size:14px;color:var(--secondary-text-color)}
+/* Szeroki ekran: rozmowa w kolumnie przy liście, a „Mój czat” obok niej, gdy jest na niego miejsce */
+.side-top{display:none}.column>.head,.column>mesh-radio-chat-conversation{width:100%;max-width:900px}
+.wide{display:grid!important;grid-template-columns:900px minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}.wide>*{grid-column:1}.wide>.center{grid-row:2}.wide>.prefs{grid-column:2;grid-row:1/-1;max-height:none;border:0;border-left:1px solid var(--divider-color)}.wide>.prefs{--secs-top:66px}.wide .side-top{display:flex;align-items:center;justify-content:space-between;position:sticky;top:-12px;z-index:3;margin:-12px 0 0;padding:10px 0;background:var(--ha-card-background,var(--card-background-color))}.wide .prefs>.foot{display:none}.side-top button{width:40px;height:40px;border:0;border-radius:50%;background:var(--secondary-background-color)}
 .root{display:contents}
 :host([embed]){height:100%;background:none}:host([embed]) header,:host([embed]) .few{display:none}`;
 
-const SIDE = "mesh-radio-chat-podzial";
+const SIDE = "mesh-radio-chat-podzial", SIDE_MIN = 380;
 const icon = (path) => {
   const holder = el("span", { style: "display:flex" });
   // Tylko stałe rysunki z tego pliku
@@ -194,6 +197,14 @@ class Panel extends HTMLElement {
       this._splitter(),
       el("section", { class: "talk" }, this._head, this._prefs, this._pick, this._talk),
     ];
+    this._room?.disconnect();
+    this._room = new ResizeObserver(([entry]) => {
+      const { width } = entry.contentRect;
+      if (!width) return;
+      entry.target.classList.toggle("column", width >= 1040);
+      entry.target.classList.toggle("wide", width >= 900 + SIDE_MIN);
+    });
+    this._room.observe(this._chat.at(-1));
     this._root = el("div", { class: "root" }, this._header1, this._body);
     this.shadowRoot.replaceChildren(el("style", {}, CSS), this._root);
     this._talk.setup(this._client, this._embed ? this._options = {} : { onWrite: (person) => this._writeTo(person), onMessages: (name) => this._showMessagesOf(name) });
@@ -677,7 +688,7 @@ class Panel extends HTMLElement {
     list.status("talks", hidden ? `${t("rmGone")}: ${hidden}` : "");
     if (prefs.hide?.length) list.status("put", String(prefs.hide.length));
     const top = this._prefs.scrollTop;
-    this._prefs.replaceChildren(list.root, el("div", { class: "foot" }, el("button", { class: "b", type: "button", onclick: () => this._mine.click() }, t("close"))));
+    this._prefs.replaceChildren(el("div", { class: "side-top" }, el("h2", {}, t("mine")), el("button", { type: "button", title: t("close"), "aria-label": t("close"), onclick: () => this._mine.click() }, "✕")), list.root, el("div", { class: "foot" }, el("button", { class: "b", type: "button", onclick: () => this._mine.click() }, t("close"))));
     this._prefs.scrollTop = top;
   }
 }

@@ -94,7 +94,7 @@ Someone you already talk to shows up once you type the name, with **Open convers
 
 ### Conversation list width
 
-On a wide screen, drag the line between the list and the conversation. A double click restores the default width. Each device remembers its own.
+On a wide screen, drag the line between the list and the conversation. A double click restores the default width. Each device remembers its own. On a very wide screen the conversation is a column next to the list, and **My chat** opens beside it.
 
 ### The @ badge
 

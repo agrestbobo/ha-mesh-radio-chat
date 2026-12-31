@@ -1758,6 +1758,36 @@ class BrowserTest(unittest.TestCase):
         self.assertEqual(side(), 340)
         self.assertIsNone(page.evaluate("localStorage.getItem('mesh-radio-chat-podzial')"))
 
+    def test_wide_screen(self):
+        """Na szerokim ekranie rozmowa jest w kolumnie przy liście, a „Mój czat” obok niej."""
+        self.open(width=1940, height=960)
+        page, talk = self.page, self.page.locator("section.talk mesh-radio-chat-conversation")
+        self.item("#okolica").click()
+        box = talk.bounding_box()
+        self.assertEqual((box["x"], box["width"]), (340, 900))
+        self.assertLess(page.locator(".msg.mine").last.bounding_box()["x"], 1240)
+        self.shot("szeroki")
+        page.get_by_role("button", name="Mój czat").click()
+        self.section("Wygląd")
+        prefs = page.locator(".prefs").bounding_box()
+        self.assertEqual((prefs["x"], prefs["x"] + prefs["width"]), (1240, 1940))
+        self.assertEqual(talk.bounding_box()["width"], 900)
+        self.assertGreater(talk.bounding_box()["height"], 700)
+        self.shot("szeroki_moj_czat")
+        self.section("Powiadomienia na telefon")
+        page.wait_for_timeout(100)
+        self.assertGreaterEqual(page.locator(".side-top").bounding_box()["y"], prefs["y"] - 1)
+        page.locator(".side-top").get_by_role("button", name="Zamknij").click()
+        self.assertFalse(page.locator(".prefs").is_visible())
+        # Gdy obok nie ma miejsca, ustawienia są nad rozmową, a na mniejszym ekranie rozmowa ma całą szerokość
+        page.set_viewport_size({"width": 1500, "height": 900})
+        page.get_by_role("button", name="Mój czat").click()
+        self.assertEqual(page.locator(".prefs").bounding_box()["x"], 340)
+        self.assertEqual(talk.bounding_box()["width"], 900)
+        page.set_viewport_size({"width": 1280, "height": 900})
+        page.wait_for_timeout(100)
+        self.assertEqual(talk.bounding_box()["width"], 940)
+
     def test_frame_fades(self):
         """Ramka nowej wiadomości gaśnie po przeczytaniu, a niższe czekają."""
         self.open("zalegle")

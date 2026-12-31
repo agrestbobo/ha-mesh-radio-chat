@@ -94,7 +94,7 @@ Ktoś, z kim rozmowa już jest, pojawi się po wpisaniu nazwy, z przyciskiem **O
 
 ### Szerokość listy rozmów
 
-Na szerokim ekranie przeciągnij kreskę między listą a rozmową. Dwuklik przywraca początkową szerokość. Każde urządzenie pamięta swoją.
+Na szerokim ekranie przeciągnij kreskę między listą a rozmową. Dwuklik przywraca początkową szerokość. Każde urządzenie pamięta swoją. Na bardzo szerokim ekranie rozmowa jest w kolumnie przy liście, a **Mój czat** otwiera się obok niej.
 
 ### Znaczek @
 
