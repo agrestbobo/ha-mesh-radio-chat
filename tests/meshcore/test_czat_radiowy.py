@@ -192,10 +192,11 @@ async def test_sending(hass, world, hass_admin_user):
 
     hass.bus.async_listen("meshcore_message_sent", heard)
     await chat.async_send(hass_admin_user, "mc:c:Rodzina", "zażółć 📻")
-    calls = [call[0] for call in radio.calls]
-    assert calls == ["set_flood_scope", "send_chan_msg", "set_flood_scope"]
-    assert radio.calls[0][1] == "#okolica"
-    assert radio.calls[1][1:3] == (1, "zażółć 📻")
+    # Przed pierwszą wiadomością czat pyta węzeł o baterię, żeby wiedzieć, czy odpowiada
+    calls = [call for call in radio.calls if call[0] != "get_bat"]
+    assert [call[0] for call in calls] == ["set_flood_scope", "send_chan_msg", "set_flood_scope"]
+    assert calls[0][1] == "#okolica"
+    assert calls[1][1:3] == (1, "zażółć 📻")
     # Powtórzenia zbierają się kilka sekund. Do tego czasu czat ma pisać, że czeka
     await asyncio.sleep(0.3)
     assert last(chat, hass_admin_user, "mc:c:Rodzina")["x"] == {"by": []}
@@ -250,7 +251,7 @@ async def test_limit_is_the_same(world, hass_admin_user):
     """Nasz licznik i MeshCore muszą liczyć tak samo."""
     chat, _, radio = world
     await chat.async_send(hass_admin_user, "mc:c:Rodzina", "a" * 153)
-    assert "a" * 153 in radio.calls[0]
+    assert [call for call in radio.calls if call[0] == "send_chan_msg" and "a" * 153 in call]
     from custom_components.meshcore.utils import channel_text_budget, direct_text_budget
 
     assert (channel_text_budget("WEZEL"), direct_text_budget()) == (153, 160)

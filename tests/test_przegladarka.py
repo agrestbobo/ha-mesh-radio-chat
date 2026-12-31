@@ -1148,7 +1148,7 @@ class BrowserTest(unittest.TestCase):
         page.locator(".measure", has_text="Odebrane").click()
         page.locator(".big").locator("text=Ponowne uruchomienie").wait_for()
         self.assertIn("najwyżej 8/min", page.locator(".sums").inner_text().replace("\n", " "))
-        self.assertGreater(page.locator(".big .plot .restart").count(), 0)
+        page.locator(".big .plot .restart").first.wait_for(state="attached")  # wykres rysuje się chwilę po napisie
         box = page.locator(".big .plot svg").bounding_box()
         page.mouse.move(box["x"] + box["width"] * 0.9, box["y"] + 40)
         page.locator(".big .read", has_text="Odebrane 480 /godz.").wait_for()
