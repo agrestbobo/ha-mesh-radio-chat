@@ -26,7 +26,7 @@ dialog::backdrop{background:rgba(0,0,0,.55)}
 .zoom{position:absolute;top:10px;right:10px;display:grid;gap:6px}.zoom button{width:44px;height:44px;font-size:22px;background:var(--card-background-color)}
 .by{position:absolute;right:0;bottom:0;background:rgba(255,255,255,.8);color:#222;font-size:11px;padding:1px 6px}.by a{color:#222}
 .wide{width:calc(100vw - 16px);max-height:calc(100dvh - 16px)}.wide .map{height:max(300px,calc(100dvh - 340px))}
-.inline .map{height:min(60vh,520px);border-radius:12px}.inline .head{padding:0 0 12px}.inline .body{padding:14px 0 0}@media (pointer:coarse){.inline .map{height:min(50vh,400px);touch-action:pan-y}}
+.inline .map{height:min(60vh,520px);border-radius:12px}.inline .head{padding:0 0 12px;justify-content:flex-end}.inline .head b{display:none}.inline .body{padding:14px 0 0}@media (pointer:coarse){.inline .map{height:min(50vh,400px);touch-action:pan-y}}
 .body{padding:14px 16px;display:flex;flex-direction:column;gap:10px}.stops{margin:0;padding:0 0 0 26px;display:grid;gap:4px;line-height:1.4}.stops .muted{margin-left:6px}`;
 
 // Punkty podaje this._places, a rysuje je this._paint(obraz, położenie na ekranie, szerokość)

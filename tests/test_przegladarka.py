@@ -371,6 +371,42 @@ class BrowserTest(unittest.TestCase):
                     seen += 1
             self.assertGreater(seen, 12, query)
 
+    def test_question_marks_cover_nothing(self):
+        """„?” nie może zasłaniać przycisków ani tytułów, w żadnym dziale i na żadnym ekranie."""
+        check = """() => {
+          const all = (root) => [...root.querySelectorAll('*')].flatMap((e) => [e, ...(e.shadowRoot ? all(e.shadowRoot) : [])]);
+          const seen = all(document).filter((e) => e.checkVisibility && e.checkVisibility() && e.getClientRects().length);
+          const marks = seen.filter((e) => e.localName === 'button' && e.textContent === '?');
+          const rest = seen.filter((e) => e.matches('.in button, .in input, .in select, .in a') && !marks.includes(e));
+          const text = seen.filter((e) => e.matches('.in h2')).map((e) => { const r = document.createRange(); r.selectNodeContents(e); return r; });
+          const hits = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+          return marks.flatMap((m) => [...rest, ...text].filter((e) => [...e.getClientRects()].some((r) => hits(m.getBoundingClientRect(), r))).map((e) => m.title + ' na: ' + (e.textContent || e.toString()).slice(0, 40)));
+        }"""
+        found, marks = set(), 0
+        for size in ((1280, 860), (390, 800)):
+            self.open("", *size)
+            self.page.get_by_role("tab", name="Bot").click()
+            self.page.get_by_role("button", name="Gotowa: odpowiedź na test").click()
+            self.page.locator(".chip", has_text="#test").click()
+            self.page.get_by_role("button", name="Zapisz regułę").click()
+            for tab in ("Bot", "Węzły", "Przekaźniki", "Ustawienia"):
+                self.page.get_by_role("tab", name=tab).click()
+                self.page.wait_for_timeout(300)
+                views = self.page.locator(".subs button")
+                for view in range(max(1, views.count())):
+                    if views.count():
+                        views.nth(view).click()
+                        self.page.wait_for_timeout(300)
+                    for i in range(self.page.locator(".secs>button:visible").count()):
+                        button = self.page.locator(".secs>button:visible").nth(i)
+                        if button.get_attribute("aria-expanded") != "true":
+                            button.click()
+                        self.page.wait_for_timeout(60)
+                        marks += self.page.locator("button:text-is('?'):visible").count()
+                        found |= {f"{size[0]} {tab} {view}: {item}" for item in self.page.evaluate(check)}
+        self.assertGreater(marks, 60)
+        self.assertEqual(sorted(found), [])
+
     def test_settings(self):
         self.open()
         self.page.get_by_role("tab", name="Ustawienia").click()
@@ -467,7 +503,7 @@ class BrowserTest(unittest.TestCase):
         self.assertEqual([call["what"] for call in self.calls("relay_forget")], ["bb2200000000", "heard", "all"])
         self.page.get_by_role("button", name="Moje przekaźniki").click()
         self.section("Nazwa, moc i pozycja")
-        self.page.locator("h3:visible", has_text="Ustawienia przekaźnika").wait_for()
+        self.page.locator("h3:visible", has_text="Nazwa, moc i pozycja").wait_for()
 
     def test_node_next_to_message(self):
         bot = "hass.add('mc:c:#okolica', hass.message(0, 'WEZEL', 'ACK', { o: true, n: 'Bot', b: true, rn: 'Próba', w: 'aaaaaa', x: { by: [['Las', 1]], end: true } }))"
@@ -890,7 +926,7 @@ class BrowserTest(unittest.TestCase):
     def tab_node(self, *flags):
         self.open(*flags)
         self.page.get_by_role("tab", name="Węzły").click()
-        self.page.get_by_role("heading", name="Mój węzeł").wait_for()
+        self.page.get_by_role("heading", name="Stan i zegar").wait_for()
         self.page.locator(".people").wait_for(state="attached")
 
     def test_my_node(self):
@@ -1211,7 +1247,7 @@ class BrowserTest(unittest.TestCase):
         page.get_by_role("button", name="Dodaj ✓").wait_for()
         self.assertEqual([call["node"] for call in self.calls("node")], ["aaaaaa", "bbbbbb"])
         # Drugi węzeł ma tylko swoje kanały i nietknięte regiony
-        page.locator(".which button", has_text="DZIALKA").click()
+        page.locator(".tile", has_text="DZIALKA").click()
         page.get_by_label("Region: Rodzina").wait_for()
         self.assertEqual(page.get_by_label("Region: Rodzina").input_value(), "")
         self.assertEqual(page.get_by_label("Region: #okolica").count(), 0)
@@ -1341,6 +1377,7 @@ class BrowserTest(unittest.TestCase):
         page.locator(".big").locator("text=Ponowne uruchomienie").wait_for()
         self.assertIn("najwyżej 8/min", page.locator(".sums").inner_text().replace("\n", " "))
         page.locator(".big .plot .restart").first.wait_for(state="attached")  # wykres rysuje się chwilę po napisie
+        page.locator(".big .plot svg").scroll_into_view_if_needed()
         box = page.locator(".big .plot svg").bounding_box()
         page.mouse.move(box["x"] + box["width"] * 0.9, box["y"] + 40)
         page.locator(".big .read", has_text="Odebrane 480 /godz.").wait_for()
@@ -1415,8 +1452,9 @@ class BrowserTest(unittest.TestCase):
         page.get_by_role("button", name="Pomiń tę wersję").click()
         page.locator(".soft").wait_for(state="detached")
         self.assertEqual(self.calls("node")[-1]["action"], "skip_firmware")
-        page.get_by_role("button", name="+ Dodaj węzeł").click()
-        page.get_by_role("button", name="1. Otwórz MeshCore").wait_for()
+        page.locator(".tile.new", has_text="Dodaj węzeł").click()
+        page.get_by_role("button", name="Otwórz MeshCore").wait_for()
+        page.keyboard.press("Escape")
         page.get_by_role("tab", name="Przekaźniki").click()
         page.get_by_role("button", name="Pomiń tę wersję").click()
         page.locator(".soft").wait_for(state="detached")
@@ -1469,6 +1507,7 @@ class BrowserTest(unittest.TestCase):
         page = self.page
         tiles = page.locator(".tile")
         self.assertEqual(tiles.locator("b").all_text_contents(), ["Maszt", "Przekaźnik 1", "Szopa"])
+        self.assertEqual(tiles.last.inner_text(), "+\nDodaj przekaźnik")
         tiles.nth(2).click()
         self.section("Zegar")
         page.get_by_role("button", name="Ustaw zegar", exact=True).click()
@@ -1649,7 +1688,7 @@ class BrowserTest(unittest.TestCase):
         self.open()
         self.page.get_by_role("tab", name="Przekaźniki").click()
         self.section("Nazwa, moc i pozycja")
-        self.page.locator("h3:visible", has_text="Ustawienia przekaźnika").get_by_role("button").click()
+        self.page.locator("h3:visible", has_text="Nazwa, moc i pozycja").get_by_role("button", name="Odczytaj").click()
         self.page.locator("text=Wybierz urządzenie i wpisz zysk anteny").wait_for()
         self.page.get_by_label("Urządzenie").select_option("station2")
         self.page.get_by_label("Zysk anteny").fill("8")
@@ -1707,7 +1746,7 @@ class BrowserTest(unittest.TestCase):
         # Zapisana reguła jest zwinięta, na wierzchu zostaje skrót
         self.page.get_by_role("button", name="+ Dodaj regułę").click()
         self.page.get_by_role("button", name="Pusta reguła").click()
-        self.page.locator(".rule button").click()
+        self.page.locator(".secs>button", has_text="Test łączności").click()
         self.assertFalse(self.page.locator("textarea").is_visible())
         self.page.locator("text=test, ping → Rodzina, #test").nth(1).wait_for()
         self.page.locator("text=Odpowiadaj do: 10 hopów").first.wait_for()
@@ -1762,6 +1801,7 @@ class BrowserTest(unittest.TestCase):
         self.page.get_by_label("Wynik").select_option("error")
         self.page.locator("text=Nic nie pasuje do filtrów.").wait_for()
         self.page.get_by_role("button", name="Ustawienia bota").click()
+        self.section("Dziennik")
         self.page.get_by_label("Ile wpisów trzymać").select_option("500")
         self.page.wait_for_timeout(100)
         self.assertEqual(self.calls("bot_set")[-1], {"settings": {"keep": 500}})
@@ -1869,13 +1909,25 @@ class BrowserTest(unittest.TestCase):
         self.page.get_by_role("tab", name="Bot").click()
         self.page.get_by_role("button", name="Gotowa: odpowiedź na test").click()
         self.page.get_by_label("Odpowiada z węzła").select_option("bbbbbb")
-        # Na telefonie reguła otwiera się zamiast listy
-        self.assertFalse(self.page.locator("text=Lista reguł").is_visible())
+        self.page.locator(".chip", has_text="#test").click()
         self.shot("bot-telefon")
-        self.page.get_by_role("button", name="← Reguły").click()
+        self.page.get_by_role("button", name="Zapisz regułę").click()
+        self.page.locator("text=Zapisano ✓").wait_for()
+        self.page.get_by_role("button", name="+ Dodaj regułę").click()
+        self.page.get_by_role("button", name="Pusta reguła").click()
+        name = self.page.get_by_label("Nazwa reguły")
+        name.fill("Druga")
+        # Reguła rozwija się pod nazwą. Przejście do innej najpierw pyta o niezapisane zmiany
+        other = self.page.locator(".secs>button", has_text="Test łączności")
+        other.click()
         self.page.locator("text=Porzucić zmiany?").wait_for()
-        self.page.get_by_role("button", name="← Reguły").click()
-        self.page.locator("text=Lista reguł").wait_for()
+        self.assertTrue(name.is_visible())
+        other.click()
+        self.page.locator(".secs>button", has_text="Nowa reguła").wait_for(state="detached")
+        self.assertEqual(self.page.locator(".edit h2").first.inner_text(), "Test łączności")
+        # Drugie kliknięcie zwija
+        other.click()
+        self.assertFalse(self.page.locator(".edit").is_visible())
         self.shot("bot-telefon-lista")
 
     def test_advert_in_chat(self):
@@ -2422,8 +2474,8 @@ class BrowserTest(unittest.TestCase):
 
     def _traffic(self, query="", *size):
         self.open(query, *size)
-        self.page.locator("nav button", has_text="Przekaźniki").click()
-        self.page.locator("button", has_text="Ruch w sieci").click()
+        self.page.locator("nav button", has_text="Węzły").click()
+        self.page.locator(".subs button", has_text="Ruch w sieci").click()
 
     def card(self, title):
         """Dział „Ruchu w sieci”, od razu otwarty, jeśli jest na liście."""

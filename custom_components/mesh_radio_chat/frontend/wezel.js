@@ -12,10 +12,21 @@ await import(`./baza.js${V}`);
 await import(`./ruch.js${V}`);
 await import(`./proba.js${V}`);
 const { TraceCard, SLAD_CSS, finder } = await import(`./slad.js${V}`);
+const { HELPER_CSS } = await import(`./podrecznik.js${V}`);
 const { relayRows, noiseOf } = await import(`./ustawienia.js${V}`);
 const { t, el } = W;
 
-const CSS = `${W.CSS}${W.PAGE}${W.PARTS_CSS}${SLAD_CSS}${NASTAWY_CSS}${ZESTAWY_CSS}${KANALY_CSS}${POMIARY_CSS}
+// Kafelki urządzeń i ramka, w którą przechodzi wybrany kafelek. Rząd jest jeden i przesuwa się w bok,
+// więc wybrany zawsze dotyka ramki
+export const FRAME_CSS = `
+.tiles{display:flex;gap:10px;overflow-x:auto;scrollbar-width:none;position:relative;z-index:1;margin-bottom:-2px}
+.tile{flex:0 0 auto;min-width:200px;max-width:min(340px,72vw);margin-bottom:12px;text-align:left;display:flex;flex-direction:column;gap:2px;padding:10px 14px;border-radius:12px;border:2px solid var(--divider-color);background:var(--ha-card-background,var(--card-background-color));overflow-wrap:anywhere}.tile:focus-visible{outline-offset:-5px}
+.tile[aria-pressed=true],.tile.lit{margin-bottom:0;padding-bottom:22px;border-color:var(--primary-color);border-bottom:0;border-radius:12px 12px 0 0}.tile b{display:flex;align-items:center;gap:8px;font-weight:500}.tile .muted{font-size:13px}
+.tile.new{min-width:0;flex-direction:row;align-items:center;gap:10px;border-style:dashed;border-color:color-mix(in srgb,var(--primary-text-color) 35%,transparent);background:none;font-weight:500}.tile.new span{font-size:24px;line-height:1;color:color-mix(in srgb,var(--primary-color) 75%,var(--primary-text-color))}
+.frame{border:2px solid var(--primary-color);border-radius:0 12px 12px 12px;background:var(--ha-card-background,var(--card-background-color));--secs-edge:0;--secs-face:none;--secs-round:0;--secs-drop:22px}.frame.free{border-radius:12px}.frame>.card{border:0;background:none}
+.steps{display:grid;gap:16px;margin:0;padding:6px 20px 22px;list-style:none;counter-reset:step}.steps li{counter-increment:step;display:grid;grid-template-columns:30px minmax(0,1fr);gap:4px 14px;line-height:1.45}.steps li::before{content:counter(step);display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--primary-color);color:var(--mrc-on-primary,var(--text-primary-color,#fff));font-weight:700}.steps .b{grid-column:2;justify-self:start;margin-top:6px}`;
+
+const CSS = `${W.CSS}${W.PAGE}${W.PARTS_CSS}${FRAME_CSS}${HELPER_CSS}${SLAD_CSS}${NASTAWY_CSS}${ZESTAWY_CSS}${KANALY_CSS}${POMIARY_CSS}
 .pair{display:grid;grid-template-columns:1fr 1fr;gap:8px}.save{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
 .facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}.facts span{display:block}.facts b{font-weight:500;overflow-wrap:anywhere}
 .people{max-height:min(520px,65vh);overflow-y:auto;border:1px solid var(--divider-color);border-radius:10px}
@@ -27,10 +38,8 @@ table{width:100%;border-collapse:collapse;font-size:14px}td{padding:6px 0;border
 .erp b{font-weight:500}.over{color:var(--st-bad)}summary{cursor:pointer;padding:10px 0;color:var(--primary-color)}
 .tidy{border-top:1px solid var(--divider-color)}.tidy>div{display:flex;flex-direction:column;gap:10px}.sort{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px;align-items:center}
 .fresh{color:var(--st-warn);font-weight:500}
-.views{max-width:1240px;margin:0 auto;padding:16px 16px 0}
-.how{margin:0;padding-left:22px;display:grid;gap:6px;line-height:1.45}.which{max-width:1240px;margin:0 auto;padding:16px 16px 0}
-.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,230px),1fr));gap:10px}.tile{text-align:left;display:flex;flex-direction:column;gap:2px;padding:12px 14px;border-radius:12px;border:2px solid var(--divider-color);background:var(--ha-card-background,var(--card-background-color));overflow-wrap:anywhere}
-.tile[aria-pressed=true]{border-color:var(--primary-color)}.tile b{display:flex;align-items:center;gap:8px;font-weight:500}.dot{flex:none;width:10px;height:10px;border-radius:50%;background:var(--error-color,#c62828)}.dot.on{background:var(--success-color,#43a047)}
+.how{margin:0;padding-left:22px;display:grid;gap:6px;line-height:1.45}
+.dot{flex:none;width:10px;height:10px;border-radius:50%;background:var(--error-color,#c62828)}.dot.on{background:var(--success-color,#43a047)}
 .secs i.gone{background:#7b8f85}.old b{font-weight:400;color:var(--secondary-text-color)}.alarm{border:1px solid var(--error-color,#c62828);background:color-mix(in srgb,var(--error-color,#c62828) 18%,transparent);border-radius:10px;padding:12px 14px;line-height:1.45}.soft{border:1px solid #fb8c00;background:color-mix(in srgb,#fb8c00 16%,transparent);border-radius:10px;padding:12px 14px;line-height:1.45}.soft .pills{margin-top:10px}.way{display:flex;align-items:center;gap:12px;flex-wrap:wrap;border:1px solid var(--divider-color);border-radius:10px;padding:10px 14px}.way>span{flex:1 1 200px;overflow-wrap:anywhere}.pop{border:1px solid var(--primary-color);border-radius:10px;padding:8px 8px 8px 14px;display:flex;align-items:center;gap:8px}.pop>span{flex:1;min-width:0;overflow-wrap:anywhere}.pop .more{background:none;border:0;min-width:44px;min-height:44px;color:var(--secondary-text-color)}h2 .b,h3 .b{font-size:15px;font-weight:400}.soft .pills{align-items:center}.soft .link{font-size:15px}
 .missing{padding:10px 14px;border:1px solid var(--warning-color,#fb8c00);border-radius:10px}
 .bar{position:sticky;bottom:0;max-width:1240px;margin:0 auto;padding:0 16px 16px}.bar .note{margin:0;padding:12px 16px;border:1px solid var(--divider-color);border-radius:12px;box-shadow:0 4px 16px rgba(0,0,0,.35)}.danger{color:var(--st-bad)}.busy{opacity:.55;pointer-events:none}.parts{display:flex;flex-direction:column;gap:14px}.note{position:sticky;top:0;z-index:1;margin:0 -16px;padding:8px 16px;background:var(--ha-card-background,var(--card-background-color))}.note:empty{display:none}.facts .muted::first-letter{text-transform:uppercase}`;
@@ -62,11 +71,31 @@ export class Page extends HTMLElement {
   connectedCallback() { if (this._client) this._start(); }
   disconnectedCallback() { this._stop?.(); this._stop = null; }
 
-  // Kafelki do wyboru, gdy jest więcej niż jeden węzeł albo przekaźnik
-  _tiles(items, chosen, choose) {
-    return el("div", { class: "tiles", role: "group" }, items.map(({ id, name, on, lines }) => el("button", { class: "tile", type: "button", "aria-pressed": String(id === chosen), onclick: () => choose(id) },
-      el("b", {}, on !== undefined && el("span", { class: `dot${on ? " on" : ""}` }), name), lines.filter(Boolean).map((line) => el("span", { class: "muted" }, line)))));
+  // Kafelki urządzeń, a za nimi kafelek dodawania
+  _tiles(items, chosen, choose, add) {
+    this._which.replaceChildren(...items.map(({ id, name, on, lines }) => el("button", { class: "tile", type: "button", "aria-pressed": String(id === chosen), onclick: () => choose(id) },
+      el("b", {}, on !== undefined && el("span", { class: `dot${on ? " on" : ""}` }), name), el("span", { class: "muted" }, lines.filter(Boolean).join(" · ")))), add);
+    this._frame.classList.toggle("free", items[0]?.id !== chosen);
+    // Kafelek wybrany poza ekranem trzeba przysunąć, ale tylko przy zmianie wyboru
+    if (this._seenTile !== chosen) { this._seenTile = chosen; requestAnimationFrame(() => { const tile = this._which.querySelector("[aria-pressed=true]"); if (tile) this._which.scrollLeft = tile.offsetLeft - 40; }); }
   }
+
+  // Dodawanie jest poza czatem, więc okienko mówi, co i gdzie kliknąć. steps: [[opis, przycisk, integracja]]
+  _adder(name, steps) {
+    return el("button", { class: "tile new", type: "button", onclick: () => {
+      const box = el("dialog", { class: "asked", "aria-label": name, onclose: () => box.remove(), onclick: (ev) => { if (ev.target === box) box.close(); } },
+        el("header", {}, el("b", {}, name), el("button", { class: "x", type: "button", title: t("close"), "aria-label": t("close"), onclick: () => box.close() }, "✕")),
+        el("ol", { class: "steps" }, steps.map(([text, button, to]) => el("li", {}, el("span", {}, text), button && el("button", { class: "b", type: "button", onclick: () => { box.close(); W.goTo(`/config/integrations/integration/${to}`); } }, button)))));
+      this.shadowRoot.append(box);
+      box.showModal();
+    } }, el("span", { "aria-hidden": "true" }, "+"), name);
+  }
+
+  // Podzakładki z drugiego paska. Strona, która sama przechodzi na inną, mówi o tym panelowi
+  _tell(view) { this.show(view); this.dispatchEvent(new CustomEvent("mesh-radio-chat-view", { bubbles: true, composed: true, detail: view })); }
+
+  // Czyje są działy poniżej: mała nazwa nad tytułem
+  _whose(name) { this._frame.style.setProperty("--secs-where", JSON.stringify(name)); }
 
   async _part(card, title, load) {
     try { await load(); } catch (err) {
@@ -193,11 +222,20 @@ class Node extends Page {
 
   _choice() {
     const { nodes } = this._client.state, { states } = this._client.hass;
-    this._which.hidden = nodes.length < 2;
-    this._which.replaceChildren(this._tiles(nodes.map((node, index) => {
+    this._tiles(nodes.map((node, index) => {
       const battery = states?.[node.entities.battery_percentage];
       return { id: node.tag, name: node.name, on: node.online, lines: [t(node.online ? "online" : "offline"), battery && !isNaN(battery.state) && `${t("battery")}: ${Math.round(battery.state)} %`, !index && t("firstNode")] };
-    }), this._tag, (tag) => { this._tag = tag; this._load(); this._choice(); }));
+    }), this._tag, (tag) => { if (tag === this._tag) return; this._tag = tag; this._load(); }, this._adder(t("adNode"), [[t("adNode1"), t("adOpenMesh"), "meshcore"], [t("adNode2"), t("adOpenChat"), "mesh_radio_chat"]]));
+    this._whose(W.nodeName(this._client.state, this._tag));
+  }
+
+  // mine: stan i ustawienia węzła, traffic: co ten węzeł słyszy
+  show(view) {
+    this._shown = view;
+    if (!this._frame) return;
+    if (view === "traffic" && !this._traffic) { this._traffic = document.createElement("mesh-radio-chat-traffic"); this._traffic.setup(this._client); }
+    if (view === "traffic") this._traffic.choose(this._tag);
+    this._frame.replaceChildren(view === "traffic" ? this._traffic : this._list.root);
   }
 
   _load() {
@@ -206,7 +244,8 @@ class Node extends Page {
     this._tracing?.stop();
     this._opened = null;
     const card = () => el("section", { class: "card" }, el("p", { class: "muted" }, t("loading")));
-    this._which = el("div", { class: "which" });
+    this._which ??= el("div", { class: "tiles", role: "group" });
+    this._frame ??= el("div", { class: "frame" });
     [this._mine, this._powerCard, this._spot, this._auto, this._gone, this._signal, this._contactCard, this._copy, this._advanced] = Array.from({ length: 9 }, card);
     this._traceBox = el("div", { class: "trace" });
     this._trial = document.createElement("mesh-radio-chat-trial");
@@ -223,7 +262,8 @@ class Node extends Page {
     [[t("gView"), ["state", "measures", "signal", "contacts"]], [t("gSet"), ["channels", "position", "power", "missing", "advanced"]], [t("gTests"), ["route", "trial"]], [t("gCopies"), ["sets", "copy"]]]);
     this._list.status("trial", t("ndTrial"));
     this._list.status("channels", told);
-    this.shadowRoot.replaceChildren(el("style", {}, CSS), this._which, el("main", {}, this._list.root));
+    this.shadowRoot.replaceChildren(el("style", {}, CSS), el("main", {}, this._which, this._frame));
+    this.show(this._shown || "mine");
     this._trial.dataset.titled = "";
     this._trial.setup(this._client, this._client.state.nodes.length > 1 ? this._tag : undefined);
     this._choice();
@@ -232,7 +272,7 @@ class Node extends Page {
     this._part(this._copy, t("kpTitle"), () => this._loadCopy());
     this._sets.load();
     this._measures.load();
-    this._part(this._mine, t("myNode"), async () => { this._info = await this._call("node_info"); this._drawMine(); if (this._contacts) this._drawContacts(); });
+    this._part(this._mine, t("ndState"), async () => { this._info = await this._call("node_info"); this._drawMine(); if (this._contacts) this._drawContacts(); });
     this._part(this._signal, t("signal"), () => this._loadSignal(this._hours));
     this._part(this._contactCard, t("contacts"), async () => { this._contacts = await this._call("contacts"); this._drawContacts(); this._drawTrace(); });
   }
@@ -265,17 +305,14 @@ class Node extends Page {
     const [freq, bw, sf, cr] = info.radio;
     const offBy = Math.abs(info.drift ?? 0), clock = info.drift === null ? "–" : offBy < 5 ? t("clockOk") : `${t("clockOff")} ${offBy < 60 ? `${offBy} s` : span(offBy)}`;
     const node = this._client.state.nodes.find((item) => item.tag === this._tag);
-    const mesh = "/config/integrations/integration/", steps = el("div", { hidden: true, class: "stack" }, el("p", { class: "muted" }, t("adNodeHow")),
-      el("div", { class: "pills" }, el("button", { class: "b", type: "button", onclick: () => W.goTo(`${mesh}meshcore`) }, t("adOpenMesh")), el("button", { class: "b", type: "button", onclick: () => W.goTo(`${mesh}mesh_radio_chat`) }, t("adOpenChat"))));
-    const more = el("button", { class: "b", type: "button", "aria-expanded": "false", onclick: () => { steps.hidden = !steps.hidden; more.setAttribute("aria-expanded", String(!steps.hidden)); } }, `+ ${t("adNode")}`);
     const skip = () => send(mine, async () => { await this._call("node", { action: "skip_firmware" }); this._info = await this._call("node_info"); });
-    fill(mine, el("h2", { class: "row" }, el("span", {}, t("myNode")), more), steps, this._firmware(info.firmware, skip),
+    fill(mine, el("h2", {}, t("ndState")), this._firmware(info.firmware, skip),
       el("div", { class: "facts" }, [[t("model"), info.model || "–"], [t("version"), `${info.version || "–"}${info.firmware && !info.firmware.fresh && info.firmware.own === info.firmware.new ? ` (${t("fwLatest")})` : ""}`], [t("key"), info.key], [t("radioSet"), `${num(freq, "MHz")}, ${num(bw, "kHz")}, SF${sf}, CR 4/${cr}`]].map(([name, value]) => el("span", {}, el("span", { class: "muted" }, name), el("b", {}, value)))),
       el("p", { class: "muted" }, t("oneClient")),
       W.part(t("sClock"), el("div", { class: "row" }, el("span", {}, `${t("clock")}: ${clock}`), el("button", { class: "b", type: "button", onclick: () => save(mine, "clock") }, t("setClock"))),
       el("div", { class: "pills" }, W.advertButton(this._client, (text) => { mine.querySelector(".fail").textContent = text; }, this._tag), this._ask(t("reboot"), () => send(mine, () => this._call("node", { action: "reboot" })), t("rebootSure"))),
       el("p", { class: "muted" }, t("advertHelp"))),
-      W.part(null, el("p", { class: "muted" }, t("nodeHelp"))));
+      );
     list.status("state", node?.online === false ? t("offline") : `${info.name}${info.drift === null ? "" : `, ${t("clock").toLowerCase()}: ${clock}`}`, node?.online === false ? "bad" : info.drift !== null && offBy >= 60 ? "warn" : "ok");
 
     const box = powerBox({ client: this._client, id: this._tag, model: info.model, radio: info.radio, tx: info.tx, max: info.tx_max || 22, told: ({ over, known }) => list.status("power", `${this._info.tx} dBm${known ? `, ${t(over ? "ndOver" : "ndFits")}` : ""}`, over ? "bad" : known ? "ok" : "") });
@@ -416,21 +453,30 @@ class Node extends Page {
 
 const PART_SIZE = { basic: 4, forward: 7, advanced: 17 };
 
+// Czy przekaźnik milczy: kilka pytań bez odpowiedzi albo pilnowanie, i nikt go potem nie słyszał
+const isQuiet = ({ guard, mute, fails }) => (guard?.quiet ? !(guard.heard > (mute || guard.from || 0)) : fails >= 3 && !(guard?.heard > mute));
+
 class Relays extends Page {
+  show(view) {
+    this._shown = view;
+    if (!this._stage) return;
+    if (view === "base" && !this._base) { this._base = document.createElement("mesh-radio-chat-relay-base"); this._base.setup(this._client); }
+    this._stage.replaceChildren(view === "base" ? this._base : this._own);
+    if (this._bar) this._bar.hidden = view === "base";
+  }
+
   _start() {
     if (this._stop) return;
     this._relays = [];
     this._stop = this._client.listen((event) => { if (event.type === "relay") { this._got += 1; this._merge(event.node, event.relays); this._draw(); } });
     this._card = el("section", { class: "card" }, el("p", { class: "muted" }, t("loading")));
-    this._which = el("div", { class: "which" });
-    this._main = el("main", {}, this._card);
+    this._which = el("div", { class: "tiles", role: "group" });
+    this._frame = this._main = el("div", { class: "frame" }, this._card);
     // Moje: zarządzanie dodanymi przekaźnikami, Baza: nazwy wszystkich usłyszanych
-    const mine = el("div", {}, this._which, this._main), base = document.createElement("mesh-radio-chat-relay-base"), traffic = document.createElement("mesh-radio-chat-traffic");
-    const tab = (name, part) => el("button", { class: "chip", type: "button", "aria-pressed": String(part === mine), onclick: (ev) => { for (const chip of ev.currentTarget.parentElement.children) chip.setAttribute("aria-pressed", String(chip === ev.currentTarget)); this._shown.replaceChildren(part); } }, name);
-    base.setup(this._client);
-    traffic.setup(this._client);
-    this._shown = el("div", {}, mine);
-    this.shadowRoot.replaceChildren(el("style", {}, CSS), el("div", { class: "views pills" }, tab(t("rbMine"), mine), tab(t("rbBase"), base), tab(t("tfTab"), traffic)), this._shown);
+    this._own = el("main", {}, this._which, this._frame);
+    this._stage = el("div");
+    this.shadowRoot.replaceChildren(el("style", {}, CSS), this._stage);
+    this.show(this._shown || "mine");
     this._part(this._card, t("relays"), async () => {
       const { nodes } = this._client.state;
       const lists = await Promise.all(nodes.map((node) => this._client.call("relays", { node: node.tag })));
@@ -450,10 +496,11 @@ class Relays extends Page {
   // ---- przekaźniki ----
 
   _draw() {
-    const { nodes } = this._client.state;
+    const { nodes } = this._client.state, how = [[t("adRelay1"), t("adOpenMesh"), "meshcore"], [t("adRelay2")]];
     if (!this._relays.length) {
-      this._which.hidden = true;
-      this._main.replaceChildren(el("section", { class: "card" }, el("h2", {}, t("relays")), el("p", {}, t("noRelay")), el("ol", { class: "muted" }, ["add1", "add2", "add3"].map((key) => el("li", {}, t(key))))));
+      this._which.replaceChildren(this._adder(t("adRelay"), how));
+      this._frame.classList.add("free");
+      this._main.replaceChildren(el("section", { class: "card" }, el("h2", {}, t("relays")), el("p", {}, t("noRelay"))));
       return;
     }
     // Postęp odczytu nie może skasować wpisywanego tekstu
@@ -461,10 +508,10 @@ class Relays extends Page {
     const relay = this._relays.find((item) => item.id === this._relay) || this._relays[0];
     this._relay = relay.id;
     const nodeName = (tag) => W.nodeName(this._client.state, tag);
-    this._which.hidden = this._relays.length < 2;
-    this._which.replaceChildren(this._tiles(this._relays.map((item) => ({ id: item.id, name: item.name, lines: [
+    this._whose(relay.name);
+    this._tiles(this._relays.map((item) => ({ id: item.id, name: item.name, on: item.status ? !isQuiet(item) : undefined, lines: [
       item.status ? `${t("battery")}: ${num(item.status.v.bat && Math.round(item.status.v.bat / 10) / 100, "V")} · ${stamp(item.status.t)}` : t("notRead"),
-      nodes.length > 1 && `${t("viaNode")} ${nodeName(item.node)}`] })), relay.id, (id) => { if (this._busy) return; this._relay = id; this._problem = this._done = ""; this._draw(); }));
+      nodes.length > 1 && `${t("viaNode")} ${nodeName(item.node)}`] })), relay.id, (id) => { if (this._busy) return; this._relay = id; this._problem = this._done = ""; this._draw(); }, this._adder(t("adRelay"), how));
     const busy = !!this._busy;
     const run = (action, data = {}) => this._run(relay, action, data);
     const set = (name) => (value) => run("set", { name, value });
@@ -479,20 +526,20 @@ class Relays extends Page {
     // Każdy dział czyta tylko swoje. Zapis sprzed tej wersji miał jeden wspólny czas
     const read = (id) => {
       const seen = relay.parts?.v[id] || settings, missing = relay.parts?.v[id]?.missing || [], all = PART_SIZE[id];
-      add(el("h3", {}, el("span", {}, t("relaySettings"), seen && el("span", { class: "muted" }, ` · ${stamp(seen.t)}`)), el("button", { class: "b", type: "button", onclick: () => run("read", { name: id }) }, t(seen ? "refresh" : "readAll2"))),
+      add(el("h3", {}, el("span", {}, items.at(-1)[1], seen && el("span", { class: "muted" }, ` · ${stamp(seen.t)}`)), el("button", { class: "b", type: "button", onclick: () => run("read", { name: id }) }, t(seen ? "refresh" : "readAll2"))),
         !seen && el("p", { class: "muted" }, t("readHelp")),
         missing.length > 0 && el("div", { class: "row missing" }, el("span", {}, el("b", {}, `${t("rdGot")} ${all - missing.length} ${t("ndOf")} ${all}. `), `${t("rdMissing")}: ${missing.map((name) => (name === "radio" ? t("raTitle") : nameOf(name)[0])).join(", ")}.`), el("button", { class: "go", type: "button", onclick: () => run("read", { name: id, value: 1 }) }, t("rdFinish"))));
     };
 
     // Kto milczy, tego stare liczby nie mogą wyglądać jak obecne. Jedno pytanie bez odpowiedzi to jeszcze nie milczenie
     const { guard, came } = relay, fresh = guard?.heard && Date.now() / 1000 - guard.heard < 43200;
-    const dead = guard?.quiet ? !(guard.heard > (relay.mute || guard.from || 0)) : relay.fails >= 3 && !(guard?.heard > relay.mute);
+    const dead = isQuiet(relay);
     const silent = (dead && (relay.mute || guard?.from || guard?.last)) || null, deaf = !dead && relay.mute && fresh ? relay.mute : null, once = !dead && !deaf && relay.mute;
     const moment = (sec) => `${W.when(sec)}${W.when(sec) === W.clock(sec) ? "" : ` ${W.clock(sec)}`}`;
 
     const volt = status?.v.bat && num(Math.round(status.v.bat / 10) / 100, "V");
     part("state", t("ndRelay"), relay.trial ? `${t("raTrial").toLowerCase()} ${W.clock(relay.trial.until)}` : silent ? `${t("rlSilent").toLowerCase()} ${moment(silent)}` : deaf || once ? t("rlOnceState") : status ? `${volt ? `${volt}, ` : ""}${stamp(status.t)}` : t("notRead"), relay.trial ? "warn" : silent ? "bad" : deaf ? "warn" : status ? "ok" : "gone");
-    add(el("h2", {}, relay.name), el("p", { class: "muted" }, [`${t("key")} ${relay.key}`, nodes.length > 1 && `${t("viaNode")} ${nodeName(relay.node)}`, version && `${t("version")}: ${version.v}${relay.firmware && !relay.firmware.fresh && relay.firmware.own === relay.firmware.new ? ` (${t("fwLatest")})` : ""}`].filter(Boolean).join(", ")),
+    add(el("h2", {}, t("ndRelay")), el("p", { class: "muted" }, [`${t("key")} ${relay.key}`, nodes.length > 1 && `${t("viaNode")} ${nodeName(relay.node)}`, version && `${t("version")}: ${version.v}${relay.firmware && !relay.firmware.fresh && relay.firmware.own === relay.firmware.new ? ` (${t("fwLatest")})` : ""}`].filter(Boolean).join(", ")),
       silent && !relay.trial && el("div", { class: "alarm" }, el("b", {}, `${t("rlSilent")} ${moment(silent)}.`), status && ` ${t("rlRead")} ${moment(status.t)}.`, el("div", {}, t("rlFar"), relay.way && ` ${t("rlTryForget")}`)),
       deaf && !relay.trial && el("div", { class: "soft" }, el("b", {}, t("rlHears")), ` ${t("rlHeardAt")} ${moment(guard.heard)}, ${t("rlNoAnswer")} ${moment(deaf)}.`, el("div", {}, relay.way ? t("rlTryForget") : came ? t("rlTryWay") : "")),
       once && !relay.trial && el("p", { class: "muted" }, `${t("rlOnce")} (${moment(once)}).`),

@@ -39,7 +39,7 @@ This is convenience, not protection from people at home: a Home Assistant accoun
 ## Several nodes in one chat {admin}
 
 1. Add the next node to the MeshCore integration. This connects it to Home Assistant, but the chat does not use it yet.
-2. Open **Settings → Devices & services → Mesh Radio Chat + Bot → three-dot menu → Reconfigure** and select the nodes the chat should use. Shortcuts to both places are in [Nodes → State and clock → Add a node](#node).
+2. Open **Settings → Devices & services → Mesh Radio Chat + Bot → three-dot menu → Reconfigure** and select the nodes the chat should use. Shortcuts to both places are in [Nodes → + Add a node](#node).
 
 Conversations from both nodes are on one list, and a message heard by both is shown once. When writing you choose which node sends. Each one sends on its own, so when one loses power, the other keeps working. History, settings and bot rules stay.
 
@@ -352,9 +352,9 @@ The bot replies to words you choose and, if you allow it, controls the home. It 
 
 ## The bot replies
 
-The main switch. Green frame: the bot works, and the number of working rules is under the name. Orange: on, but no rule works. Grey: off, it transmits nothing and the rules stay.
+The main switch. Green dot: the bot works, and the number of working rules is under the name. Orange: on, but no rule works. Grey: off, it transmits nothing and the rules stay.
 
-## Mode: Only replies, Controls carefully, Controls without limits
+## Mode: Only replies, Controls carefully, Controls without limits {#bot.may}
 
 - **Only replies:** answers words, controls nothing.
 - **Controls carefully:** lights, scenes, heating and the like. Gates and covers only with a code and on a channel with a secret key. Locks and the alarm are unavailable.
@@ -366,37 +366,41 @@ Rules that do not fit the new mode are turned off, not deleted.
 
 The ready-made reply to a test, the empty rule and the light example each start a new rule. Nothing works until you save it and turn it on.
 
-## Where it listens
+## A rule {#bot.rule}
+
+Rules are on the list on the left and the open one is on the right. Green dot: the rule is on, grey: off, orange: needs a look. The switch next to the name of the open rule works at once, without “Save rule”.
+
+### Where it listens
 
 Channels the rule works on, and private messages. When controlling, public channels are not offered, because anyone can write there.
 
 **Public** needs separate consent. The bot speaks there at most once every 5 minutes per rule.
 
-## Who may write privately
+### Who may write privately
 
 With nobody chosen, anyone who writes privately can get a reply, but nobody can control. The device key counts, not the name. Untick a lost device.
 
-## When and what it reacts to
+### When and what it reacts to
 
 Phrases separated by commas, one is enough. Accents count, letter case and the final mark do not. A control command must be the whole message.
 
-## What it does, Action and Try it now
+### What it does, Action and Try it now
 
 Choose a device, scene, script or automation and what it should do. **Try it now** really does it, but transmits nothing.
 
-## Code
+### Code
 
 Your own, 4–8 digits, added at the end of the command. Everyone on the channel sees it, so do not use your alarm or phone PIN. After 5 wrong codes within an hour the rule goes silent. **Remove code** takes it off the rule.
 
-## Check the result
+### Check the result
 
 The bot waits until the chosen entity shows the expected state, e.g. a gate sensor, and only then replies “confirmed”. “Do nothing if the state already matches” protects a one-button gate from closing when open.
 
-## Reply and inserts
+### Reply and inserts
 
 Buttons with a plus insert the sender, time, hops, route, SNR or distance. In “+ Home Assistant state” choose an entity, and **Insert state** adds its state. Below you see a preview and the length. The bot shortens a reply that is too long.
 
-## Limits of this rule
+### Limits of this rule
 
 - **Reply up to:** how many hops. Higher: distant senders get a reply too.
 - **Wait randomly up to:** so it does not transmit together with another bot.
@@ -404,34 +408,36 @@ Buttons with a plus insert the sender, time, hops, route, SNR or distance. In �
 - **Same person again after:** 0 means no waiting.
 - **Longest reply:** a shorter one is more likely to arrive.
 
-## Replies from node
+### Replies from node
 
 Visible with several nodes. By default the one that heard the question replies.
 
-## Save rule, Duplicate rule, Delete rule
+### Save rule, Duplicate rule, Delete rule
 
 Saving takes effect at once. Duplicating makes a copy without the code and without risk consents. Deleting asks first and cannot be undone.
 
-## Do not reply to senders with this text in the name
+## Do not reply to senders with this text in the name {#bot.skip}
 
 Protects from two bots answering each other forever. The bot also skips messages starting with 🤖.
 
-## Notify about control
+## Notify about control {#bot.notify}
 
 When someone controls your home over radio, administrators get a separate notification: who, what and with what result. It replaces the ordinary notification about that message. After three wrong codes from one person within an hour there is a warning. On at first.
 
-## Log and Clear the log
+## Log and Clear the log {#bot.keep}
 
 What the bot did or did not do, and why. Filter by rule and result, or click “Whole log of this rule” in a rule. Clearing removes the entries, but rule limits still count.
 
 # Nodes {#node} {admin}
-> state, contacts, route, power, backup
+> state, contacts, route, power, backup, network traffic
+
+## The node tile and Add a node
+
+The tile shows which node you are on. Everything in the frame below is about that node, also under **Network traffic**.
+
+**+ Add a node** shows two steps with buttons: **Open MeshCore**, where you add the node to Home Assistant, and **Open the chat integration**, where you select it under Reconfigure.
 
 ## State and clock {#node.state}
-
-### Add a node
-
-Shows two steps with buttons: **1. Open MeshCore**, where you add the node to Home Assistant, and **2. Open the chat integration**, where you select it under Reconfigure.
 
 ### New firmware, Skip this version
 
@@ -631,12 +637,60 @@ How many minutes to wait before the phone is told the node is not working.
 
 The time counts from the last sign of life. When the node has been silent for over a minute, the chat asks it over your home network whether it works. After two unanswered questions it shows the node as unavailable and does not send messages through it. The MeshCore integration may take many minutes to notice a power cut.
 
+## Network traffic
+
+Describes what the node chosen by its tile hears, not the whole network. It transmits nothing.
+
+### What to show
+
+The whole network or one repeater: how many packets passed through it, who it gets them from and who it passes them to. For your own repeater you also see its counters.
+
+### Is it crowded {#traffic.crowd}
+
+How busy the air is now and on a chart for a day, a week or a month. **Notify when it gets crowded** tells administrators, at most once every 6 hours.
+
+### What takes the air {#traffic.kinds}
+
+How much time channels, adverts, polling and private messages take.
+
+### Rankings {#traffic.ranks}
+
+Who takes the most air time, sends adverts most often, polls most, which channels are busiest and where messages go. A well-placed repeater is often high up, so this is not a list of culprits.
+
+### Live and Pause {#traffic.feed}
+
+The latest packets, without message text. “Pause” stops only the list; statistics keep counting.
+
+### Worth checking {#traffic.check}
+
+Wrong clocks, identical hashes, too frequent adverts, new and silent ones.
+
+### For repeater keepers
+
+In the same section, below the list of things to check. **Copy the report for admins** puts a summary on the clipboard. **Prepare a short message** writes a shorter one into the text field of the chosen conversation, and you send it yourself.
+
+### Two nodes {#traffic.pair}
+
+Visible with several nodes: how much of what this node hears the others hear too.
+
+### Show the traffic map {#traffic.again}
+
+Replays on a map how packets travelled in the chosen hour, up to a day back.
+
 # Repeaters {#relays} {admin}
-> managing, base and map, network traffic
+> managing, base and map
 
 ## My repeaters
 
 Repeaters you manage. Only those you add in the MeshCore integration with “Add Repeater Station”. The password stays there; the chat does not know it.
+
+### Add a repeater
+
+**+ Add a repeater** next to the tiles leads to the MeshCore integration. There you choose the repeater and enter its password. After you come back to the chat it appears by itself as a tile.
+
+### Hears directly {#relay.near}
+
+Repeaters your repeater hears without help, and how well. The list comes from their adverts, so after a restart or an antenna change it is empty and fills up over a few hours.
 
 ### Dots next to sections
 
@@ -771,38 +825,6 @@ Adds names and positions from map.meshcore.io for the chosen area. Downloads abo
 ### Delete the whole base
 
 Deletes remembered names and positions. Names saved with messages stay, and repeaters known to the MeshCore integration return by themselves.
-
-## Network traffic
-
-Describes what your node hears, not the whole network. It transmits nothing.
-
-### What to show
-
-The whole network or one repeater: how many packets passed through it, who it gets them from and who it passes them to. For your own repeater you also see its counters.
-
-### Is it crowded {#traffic.crowd}
-
-How busy the air is now and on a chart for a day, a week or a month. **Notify when it gets crowded** tells administrators, at most once every 6 hours.
-
-### Rankings {#traffic.ranks}
-
-Who takes the most air time, sends adverts most often, polls most, which channels are busiest and where messages go. A well-placed repeater is often high up, so this is not a list of culprits.
-
-### Live and Pause {#traffic.feed}
-
-The latest packets, without message text. “Pause” stops only the list; statistics keep counting.
-
-### Worth checking {#traffic.check}
-
-Wrong clocks, identical hashes, too frequent adverts, new and silent ones.
-
-### For repeater keepers
-
-In the same section, below the list of things to check. **Copy the report for admins** puts a summary on the clipboard. **Prepare a short message** writes a shorter one into the text field of the chosen conversation, and you send it yourself.
-
-### Show the traffic map {#traffic.again}
-
-Replays on a map how packets travelled in the chosen hour, up to a day back.
 
 # Settings {#settings} {admin}
 > accounts, channels, conversations, history

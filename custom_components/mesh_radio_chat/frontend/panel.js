@@ -16,7 +16,10 @@ const CSS = `${W.CSS}
 :host{display:flex;flex-direction:column;height:100vh;height:calc(100dvh - var(--safe-area-inset-top,0px) - var(--safe-area-inset-bottom,0px));background:var(--primary-background-color)}
 header{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:0 12px;min-height:56px;padding:0 12px;background:var(--app-header-background-color,var(--primary-color));color:var(--app-header-text-color,#fff)}
 h1{font-size:20px;font-weight:400;margin:0 8px 0 4px}.menu{background:none;border:0;padding:8px;min-width:44px;min-height:44px}
-nav{display:flex;flex:1;align-self:stretch}nav button{background:none;border:0;border-bottom:3px solid transparent;border-top:3px solid transparent;padding:0 16px;font-size:14px;font-weight:500;opacity:.8;min-height:48px}.todo{display:inline-block;width:9px;height:9px;border-radius:50%;margin-left:6px;vertical-align:1px;background:#e53935;box-shadow:0 0 0 1.5px #fff}.todo.soft{background:#fb8c00}nav button[aria-selected=true]{opacity:1;border-bottom-color:currentColor}
+nav{display:flex;flex:1;align-self:stretch}nav button{background:none;border:0;border-bottom:3px solid transparent;border-top:3px solid transparent;padding:0 16px;font-size:14px;font-weight:500;opacity:.8;min-height:48px}.todo{display:inline-block;width:9px;height:9px;border-radius:50%;margin-left:6px;vertical-align:1px;background:#e53935;box-shadow:0 0 0 1.5px #fff}.todo.soft{background:#fb8c00}nav button[aria-selected=true]{opacity:1;border-bottom-color:currentColor;background:var(--st-tab);border-radius:10px 10px 0 0;color:var(--st-mark,inherit)}
+/* Drugi pasek: podzakładki wybranej zakładki, w tym samym kolorze co ona */
+header:has(+.subs) nav button[aria-selected=true]{border-bottom-color:transparent}
+.subs{flex:none;display:flex;gap:24px;overflow-x:auto;scrollbar-width:none;padding:0 16px 0 var(--at,16px);background:linear-gradient(var(--st-tab),var(--st-tab)),var(--app-header-background-color,var(--primary-color));color:var(--app-header-text-color,#fff)}.subs button{flex:none;background:none;border:0;border-bottom:3px solid transparent;padding:9px 2px 7px;min-height:42px;font-size:15px;opacity:.8}.subs button[aria-pressed=true]{opacity:1;font-weight:600;border-bottom-color:var(--st-mark,currentColor)}.subs button:focus-visible{outline-offset:-3px}
 .node{display:flex;align-items:center;gap:8px;font-size:14px}.dot{width:10px;height:10px;border-radius:50%;background:var(--error-color,#c62828)}.dot.on{background:var(--success-color,#43a047)}
 .body{flex:1;min-height:0;display:flex}.scroll{flex:1;overflow-y:auto}
 aside{width:var(--side,340px);min-width:300px;max-width:max(300px,50%);flex:none;display:flex;flex-direction:column;gap:10px;padding:14px;overflow-y:auto;border-right:1px solid var(--divider-color)}
@@ -54,9 +57,11 @@ ${W.TIP_CSS}${SZUKAJ_CSS}
 .side-top{display:none}.column>.head,.column>.seekbar,.column>mesh-radio-chat-conversation{width:100%;max-width:900px}
 .wide{display:grid!important;grid-template-columns:900px minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr)}.wide>*{grid-column:1}.wide>.head{grid-row:1}.wide>.seekbar{grid-row:2}.wide>.center,.wide>mesh-radio-chat-conversation{grid-row:3}.wide>.prefs{grid-column:2;grid-row:1/-1;max-height:none;border:0;border-left:1px solid var(--divider-color)}.wide>.prefs{--secs-top:66px}.wide .side-top{display:flex;align-items:center;justify-content:space-between;position:sticky;top:-12px;z-index:3;margin:-12px 0 0;padding:10px 0;background:var(--ha-card-background,var(--card-background-color))}.wide .prefs>.foot{display:none}.side-top button{width:40px;height:40px;border:0;border-radius:50%;background:var(--secondary-background-color)}
 .root{display:contents}
-:host([embed]){height:100%;background:none}:host([embed]) header,:host([embed]) .few{display:none}`;
+:host([embed]){height:100%;background:none}:host([embed]) header,:host([embed]) .subs,:host([embed]) .few{display:none}`;
 
 const SIDE = "mesh-radio-chat-podzial", SIDE_MIN = 380;
+// Podzakładki: [nazwa widoku, tekst]. Zakładka bez nich nie ma drugiego paska
+const SUBS = { bot: [["rules", "rules"], ["log", "botLog"], ["setup", "botSetup"]], node: [["mine", "rbNodes"], ["traffic", "tfTab"]], relays: [["mine", "rbMine"], ["base", "rbBase"]] };
 const icon = (path) => {
   const holder = el("span", { style: "display:flex" });
   // Tylko stałe rysunki z tego pliku
@@ -69,6 +74,7 @@ class Panel extends HTMLElement {
     super();
     this.attachShadow({ mode: "open" });
     this._tab = "chat";
+    this._sub = {}; // otwarta podzakładka każdej zakładki, do odświeżenia strony
     this._back = () => this._fromAddress(true);
     this._moved = () => this._linked();
     this._touch = () => this._wait();
@@ -225,7 +231,9 @@ class Panel extends HTMLElement {
       entry.target.classList.toggle("wide", width >= 900 + SIDE_MIN);
     });
     this._room.observe(this._chat.at(-1));
+    this._subs = el("div", { class: "subs", role: "group" });
     this._root = el("div", { class: "root" }, this._header1, this._body);
+    this._root.addEventListener("mesh-radio-chat-view", ({ detail }) => { this._sub[this._tab] = detail; this._header(); });
     this.shadowRoot.replaceChildren(el("style", {}, CSS), this._root);
     this._talk.setup(this._client, this._embed ? this._options = {} : { onWrite: (person) => this._writeTo(person), onMessages: (name) => this._showMessagesOf(name) });
     // Inna zakładka przygotowała tekst: wpisz go w pole, wysyła człowiek
@@ -261,6 +269,19 @@ class Panel extends HTMLElement {
       ...(state.user.admin && this._tab !== "help" ? [el("nav", { role: "tablist" }, tab("chat"), tab("bot"), tab("node", "nodeTab"), tab("relays"), tab("settings"))] : narrow ? [] : [el("span", { style: "flex:1" })]),
       ...(narrow ? [] : [this._nodes()]), ...(this._embed ? [] : [this._helpButton()]),
     );
+    this._drawSubs();
+  }
+
+  _drawSubs() {
+    W.mark(this);
+    const views = SUBS[this._tab];
+    if (!views) { this._subs.remove(); return; }
+    const now = this._sub[this._tab] || views[0][0];
+    this._subs.replaceChildren(...views.map(([id, name]) => el("button", { type: "button", "aria-pressed": String(id === now), onclick: () => { this._sub[this._tab] = id; this._page.show(id); this._drawSubs(); } }, t(name))));
+    if (!this._subs.isConnected) this._header1.after(this._subs);
+    // Podzakładki zaczynają się pod swoją zakładką
+    const tab = this._header1.querySelector("[aria-selected=true]"), left = this._narrow || !tab ? 16 : tab.getBoundingClientRect().left - this._header1.getBoundingClientRect().left + 14;
+    this._subs.style.setProperty("--at", `${Math.max(16, Math.round(left))}px`);
   }
 
   _helpButton() {
@@ -312,7 +333,8 @@ class Panel extends HTMLElement {
       this._body.replaceChildren(box);
       this._help(box).catch((err) => { console.error("Pomoc:", err); box.replaceChildren(el("p", { class: "center muted" }, t("helpFailed"))); });
     } else if (tab !== "chat") {
-      const settings = document.createElement(`mesh-radio-chat-${tab}`);
+      const settings = this._page = document.createElement(`mesh-radio-chat-${tab}`);
+      if (this._sub[tab]) settings.show?.(this._sub[tab]);
       settings.setup(this._client);
       this._body.replaceChildren(el("div", { class: "scroll" }, settings));
     } else if (this._body.firstChild !== this._chat[0]) this._body.replaceChildren(...this._chat);

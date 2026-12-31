@@ -1,20 +1,21 @@
 // Zakładka „Bot”, tylko dla administratora.
 const V = new URL(import.meta.url).search;
 const W = await import(`./wspolne.js${V}`);
-const { Page } = await import(`./wezel.js${V}`);
+const { Page, FRAME_CSS } = await import(`./wezel.js${V}`);
 const { t, el } = W;
 
-const CSS = `${W.CSS}${W.PAGE}
-.rule{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;padding:8px 0}.rule button{text-align:left;background:none;border:0;padding:6px 0;min-height:44px;overflow-wrap:anywhere}
-.rule button span{display:block}.rule button[aria-pressed=true] b{color:var(--primary-color)}.rule b{font-weight:500}
+const CSS = `${W.CSS}${W.PAGE}${W.PARTS_CSS}${FRAME_CSS}
 textarea.field{padding:10px 12px;min-height:88px;resize:vertical;line-height:1.45}
 .out{background:var(--secondary-background-color);border-radius:12px;padding:10px 14px;white-space:pre-wrap;overflow-wrap:anywhere;min-height:42px}
-:host{container-type:inline-size}.views{max-width:1240px;margin:0 auto;padding:16px 16px 0;display:flex;flex-direction:column;gap:12px}.power{display:flex;align-items:center;gap:12px;width:400px;max-width:100%;padding:12px 16px;border:2px solid var(--divider-color);border-radius:12px;background:var(--ha-card-background,var(--card-background-color));cursor:pointer}.power>span{flex:1;min-width:0}.power b{font-weight:500}.power .muted{display:block;font-size:.9em}.power i{flex:none;width:12px;height:12px;border-radius:50%;background:var(--disabled-color,#8a8f98)}.power.on{border-color:var(--success-color,#43a047)}.power.on i{background:var(--success-color,#43a047)}.power.idle{border-color:var(--warning-color,#fb8c00)}.power.idle i{background:var(--warning-color,#fb8c00)}@media(max-width:480px){.power{width:100%}}.wide{grid-template-columns:minmax(0,820px)}
+.power{flex-direction:row;align-items:center;gap:12px;min-width:min(340px,100%);cursor:pointer}.power>span{flex:1;min-width:0}.power .muted{display:block}.power i{flex:none;width:12px;height:12px;border-radius:50%;background:var(--disabled-color,#8a8f98)}.power.on i{background:var(--success-color,#43a047)}.power.idle i{background:var(--warning-color,#fb8c00)}
+.frame{--secs-drop:0px}.frame>.error:not(:empty){padding:12px 16px 0}.lead{display:flex;flex-direction:column;gap:12px;padding:16px}.lead+.secs{border-top:1px solid var(--divider-color)!important}.pad{padding:16px}
+.secs i.gone{background:var(--disabled-color,#8a8f98)}.secs>button small{white-space:pre-line}.adder{display:flex;flex-direction:column;gap:8px}
+/* Otwarta reguła: tytuł z włącznikiem, a pod nim części, każda w swojej ramce */
+.edit{display:flex;flex-direction:column;gap:12px;min-width:0}.secs .edit>.card{border:1px solid var(--divider-color);border-radius:12px;padding:14px}.secs .edit>.title{border:0;padding:0}.secs .edit>.fold{padding:0}
 .log>*{padding:0;overflow-wrap:anywhere}.log details span{display:block}.log summary{padding:10px 0;color:inherit}.log summary span{display:inline}.log summary b{font-weight:500}.log details[open]{padding-bottom:12px}.late{color:var(--st-warn)}
-.fold{gap:0;padding:0 16px}.fold>summary{padding:14px 0;color:inherit}.fold h2{display:inline}.fold>summary .muted{display:block;margin-top:2px}.fold[open]>summary .muted{display:none}.fold>.inner{display:flex;flex-direction:column;gap:12px;padding:0 0 16px}
-.back{display:none;align-self:flex-start}@container (max-width:807px){main.one>.col:first-child{display:none}main.one .back{display:block}main:not(.one)>.col:last-child{display:none}}
+.fold{gap:0}.fold>summary{padding:11px 14px;color:inherit;border-radius:11px;background:color-mix(in srgb,var(--primary-text-color) 9%,transparent)}.fold[open]>summary{border-radius:11px 11px 0 0}.fold h2{display:inline;font-size:17px}.fold>summary .muted{display:block;margin-top:2px}.fold[open]>summary .muted{display:none}.fold>.inner{display:flex;flex-direction:column;gap:12px;padding:14px}
 .filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}.log h3{border:0;margin:0;padding:12px 0 4px;font-size:14px;font-weight:500;color:var(--secondary-text-color)}.no{color:var(--st-bad)}
-.foot{position:sticky;bottom:0;box-shadow:0 -4px 16px rgba(0,0,0,.25);padding:12px 16px;gap:8px}.foot p:empty{display:none}
+.secs .edit>.foot{position:sticky;bottom:0;background:var(--ha-card-background,var(--card-background-color));box-shadow:0 -4px 16px rgba(0,0,0,.25);padding:12px 16px;gap:8px}.foot p:empty{display:none}
 .modes{display:grid;gap:8px}.mode{text-align:left;display:flex;flex-direction:column;gap:4px;padding:12px 14px;border-radius:12px;border:2px solid var(--divider-color);background:none}.mode[aria-pressed=true]{border-color:var(--primary-color)}.mode b{font-weight:500}
 .warn{border-left:4px solid var(--warning-color,#f9a825);background:var(--secondary-background-color);border-radius:8px;padding:10px 14px;display:flex;flex-direction:column;gap:6px}.warn.red{border-color:var(--error-color,#c62828)}.warn.red b,.risky{color:var(--st-bad)}.warn label{display:flex;gap:10px;align-items:center;min-height:44px;font-weight:500}.warn input{width:20px;height:20px;accent-color:var(--error-color,#c62828)}
 summary{cursor:pointer;padding:10px 0;color:var(--primary-color)}details p{margin:0 0 10px}details b{font-weight:500}a{color:var(--primary-color)}
@@ -51,29 +52,30 @@ class Bot extends Page {
     if (this._stop) return;
     const stop = this._client.listen((event) => { if (event.type === "bot") this._load().catch(() => {}); });
     this._stop = () => { stop(); clearTimeout(this._timer); };
-    this._head = el("div");
+    this._head = el("div", { class: "tiles" });
     this._error = el("p", { class: "error", role: "alert" });
-    this._main = el("section", { class: "card" }, el("p", { class: "muted" }, t("loading")));
-    this._right = el("div", { class: "col" });
-    this._rulesView = el("main", {}, el("div", { class: "col" }, this._main), this._right);
-    this._setup = el("div", { class: "col" });
-    this._setupView = el("main", { class: "wide" }, this._setup);
+    this._main = el("div", {}, el("section", { class: "card" }, el("p", { class: "muted" }, t("loading"))));
+    this._right = el("div", { class: "edit" }); // otwarta reguła, przechodzi do swojego działu na liście
+    this._adder = el("div", { class: "adder" });
+    [this._may, this._told, this._skip, this._keep] = Array.from({ length: 4 }, () => el("section", { class: "card" }));
+    this._setup = W.parts("botset", [["may", t("mayDo"), this._may], ["notify", t("ntTitle"), this._told], ["skip", t("skipWho"), this._skip], ["keep", t("botLog"), this._keep]], undefined, undefined, "bot");
     this._logCard = el("section", { class: "card" });
-    this._logView = el("main", { class: "wide" }, this._logCard);
-    this._body = el("div", {}, this._rulesView);
+    this._stage = el("div");
     this._filter = { rule: "", result: "" };
     this._count = PAGE_ROWS;
     this._opened = new Set();
     this._drawLogCard();
-    const tabs = [["rules", this._rulesView], ["botLog", this._logView], ["botSetup", this._setupView]].map(([name, view]) => el("button", { class: "chip", type: "button", "aria-pressed": String(view === this._rulesView), onclick: () => this._show(view) }, t(name)));
-    this._show = (view) => {
-      [this._rulesView, this._logView, this._setupView].forEach((item, index) => tabs[index].setAttribute("aria-pressed", String(item === view)));
-      this._body.replaceChildren(view);
-      if (view === this._logView) this._loadLog();
-    };
-    this.shadowRoot.replaceChildren(el("style", {}, CSS), el("div", { class: "views" }, this._head, el("div", { class: "pills" }, tabs), this._error), this._body);
-    this._idle();
+    this.shadowRoot.replaceChildren(el("style", {}, CSS), el("main", {}, this._head, el("div", { class: "frame" }, this._error, this._stage)));
+    this.show(this._shown || "rules");
     this._part(this._main, t("bot"), () => this._load());
+  }
+
+  // Podzakładki z drugiego paska
+  show(view) {
+    this._shown = view;
+    if (!this._stage) return;
+    this._stage.replaceChildren({ rules: this._main, log: this._logCard, setup: this._setup.root }[view]);
+    if (view === "log" && this._bot) this._loadLog();
   }
 
   async _load() { this._take(await this._client.call("bot")); }
@@ -83,7 +85,7 @@ class Bot extends Page {
     this._bot = settings;
     const typing = this.shadowRoot.activeElement;
     if (!typing?.matches("input[type=text]") || this._right.contains(typing)) this._drawMain();
-    if (this._logView.isConnected) this._loadLog();
+    if (this._logCard.isConnected) this._loadLog();
     this._loadRecent();
   }
 
@@ -118,26 +120,47 @@ class Bot extends Page {
   _drawMain() {
     const bot = this._bot, add = (name, rule) => el("button", { class: "b", type: "button", onclick: () => { this._adding = false; this._open(rule()); } }, t(name));
     const works = bot.rules.filter((rule) => rule.on).length, many = (n) => (n === 1 ? "botRule" : W.locale() === "pl" && (n % 10 < 2 || n % 10 > 4 || (n % 100 > 11 && n % 100 < 15)) ? "botRulesMany" : "botRules");
-    this._head.replaceChildren(el("label", { class: `power${bot.on ? (works ? " on" : " idle") : ""}` }, el("i"), el("span", {}, el("b", {}, t("botOn")), el("span", { class: "muted" }, bot.on ? (works ? `${t("botIsOn")}: ${works} ${t(many(works))}` : t("botIdle")) : t("botIsOff"))), el("input", { class: "sw", type: "checkbox", "aria-label": t("botOn"), checked: bot.on, onchange: (ev) => this._save({ on: ev.target.checked }) })));
-    const rules = bot.rules.map((rule) => el("div", { class: "rule" },
-      el("button", { type: "button", "aria-pressed": String(rule.id === this._rule?.id), onclick: () => this._open(rule) }, el("b", {}, rule.name || rule.words.join(", ")), el("span", { class: "muted" }, `${rule.words.join(", ")} → ${this._where(rule)}`), rule.action && el("span", { class: "muted" }, `${serviceName(rule.action.entity, rule.action.service)}: ${this._named(rule.action.entity)}`), rule.risk && el("span", { class: "risky" }, t("riskMark")), rule.why && el("span", { class: "risky" }, `${t("ruleOff")}: ${t(`e_bot_${rule.why}`)}`)),
-      el("input", { class: "sw", type: "checkbox", checked: rule.on, "aria-label": rule.name || rule.words.join(", "), onchange: async (ev) => {
-        const on = ev.target.checked;
-        if (await this._save({ rules: this._bot.rules.map((item) => (item.id === rule.id ? { ...item, on } : item)) }) && this._rule?.id === rule.id) this._rule.on = on;
-      } })));
-    const choosing = this._adding || !rules.length;
-    this._main.replaceChildren(...(bot.mode ? [] : this._mode()), el("h2", {}, t("ruleList")),
-      rules.length ? el("div", { class: "lines" }, rules) : el("p", { class: "muted" }, t("noRules")),
-      choosing ? el("div", { class: "pills" }, add("addReady", ready), this._steers && add("addLight", light), add("addRule", blank))
-        : el("div", {}, el("button", { class: "b", type: "button", onclick: () => { this._adding = true; this._drawMain(); } }, `+ ${t("addNew")}`)),
-      ...(rules.length ? [] : [el("p", { class: "muted" }, t("botOther"))]));
-    this._setup.replaceChildren(
-      el("section", { class: "card" }, el("h2", {}, t("mayDo")), el("p", { class: "muted" }, t("botHelp")), ...this._mode(), this._safety()),
-      el("section", { class: "card" }, el("label", { class: "row" }, el("span", {}, el("b", { class: "nm" }, t("btNotify")), el("span", { class: "muted" }, el("br"), t("btNotifyHelp"))), el("input", { type: "checkbox", class: "sw", checked: bot.notify !== false, onchange: (ev) => this._save({ notify: ev.target.checked }) }))),
-      el("section", { class: "card" }, el("h2", {}, t("skipBots")), el("input", { class: "field", "aria-label": t("skipBots"), type: "text", value: bot.skip.join(", "), onchange: (ev) => this._save({ skip: list(ev.target.value) }) }), el("p", { class: "muted" }, t("skipHelp"))),
-      el("section", { class: "card" }, el("h2", {}, t("botLog")), el("label", { class: "stack" }, t("keepLog"), el("select", { class: "field", onchange: (ev) => this._save({ keep: Number(ev.target.value) }) }, KEEP.map((value) => el("option", { value: String(value), selected: value === bot.keep }, `${value}${value === 200 ? ` (${t("recommended").toLowerCase()})` : ""}`)))), el("p", { class: "muted" }, t("keepHelp")),
-        el("div", {}, this._ask(t("clearLog"), async () => { this._error.textContent = ""; try { this._take(await this._client.call("bot_clear")); } catch (err) { this._error.textContent = W.problem(err); } }, t("clearSure"))), el("p", { class: "muted" }, t("clearHelp"))));
+    this._head.replaceChildren(el("label", { class: `tile lit power${bot.on ? (works ? " on" : " idle") : ""}` }, el("i"), el("span", {}, el("b", {}, t("botOn")), el("span", { class: "muted" }, bot.on ? (works ? `${t("botIsOn")}: ${works} ${t(many(works))}` : t("botIdle")) : t("botIsOff"))), el("input", { class: "sw", type: "checkbox", "aria-label": t("botOn"), checked: bot.on, onchange: (ev) => this._save({ on: ev.target.checked }) })));
+    this._drawRules();
+    const choosing = this._adding || !bot.rules.length;
+    this._adder.replaceChildren(...(choosing ? [add("addReady", ready), this._steers && add("addLight", light), add("addRule", blank)].filter(Boolean) : [el("button", { class: "b", type: "button", onclick: () => { this._adding = true; this._drawMain(); } }, `+ ${t("addNew")}`)]));
+    this._may.replaceChildren(el("h2", {}, t("mayDo")), el("p", { class: "muted" }, t("botHelp")), ...this._mode(), this._safety());
+    this._told.replaceChildren(el("h2", {}, t("ntTitle")), el("label", { class: "row" }, el("span", {}, el("b", { class: "nm" }, t("btNotify")), el("span", { class: "muted" }, el("br"), t("btNotifyHelp"))), el("input", { type: "checkbox", class: "sw", checked: bot.notify !== false, onchange: (ev) => this._save({ notify: ev.target.checked }) })));
+    this._skip.replaceChildren(el("h2", {}, t("skipBots")), el("input", { class: "field", "aria-label": t("skipBots"), type: "text", value: bot.skip.join(", "), onchange: (ev) => this._save({ skip: list(ev.target.value) }) }), el("p", { class: "muted" }, t("skipHelp")));
+    this._keep.replaceChildren(el("h2", {}, t("botLog")), el("label", { class: "stack" }, t("keepLog"), el("select", { class: "field", onchange: (ev) => this._save({ keep: Number(ev.target.value) }) }, KEEP.map((value) => el("option", { value: String(value), selected: value === bot.keep }, `${value}${value === 200 ? ` (${t("recommended").toLowerCase()})` : ""}`)))), el("p", { class: "muted" }, t("keepHelp")),
+      el("div", {}, this._ask(t("clearLog"), async () => { this._error.textContent = ""; try { this._take(await this._client.call("bot_clear")); } catch (err) { this._error.textContent = W.problem(err); } }, t("clearSure"))), el("p", { class: "muted" }, t("clearHelp")));
+    this._setup.status("may", bot.mode ? t(`mode_${bot.mode}`) : "–", bot.mode ? "" : "warn");
+    this._setup.status("notify", t(bot.notify === false ? "off" : "on"));
+    this._setup.status("skip", bot.skip.join(", ") || "–");
+    this._setup.status("keep", `${bot.keep} ${t("botRows")}`);
     this._ruleFilter?.();
+  }
+
+  // Lista powstaje od nowa tylko wtedy, gdy coś się na niej zmieniło, bo w niej stoi otwarta reguła
+  _drawRules() {
+    const { rules, mode } = this._bot;
+    if (this._rule?.id && !rules.some((rule) => rule.id === this._rule.id)) { if (this._dirty) this._rule.id = ""; else this._rule = null; }
+    // Na szerokim ekranie pierwsza reguła jest od razu otwarta
+    if (!this._rule && rules.length) { this._picked = false; this._begin(rules[0]); this._drawRule(); }
+    const rows = rules.map((rule) => [rule.id, rule.name || rule.words.join(", "),
+      [`${rule.words.join(", ")} → ${this._where(rule)}${rule.on ? "" : `, ${t("ruleOffNow")}`}`, rule.action && `${serviceName(rule.action.entity, rule.action.service)}: ${this._named(rule.action.entity)}`, rule.risk && t("riskMark"), rule.why && `${t("ruleOff")}: ${t(`e_bot_${rule.why}`)}`].filter(Boolean).join("\n"),
+      rule.why || (rule.risk && rule.on) ? "warn" : rule.on ? "ok" : "gone"]);
+    if (this._rule && !this._rule.id) rows.push(["new", t("newRule"), t("unsaved"), "warn"]);
+    const now = this._rule ? this._rule.id || "new" : "", look = JSON.stringify([rows, now, this._picked, !mode]);
+    if (look === this._look && this._main.contains(this._right)) { if (!mode) this._asked.replaceChildren(...this._mode()); return; }
+    this._look = look;
+    this._asked = mode ? null : el("div", { class: "lead" }, ...this._mode());
+    if (!rows.length) {
+      this._main.replaceChildren(...[this._asked, el("div", { class: "lead" }, el("p", {}, t("noRules")), this._adder, el("p", { class: "muted" }, t("botOther")))].filter(Boolean));
+      return;
+    }
+    this._slots = Object.fromEntries(rows.map(([id]) => [id, el("div")]));
+    this._ruleList = W.sections(rows.map(([id, name]) => ({ id, name, word: "bot.rule", body: [this._slots[id]] })), { open: this._picked ? now : "", foot: [this._adder], ask: W.ask("bot"),
+      guard: (id) => id === (this._rule?.id || "new") || this._leave(),
+      onopen: (id) => { if (id && id !== (this._rule?.id || "new")) this._open(rules.find((rule) => rule.id === id)); else this._picked = !!id; } });
+    for (const [id, , text, kind] of rows) this._ruleList.status(id, text, kind);
+    this._slots[now]?.append(this._right);
+    this._main.replaceChildren(...[this._asked, this._ruleList.root].filter(Boolean));
   }
 
   // ---- dziennik ----
@@ -187,7 +210,7 @@ class Bot extends Page {
     const found = await this._client.call("bot_log", { rule: rule.id, count: 3 }).catch(() => null);
     if (!found || box !== this._recent) return;
     box.replaceChildren(el("h2", {}, t("logRecent")), ...(found.rows.length ? found.rows.map((row) => el("div", {}, `${W.when(row.t)} ${row.s}`, this._line(row))) : [el("p", { class: "muted" }, t("logNoneRule"))]),
-      ...(found.count ? [el("button", { class: "link", type: "button", style: "align-self:flex-start", onclick: () => { this._filter = { rule: rule.id, result: "" }; this._count = PAGE_ROWS; this._drawLogCard(); this._ruleFilter(); this._show(this._logView); } }, t("logWhole"))] : []));
+      ...(found.count ? [el("button", { class: "link", type: "button", style: "align-self:flex-start", onclick: () => { this._filter = { rule: rule.id, result: "" }; this._count = PAGE_ROWS; this._drawLogCard(); this._ruleFilter(); this._tell("log"); } }, t("logWhole"))] : []));
   }
 
   // ---- jedna reguła ----
@@ -207,21 +230,21 @@ class Bot extends Page {
     return true;
   }
 
-  _idle() {
-    this._rule = this._recent = null;
-    this._rulesView.classList.remove("one");
-    this._right.replaceChildren(el("section", { class: "card" }, el("p", { class: "muted" }, t("pickRule"))));
+  _idle() { this._rule = this._recent = null; this._dirty = this._sure = false; }
+
+  _begin(rule) {
+    this._rule = JSON.parse(JSON.stringify(rule));
+    // Nowa reguła od razu rozwinięta, w zapisanej widać skrót
+    this._folds = new Set(rule.id ? [] : ["where", "does", "limits"]);
   }
 
   _open(rule) {
     if (!this._leave()) return;
-    this._rule = JSON.parse(JSON.stringify(rule));
-    // Nowa reguła od razu rozwinięta, w zapisanej widać skrót
-    this._folds = new Set(rule.id ? [] : ["where", "does", "limits"]);
-    this._rulesView.classList.add("one");
-    this._drawMain();
+    this._begin(rule);
+    this._picked = true;
     this._drawRule();
-    this._right.scrollIntoView();
+    this._drawMain();
+    if (!rule.id) this._right.scrollIntoView({ block: "nearest" });
   }
 
   _fold(name, title, brief, ...children) {
@@ -297,12 +320,18 @@ class Bot extends Page {
     this._size = el("span", { class: "muted" });
     this._why = el("p", { class: "error", role: "alert" });
     this._note = el("p", { class: "muted", role: "status" });
+    // Zapisana reguła włącza się od razu, bez „Zapisz”, a niezapisane zmiany zostają na ekranie
+    this._power = el("input", { class: "sw", type: "checkbox", checked: rule.on, "aria-label": `${t("ruleOnOff")}: ${rule.name || t("newRule")}`, onchange: async (ev) => {
+      const on = ev.target.checked;
+      if (!rule.id) { set("on", on); return; }
+      if (await this._save({ rules: this._bot.rules.map((item) => (item.id === rule.id ? { ...item, on } : item)) })) rule.on = on; else ev.target.checked = !on;
+    } });
     const picker = el("div", { class: "stack" });
     const limits = Object.entries(LIMITS).map(([key, [min, max, , unit]]) => this._limit(key, min, max, unit, rule));
     this._briefs = [];
     this._recent = rule.id ? el("section", { class: "card recent" }) : null;
     this._right.replaceChildren(...[
-      el("section", { class: "card" }, el("button", { class: "link back", type: "button", onclick: () => { if (this._leave()) { this._idle(); this._drawMain(); } } }, `← ${t("rules")}`), el("div", {}, el("span", { class: "muted" }, t("ruleOf")), el("h2", {}, rule.name || t("newRule")))),
+      el("section", { class: "card title" }, el("div", { class: "row" }, el("h2", {}, rule.name || (rule.id ? rule.words.join(", ") : t("newRule"))), this._power)),
       this._fold("where", t("foldWhere"), () => `${rule.words.join(", ") || "–"} → ${this._where(rule) || "–"}`,
         el("label", { class: "stack" }, t("ruleName"), el("input", { class: "field", type: "text", value: rule.name, maxLength: 40, oninput: (ev) => set("name", ev.target.value) })),
         el("div", { class: "stack" }, t("whereHears"), el("div", { class: "pills" }, channels.map((id) => chip(id.slice(5), rule.chats.includes(id), (on) => { rule.chats = on ? [...rule.chats, id] : rule.chats.filter((item) => item !== id); })), chip(t("directRule"), rule.direct, (on) => { rule.direct = on; }))), people, loud, everyone,

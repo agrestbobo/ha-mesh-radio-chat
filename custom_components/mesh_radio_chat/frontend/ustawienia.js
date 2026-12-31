@@ -201,7 +201,7 @@ class Settings extends HTMLElement {
   }
 
   _copiesCard() {
-    const box = el("div", { class: "stack", style: "gap:8px" });
+    const box = el("div", { class: "stack", style: "gap:8px", "data-framed": "" });
     const draw = (copies) => box.replaceChildren(...(copies.length ? copies.map(({ version, at }) => {
       const name = `${version ? `${t("copyVersion")} ${version}` : t("copyEarlier")}, ${W.when(at)}${W.sameDay(at, Date.now() / 1000) ? "" : ` ${W.clock(at)}`}`;
       let sure = false;

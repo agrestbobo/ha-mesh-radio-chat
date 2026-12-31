@@ -148,19 +148,19 @@ def main():
 
         page = start("", 1280, 760)
         tab(page, "Bot")
-        page.locator(".rule button", has_text="Światło").click()
+        page.locator(".secs>button", has_text="Światło").click()
         save(page, "bot")
 
         page = start("", 1280, 760)
-        tab(page, "Przekaźniki")
-        page.locator("button", has_text="Ruch w sieci").click()
+        tab(page, "Węzły")
+        page.locator(".subs button", has_text="Ruch w sieci").click()
         section(page, "Czy jest tłok")
         save(page, "ruch-w-sieci")
 
         save(start("karty", 1280, 680), "karty")
 
         page = start("", 1280, 700)
-        page.get_by_role("button", name="Pomoc").click()
+        page.get_by_role("button", name="Pomoc", exact=True).click()
         page.locator("text=Pierwsze kroki").first.wait_for()
         page.get_by_role("searchbox").fill("usuń kontakt")
         save(page, "pomoc")

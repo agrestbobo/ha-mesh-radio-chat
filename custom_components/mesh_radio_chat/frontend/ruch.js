@@ -9,7 +9,7 @@ const TINTS = { chat: "#3987e5", advert: "#d9762b", poll: "#9085e9", private: "#
 const RANKS = ["air", "advert", "poll", "talk", "channel", "again", "way", "work"];
 
 const CSS = `${W.CSS}${W.PAGE}${W.PARTS_CSS}
-main>.card{margin-bottom:16px}.level{display:flex;justify-content:space-between;align-items:baseline;gap:8px 16px;flex-wrap:wrap}.level b{font-size:22px;font-weight:500}
+main{max-width:none;padding:0}main>.error:not(:empty){padding:10px 16px}.pick{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;padding:12px 16px;border-bottom:1px solid var(--divider-color)}.pick>.field{flex:1 1 220px;width:auto}.pick>.found{flex:1 0 100%}.found:empty{display:none}.level{display:flex;justify-content:space-between;align-items:baseline;gap:8px 16px;flex-wrap:wrap}.level b{font-size:22px;font-weight:500}
 .hours{display:flex;align-items:flex-end;gap:3px;height:96px}.hours i{flex:1;min-width:0;min-height:2px;border-radius:2px 2px 0 0;background:var(--c)}
 .hours i.mix{display:flex;flex-direction:column-reverse;overflow:hidden;gap:1px;background:none}.mix u{display:block;background:var(--t);min-height:0}
 .hue{display:inline-block;width:10px;height:10px;border-radius:3px;background:var(--t);margin-right:8px}
@@ -57,18 +57,29 @@ class Traffic extends HTMLElement {
 
   setup(client) { this._client = client; if (this.isConnected) this._start(); }
   connectedCallback() { if (this._client) this._start(); }
+  // Węzeł wybiera się kafelkiem nad ramką
+  choose(node) {
+    if (node === this._node) return;
+    const begun = !!this._node;
+    Object.assign(this, { _node: node, _rows: [], _own: [] });
+    if (!begun || !this._slow) return;
+    this._choose(null);
+    this._drawRows();
+    this._live();
+    this._loadOwn();
+  }
+
   disconnectedCallback() { clearInterval(this._slow); clearInterval(this._fast); this._slow = null; }
 
   _start() {
     if (this._slow) return;
-    const { nodes } = this._client.state, card = () => el("section", { class: "card" });
-    this._node ??= nodes[0]?.tag;
+    const card = () => el("section", { class: "card" });
     [this._crowd, this._kinds, this._ranks, this._feed, this._check, this._pair, this._again] = Array.from({ length: 7 }, card);
     this._admins = card();
     this._admins.classList.add("do");
     this._error = el("p", { class: "error", role: "alert" });
     this._check.classList.add("check");
-    this._pick = el("section", { class: "card" });
+    this._pick = el("div", { class: "pick" });
     this._one = card();
     this._parts = W.parts("traffic", [["one", t("ndOne"), this._one], ["crowd", t("tfCrowd"), this._crowd], ["kinds", t("tfKinds"), this._kinds], ["ranks", t("tfRanks"), this._ranks], ["feed", t("tfLive"), this._feed],
       ["check", t("tfCheck"), this._check, this._admins], ["pair", t("tfPair"), this._pair], ["again", t("tfReplay"), this._again]]);
@@ -222,7 +233,7 @@ class Traffic extends HTMLElement {
   }
 
   _drawPick() {
-    const { nodes } = this._client.state, relay = this._relay, own = this._own.some((row) => row.key === relay?.key);
+    const relay = this._relay, own = this._own.some((row) => row.key === relay?.key);
     const chip = (name, on, onclick) => el("button", { class: "chip", type: "button", "aria-pressed": String(on), onclick }, name);
     const found = el("div", { class: "found" }), field = el("input", { class: "field", type: "search", placeholder: t("tfFind"), "aria-label": t("tfFind"), oninput: () => {
       clearTimeout(this._typing);
@@ -236,9 +247,8 @@ class Traffic extends HTMLElement {
         } catch (err) { found.replaceChildren(el("span", { class: "error" }, W.problem(err))); }
       }, 300);
     } });
-    this._pick.replaceChildren(...[
-      nodes.length > 1 && W.part(t("nmNode"), el("div", { class: "pills" }, nodes.map((node) => chip(node.name, node.tag === this._node, () => { if (node.tag === this._node) return; Object.assign(this, { _node: node.tag, _rows: [], _own: [] }); this._choose(null); this._drawRows(); this._live(); this._loadOwn(); })))),
-      W.part(t("tfWhat"), el("div", { class: "pills" }, chip(t("tfAll"), !relay, () => this._choose(null)), this._own.map((row) => chip(row.name, row.key === relay?.key, () => this._choose({ key: row.key, name: row.name }))), relay && !own && chip(relay.name, true, () => {})), field, found)].filter(Boolean));
+    this.style.setProperty("--secs-where", JSON.stringify([W.nodeName(this._client.state, this._node), relay ? relay.name : t("tfAll")].join(" · ")));
+    this._pick.replaceChildren(el("span", { class: "muted" }, `${t("tfWhat")}:`), el("div", { class: "pills" }, chip(t("tfAll"), !relay, () => this._choose(null)), this._own.map((row) => chip(row.name, row.key === relay?.key, () => this._choose({ key: row.key, name: row.name }))), relay && !own && chip(relay.name, true, () => {})), field, found);
   }
 
   // ---- jeden przekaźnik ----

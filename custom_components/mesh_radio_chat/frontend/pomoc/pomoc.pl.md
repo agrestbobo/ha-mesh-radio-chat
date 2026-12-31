@@ -39,7 +39,7 @@ To wygoda, a nie zabezpieczenie przed domownikami: konto w Home Assistancie ma t
 ## Kilka węzłów w jednym czacie {admin}
 
 1. Dodaj kolejny węzeł w integracji MeshCore. To łączy go z Home Assistantem, ale czat jeszcze go nie używa.
-2. Otwórz **Ustawienia → Urządzenia oraz usługi → Mesh Radio Chat + Bot → menu z trzema kropkami → Zmień konfigurację** i zaznacz węzły, z których czat ma korzystać. Skrót do obu miejsc jest w [Węzły → Stan i zegar → Dodaj węzeł](#node).
+2. Otwórz **Ustawienia → Urządzenia oraz usługi → Mesh Radio Chat + Bot → menu z trzema kropkami → Zmień konfigurację** i zaznacz węzły, z których czat ma korzystać. Skrót do obu miejsc jest w [Węzły → + Dodaj węzeł](#node).
 
 Rozmowy z obu węzłów są na jednej liście, a wiadomość usłyszana przez oba pokazuje się raz. Przy pisaniu wybierasz, z którego węzła wysłać. Każdy nadaje niezależnie, więc gdy jeden straci zasilanie, drugi działa dalej. Historia, ustawienia i reguły bota zostają.
 
@@ -352,9 +352,9 @@ Bot odpowiada na słowa, które wybierzesz, a jeśli pozwolisz, steruje domem. P
 
 ## Bot odpowiada
 
-Główny wyłącznik. Zielona ramka: bot działa, a pod nazwą jest liczba działających reguł. Pomarańczowa: włączony, ale żadna reguła nie działa. Szara: wyłączony, nic nie nadaje, a reguły zostają.
+Główny wyłącznik. Zielona kropka: bot działa, a pod nazwą jest liczba działających reguł. Pomarańczowa: włączony, ale żadna reguła nie działa. Szara: wyłączony, nic nie nadaje, a reguły zostają.
 
-## Tryb: Tylko odpowiada, Steruje ostrożnie, Steruje bez ograniczeń
+## Tryb: Tylko odpowiada, Steruje ostrożnie, Steruje bez ograniczeń {#bot.may}
 
 - **Tylko odpowiada:** odpisuje na słowa, niczym nie steruje.
 - **Steruje ostrożnie:** światła, sceny, ogrzewanie i podobne. Bramy i rolety tylko z kodem i na kanale z tajnym kluczem. Zamki i alarm są niedostępne.
@@ -366,37 +366,41 @@ Reguły, które nie pasują do nowego trybu, wyłączą się, ale nie znikną.
 
 **Gotowa: odpowiedź na test**, **Pusta reguła** i **Przykład: włącz światło** zaczynają nową regułę. Nic nie działa, dopóki jej nie zapiszesz i nie włączysz.
 
-## Gdzie słucha
+## Reguła {#bot.rule}
+
+Reguły są na liście po lewej, a otwarta po prawej. Zielona kropka: reguła włączona, szara: wyłączona, pomarańczowa: wymaga uwagi. Włącznik przy nazwie otwartej reguły działa od razu, bez „Zapisz regułę”.
+
+### Gdzie słucha
 
 Kanały, na których reguła działa, i wiadomości prywatne. Przy sterowaniu nie ma tu kanałów publicznych, bo tam pisać może każdy.
 
 **Public** wymaga osobnej zgody. Bot odezwie się tam najwyżej raz na 5 minut na regułę.
 
-## Od kogo prywatnie
+### Od kogo prywatnie
 
 Bez zaznaczenia odpowiedź może dostać każdy, kto napisze prywatnie, ale sterować nie może nikt. Liczy się klucz urządzenia, a nie nazwa. Zgubione urządzenie trzeba odznaczyć.
 
-## Kiedy reaguje i Na co reaguje
+### Kiedy reaguje i Na co reaguje
 
 Frazy po przecinku, wystarczy jedna. Liczą się polskie litery, a nie liczy się wielkość liter i znak na końcu. Polecenie sterujące musi być całą wiadomością.
 
-## Co robi, Czynność i Wypróbuj teraz
+### Co robi, Czynność i Wypróbuj teraz
 
 Wybierasz urządzenie, scenę, skrypt albo automatyzację i to, co ma zrobić. **Wypróbuj teraz** wykona to naprawdę, ale nic nie nada w radio.
 
-## Kod
+### Kod
 
 Własny, 4–8 cyfr, dopisywany na końcu polecenia. Widzą go wszyscy na kanale, więc nie używaj PIN-u do alarmu ani telefonu. Po 5 złych kodach w ciągu godziny reguła milknie. **Usuń kod** zdejmuje go z reguły.
 
-## Sprawdź skutek
+### Sprawdź skutek
 
 Bot poczeka, aż wybrana encja pokaże oczekiwany stan, np. czujnik otwarcia bramy, i dopiero odpowie „potwierdzone”. „Nic nie rób, jeśli stan już się zgadza” chroni bramę na jeden przycisk przed zamknięciem otwartej.
 
-## Odpowiedź i wstawki
+### Odpowiedź i wstawki
 
 Przyciski z plusem wstawiają do tekstu nadawcę, godzinę, hopy, trasę, SNR albo odległość. W „+ stan z Home Assistanta” wybierasz encję, a **Wstaw stan** dokłada jej stan. Poniżej widać podgląd i długość. Za długą odpowiedź bot sam skraca.
 
-## Limity tej reguły
+### Limity tej reguły
 
 - **Odpowiadaj do:** ilu hopów. Wyżej: odpowie też dalekim nadawcom.
 - **Czekaj losowo do:** żeby nie nadać razem z innym botem.
@@ -404,34 +408,36 @@ Przyciski z plusem wstawiają do tekstu nadawcę, godzinę, hopy, trasę, SNR al
 - **Ta sama osoba najwcześniej po:** 0 oznacza bez czekania.
 - **Najdłuższa odpowiedź:** krótsza ma większą szansę dojść.
 
-## Odpowiada z węzła
+### Odpowiada z węzła
 
 Widać przy kilku węzłach. Na start odpowiada ten, który usłyszał pytanie.
 
-## Zapisz regułę, Powiel regułę, Usuń regułę
+### Zapisz regułę, Powiel regułę, Usuń regułę
 
 Zapisanie od razu działa na żywo. Powielenie tworzy kopię bez kodu i bez zgód na ryzyko. Usunięcie pyta o potwierdzenie i nie da się go cofnąć.
 
-## Nie odpowiadaj nadawcom z tekstem w nazwie
+## Nie odpowiadaj nadawcom z tekstem w nazwie {#bot.skip}
 
 Chroni przed dwoma botami, które odpowiadałyby sobie bez końca. Bot pomija też wiadomości zaczynające się od 🤖.
 
-## Powiadom o sterowaniu
+## Powiadom o sterowaniu {#bot.notify}
 
 Gdy ktoś steruje domem przez radio, administratorzy dostają osobne powiadomienie: kto, co i z jakim skutkiem. Przychodzi zamiast zwykłego powiadomienia o tej wiadomości. Po trzech złych kodach od jednej osoby w ciągu godziny przychodzi ostrzeżenie. Na początku włączone.
 
-## Dziennik i Wyczyść dziennik
+## Dziennik i Wyczyść dziennik {#bot.keep}
 
 Co bot zrobił, a czego nie i dlaczego. Filtrujesz według reguły i wyniku, a „Cały dziennik tej reguły” w regule otwiera go od razu przefiltrowany. Wyczyszczenie usuwa wpisy, ale limity reguł liczą się dalej.
 
 # Węzły {#node} {admin}
-> stan, kontakty, trasa, moc, kopia
+> stan, kontakty, trasa, moc, kopia, ruch w sieci
+
+## Kafelek węzła i Dodaj węzeł
+
+Kafelek pokazuje, na którym węźle jesteś. Wszystko w ramce pod nim dotyczy tego węzła, także w podzakładce **Ruch w sieci**.
+
+**+ Dodaj węzeł** pokazuje dwa kroki z przyciskami: **Otwórz MeshCore**, gdzie dodajesz węzeł do Home Assistanta, i **Otwórz integrację czatu**, gdzie zaznaczasz go w „Zmień konfigurację”.
 
 ## Stan i zegar {#node.state}
-
-### Dodaj węzeł
-
-Pokazuje dwa kroki z przyciskami: **1. Otwórz MeshCore**, gdzie dodajesz węzeł do Home Assistanta, i **2. Otwórz integrację czatu**, gdzie zaznaczasz go w „Zmień konfigurację”.
 
 ### Jest nowe firmware, Pomiń tę wersję
 
@@ -631,12 +637,60 @@ Ile minut czekać, zanim telefon dostanie wiadomość, że węzeł nie działa.
 
 Czas liczy się od ostatniego znaku życia. Gdy węzeł milczy ponad minutę, czat sam pyta go przez sieć domową, czy działa. Po dwóch pytaniach bez odpowiedzi pokazuje go jako niedostępny i nie wysyła przez niego wiadomości. Integracja MeshCore potrafi zauważyć brak zasilania dopiero po wielu minutach.
 
+## Ruch w sieci
+
+Opisuje to, co słyszy węzeł wybrany kafelkiem, a nie całą sieć. Niczego nie nadaje.
+
+### Co pokazać
+
+Cała sieć albo jeden przekaźnik: ile pakietów przez niego przeszło, od kogo je dostaje i komu podaje. Przy Twoim przekaźniku są też jego własne liczniki.
+
+### Czy jest tłok {#traffic.crowd}
+
+Zajętość eteru teraz i na wykresie z doby, tygodnia lub miesiąca. **Powiadom, gdy zrobi się tłok** wysyła wiadomość administratorom, najwyżej raz na 6 godzin.
+
+### Co zajmuje eter {#traffic.kinds}
+
+Ile czasu zabierają kanały, ogłoszenia, odpytywanie i wiadomości prywatne.
+
+### Rankingi {#traffic.ranks}
+
+Kto najwięcej zajmuje eter, najczęściej się ogłasza, najwięcej odpytuje, które kanały są najruchliwsze i skąd dokąd idą wiadomości. Wysoko bywa też dobrze położony przekaźnik, więc to nie lista winnych.
+
+### Na żywo i Zatrzymaj {#traffic.feed}
+
+Ostatnie pakiety, bez treści wiadomości. „Zatrzymaj” zatrzymuje samą listę, a statystyki liczą się dalej.
+
+### Warto sprawdzić {#traffic.check}
+
+Złe zegary, takie same skróty, zbyt częste ogłoszenia, nowi i zamilkli.
+
+### Dla opiekunów przekaźników
+
+W tym samym dziale, pod listą rzeczy do sprawdzenia. **Kopiuj raport dla adminów** kopiuje zestawienie do schowka. **Przygotuj krótką wiadomość** wpisuje skrót do pola w wybranej rozmowie, a wysyłasz go sam.
+
+### Dwa węzły {#traffic.pair}
+
+Widać przy kilku węzłach: ile z tego, co słyszy ten węzeł, słyszą też pozostałe.
+
+### Pokaż mapę ruchu {#traffic.again}
+
+Rysuje na mapie, jak pakiety wędrowały w wybranej godzinie, do doby wstecz. **Odtwarzaj** pokazuje je po kolei.
+
 # Przekaźniki {#relays} {admin}
-> zarządzanie, baza i mapa, ruch w sieci
+> zarządzanie, baza i mapa
 
 ## Moje przekaźniki
 
 Przekaźniki, którymi zarządzasz. Tylko te, które dodasz w integracji MeshCore przez „Add Repeater Station”. Hasło zostaje tam, czat go nie zna.
+
+### Dodaj przekaźnik
+
+**+ Dodaj przekaźnik** obok kafelków prowadzi do integracji MeshCore. Tam wybierasz przekaźnik i wpisujesz jego hasło. Po powrocie do czatu pojawi się sam jako kafelek.
+
+### Słyszy bezpośrednio {#relay.near}
+
+Przekaźniki, które Twój przekaźnik słyszy wprost, i jak mocno. Lista powstaje z ich ogłoszeń, więc po restarcie albo zmianie anteny jest pusta i zapełnia się przez kilka godzin.
 
 ### Kropki przy działach
 
@@ -771,38 +825,6 @@ Dokłada nazwy i położenia z map.meshcore.io dla wybranego obszaru. Pobiera ok
 ### Usuń całą bazę
 
 Kasuje zapamiętane nazwy i położenia. Nazwy zapisane przy wiadomościach zostają, a przekaźniki znane integracji MeshCore wrócą same.
-
-## Ruch w sieci
-
-Opisuje to, co słyszy Twój węzeł, a nie całą sieć. Niczego nie nadaje.
-
-### Co pokazać
-
-Cała sieć albo jeden przekaźnik: ile pakietów przez niego przeszło, od kogo je dostaje i komu podaje. Przy Twoim przekaźniku są też jego własne liczniki.
-
-### Czy jest tłok {#traffic.crowd}
-
-Zajętość eteru teraz i na wykresie z doby, tygodnia lub miesiąca. **Powiadom, gdy zrobi się tłok** wysyła wiadomość administratorom, najwyżej raz na 6 godzin.
-
-### Rankingi {#traffic.ranks}
-
-Kto najwięcej zajmuje eter, najczęściej się ogłasza, najwięcej odpytuje, które kanały są najruchliwsze i skąd dokąd idą wiadomości. Wysoko bywa też dobrze położony przekaźnik, więc to nie lista winnych.
-
-### Na żywo i Zatrzymaj {#traffic.feed}
-
-Ostatnie pakiety, bez treści wiadomości. „Zatrzymaj” zatrzymuje samą listę, a statystyki liczą się dalej.
-
-### Warto sprawdzić {#traffic.check}
-
-Złe zegary, takie same skróty, zbyt częste ogłoszenia, nowi i zamilkli.
-
-### Dla opiekunów przekaźników
-
-W tym samym dziale, pod listą rzeczy do sprawdzenia. **Kopiuj raport dla adminów** kopiuje zestawienie do schowka. **Przygotuj krótką wiadomość** wpisuje skrót do pola w wybranej rozmowie, a wysyłasz go sam.
-
-### Pokaż mapę ruchu {#traffic.again}
-
-Rysuje na mapie, jak pakiety wędrowały w wybranej godzinie, do doby wstecz. **Odtwarzaj** pokazuje je po kolei.
 
 # Ustawienia {#settings} {admin}
 > konta, kanały, rozmowy, historia
