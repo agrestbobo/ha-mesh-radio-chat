@@ -34,6 +34,72 @@
           "description": "Czujniki z atrybutem „wiadomosci”."
         }
       }
+    },
+    "send_message": {
+      "name": "Wyślij wiadomość przez radio",
+      "description": "Oddaje wiadomość do kolejki nadawania czatu. Wychodzi dopiero, gdy administrator doda to źródło do tablicy w ustawieniach czatu.",
+      "fields": {
+        "message": {
+          "name": "Treść",
+          "description": "Tekst do wysłania."
+        },
+        "source": {
+          "name": "Źródło",
+          "description": "Krótka nazwa integracji, małymi literami. Bez niej wiadomość liczy się jako automatyzacja."
+        },
+        "kind": {
+          "name": "Rodzaj",
+          "description": "Rodzaj wiadomości zgłoszony przez integrację."
+        },
+        "network": {
+          "name": "Sieć",
+          "description": "Tylko ta sieć."
+        },
+        "channel": {
+          "name": "Kanał",
+          "description": "Nazwa jednego z dozwolonych kanałów. Bez niej wiadomość idzie do wszystkich miejsc wybranych w tablicy."
+        },
+        "person": {
+          "name": "Osoba",
+          "description": "Nazwa albo klucz jednej z dozwolonych osób."
+        },
+        "expires": {
+          "name": "Ważna przez",
+          "description": "Po tylu sekundach nie warto już nadawać."
+        },
+        "ref": {
+          "name": "Własny numer",
+          "description": "Wraca w zdarzeniach. Ten sam numer nie pójdzie drugi raz, dopóki pierwszy czeka."
+        }
+      }
+    },
+    "register_messages": {
+      "name": "Zgłoś rodzaje wiadomości",
+      "description": "Mówi czatowi, co integracja będzie chciała nadawać, żeby administrator mógł to dopuścić.",
+      "fields": {
+        "source": {
+          "name": "Źródło",
+          "description": "Krótka nazwa integracji, małymi literami."
+        },
+        "name": {
+          "name": "Nazwa",
+          "description": "Nazwa widoczna w czacie."
+        },
+        "kinds": {
+          "name": "Rodzaje",
+          "description": "Krótka nazwa każdego rodzaju i jego opis."
+        }
+      }
+    },
+    "cancel_message": {
+      "name": "Wycofaj czekającą wiadomość",
+      "description": "Działa do chwili rozpoczęcia nadawania.",
+      "fields": {
+        "id": {
+          "name": "Numer",
+          "description": "Numer z odpowiedzi akcji wysyłania."
+        }
+      }
     }
   }
 }

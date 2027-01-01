@@ -66,6 +66,7 @@ class Settings extends HTMLElement {
 
   _start() {
     this._stop ||= this._client.listen((event) => {
+      if (event.type === "queue") { this._queue?.event(event); return; }
       // Nie przerysowujemy pod palcami osoby, która właśnie coś wpisuje
       if (event.type !== "state") return;
       if (!this.shadowRoot.activeElement?.matches("input:not([type=checkbox]),select")) this._load();
@@ -106,6 +107,7 @@ class Settings extends HTMLElement {
     this._list = sections([
       { id: "accounts", name: t("secAccounts"), body: this._account ? [this._who(), this._access()] : [] },
       { id: "talks", name: t("secTalks"), body: [this._alarm(), this._direct(), this._small()] },
+      { id: "queue", name: t("quTitle"), body: [this._queueCard()] },
       { id: "history", name: t("history"), body: [this._history()] },
       { id: "integration", name: t("secIntegration"), body: [this._copiesCard(), el("div", { style: "margin-top:16px" }, this._usageCard())] },
     ], { open: this._open, onopen: (id) => { this._open = id; }, ask: W.ask("settings") });
@@ -115,6 +117,7 @@ class Settings extends HTMLElement {
 
   // Krótki stan pod nazwą sekcji
   _states() {
+    if (this._told) this._list?.status("queue", this._told);
     const { settings } = this, pl = W.locale() === "pl", say = this._list?.status;
     if (!say || !settings) return;
     const count = (n, one, few, many) => `${n} ${n === 1 ? one : pl && n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? few : many}`;
@@ -124,6 +127,16 @@ class Settings extends HTMLElement {
     say("history", count(settings.months, t("stMonth"), t("stMonths"), t("stMonthsMany")));
     const version = new URL(import.meta.url).searchParams.get("v");
     say("integration", version ? `${t("copyVersion")} ${version}` : "");
+  }
+
+  _queueCard() {
+    const box = el("div");
+    import(`./kolejka.js${V}`).then(async ({ Kolejka, QUEUE_CSS }) => {
+      this._queue ??= new Kolejka({ client: this._client, save: (change) => this._save(change), told: (text) => { this._told = text; this._list?.status("queue", text); } });
+      box.replaceChildren(el("style", {}, QUEUE_CSS), this._queue.root);
+      if (this._queue.data) this._queue.draw(); else await this._queue.load();
+    }, () => {});
+    return box;
   }
 
   // Liczy się dopiero, gdy ktoś otworzy ten dział

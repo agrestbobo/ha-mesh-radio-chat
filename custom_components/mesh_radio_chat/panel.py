@@ -420,13 +420,29 @@ async def _mt_sets(chat: Chat, connection: websocket_api.ActiveConnection, msg: 
     return await _mesh(chat, msg).async_sets(msg["action"], msg["set_id"], msg["name"], msg["far"])
 
 
+def _before_name(chat: Chat) -> str:
+    return "Przed zmianą" if chat.hass.config.language == "pl" else "Before the change"
+
+
+async def _keep_before(
+    chat: Chat, connection: websocket_api.ActiveConnection, station: Any, key: str, what: list[str]
+) -> None:
+    """Stan sprzed zmiany, tak samo w każdej sieci: kto i co zmienił."""
+    antenna = chat.settings["antennas"].get(key or station.tag)
+    who = connection.user.name or ""
+    await station.manager.sets.async_before(key, who, what, antenna, _before_name(chat))
+
+
 @_command(
     "node_set",
     {vol.Required("name"): vol.All(str, vol.Length(max=20)), vol.Optional("value"): object, **_NODE},
     admin=True,
 )
 async def _node_set(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
-    manager = chat.tools(msg.get("node")).manager
+    station = chat.tools(msg.get("node"))
+    manager = station.manager
+    if msg["name"] != "clock":
+        await _keep_before(chat, connection, station, "", [msg["name"]])
     await manager.async_set(msg["name"], msg.get("value"))
     try:
         return {**await manager.async_info(), "firmware": chat.tools(msg.get("node")).node.firmware()}
@@ -465,6 +481,8 @@ async def _backup(chat: Chat, connection: websocket_api.ActiveConnection, msg: d
 async def _node_radio(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
     """Parametry radia węzła. Na próbę albo na stałe."""
     station = chat.tools(msg.get("node"))
+    if msg["action"] != "back":
+        await _keep_before(chat, connection, station, "", ["radio"])
     await station.manager.async_radio(msg["action"], msg.get("value"))
     chat.async_reset()
     return {**await station.manager.async_info(), "firmware": station.node.firmware()}
@@ -499,11 +517,10 @@ async def _sets(chat: Chat, connection: websocket_api.ActiveConnection, msg: dic
     elif action == "remove":
         await sets.async_remove(key, msg["set_id"])
     elif action == "restore":
-        auto = "Przed zmianą" if chat.hass.config.language == "pl" else "Before the change"
         if any(name == "antenna" for name in msg["items"]):
             saved = sets.antenna(key, msg["set_id"])
             await chat.async_set_settings({"antennas": {**chat.settings["antennas"], place: saved}})
-        await sets.async_restore(key, msg["set_id"], msg["items"], antenna, progress, auto)
+        await sets.async_restore(key, msg["set_id"], msg["items"], antenna, progress, _before_name(chat), connection.user.name or "")
     elif action == "finish":
         await sets.async_finish(key, progress)
     elif action == "drop":
@@ -639,12 +656,15 @@ async def _relay(chat: Chat, connection: websocket_api.ActiveConnection, msg: di
     elif action == "ota":
         await nodes.async_relay_ota(key)
     elif action in ("set", "battery"):
+        what = msg.get("name", "") if action == "set" else "adc.multiplier"
+        await _keep_before(chat, connection, station, key, [what])
         if action == "set":
             result = await nodes.async_relay_set(key, msg.get("name", ""), msg.get("value"))
         else:
             result = await nodes.async_relay_battery(key, msg.get("value"))
         return [{**row, "result": result} if row["key"] == key else row for row in chat.relays(station)]
     elif action == "region":
+        await _keep_before(chat, connection, station, key, [f"region:{msg.get('name', '')}"])
         await nodes.async_relay_region(key, msg.get("name", ""), str(msg.get("value", "")), msg["parent"])
     elif action == "login":
         await nodes.async_relay_login(key)
@@ -653,6 +673,7 @@ async def _relay(chat: Chat, connection: websocket_api.ActiveConnection, msg: di
     elif action == "use_way":
         await nodes.async_relay_use_way(key, station.network.came(key)[1])
     elif action in ("radio_try", "radio_keep"):
+        await _keep_before(chat, connection, station, key, ["radio"])
         await nodes.async_relay_radio(key, action, msg.get("value"), msg.get("name", ""))
         chat.guard.restarted(key)
     elif action == "skip_firmware":

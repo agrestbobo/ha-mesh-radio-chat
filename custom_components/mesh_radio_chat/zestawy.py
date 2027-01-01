@@ -8,7 +8,7 @@ import time
 from typing import TYPE_CHECKING, Any
 
 from .nastawy import RELAY_SETTINGS, same_value
-from .podstawa import NetworkError
+from .podstawa import NetworkError, joins
 
 if TYPE_CHECKING:
     from .wezel import Nodes
@@ -91,6 +91,8 @@ class Sets:
             "rows": [
                 {
                     **{name: row[name] for name in ("id", "name", "at", "auto")},
+                    "by": row.get("by", ""),
+                    "what": row.get("what", []),
                     "diff": self._diff(now, row["values"]),
                     "radio": row["values"].get(_LOOK),
                 }
@@ -133,10 +135,30 @@ class Sets:
         rows.append(row)
         await self._nodes.async_save()
 
+    async def async_before(self, key: str, who: str, what: list[str], antenna: Any, name: str) -> None:
+        """Odłóż stan sprzed zmiany, z tego, co już wiadomo. Przekaźnika o nic nie pyta, więc nic nie nadaje."""
+        rows = self.rows.setdefault(key, [])
+        if joins(next((row for row in rows if row["auto"]), None), who, what):
+            await self._nodes.async_save()
+            return
+        old = list(rows)
+        try:
+            await self.async_add(key, "", antenna, lambda: None, name)
+        except NetworkError:
+            return  # brak odpowiedzi węzła pokaże sama zmiana
+        row = rows[-1]
+        if row["values"]:
+            row |= {"by": who, "what": what, "last": time.time()}
+        else:
+            rows[:] = old  # nic o przekaźniku nie wiadomo, więc poprzedni stan zostaje
+        await self._nodes.async_save()
+
     async def async_rename(self, key: str, ident: str, name: str) -> None:
         """Zmień nazwę. Zestaw zapisany samoczynnie staje się wtedy zwykłym."""
         row = self._find(key, ident)
         row |= {"name": self._name(key, name, ident), "auto": False}
+        for extra in ("by", "what", "last"):
+            row.pop(extra, None)
         await self._nodes.async_save()
 
     async def async_remove(self, key: str, ident: str) -> None:
@@ -149,7 +171,7 @@ class Sets:
         return self._find(key, ident)["values"].get("antenna") or {}
 
     async def async_restore(
-        self, key: str, ident: str, names: list[str], antenna: Any, progress: Callable[[], None], auto: str
+        self, key: str, ident: str, names: list[str], antenna: Any, progress: Callable[[], None], auto: str, who: str = ""
     ) -> None:
         """Wyślij wybrane różnice. antenna = ta sprzed przywracania."""
         row = self._find(key, ident)
@@ -158,6 +180,7 @@ class Sets:
             raise NetworkError("bad_value")
         items = [[item["name"], item["then"]] for item in diff if item["name"] != "antenna"]
         await self.async_add(key, "", antenna, progress, auto)
+        self.rows[key][-1] |= {"by": who, "what": [item["name"] for item in diff], "last": 0}
         self.left[key] = {"set": row["name"], "items": items, "total": len(items), "bad": []}
         self.left[key]["parents"] = row.get("parents") or {}
         await self.async_finish(key, progress)

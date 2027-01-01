@@ -29,6 +29,19 @@ if TYPE_CHECKING:
     from .odleglosc import Place
 
 
+SAME = 600  # sekund. Kilka zmian tej samej osoby w tym czasie ma jeden stan sprzed pierwszej z nich
+
+
+def joins(row: dict[str, Any] | None, who: str, what: list[str]) -> bool:
+    """Dopisz zmianę do ostatniego stanu „przed zmianą”, jeśli to ciąg dalszy. Wspólne dla wszystkich sieci."""
+    now = time.time()
+    if not row or not row.get("what") or row.get("by") != who or now - row.get("last", 0) > SAME:
+        return False
+    row["what"] = list(dict.fromkeys([*row["what"], *what]))
+    row["last"] = now
+    return True
+
+
 class NetworkError(Exception):
     """Nie udało się. code trafia do przeglądarki i tam dostaje tłumaczenie."""
 

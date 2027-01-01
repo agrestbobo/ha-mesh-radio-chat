@@ -13,6 +13,13 @@ const pl = {
   mtSetHint: "na przykład: przed masztem", mtSetSave: "Zapisz zestaw", mtSetAuto: "Przed zmianą", mtSetMore: "i % inne", mtSetBack: "Przywróć", mtCompare: "Porównaj",
   mtDiffers: "różnic", mtSame: "bez różnic", mtSetsCount: "zapisane", e_mt_read_first: "Najpierw odczytaj te ustawienia z węzła.", e_mt_far_key: "Bezpieczeństwo tego węzła zmienisz tylko po podłączeniu się wprost do niego.",
   e_mt_no_trace: "Węzeł nie odpowiedział. Może być poza zasięgiem albo wyłączony.",
+  quTitle: "Kolejka nadawania", quHelp: "Gdy na węzeł czeka kilka wiadomości, pierwsza wychodzi ta, która stoi wyżej. Trwającego nadawania nic nie przerywa. Każdy węzeł ma własną kolejkę.", qu_direct: "Wiadomości prywatne", qu_directHelp: "Razem z ponowieniami.", qu_channel: "Wiadomości na kanałach",
+  qu_channelHelp: "To, co piszą domownicy.", qu_bot: "Bot", qu_botHelp: "Odpowiedzi i potwierdzenia sterowania.", qu_trial: "Próby zasięgu", qu_trialHelp: "",
+  qu_forward: "Przekazywanie między sieciami", qu_forwardHelp: "", qu_automation: "Automatyzacje Home Assistanta", qu_automationHelp: "", quUp: "Wyżej",
+  quDown: "Niżej", quNowhere: "nie wybrano kanału, więc nic nie wychodzi", quOthers: "Mogą nadawać po Twojej zgodzie", quOthersHelp: "Automatyzacje i inne integracje, które zgłosiły się do czatu. Dopóki ich nie dodasz i nie wybierzesz kanału, niczego nie nadadzą.", quNoOthers: "Nikt się nie zgłosił.",
+  quAdd: "Dodaj do kolejki", quWaiting: "Teraz czeka", quCancel: "Wycofaj", quFirst: "pierwsze", quWaits: "czeka",
+  quWhere: "Gdzie może nadawać", quOpenSure: "Ten kanał czyta każdy. Włącz jeszcze raz, żeby potwierdzić.", quMode: "Gdy wybrano kilka miejsc", quAll: "nadaj we wszystkich", quNext: "następne tylko wtedy, gdy poprzednie nie potwierdzi",
+  quLimit: "Najwięcej na godzinę", quDrop: "Usuń z kolejki",
   mtChannels: "Kanały", mtVoltage: "Napięcie", mtRange: "Zakres",
   tfOnlyMc: "Ruch w sieci czat liczy na razie tylko w MeshCore. Wybierz u góry inny węzeł.",
   mtNodes: "Węzły w sieci", mtWho: "Nazwa i rola", mtRadio: "Radio", mtPlace: "Pozycja i GPS", mtSafe: "Bezpieczeństwo", mtLink: "Łączność",
@@ -216,6 +223,13 @@ const en = {
   mtSetHint: "for example: before the mast", mtSetSave: "Save the set", mtSetAuto: "Before the change", mtSetMore: "and % more", mtSetBack: "Restore", mtCompare: "Compare",
   mtDiffers: "differences", mtSame: "no differences", mtSetsCount: "saved", e_mt_read_first: "Read these settings from the node first.", e_mt_far_key: "You can change the security of this node only when connected directly to it.",
   e_mt_no_trace: "The node did not answer. It may be out of range or off.",
+  quTitle: "Sending queue", quHelp: "When several messages wait for a node, the one higher on the list goes first. Nothing interrupts a transmission in progress. Every node has its own queue.", qu_direct: "Private messages", qu_directHelp: "Including retries.", qu_channel: "Channel messages",
+  qu_channelHelp: "What the household writes.", qu_bot: "Bot", qu_botHelp: "Replies and confirmations of commands.", qu_trial: "Range tests", qu_trialHelp: "",
+  qu_forward: "Forwarding between networks", qu_forwardHelp: "", qu_automation: "Home Assistant automations", qu_automationHelp: "", quUp: "Up",
+  quDown: "Down", quNowhere: "no channel chosen, so nothing goes out", quOthers: "May transmit with your consent", quOthersHelp: "Automations and other integrations that reported to the chat. Until you add them and choose a channel, they transmit nothing.", quNoOthers: "Nobody has reported.",
+  quAdd: "Add to the queue", quWaiting: "Waiting now", quCancel: "Withdraw", quFirst: "first", quWaits: "waiting",
+  quWhere: "Where it may transmit", quOpenSure: "Everyone reads this channel. Turn it on again to confirm.", quMode: "When several places are chosen", quAll: "send to all", quNext: "the next one only when the previous is not confirmed",
+  quLimit: "At most per hour", quDrop: "Remove from the queue",
   mtChannels: "Channels", mtVoltage: "Voltage", mtRange: "Range",
   tfOnlyMc: "The chat counts network traffic only in MeshCore for now. Choose another node at the top.",
   mtNodes: "Nodes in the network", mtWho: "Name and role", mtRadio: "Radio", mtPlace: "Position and GPS", mtSafe: "Security", mtLink: "Connections",
@@ -558,6 +572,9 @@ export const wants = (state, conv) => {
   if (isAlarm(state, conv)) return notify.alarm;
   return notify.convs[conv.id] ?? (conv.private ? notify.direct : !conv.public);
 };
+
+// Stan sprzed zmian nazywa to, co potem zmieniono. Tak samo w każdej sieci
+export const before = (names) => (names.length ? `${t("mtSetAuto")}: ${names.slice(0, 2).join(", ")}${names.length > 2 ? ` ${t("mtSetMore").replace("%", names.length - 2)}` : ""}` : t("mtSetAuto"));
 
 // Dlaczego radio nie dostarczyło: znany powód zdaniem, nieznany tak, jak go podało
 export const reason = (code) => {

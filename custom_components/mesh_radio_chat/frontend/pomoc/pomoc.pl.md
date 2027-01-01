@@ -1147,6 +1147,30 @@ Ta sama wiadomość prywatna ponowiona w ciągu 30 minut pokaże się raz, z lic
 
 Dla kanałów, na których dużo się dzieje. Mają osobny, mniejszy limit wiadomości i na start są wyciszone.
 
+## Kolejka nadawania {#settings.queue}
+
+Gdy na jeden węzeł czeka kilka wiadomości, pierwsza wychodzi ta, która stoi wyżej na liście. Strzałkami zmieniasz kolejność. Trwającego nadawania nic nie przerywa, a każdy węzeł ma własną kolejkę. Zasady są takie same w każdej sieci.
+
+Wiadomości domowników stoją na początku na górze. Możesz ustawić inaczej, na przykład dać alarmy przed rozmowami.
+
+### Dodaj do kolejki
+
+Automatyzacje i inne integracje też mogą nadawać przez czat. Każda najpierw się zgłasza, a Ty decydujesz. Dopóki jej nie dodasz i nie wybierzesz kanału, niczego nie nada.
+
+Kanał, który czyta każdy, włączasz dwa razy: za drugim razem potwierdzasz, że o tym wiesz.
+
+Gdy wybierzesz kilka miejsc, wiadomość idzie do wszystkich albo do następnego tylko wtedy, gdy poprzednie nie potwierdzi. Limit na godzinę chroni sieć przed automatyzacją, która się zapętliła.
+
+Opis dla autorów integracji i automatyzacji jest w repozytorium, w pliku `docs/kolejka.md`.
+
+### Usuń z kolejki
+
+Od tej chwili ta integracja niczego nie nada. Możesz ją dodać ponownie.
+
+### Wycofaj
+
+Usuwa wiadomość, która jeszcze czeka. Nadawanej nie da się cofnąć.
+
 ## Historia {#settings.history}
 
 ### Trzymaj wiadomości przez i Najwięcej wiadomości

@@ -34,6 +34,7 @@ const valueOf = (name, value) => {
   return String(value);
 };
 
+const titled = (row) => (row.auto && row.what?.length ? W.before(row.what.map((name) => (name.startsWith("region:") ? name.slice(7) : nameOf(name)[0]))) : row.name);
 const moment = (sec) => `${new Date(sec * 1000).toLocaleDateString(W.locale(), { day: "2-digit", month: "2-digit", year: "numeric" })}, ${W.clock(sec)}`;
 const count = (number) => `${t("stDiffers")}: ${number}`;
 
@@ -106,7 +107,7 @@ export class Zestawy {
       const state = row.diff.length ? count(row.diff.length) : t("stNow"), show = (kind) => { const id = `${kind}:${row.id}`; this.open = this.open === id ? "" : id; this.draw(); };
       const [kind, id] = this.open.split(":"), mineOpen = id === row.id, title = el("input", { class: "field", maxLength: 40, value: row.name, "aria-label": t("stName") });
       const sure = el("button", { class: "b", type: "button", onclick: () => { if (sure.dataset.sure) { this.run({ action: "remove", set_id: row.id }); return; } sure.dataset.sure = "1"; sure.textContent = t("sureShort"); sure.classList.add("danger"); } }, t("stRemove"));
-      return [el("div", {}, el("div", { class: "who" }, el("b", { class: "nm" }, el("span", { class: `dot ${row.diff.length ? "off" : "on"}` }), row.name), el("div", { class: "muted" }, [row.auto && t("stAuto"), moment(row.at), state].filter(Boolean).join(", ")), row.radio && el("div", { class: "muted" }, `${t("raTitle")}: ${radioText(row.radio)}`)),
+      return [el("div", {}, el("div", { class: "who" }, el("b", { class: "nm" }, el("span", { class: `dot ${row.diff.length ? "off" : "on"}` }), titled(row)), el("div", { class: "muted" }, [row.auto && (row.by || t("stAuto")), moment(row.at), state].filter(Boolean).join(", ")), row.radio && el("div", { class: "muted" }, `${t("raTitle")}: ${radioText(row.radio)}`)),
         el("div", { class: "pills" }, el("button", { class: "b", type: "button", "aria-expanded": String(mineOpen && kind === "look"), onclick: () => show("look") }, t("stCompare")), row.diff.length > 0 && el("button", { class: "b", type: "button", "aria-expanded": String(mineOpen && kind === "back"), onclick: () => show("back") }, t("stRestore")), el("button", { class: "b", type: "button", "aria-expanded": String(mineOpen && kind === "more"), onclick: () => show("more") }, t("stMore")))),
         mineOpen && el("div", {}, el("div", { style: "flex:1;min-width:0" }, kind === "more" ? el("div", { class: "pills" }, title, el("button", { class: "b", type: "button", onclick: () => title.value.trim() && this.run({ action: "rename", set_id: row.id, name: title.value.trim() }) }, t("stRename")), sure) : this.compare(row, kind === "back")))];
     };

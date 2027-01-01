@@ -20,7 +20,7 @@ from homeassistant.helpers.storage import Store
 from . import mt_opis, odleglosc
 from .const import DOMAIN
 from .meshtastic import Meshtastic, channels_of, is_closed, key_of
-from .podstawa import NetworkError, Plain
+from .podstawa import NetworkError, Plain, joins
 
 _LOGGER = logging.getLogger(__name__)
 NAME_MAX, SHORT_MAX, CHANNEL_MAX = 39, 4, 11  # bajtów
@@ -567,8 +567,11 @@ class Mesh(Plain):
 
     def _keep(self, far: str, who: str, what: list[str]) -> None:
         """Stan sprzed ostatniego zapisu, żeby było do czego wrócić."""
-        rows = [row for row in self._sets.get(far, []) if not row.get("auto")]
-        self._sets[far] = [self._snapshot("", far) | {"auto": True, "by": who, "what": what}, *rows]
+        old = self._sets.get(far, [])
+        if joins(next((row for row in old if row.get("auto")), None), who, what):
+            return
+        rows = [row for row in old if not row.get("auto")]
+        self._sets[far] = [self._snapshot("", far) | {"auto": True, "by": who, "what": what, "last": time.time()}, *rows]
 
     def _snapshot(self, name: str, far: str) -> dict[str, Any]:
         """Wartości bez haseł i kluczy."""
@@ -601,7 +604,7 @@ class Mesh(Plain):
             for row in rows:
                 if row["id"] == ident:
                     row["name"] = name
-                    for key in ("auto", "by", "what"):
+                    for key in ("auto", "by", "what", "last"):
                         row.pop(key, None)
         if action != "list":
             await self._store.async_save({"sets": self._sets})

@@ -34,6 +34,72 @@
           "description": "Sensors with the “wiadomosci” attribute."
         }
       }
+    },
+    "send_message": {
+      "name": "Send a message over the radio",
+      "description": "Hands a message to the chat's sending queue. It goes out only when an administrator has added this source to the table in the chat settings.",
+      "fields": {
+        "message": {
+          "name": "Message",
+          "description": "Text to send."
+        },
+        "source": {
+          "name": "Source",
+          "description": "Short name of your integration, lower case. Without it the message counts as an automation."
+        },
+        "kind": {
+          "name": "Kind",
+          "description": "Kind of message, as registered by your integration."
+        },
+        "network": {
+          "name": "Network",
+          "description": "Only this network."
+        },
+        "channel": {
+          "name": "Channel",
+          "description": "Name of one of the allowed channels. Without it the message goes to all places chosen in the table."
+        },
+        "person": {
+          "name": "Person",
+          "description": "Name or key of one of the allowed people."
+        },
+        "expires": {
+          "name": "Expires after",
+          "description": "Seconds after which the message is no longer worth sending."
+        },
+        "ref": {
+          "name": "Your number",
+          "description": "Comes back in events. The same number is not sent twice while the first one waits."
+        }
+      }
+    },
+    "register_messages": {
+      "name": "Register kinds of messages",
+      "description": "Tells the chat what your integration may want to send, so that the administrator can allow it.",
+      "fields": {
+        "source": {
+          "name": "Source",
+          "description": "Short name of your integration, lower case."
+        },
+        "name": {
+          "name": "Name",
+          "description": "Name shown in the chat."
+        },
+        "kinds": {
+          "name": "Kinds",
+          "description": "Short name of each kind and its description."
+        }
+      }
+    },
+    "cancel_message": {
+      "name": "Withdraw a waiting message",
+      "description": "Works until the transmission starts.",
+      "fields": {
+        "id": {
+          "name": "Number",
+          "description": "Number from the answer of the send action."
+        }
+      }
     }
   }
 }

@@ -417,6 +417,24 @@ class Questions(unittest.IsolatedAsyncioTestCase):
         await sets.async_remove(KEY, ident)
         self.assertEqual([row["name"] for row in sets.rows[KEY]], ["Maszt"])
 
+    async def test_state_before_changes(self):
+        """Kilka zmian jednej osoby to jeden stan, sprzed pierwszej. Przekaźnik nie jest o nic pytany."""
+        sets = self.nodes.sets
+        await sets.async_before(KEY, "Ala", ["tx"], None, "Przed zmianą")
+        self.assertEqual((sets.rows[KEY], self.sent), ([], []))  # jeszcze nic nie odczytano
+        await self.read("basic")
+        self.sent.clear()
+        before = self.nodes.settings(KEY)["tx"]
+        await sets.async_before(KEY, "Ala", ["tx"], None, "Przed zmianą")
+        self.assertEqual(self.sent, [])
+        await self.nodes.async_relay_set(KEY, "tx", 7)
+        await sets.async_before(KEY, "Ala", ["name"], None, "Przed zmianą")
+        (row,) = sets.rows[KEY]
+        self.assertEqual((row["by"], row["what"], row["values"]["tx"]), ("Ala", ["tx", "name"], before))
+        await sets.async_before(KEY, "Ola", ["tx"], None, "Przed zmianą")
+        (row,) = sets.rows[KEY]
+        self.assertEqual((row["by"], row["what"], row["values"]["tx"]), ("Ola", ["tx"], "7"))
+
     async def test_silence_counts_questions(self):
         """Jeden nieudany odczyt to kilka prób, ale jedno milczenie."""
         self.lost = {f"get {name}": 99 for name in nastawy.RELAY_SETTINGS}

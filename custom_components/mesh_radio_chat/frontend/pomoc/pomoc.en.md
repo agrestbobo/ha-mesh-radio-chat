@@ -1147,6 +1147,30 @@ The same private message repeated within 30 minutes is shown once, with the numb
 
 For busy channels. They have their own, smaller message limit and are muted at start.
 
+## Sending queue {#settings.queue}
+
+When several messages wait for one node, the one higher on the list goes first. Change the order with the arrows. Nothing interrupts a transmission in progress, and every node has its own queue. The rules are the same in every network.
+
+Messages from your household start at the top. You can change that, for example to put alarms before conversations.
+
+### Add to the queue
+
+Automations and other integrations can transmit through the chat too. Each one reports first and you decide. Until you add it and choose a channel, it transmits nothing.
+
+A channel that everyone reads has to be turned on twice: the second time confirms that you know it.
+
+When you choose several places, the message goes to all of them, or to the next one only when the previous is not confirmed. The hourly limit protects the network from an automation stuck in a loop.
+
+The description for authors of integrations and automations is in the repository, in `docs/kolejka.md`.
+
+### Remove from the queue
+
+From now on this integration transmits nothing. You can add it again.
+
+### Withdraw
+
+Removes a message that is still waiting. One being transmitted cannot be taken back.
+
 ## History {#settings.history}
 
 ### Keep messages for and Most messages

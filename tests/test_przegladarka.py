@@ -2311,6 +2311,44 @@ class BrowserTest(unittest.TestCase):
                 page.get_by_text("czat liczy na razie tylko w MeshCore").wait_for()
                 page.close()
 
+    def test_sending_queue(self):
+        """Kolejność nadawania i zgoda dla innych integracji, osobno na kanał, który czyta każdy."""
+        for width in (1280, 390):
+            self.open("sieci", width=width)
+            page = self.page
+            page.get_by_role("tab", name="Ustawienia").click()
+            self.section("Kolejka nadawania")
+            rows = page.locator(".qu")
+            self.assertIn("Wiadomości prywatne", rows.first.text_content())
+            page.get_by_role("button", name="Wyżej: Bot").click()
+            page.wait_for_timeout(100)
+            saved = self.calls("settings")[-1]["settings"]["queue"]
+            self.assertEqual(saved["order"][:3], ["direct", "bot", "channel"])
+            page.get_by_role("button", name="Dodaj do kolejki: Ostrzeżenia dla Polski: Alarm P1").click()
+            page.get_by_text("nie wybrano kanału, więc nic nie wychodzi").wait_for()
+            page.locator(".qu .more").get_by_label("Rodzina · MeshCore").click()
+            page.wait_for_timeout(100)
+            self.assertEqual(self.calls("settings")[-1]["settings"]["queue"]["rows"]["poland_alerts:p1"]["convs"], ["mc:c:Rodzina"])
+            # Kanał publiczny dopiero za drugim razem
+            count = len(self.calls("settings"))
+            public = page.locator(".qu .more").get_by_label("#okolica · MeshCore")
+            public.click()
+            page.get_by_text("Włącz jeszcze raz, żeby potwierdzić").locator("visible=true").wait_for()
+            self.assertEqual(len(self.calls("settings")), count)
+            public.click()
+            page.wait_for_timeout(100)
+            self.assertEqual(len(self.calls("settings")), count + 1)
+            page.get_by_label("Gdy wybrano kilka miejsc").select_option("next")
+            page.wait_for_timeout(100)
+            self.shot(f"kolejka_{width}")
+            page.get_by_role("button", name="Wycofaj").click()
+            page.get_by_text("Burza z gradem w okolicy").wait_for(state="detached")
+            page.get_by_role("button", name="Usuń z kolejki").click()
+            page.wait_for_timeout(100)
+            self.assertEqual(self.calls("settings")[-1]["settings"]["queue"]["rows"], {})
+            if width == 1280:
+                page.close()
+
     def test_mesh_far_node(self):
         """Węzeł zarządzany przez radio: nic nie pyta radia samo, a każdy dział czyta się osobno."""
         for width in (1280, 390):

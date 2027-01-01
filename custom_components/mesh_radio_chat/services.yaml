@@ -6,3 +6,62 @@ importuj_historie:
         entity:
           domain: sensor
           multiple: true
+send_message:
+  fields:
+    message:
+      required: true
+      selector:
+        text:
+          multiline: true
+    source:
+      example: my_integration
+      selector:
+        text:
+    kind:
+      example: alarm
+      selector:
+        text:
+    network:
+      selector:
+        select:
+          options:
+            - meshcore
+            - meshtastic
+            - meshcom
+    channel:
+      selector:
+        text:
+    person:
+      selector:
+        text:
+    expires:
+      selector:
+        number:
+          min: 30
+          max: 86400
+          unit_of_measurement: s
+          mode: box
+    ref:
+      selector:
+        text:
+register_messages:
+  fields:
+    source:
+      required: true
+      selector:
+        text:
+    name:
+      required: true
+      selector:
+        text:
+    kinds:
+      required: true
+      example: '{"alarm": "Alarms"}'
+      selector:
+        object:
+cancel_message:
+  fields:
+    id:
+      required: true
+      selector:
+        text:
