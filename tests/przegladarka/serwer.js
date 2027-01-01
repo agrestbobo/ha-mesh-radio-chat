@@ -56,7 +56,7 @@ export const hass = ({ admin = true, empty = false, language = "pl" } = {}) => {
   const mesh = {
     data: JSON.parse(JSON.stringify(window.MESHTASTIC)),
     info: { net: "mt", name: "Dom", short: "DOM", key: "a1b2c3d4", model: "HELTEC V4", role: "CLIENT", licensed: false, unmessagable: false, version: "2.7.20", can: { canShutdown: true, hasWifi: true }, link: "tcp", battery: 101, voltage: 4.18, busy: 11.4, air: 0.72, uptime: 200000, nodes: 4, channels: 3, place: [50.06, 19.94], read: now, firmware: null },
-    read: {}, away: {}, sets: [{ id: "auto", auto: true, by: "Robert", what: ["lora.hop_limit", "device.role", "lora.tx_power"], name: "", at: now - 3600, values: { "lora.hop_limit": 5, "device.role": "CLIENT_MUTE" } }],
+    read: {}, away: {}, sets: [{ id: "auto", auto: true, by: "Robert", changes: [{ name: "lora.hop_limit", before: 5, after: 3 }, { name: "device.role", before: "CLIENT_MUTE", after: "CLIENT" }, { name: "owner", before: "Dom (DOM)", after: "Dom Północ (DOMN)" }, { name: "channel:2", before: null, after: null }], name: "", at: now - 3600, values: { "lora.hop_limit": 5, "device.role": "CLIENT_MUTE" } }],
     nodes: [peer("0000beef", "Ola", "OLA", { favourite: true, hops: 0, snr: 6.5, heard: now - 60, place: [50.1, 19.9], km: 4.2 }), peer("0000cafe", "Jan nad jeziorem", "JAN"), peer("12345678", "Wieża", "WIEZ", { role: "ROUTER", hops: 1, heard: now - 7200, battery: 101 }), peer("87654321", "Z internetu", "NET", { internet: true, hops: 3, heard: null, secure: false })],
     slots: [slot(0, { used: true, main: true, shown: "LongFast", key: "default", precision: 13 }), slot(1, { used: true, name: "Rodzina", shown: "Rodzina", key: "own", closed: true }), slot(2, { used: true, name: "Spacer", shown: "Spacer", key: "default", up: true }), ...[3, 4, 5, 6, 7].map((index) => slot(index))],
   };
@@ -80,7 +80,7 @@ export const hass = ({ admin = true, empty = false, language = "pl" } = {}) => {
   const copy = { at: now - 30 * 86400, due: true, remind: true, channels: ["#krakow"], changed: ["tx"], people: ["Kolega", "Wędrowiec"] };
   const fresh = (v) => ({ t: now, v });
   let left = null;
-  const sets = { "000000000000": [{ id: "m1", name: "Maszt", at: now - 3600, auto: false, radio: "869.618,62.5,8,8", diff: [{ name: "loop.detect", now: "off", then: "moderate" }, { name: "region:okolica", now: "off", then: "on" }, { name: "repeat", now: "on", then: "off" }, { name: "tx", now: "20", then: "22" }] }] };
+  const sets = { "000000000000": [{ id: "m1", name: "Maszt", at: now - 3600, auto: false, radio: "869.618,62.5,8,8", diff: [{ name: "loop.detect", now: "off", then: "moderate" }, { name: "region:okolica", now: "off", then: "on" }, { name: "repeat", now: "on", then: "off" }, { name: "tx", now: "20", then: "22" }] }, { id: "l1", name: "Przed zmianą", at: now - 600, auto: true, by: "Robert", changes: [{ name: "tx", before: "22", after: "20" }, { name: "repeat", before: "off", after: "on" }, { name: "password", before: null, after: null }], radio: "869.618,62.5,8,8", diff: [{ name: "tx", now: "20", then: "22" }] }] };
   const relayActions = {
     use_way: () => { relay.way = [...relay.came.way].reverse(); relay.came.same = true; },
     radio_try: ({ value }) => { relay.trial = { until: Date.now() / 1000 + 600, new: value.split(",").map(Number) }; },

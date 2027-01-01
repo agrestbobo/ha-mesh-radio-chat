@@ -20,7 +20,7 @@ from homeassistant.helpers.storage import Store
 from . import mt_opis, odleglosc
 from .const import DOMAIN
 from .meshtastic import Meshtastic, channels_of, is_closed, key_of
-from .podstawa import NetworkError, Plain, joins
+from .podstawa import LOGGED, NetworkError, Plain, changes, empty, joins, note
 
 _LOGGER = logging.getLogger(__name__)
 NAME_MAX, SHORT_MAX, CHANNEL_MAX = 39, 4, 11  # bajtów
@@ -461,6 +461,12 @@ class Mesh(Plain):
             far or self._node.key, longName=name, shortName=short, isLicensed=licensed, isUnmessagable=unmessagable
         )
 
+    async def async_owner_name(self, far: str = "") -> str | None:
+        """Nazwa długa i krótka, jak do dziennika zmian."""
+        nodes = await self._node.async_nodes()
+        user = (nodes.get(int(far or self._node.key, 16)) or {}).get("user") or {}
+        return f"{user['longName']} ({user.get('shortName', '')})" if user.get("longName") else None
+
     async def _remember(self, key: str, **user: Any) -> None:
         """Nazwa w pamięci integracji, bo radio nie ogłasza jej temu, kto ją zmienił."""
         update = getattr(self._inside, "_node_database_update", None)
@@ -565,13 +571,22 @@ class Mesh(Plain):
 
     # ---- zestawy ustawień ----
 
-    def _keep(self, far: str, who: str, what: list[str]) -> None:
-        """Stan sprzed ostatniego zapisu, żeby było do czego wrócić."""
+    def _keep(self, far: str, who: str, what: list[str], known: dict[str, list[Any]] | None = None) -> None:
+        """Dziennik zmian: stan sprzed zapisu, kto i co zmienił."""
         old = self._sets.get(far, [])
-        if joins(next((row for row in old if row.get("auto")), None), who, what):
+        if joins(next((row for row in old if row.get("auto")), None), who, what, known):
             return
-        rows = [row for row in old if not row.get("auto")]
-        self._sets[far] = [self._snapshot("", far) | {"auto": True, "by": who, "what": what, "last": time.time()}, *rows]
+        row = self._snapshot("", far) | {"auto": True, "by": who}
+        note(row, what, known)
+        gone = [item["id"] for item in old if item.get("auto")][LOGGED - 1 :]
+        self._sets[far] = [row, *(item for item in old if item["id"] not in gone)]
+
+    async def async_note(self, who: str, name: str, before: Any, after: Any, far: str = "") -> None:
+        """Dopisz do dziennika udaną zmianę spoza zwykłych ustawień: nazwę, pozycję albo kanał."""
+        if before == after is not None:
+            return
+        self._keep(far, who, [], {name: [before, after]})
+        await self._store.async_save({"sets": self._sets})
 
     def _snapshot(self, name: str, far: str) -> dict[str, Any]:
         """Wartości bez haseł i kluczy."""
@@ -604,11 +619,20 @@ class Mesh(Plain):
             for row in rows:
                 if row["id"] == ident:
                     row["name"] = name
-                    for key in ("auto", "by", "what", "last"):
+                    for key in ("auto", "by", "what", "last", "known"):
                         row.pop(key, None)
         if action != "list":
             await self._store.async_save({"sets": self._sets})
-        return self._sets[far]
+        rows = self._sets[far]
+        later = [self._snapshot("", far)["values"], *(row["values"] for row in rows)]
+        return [
+            {
+                **{key: value for key, value in row.items() if key not in ("what", "last", "known")},
+                "changes": changes(row, after) if row.get("auto") else [],
+            }
+            for row, after in zip(rows, later, strict=False)
+            if not empty(row, after)
+        ]
 
     def backup_due(self, mine: Callable[[str], bool] | None = None) -> dict[str, bool]:
         """Kopia ustawień dopiero powstanie."""

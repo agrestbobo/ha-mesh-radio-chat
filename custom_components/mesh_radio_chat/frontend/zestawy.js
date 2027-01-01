@@ -4,7 +4,7 @@ const W = await import(`./wspolne.js${V}`);
 const { radioText } = await import(`./nastawy.js${V}`);
 const { t, el } = W;
 
-const LABELS = { name: ["nodeName", "name"], tx: ["tx", "tx"], lat: ["lat", "lat"], lon: ["lon", "lon"], position: ["sPosition", ""], share: ["share", ""], auto: ["auto", ""], region: ["ndRegion", "default scope"], "advert.loc": ["avLoc", "advert.loc"], "adc.multiplier": ["dvAdc", "adc.multiplier"], gps: ["dvGps", "gps"], board: ["dvBoard", "board"], "bootloader.ver": ["dvBoot", "bootloader.ver"], "pwrmgt.source": ["dvSource", "pwrmgt.source"], "pwrmgt.bootreason": ["dvReason", "pwrmgt.bootreason"], "pwrmgt.bootmv": ["dvStartV", "pwrmgt.bootmv"], repeat: ["repeat", "repeat"], "flood.max": ["floodMax", "flood.max"], "flood.max.unscoped": ["floodUnscoped", "flood.max.unscoped"],
+const LABELS = { radio: ["raTitle", ""], password: ["lgPass", ""], name: ["nodeName", "name"], tx: ["tx", "tx"], lat: ["lat", "lat"], lon: ["lon", "lon"], position: ["sPosition", ""], share: ["share", ""], auto: ["auto", ""], region: ["ndRegion", "default scope"], "advert.loc": ["avLoc", "advert.loc"], "adc.multiplier": ["dvAdc", "adc.multiplier"], gps: ["dvGps", "gps"], board: ["dvBoard", "board"], "bootloader.ver": ["dvBoot", "bootloader.ver"], "pwrmgt.source": ["dvSource", "pwrmgt.source"], "pwrmgt.bootreason": ["dvReason", "pwrmgt.bootreason"], "pwrmgt.bootmv": ["dvStartV", "pwrmgt.bootmv"], repeat: ["repeat", "repeat"], "flood.max": ["floodMax", "flood.max"], "flood.max.unscoped": ["floodUnscoped", "flood.max.unscoped"],
   "path.hash.mode": ["hash", "path.hash.mode"], hash: ["hash", "path.hash.mode"], "loop.detect": ["loop", "loop.detect"], "flood.advert.interval": ["floodAdvert", "flood.advert.interval"], "advert.interval": ["nearAdvert", "advert.interval"], dutycycle: ["avDuty", "dutycycle"], "radio.rxgain": ["avRxgain", "radio.rxgain"],
   "radio.fem.rxgain": ["avFemRx", "radio.fem.rxgain"], "radio.fem.txgain": ["avFemTx", "radio.fem.txgain"], cad: ["avCad", "cad"], "int.thresh": ["avThresh", "int.thresh"], "agc.reset.interval": ["avAgc", "agc.reset.interval"], "flood.max.advert": ["avAdvert", "flood.max.advert"], txdelay: ["avTx", "txdelay"],
   "direct.txdelay": ["avDirect", "direct.txdelay"], rxdelay: ["avRx", "rxdelay"], "multi.acks": ["avAcks", "multi.acks"], acks: ["avAcks", "multi.acks"], "owner.info": ["avOwner", "owner.info"], powersaving: ["avSave", "powersaving"], "region.home": ["avHome", "region home"], "region.default": ["avDefault", "region default"],
@@ -13,6 +13,7 @@ const TELE = ["teNo", "teChosen", "teAll"], AUTO = { all: "autoAll", people: "au
 const HASHES = ["hash1", "hash2", "hash3"], LOOPS = { off: "off", minimal: "loop1", moderate: "loop2", strict: "loop3" };
 
 export const nameOf = (name) => {
+  if (name.startsWith("channel:")) return [`${t("lgChannel")} ${name.slice(8)}`];
   if (name.startsWith("region:")) return [name.slice(7) === "*" ? t("unscoped") : `${t("stArea")} ${name.slice(7)}`];
   const [label, raw] = LABELS[name] || [null, name];
   return [label ? t(label) : name, raw && W.raw(raw)].filter(Boolean).flatMap((part, index) => (index ? [" ", part] : [part]));
@@ -20,6 +21,8 @@ export const nameOf = (name) => {
 const valueOf = (name, value) => {
   if (value === null || value === undefined || value === "") return "–";
   if (name === "antenna") return `${value.gain || "–"} ${value.unit === "dbd" ? "dBd" : "dBi"}`;
+  if (name === "radio") return radioText(value);
+  if (name.startsWith("channel:")) return t(value ? "lgThere" : "lgNot");
   if (name === "position") return value.map((part) => Number(part).toFixed(3)).join(", ");
   if (name === "loop.detect") return t(LOOPS[value] || "unknown");
   if (name === "path.hash.mode" || name === "hash") return t(HASHES[value] || "unknown");
@@ -34,12 +37,12 @@ const valueOf = (name, value) => {
   return String(value);
 };
 
-const titled = (row) => (row.auto && row.what?.length ? W.before(row.what.map((name) => (name.startsWith("region:") ? name.slice(7) : nameOf(name)[0]))) : row.name);
+const titled = (row) => (row.auto && row.changes.length ? W.before(row.changes.map(({ name }) => nameOf(name)[0])) : row.name);
 const moment = (sec) => `${new Date(sec * 1000).toLocaleDateString(W.locale(), { day: "2-digit", month: "2-digit", year: "numeric" })}, ${W.clock(sec)}`;
 const count = (number) => `${t("stDiffers")}: ${number}`;
 
 export const ZESTAWY_CSS = `
-.sets{display:flex;flex-direction:column}.sets>div{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:10px 0}.sets>div+div{border-top:1px solid var(--divider-color)}.sets .who{flex:1 1 220px;min-width:0;overflow-wrap:anywhere}
+.log{margin:4px 0;overflow-wrap:anywhere}.sets{display:flex;flex-direction:column}.sets>div{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:10px 0}.sets>div+div{border-top:1px solid var(--divider-color)}.sets .who{flex:1 1 220px;min-width:0;overflow-wrap:anywhere}
 .sets .dot{display:inline-block;margin-right:8px}.sets .dot.off{background:#fb8c00}.cmp td:first-child{width:34px}.cmp td{white-space:normal!important;overflow-wrap:anywhere}`;
 
 // call(dane) pyta serwer i zwraca listę. busy(true) blokuje dział na czas wysyłania
@@ -107,7 +110,7 @@ export class Zestawy {
       const state = row.diff.length ? count(row.diff.length) : t("stNow"), show = (kind) => { const id = `${kind}:${row.id}`; this.open = this.open === id ? "" : id; this.draw(); };
       const [kind, id] = this.open.split(":"), mineOpen = id === row.id, title = el("input", { class: "field", maxLength: 40, value: row.name, "aria-label": t("stName") });
       const sure = el("button", { class: "b", type: "button", onclick: () => { if (sure.dataset.sure) { this.run({ action: "remove", set_id: row.id }); return; } sure.dataset.sure = "1"; sure.textContent = t("sureShort"); sure.classList.add("danger"); } }, t("stRemove"));
-      return [el("div", {}, el("div", { class: "who" }, el("b", { class: "nm" }, el("span", { class: `dot ${row.diff.length ? "off" : "on"}` }), titled(row)), el("div", { class: "muted" }, [row.auto && (row.by || t("stAuto")), moment(row.at), state].filter(Boolean).join(", ")), row.radio && el("div", { class: "muted" }, `${t("raTitle")}: ${radioText(row.radio)}`)),
+      return [el("div", {}, el("div", { class: "who" }, el("b", { class: "nm" }, el("span", { class: `dot ${row.diff.length ? "off" : "on"}` }), titled(row)), el("div", { class: "muted" }, [row.auto && (row.by || t("stAuto")), moment(row.at), state].filter(Boolean).join(", ")), row.auto && row.changes.length > 0 && W.changed(row.changes, (name) => nameOf(name)[0], valueOf), !row.auto && row.radio && el("div", { class: "muted" }, `${t("raTitle")}: ${radioText(row.radio)}`)),
         el("div", { class: "pills" }, el("button", { class: "b", type: "button", "aria-expanded": String(mineOpen && kind === "look"), onclick: () => show("look") }, t("stCompare")), row.diff.length > 0 && el("button", { class: "b", type: "button", "aria-expanded": String(mineOpen && kind === "back"), onclick: () => show("back") }, t("stRestore")), el("button", { class: "b", type: "button", "aria-expanded": String(mineOpen && kind === "more"), onclick: () => show("more") }, t("stMore")))),
         mineOpen && el("div", {}, el("div", { style: "flex:1;min-width:0" }, kind === "more" ? el("div", { class: "pills" }, title, el("button", { class: "b", type: "button", onclick: () => title.value.trim() && this.run({ action: "rename", set_id: row.id, name: title.value.trim() }) }, t("stRename")), sure) : this.compare(row, kind === "back")))];
     };
@@ -117,7 +120,8 @@ export class Zestawy {
     this.root.classList.toggle("busy", !!this.busy);
     this.root.replaceChildren(...[el("h2", {}, t("stTitle")), el("p", { class: "muted" }, t("stHelp")), stopped,
       W.part(t("stSave"), el("div", { class: "save" }, name, el("button", { class: "b", type: "button", disabled: mine >= 10, onclick: add }, t("save"))), this.relay && stale.length > 0 && el("p", { class: "muted" }, t("stStale"))),
-      W.part(`${t("stSaved")} (${mine} ${t("ndOf")} 10)`, rows.length ? el("div", { class: "sets" }, rows.flatMap(line).filter(Boolean)) : el("p", { class: "muted" }, t("stEmpty"))),
+      W.part(`${t("stSaved")} (${mine} ${t("ndOf")} 10)`, mine ? el("div", { class: "sets" }, rows.filter((row) => !row.auto).flatMap(line).filter(Boolean)) : el("p", { class: "muted" }, t("stEmpty"))),
+      W.part(t("lgTitle"), el("p", { class: "muted" }, t("lgHelp")), rows.length > mine ? el("div", { class: "sets log-list" }, rows.filter((row) => row.auto).reverse().flatMap(line).filter(Boolean)) : el("p", { class: "muted" }, t("lgEmpty"))),
       wait && el("p", { class: "muted", role: "status" }, wait), this.problem && el("p", { class: "error", role: "alert" }, this.problem)].filter(Boolean));
     const now = rows.find((row) => !row.diff.length && !row.auto);
     this.told?.(left ? t("stBroken") : now ? now.name : mine ? `${t("stSaved")}: ${mine}` : t("stNone"), left ? "warn" : "");

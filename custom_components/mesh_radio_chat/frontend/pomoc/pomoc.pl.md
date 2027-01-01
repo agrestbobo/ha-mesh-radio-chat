@@ -688,7 +688,13 @@ Zapis ustawień pod własną nazwą, np. „Dom” i „Maszt”. Do 10 na każd
 
 ### Więcej: Zmień nazwę i Usuń
 
-Zmiana nazwy zestawu „Przed zmianą” chroni go przed nadpisaniem przy następnym przywracaniu.
+Zmiana nazwy wpisu z dziennika robi z niego zwykły zestaw, więc zostaje na stałe.
+
+### Dziennik zmian
+
+Kto, kiedy i co zmienił z czatu, z wartością przed i po. Z każdego wpisu można wrócić do stanu sprzed zmiany. Kilka zmian jednej osoby w ciągu 10 minut to jeden wpis, a zostaje 10 ostatnich. Haseł i kluczy nie widać, jest tylko informacja, że je zmieniono. Zmian zrobionych w aplikacji albo przez kabel czat nie zna.
+
+Dziennik działa tak samo w każdej sieci, także dla przekaźników i węzłów zdalnych. Niczego nie nadaje.
 
 ## Kopia węzła {#node.copy}
 
@@ -882,7 +888,7 @@ Zapamiętuje obecne ustawienia pod wybraną nazwą. Haseł, kluczy i kanałów w
 
 ### Porównaj, Przywróć
 
-Porównanie pokazuje, co się różni: po lewej teraz, po prawej w zestawie. **Przywróć** przygotowuje zmiany na pasku, a do węzła idą dopiero po „Zapisz w węźle”. Przed każdym zapisem czat sam odkłada poprzedni stan pod nazwą „Przed zmianą: …”, z tym, co i kto zmienił.
+Porównanie pokazuje, co się różni: po lewej teraz, po prawej w zestawie. **Przywróć** przygotowuje zmiany na pasku, a do węzła idą dopiero po „Zapisz w węźle”. Niżej jest **Dziennik zmian**: kto, kiedy i co zmienił, z wartością przed i po. Działa jak przy węźle MeshCore.
 
 ## Obsługa węzła {#mt.service}
 

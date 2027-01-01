@@ -251,8 +251,10 @@ async def _node(chat: Chat, connection: websocket_api.ActiveConnection, msg: dic
         if msg["name"] in node.channels:
             raise NetworkError("channel_exists")
         await node.async_add_channel(*new_channel(msg["name"], msg.get("secret")))
+        await _keep_before(chat, connection, chat.tools(msg.get("node")), "", [], {f"channel:{msg['name']}": [False, True]})
     elif action == "remove_channel" and "name" in msg:
         await chat.async_remove_channel(chat.station(msg.get("node")), msg["name"], msg["history"])
+        await _keep_before(chat, connection, chat.tools(msg.get("node")), "", [], {f"channel:{msg['name']}": [True, False]})
     elif action == "skip_firmware":
         await chat.async_skip_firmware(chat.station(msg.get("node")), "")
     elif action == "add_contact" and "key" in msg:
@@ -333,7 +335,12 @@ async def _mt_channels(chat: Chat, connection: websocket_api.ActiveConnection, m
         change = msg.get("change")
         if change is not None and not isinstance(change, dict):
             raise NetworkError("bad_value")
+        before = next((row["name"] or row["shown"] for row in await manager.async_channels(far) if row["index"] == index), "")
         old, new = await manager.async_channel(index, change, far)
+        after = next((row["name"] or row["shown"] for row in await manager.async_channels(far) if row["index"] == index), "")
+        # Ta sama nazwa: zmienił się klucz albo inna opcja, a tego nie pokazujemy
+        names = (before, after) if before != after else (None, None)
+        await manager.async_note(connection.user.name or "", f"channel:{index}", *names, far)
         if old and new and old != new:
             await chat.async_renamed(station, old, new)
         elif old and not new:
@@ -370,14 +377,20 @@ async def _mt_settings(chat: Chat, connection: websocket_api.ActiveConnection, m
 async def _mt_owner(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
     manager, owner = _mesh(chat, msg), msg["owner"]
     flags = (bool(owner.get("licensed")), bool(owner.get("unmessagable")))
+    old = await manager.async_owner_name(msg["far"])
     await manager.async_owner(str(owner.get("name") or ""), str(owner.get("short") or ""), *flags, msg["far"])
+    new = f"{str(owner.get('name') or '').strip()} ({str(owner.get('short') or '').strip()})"
+    await manager.async_note(connection.user.name or "", "owner", old, new, msg["far"])
     chat.async_reset()
     return await manager.async_info()
 
 
 @_command("mt_position", {vol.Required("place"): vol.Any(None, dict), **_FAR}, admin=True)
 async def _mt_position(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
-    await _mesh(chat, msg).async_position(msg["place"], msg["far"])
+    manager, place = _mesh(chat, msg), msg["place"]
+    await manager.async_position(place, msg["far"])
+    new = [float(place["lat"]), float(place["lon"])] if place else None
+    await manager.async_note(connection.user.name or "", "position", None, new, msg["far"])
 
 
 @_command(
@@ -390,7 +403,13 @@ async def _mt_position(chat: Chat, connection: websocket_api.ActiveConnection, m
     admin=True,
 )
 async def _mt_text(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
-    return await _mesh(chat, msg).async_text(msg["name"], msg.get("text"), msg["far"])
+    manager, name, text, far = _mesh(chat, msg), msg["name"], msg.get("text"), msg["far"]
+    if text is None:
+        return await manager.async_text(name, None, far)
+    old = await manager.async_text(name, None, far)
+    new = await manager.async_text(name, text, far)
+    await manager.async_note(connection.user.name or "", f"text:{name}", old, new, far)
+    return new
 
 
 @_command(
@@ -425,12 +444,12 @@ def _before_name(chat: Chat) -> str:
 
 
 async def _keep_before(
-    chat: Chat, connection: websocket_api.ActiveConnection, station: Any, key: str, what: list[str]
+    chat: Chat, connection: websocket_api.ActiveConnection, station: Any, key: str, what: list[str], known: Any = None
 ) -> None:
-    """Stan sprzed zmiany, tak samo w każdej sieci: kto i co zmienił."""
+    """Dziennik zmian, tak samo w każdej sieci: stan sprzed zmiany, kto i co zmienił."""
     antenna = chat.settings["antennas"].get(key or station.tag)
     who = connection.user.name or ""
-    await station.manager.sets.async_before(key, who, what, antenna, _before_name(chat))
+    await station.manager.sets.async_before(key, who, what, antenna, _before_name(chat), known)
 
 
 @_command(
@@ -510,6 +529,7 @@ async def _sets(chat: Chat, connection: websocket_api.ActiveConnection, msg: dic
         raise NetworkError("no_relay")
     antenna = chat.settings["antennas"].get(place)
     progress = functools.partial(chat.async_relay_changed, connection.user, station) if key else lambda: None
+    who = connection.user.name or ""
     if action == "add":
         await sets.async_add(key, msg["name"], antenna, progress)
     elif action == "rename":
@@ -520,7 +540,7 @@ async def _sets(chat: Chat, connection: websocket_api.ActiveConnection, msg: dic
         if any(name == "antenna" for name in msg["items"]):
             saved = sets.antenna(key, msg["set_id"])
             await chat.async_set_settings({"antennas": {**chat.settings["antennas"], place: saved}})
-        await sets.async_restore(key, msg["set_id"], msg["items"], antenna, progress, _before_name(chat), connection.user.name or "")
+        await sets.async_restore(key, msg["set_id"], msg["items"], antenna, progress, _before_name(chat), who)
     elif action == "finish":
         await sets.async_finish(key, progress)
     elif action == "drop":

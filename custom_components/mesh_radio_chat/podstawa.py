@@ -32,13 +32,40 @@ if TYPE_CHECKING:
 SAME = 600  # sekund. Kilka zmian tej samej osoby w tym czasie ma jeden stan sprzed pierwszej z nich
 
 
-def joins(row: dict[str, Any] | None, who: str, what: list[str]) -> bool:
+LOGGED = 10  # tyle wpisów dziennika zmian na jedno urządzenie
+
+
+def note(row: dict[str, Any], what: list[str], known: dict[str, list[Any]] | None) -> None:
+    """Dopisz do wpisu, co zmieniono. known = [przed, po] tego, czego nie ma wśród zapisanych ustawień."""
+    row["what"] = list(dict.fromkeys([*row.get("what", []), *what, *(known or {})]))
+    row["last"] = time.time()
+    for name, (before, after) in (known or {}).items():
+        row.setdefault("known", {}).setdefault(name, [before, after])[1] = after
+
+
+def changes(row: dict[str, Any], later: dict[str, Any]) -> list[dict[str, Any]]:
+    """Co zmieniono: wartość przed i po. later = stan następny po tym wpisie. Brak obu = nie pokazujemy, np. hasło."""
+    found = []
+    for name in row.get("what", []):
+        before, after = row.get("known", {}).get(name) or (row["values"].get(name), later.get(name))
+        if before is None or before != after:  # odrzuconej zmiany nie ma w dzienniku
+            found.append({"name": name, "before": before, "after": after})
+    return found
+
+
+def empty(row: dict[str, Any], later: dict[str, Any]) -> bool:
+    """Wpis dziennika, po którym nic się nie zmieniło, bo urządzenie odmówiło."""
+    return bool(row.get("auto") and row.get("what") and not changes(row, later))
+
+
+def joins(
+    row: dict[str, Any] | None, who: str, what: list[str], known: dict[str, list[Any]] | None = None
+) -> bool:
     """Dopisz zmianę do ostatniego stanu „przed zmianą”, jeśli to ciąg dalszy. Wspólne dla wszystkich sieci."""
     now = time.time()
     if not row or not row.get("what") or row.get("by") != who or now - row.get("last", 0) > SAME:
         return False
-    row["what"] = list(dict.fromkeys([*row["what"], *what]))
-    row["last"] = now
+    note(row, what, known)
     return True
 
 

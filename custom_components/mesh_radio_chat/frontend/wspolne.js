@@ -10,7 +10,8 @@ const pl = {
   mtAgainHelp: "Przydaje się, gdy ktoś zmienił coś w aplikacji. Nic nie nadaje w radiu.", mtManage: "Zarządzaj przez radio", mtUnmanage: "Przestań zarządzać", mtUnmanageHelp: "Kafelek zniknie. W samym węźle nic się nie zmieni.", mtAskPlace: "Zapytaj o pozycję",
   mtAskState: "Zapytaj o baterię", mtRouteTo: "Do którego węzła", mtRouteHelp: "Wysyła pytanie do węzła i pokazuje, kto podaje je dalej, tam i z powrotem. Nadaje, więc najwyżej raz na 30 sekund.", mtTracing: "Pytam, do minuty…", mtThere: "Tam",
   mtBack: "Z powrotem", mtNoBack: "Ten węzeł nie podał drogi powrotnej.", mtNoSignal: "bez pomiaru", mtWeakest: "Najsłabszy odcinek", mtSetsHelp: "Zapis ustawień z nazwą, do porównania i przywrócenia. Nie ma w nim haseł, kluczy ani kanałów. Przed każdym zapisem w węźle czat sam odkłada poprzedni stan.",
-  mtSetHint: "na przykład: przed masztem", mtSetSave: "Zapisz zestaw", mtSetAuto: "Przed zmianą", mtSetMore: "i % inne", mtSetBack: "Przywróć", mtCompare: "Porównaj",
+  mtSetHint: "na przykład: przed masztem", mtSetSave: "Zapisz zestaw", lgTitle: "Dziennik zmian", lgHelp: "Kto, kiedy i co zmienił z czatu: wartość przed i po. Zostaje 10 ostatnich wpisów, a z każdego można wrócić do stanu sprzed zmiany. Kilka zmian jednej osoby w ciągu 10 minut to jeden wpis.", lgEmpty: "Nikt jeszcze nic nie zmienił.", lgHidden: "zmieniono, bez podglądu", lgChannel: "Kanał", lgThere: "jest", lgNot: "nie ma", lgSlot: "Kanał na miejscu", lgPass: "Hasło",
+  mtSetAuto: "Przed zmianą", mtSetMore: "i % inne", mtSetBack: "Przywróć", mtCompare: "Porównaj",
   mtDiffers: "różnic", mtSame: "bez różnic", mtSetsCount: "zapisane", e_mt_read_first: "Najpierw odczytaj te ustawienia z węzła.", e_mt_far_key: "Bezpieczeństwo tego węzła zmienisz tylko po podłączeniu się wprost do niego.",
   e_mt_no_trace: "Węzeł nie odpowiedział. Może być poza zasięgiem albo wyłączony.",
   quTitle: "Kolejka nadawania", quHelp: "Gdy na węzeł czeka kilka wiadomości, pierwsza wychodzi ta, która stoi wyżej. Trwającego nadawania nic nie przerywa. Każdy węzeł ma własną kolejkę.", qu_direct: "Wiadomości prywatne", qu_directHelp: "Razem z ponowieniami.", qu_channel: "Wiadomości na kanałach",
@@ -220,7 +221,8 @@ const en = {
   mtAgainHelp: "Useful when someone changed something in the app. Transmits nothing over the radio.", mtManage: "Manage over the radio", mtUnmanage: "Stop managing", mtUnmanageHelp: "The tile disappears. Nothing changes in the node itself.", mtAskPlace: "Ask for position",
   mtAskState: "Ask for battery", mtRouteTo: "To which node", mtRouteHelp: "Sends a question to the node and shows who passes it on, there and back. It transmits, so at most once every 30 seconds.", mtTracing: "Asking, up to a minute…", mtThere: "There",
   mtBack: "Back", mtNoBack: "This node did not report the way back.", mtNoSignal: "no reading", mtWeakest: "Weakest leg", mtSetsHelp: "A named copy of the settings to compare and restore. It holds no passwords, keys or channels. Before every save to the node the chat keeps the previous state by itself.",
-  mtSetHint: "for example: before the mast", mtSetSave: "Save the set", mtSetAuto: "Before the change", mtSetMore: "and % more", mtSetBack: "Restore", mtCompare: "Compare",
+  mtSetHint: "for example: before the mast", mtSetSave: "Save the set", lgTitle: "Change log", lgHelp: "Who changed what from the chat and when: the value before and after. The last 10 entries stay, and each one lets you go back to the state before the change. Several changes by one person within 10 minutes make one entry.", lgEmpty: "Nobody has changed anything yet.", lgHidden: "changed, not shown", lgChannel: "Channel", lgThere: "present", lgNot: "absent", lgSlot: "Channel in slot", lgPass: "Password",
+  mtSetAuto: "Before the change", mtSetMore: "and % more", mtSetBack: "Restore", mtCompare: "Compare",
   mtDiffers: "differences", mtSame: "no differences", mtSetsCount: "saved", e_mt_read_first: "Read these settings from the node first.", e_mt_far_key: "You can change the security of this node only when connected directly to it.",
   e_mt_no_trace: "The node did not answer. It may be out of range or off.",
   quTitle: "Sending queue", quHelp: "When several messages wait for a node, the one higher on the list goes first. Nothing interrupts a transmission in progress. Every node has its own queue.", qu_direct: "Private messages", qu_directHelp: "Including retries.", qu_channel: "Channel messages",
@@ -575,6 +577,12 @@ export const wants = (state, conv) => {
 
 // Stan sprzed zmian nazywa to, co potem zmieniono. Tak samo w każdej sieci
 export const before = (names) => (names.length ? `${t("mtSetAuto")}: ${names.slice(0, 2).join(", ")}${names.length > 2 ? ` ${t("mtSetMore").replace("%", names.length - 2)}` : ""}` : t("mtSetAuto"));
+
+// Wiersze dziennika zmian. nameOf i show zależą od sieci, reszta jest wspólna
+export const changed = (changes, nameOf, show) => el("div", { class: "log" }, changes.map(({ name, before: old, after }) => {
+  const empty = (value) => value === null || value === undefined;
+  return el("div", {}, nameOf(name), ": ", empty(old) && empty(after) ? el("span", { class: "muted" }, t("lgHidden")) : [el("span", { class: "muted" }, show(name, old)), " → ", el("b", {}, show(name, after))]);
+}));
 
 // Dlaczego radio nie dostarczyło: znany powód zdaniem, nieznany tak, jak go podało
 export const reason = (code) => {

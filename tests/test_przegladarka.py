@@ -1559,6 +1559,10 @@ class BrowserTest(unittest.TestCase):
         self.tab_relays("przerwa")
         page = self.page
         self.section("Zestawy ustawień")
+        log = page.locator(".log-list>div").first.text_content()
+        for part in ("Robert", "22 dBm → 20 dBm", "Hasło: zmieniono, bez podglądu"):
+            self.assertIn(part, log)
+        self.shot("dziennik_przekaznik")
         row = page.locator(".sets>div", has_text="Maszt")
         row.locator("text=różni się: 4").wait_for()
         row.get_by_role("button", name="Przywróć").click()
@@ -2278,7 +2282,7 @@ class BrowserTest(unittest.TestCase):
             page.get_by_label("Nazwa kanału").fill("Dom")
             self.shot(f"mt_kanaly_{width}")
             page.get_by_role("button", name="Zapisz w węźle").click()
-            page.locator(".mt-slot", has_text="Dom").wait_for()
+            page.locator(".mt-slot", has_text="Dom").first.wait_for()
             sent = self.calls("mt_channels")[-1]
             self.assertEqual((sent["index"], sent["change"]["name"], sent["change"]["key"]), (3, "Dom", "own"))
             # Zmiana istniejącego nie wysyła klucza, więc zostaje stary
@@ -2398,7 +2402,7 @@ class BrowserTest(unittest.TestCase):
             self.shot(f"mt_trasa_{width}")
 
             self.section("Zestawy ustawień")
-            page.get_by_role("button", name="Porównaj: Przed zmianą: Liczba hopów, Rola węzła i 1 inne").click()
+            page.get_by_role("button", name="Porównaj: Przed zmianą: Liczba hopów, Rola węzła i 2 inne").click()
             self.assertTrue(page.get_by_text("Robert, ").locator("visible=true").count())
             self.assertEqual(page.locator(".mt-form tr").count(), 2)
             page.get_by_role("button", name="Przywróć").click()
@@ -2431,7 +2435,7 @@ class BrowserTest(unittest.TestCase):
         self.page.close()
         self.mesh(query="sieci&jezyk=en")
         self.section("Radio")
-        self.page.get_by_text("Hop Limit").wait_for()
+        self.page.get_by_text("Hop Limit", exact=True).wait_for()
         self.assertEqual(self.page.get_by_text("Ustawienie radia").count(), 0)
 
     def test_replies_reactions_and_reasons(self):

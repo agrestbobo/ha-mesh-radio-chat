@@ -352,13 +352,22 @@ class SettingsTest(Base):
         await self.mesh.async_sets("add", name="  przed   masztem ")
         await self.mesh.async_save({"lora.hop_limit": 5}, who="Robert")
         rows = await self.mesh.async_sets()
-        self.assertEqual((rows[0]["by"], rows[0]["what"]), ("Robert", ["lora.hop_limit"]))
+        self.assertEqual((rows[0]["by"], rows[0]["changes"]), ("Robert", [{"name": "lora.hop_limit", "before": 3, "after": 5}]))
         # Stan sprzed zapisu odkłada się sam
         self.assertEqual([(row["name"], row.get("auto")) for row in rows], [("", True), ("przed masztem", None)])
         self.assertEqual(rows[0]["values"]["lora.hop_limit"], 3)
         stored = repr(test_chat.saved[self.mesh._store.key])
         for word in ("hasło do sieci", "private_key", "wifi_psk", "offer_channel.psk"):
             self.assertNotIn(word, stored)
+        # Ciąg dalszy w tym samym wpisie. Hasła nie widać, tylko to, że je zmieniono
+        await self.mesh.async_save({"network.wifi_psk": "inne hasło"}, who="Robert")
+        await self.mesh.async_note("Robert", "owner", "Dom (DOM)", "Dom 2 (DOM2)")
+        changes = (await self.mesh.async_sets())[0]["changes"]
+        self.assertEqual(
+            [(row["name"], row["before"], row["after"]) for row in changes],
+            [("lora.hop_limit", 3, 5), ("network.wifi_psk", None, None), ("owner", "Dom (DOM)", "Dom 2 (DOM2)")],
+        )
+        self.assertNotIn("inne hasło", repr(test_chat.saved[self.mesh._store.key]))
         await self.refused("bad_value", self.mesh.async_sets("add"))
         await self.mesh.async_sets("rename", rows[0]["id"], "po próbie")
         self.assertEqual([row["name"] for row in await self.mesh.async_sets("remove", rows[1]["id"])], ["po próbie"])

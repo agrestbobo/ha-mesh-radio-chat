@@ -688,7 +688,13 @@ Settings saved under your own name, e.g. “Home” and “Mast”. Up to 10 for
 
 ### More: Rename and Remove
 
-Renaming the set “Before the change” protects it from being overwritten by the next restore.
+Renaming an entry of the log turns it into an ordinary set, so it stays for good.
+
+### Change log
+
+Who changed what from the chat and when, with the value before and after. Each entry lets you go back to the state before the change. Several changes by one person within 10 minutes make one entry, and the last 10 stay. Passwords and keys are not shown, only that they were changed. The chat does not know about changes made in the app or over a cable.
+
+The log works the same in every network, also for repeaters and remote nodes. It transmits nothing.
 
 ## Node backup {#node.copy}
 
@@ -882,7 +888,7 @@ Remembers the present settings under a name. It holds no passwords, keys or chan
 
 ### Compare, Restore
 
-The comparison shows what differs: now on the left, in the set on the right. **Restore** prepares the changes on the bar; they go to the node only after “Save to the node”. Before every save the chat keeps the previous state as “Before the change: …”, with what was changed and by whom.
+The comparison shows what differs: now on the left, in the set on the right. **Restore** prepares the changes on the bar; they go to the node only after “Save to the node”. Below is the **Change log**: who changed what and when, with the value before and after. It works as for a MeshCore node.
 
 ## Maintenance {#mt.service}
 

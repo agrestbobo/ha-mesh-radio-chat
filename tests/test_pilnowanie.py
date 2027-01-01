@@ -432,8 +432,17 @@ class Questions(unittest.IsolatedAsyncioTestCase):
         (row,) = sets.rows[KEY]
         self.assertEqual((row["by"], row["what"], row["values"]["tx"]), ("Ala", ["tx", "name"], before))
         await sets.async_before(KEY, "Ola", ["tx"], None, "Przed zmianą")
-        (row,) = sets.rows[KEY]
-        self.assertEqual((row["by"], row["what"], row["values"]["tx"]), ("Ola", ["tx"], "7"))
+        row = sets.rows[KEY][-1]
+        self.assertEqual((len(sets.rows[KEY]), row["by"], row["what"], row["values"]["tx"]), (2, "Ola", ["tx"], "7"))
+        # Dziennik: wartość przed i po, także tego, czego nie ma w zapisanych ustawieniach
+        await self.nodes.async_relay_set(KEY, "tx", 9)
+        await sets.async_before(KEY, "Ola", ["password"], None, "Przed zmianą", {"channel:Dom": [False, True]})
+        one, two = (row["changes"] for row in (await sets.async_listed(KEY))["rows"])
+        self.assertEqual(one[0], {"name": "tx", "before": before, "after": "7"})
+        self.assertEqual([(row["name"], row["before"], row["after"]) for row in two], [("tx", "7", "9"), ("password", None, None), ("channel:Dom", False, True)])
+        for index in range(15):
+            await sets.async_before(KEY, f"Osoba {index}", ["tx"], None, "Przed zmianą")
+        self.assertEqual(len(sets.rows[KEY]), 10)
 
     async def test_silence_counts_questions(self):
         """Jeden nieudany odczyt to kilka prób, ale jedno milczenie."""

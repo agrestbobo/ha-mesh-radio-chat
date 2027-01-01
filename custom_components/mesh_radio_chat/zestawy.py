@@ -8,7 +8,7 @@ import time
 from typing import TYPE_CHECKING, Any
 
 from .nastawy import RELAY_SETTINGS, same_value
-from .podstawa import NetworkError, joins
+from .podstawa import LOGGED, NetworkError, changes, empty, joins, note
 
 if TYPE_CHECKING:
     from .wezel import Nodes
@@ -87,16 +87,19 @@ class Sets:
     async def async_listed(self, key: str, antenna: Any = None) -> dict[str, Any]:
         """Do działu „Zestawy ustawień”."""
         now = await self._now(key, antenna)
+        rows = self.rows.get(key, [])
+        later = [*(row["values"] for row in rows[1:]), now]
         return {
             "rows": [
                 {
                     **{name: row[name] for name in ("id", "name", "at", "auto")},
                     "by": row.get("by", ""),
-                    "what": row.get("what", []),
+                    "changes": changes(row, after) if row["auto"] else [],
                     "diff": self._diff(now, row["values"]),
                     "radio": row["values"].get(_LOOK),
                 }
-                for row in self.rows.get(key, [])
+                for row, after in zip(rows, later, strict=True)
+                if not empty(row, after)
             ],
             "left": self.left.get(key),
             "stale": self._nodes.missing(key) if key else [],
@@ -110,7 +113,9 @@ class Sets:
 
     def _name(self, key: str, name: str, own: str = "") -> str:
         name = " ".join(name.split())[:_NAME]
-        if not name or any(row["name"] == name and row["id"] != own for row in self.rows.get(key, [])):
+        if not name or any(
+            row["name"] == name and row["id"] != own and not row["auto"] for row in self.rows.get(key, [])
+        ):
             raise NetworkError("set_name")
         return name
 
@@ -131,14 +136,17 @@ class Sets:
         if key:
             row["parents"] = self._nodes.parents(key)
         if auto:
-            rows[:] = [old for old in rows if not old["auto"]]
+            for old in [old for old in rows if old["auto"]][: -LOGGED + 1]:
+                rows.remove(old)
         rows.append(row)
         await self._nodes.async_save()
 
-    async def async_before(self, key: str, who: str, what: list[str], antenna: Any, name: str) -> None:
+    async def async_before(
+        self, key: str, who: str, what: list[str], antenna: Any, name: str, known: dict[str, list[Any]] | None = None
+    ) -> None:
         """Odłóż stan sprzed zmiany, z tego, co już wiadomo. Przekaźnika o nic nie pyta, więc nic nie nadaje."""
         rows = self.rows.setdefault(key, [])
-        if joins(next((row for row in rows if row["auto"]), None), who, what):
+        if joins(next((row for row in reversed(rows) if row["auto"]), None), who, what, known):
             await self._nodes.async_save()
             return
         old = list(rows)
@@ -148,7 +156,8 @@ class Sets:
             return  # brak odpowiedzi węzła pokaże sama zmiana
         row = rows[-1]
         if row["values"]:
-            row |= {"by": who, "what": what, "last": time.time()}
+            row["by"] = who
+            note(row, what, known)
         else:
             rows[:] = old  # nic o przekaźniku nie wiadomo, więc poprzedni stan zostaje
         await self._nodes.async_save()
@@ -157,7 +166,7 @@ class Sets:
         """Zmień nazwę. Zestaw zapisany samoczynnie staje się wtedy zwykłym."""
         row = self._find(key, ident)
         row |= {"name": self._name(key, name, ident), "auto": False}
-        for extra in ("by", "what", "last"):
+        for extra in ("by", "what", "last", "known"):
             row.pop(extra, None)
         await self._nodes.async_save()
 
@@ -171,7 +180,14 @@ class Sets:
         return self._find(key, ident)["values"].get("antenna") or {}
 
     async def async_restore(
-        self, key: str, ident: str, names: list[str], antenna: Any, progress: Callable[[], None], auto: str, who: str = ""
+        self,
+        key: str,
+        ident: str,
+        names: list[str],
+        antenna: Any,
+        progress: Callable[[], None],
+        auto: str,
+        who: str = "",
     ) -> None:
         """Wyślij wybrane różnice. antenna = ta sprzed przywracania."""
         row = self._find(key, ident)

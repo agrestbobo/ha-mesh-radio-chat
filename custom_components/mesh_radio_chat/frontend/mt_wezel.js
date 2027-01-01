@@ -187,16 +187,22 @@ export class MtNode {
     const act = async (data) => { try { this.sets = await this.ask("mt_sets", data); this.drawSets(); } catch (err) { error.textContent = W.problem(err); } };
     const differs = (row) => Object.entries(row.values).filter(([id, value]) => this.fields[id] && id in this.data.values && !same(value, this.data.values[id]));
     const show = (field, value) => (field.many || field.kind === "flags" ? (Array.isArray(value) ? String(value.length) : String(value)) : field.kind === "bool" ? t(value ? "on" : "off") : value === "" ? "–" : typeof value === "number" ? W.decimal(value) : value);
-    const before = ({ what = [] }) => W.before(what.filter((id) => this.fields[id]).map((id) => named(this.fields[id], W.locale()).name));
+    const label = (id) => {
+      if (this.fields[id]) return named(this.fields[id], W.locale()).name;
+      if (id.startsWith("channel:")) return `${t("lgSlot")} ${Number(id.slice(8)) + 1}`;
+      return { owner: t("nodeName"), position: t("sPosition"), "text:canned": t("mtCanned"), "text:ringtone": t("mtRing") }[id] || id;
+    };
+    const value = (id, now) => (now === null || now === undefined || now === "" ? "–" : this.fields[id] ? show(this.fields[id], now) : Array.isArray(now) ? now.map((part) => Number(part).toFixed(3)).join(", ") : String(now));
+    const before = ({ changes = [] }) => W.before(changes.map(({ name: id }) => label(id)));
     const line = (row) => {
       const open = this.openSet === row.id, rows = differs(row), title = row.auto ? before(row) : row.name;
-      return el("div", { class: "mt-slot" }, el("div", { class: "row" }, el("span", {}, el("b", {}, title), el("br"), el("span", { class: "muted" }, `${row.by ? `${row.by}, ` : ""}${W.when(row.at)}${W.sameDay(row.at, Date.now() / 1000) ? "" : ` ${W.clock(row.at)}`} · ${rows.length ? `${t("mtDiffers")}: ${rows.length}` : t("mtSame")}`)), el("button", { class: "b", type: "button", "aria-expanded": String(open), "aria-label": `${t("mtCompare")}: ${title}`, onclick: () => { this.openSet = open ? "" : row.id; this.drawSets(); } }, t(open ? "close" : "mtCompare"))),
+      return el("div", { class: "mt-slot" }, el("div", { class: "row" }, el("span", {}, el("b", {}, title), el("br"), el("span", { class: "muted" }, `${row.by ? `${row.by}, ` : ""}${W.when(row.at)}${W.sameDay(row.at, Date.now() / 1000) ? "" : ` ${W.clock(row.at)}`} · ${rows.length ? `${t("mtDiffers")}: ${rows.length}` : t("mtSame")}`), row.auto && W.changed(row.changes, label, value)), el("button", { class: "b", type: "button", "aria-expanded": String(open), "aria-label": `${t("mtCompare")}: ${title}`, onclick: () => { this.openSet = open ? "" : row.id; this.drawSets(); } }, t(open ? "close" : "mtCompare"))),
         open && el("div", { class: "mt-form" }, rows.length > 0 && el("table", {}, rows.map(([id, value]) => el("tr", {}, el("td", {}, named(this.fields[id], W.locale()).name, " ", W.raw(id)), el("td", {}, show(this.fields[id], this.data.values[id])), el("td", {}, el("b", {}, show(this.fields[id], value)))))),
           el("div", { class: "pills" }, rows.length > 0 && el("button", { class: "b", type: "button", onclick: () => { for (const [id, value] of rows) if (!this.fields[id].fixed) this.changes[id] = value; this.restoring = true; this.drawAll(); card.scrollIntoView({ block: "nearest" }); } }, t("mtSetBack")), this.page._ask(t("remove"), () => act({ action: "remove", set_id: row.id }), t("sure")))));
     };
     const every = Object.keys(this.data.fields);
     card.replaceChildren(...[el("h2", {}, t("stTitle")), el("p", { class: "muted" }, t("mtSetsHelp")), el("div", { class: "save" }, name, el("button", { class: "b", type: "button", onclick: () => act({ action: "add", name: name.value }) }, t("mtSetSave"))), error,
-      el("div", {}, this.sets.map(line)), this.restoring && Object.keys(this.changes).length > 0 && this.bar(every, () => this.drawAll())].filter(Boolean));
+      el("div", {}, this.sets.filter((row) => !row.auto).map(line)), W.part(t("lgTitle"), el("p", { class: "muted" }, t("lgHelp")), this.sets.some((row) => row.auto) ? el("div", {}, this.sets.filter((row) => row.auto).map(line)) : el("p", { class: "muted" }, t("lgEmpty"))), this.restoring && Object.keys(this.changes).length > 0 && this.bar(every, () => this.drawAll())].filter(Boolean));
     this.list.status("sets", `${t("mtSetsCount")}: ${this.sets.filter((row) => !row.auto).length}`);
   }
 
