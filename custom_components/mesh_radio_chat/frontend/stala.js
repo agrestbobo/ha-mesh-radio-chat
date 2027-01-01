@@ -9,7 +9,7 @@ export const STALA_CSS = `
 .pin,.fixed{display:none}.wide .pin{display:grid;place-items:center;flex:none;width:44px;height:44px;border:0;border-radius:50%;background:none;font-size:18px}.pin:hover,.fixed .bar button:hover{background:color-mix(in srgb,var(--primary-text-color) 12%,transparent)}
 .wide>.fixed{display:flex;flex-direction:column;grid-column:2;grid-row:1/-1;min-width:0;min-height:0;border-left:1px solid var(--divider-color)}.wide>.fixed[hidden]{display:none}.wide>.prefs{z-index:2}
 .fixed .bar{display:flex;align-items:center;gap:4px;min-height:44px;padding:10px 12px 10px 16px;border-bottom:1px solid var(--divider-color)}.fixed .bar h2{flex:1;min-width:0}.fixed .bar button{width:44px;height:44px;flex:none;border:0;border-radius:50%;background:none;font-size:18px}.fixed .bar button[aria-expanded=true]{background:var(--primary-color);color:var(--mrc-on-primary,var(--text-primary-color,#fff))}
-.fixed .which{display:flex;flex-direction:column;gap:10px;padding:12px 16px;border-bottom:1px solid var(--divider-color);background:var(--ha-card-background,var(--card-background-color))}.fixed .which[hidden]{display:none}.fixed .which .field{width:100%}.fixed .pills{display:flex;gap:8px}
+.fixed .which{display:flex;flex-direction:column;gap:10px;padding:12px 16px;border-bottom:1px solid var(--divider-color);background:var(--ha-card-background,var(--card-background-color))}.fixed .which[hidden]{display:none}.fixed .which .field{width:100%}:is(.fixed,.prefs) .pills{display:flex;flex-wrap:wrap;gap:8px}
 .fixed mesh-radio-chat-conversation{flex:1;min-height:0}.fixed mesh-radio-chat-conversation[hidden]{display:none}.fixed iframe{flex:1;min-height:0;width:100%;border:0}.backdrop .fixed .bar{background:color-mix(in srgb,var(--primary-background-color) 85%,transparent)}`;
 
 const load = () => {
@@ -65,6 +65,7 @@ export class Fixed {
 
   set(chosen) {
     this.chosen = chosen;
+    this.kind = null;
     try { if (chosen) localStorage.setItem(KEY, JSON.stringify(chosen)); else localStorage.removeItem(KEY); } catch (err) { /* tryb prywatny: do zamknięcia strony */ }
     this.choose(false);
     this.changed();
@@ -126,16 +127,34 @@ export class Fixed {
     } catch (err) { clearInterval(this.trim); }
   }
 
-  async choose(open) {
+  choose(open) {
     this.which.hidden = !open;
     this.swap.setAttribute("aria-expanded", String(open));
-    if (!open) return;
-    const { state } = this.client, kind = this.kind || (this.chosen?.view ? "view" : "talk");
-    const pill = (id, name) => el("button", { class: "chip", type: "button", "aria-pressed": String(kind === id), onclick: () => { this.kind = id; this.choose(true); } }, t(name));
+    if (open) this.fill(this.which);
+  }
+
+  // To samo w panelu (⇄) i w „Mój czat”, tylko tam jest jeszcze „Nic”
+  section() {
+    const box = el("div", { class: "stack" });
+    this.fill(box, true);
+    return el("div", { class: "set" }, el("p", { class: "muted", style: "margin:0" }, t("pnHelp")), box, !this.wide && el("p", { class: "muted", style: "margin:0" }, t("pnNarrow")));
+  }
+
+  get status() {
+    const { chosen } = this;
+    return !chosen ? t("pnNone") : chosen.talk ? this.client.conv(chosen.talk)?.name || "–" : chosen.name || t("pnView");
+  }
+
+  async fill(box, none = false) {
+    const { state } = this.client, kind = this.kind || (this.chosen?.view ? "view" : this.chosen || !none ? "talk" : "none");
+    const pill = (id, name) => el("button", { class: "chip", type: "button", "aria-pressed": String(kind === id), onclick: () => { this.kind = id === "none" ? null : id; if (id === "none" && this.chosen) this.set(null); else this.fill(box, none); } }, t(name));
+    const pills = el("div", { class: "pills" }, none && pill("none", "pnNone"), pill("talk", "pnTalk"), pill("view", "pnView"));
+    if (kind === "none") { box.replaceChildren(pills); return; }
     const pick = el("select", { class: "field", "aria-label": t(kind === "view" ? "pnWhichView" : "pnWhichTalk") }, el("option", { value: "" }, t("loading")));
-    this.which.replaceChildren(el("div", { class: "pills" }, pill("talk", "pnTalk"), pill("view", "pnView")), pick);
+    box.replaceChildren(pills, pick);
     const rows = kind === "view" ? await views(this.client.hass).catch(() => []) : W.filterConvs(state, "all").map((conv) => ({ path: conv.id, name: conv.name }));
-    if (!pick.isConnected) return;
+    // W tym czasie ktoś mógł wybrać inny rodzaj
+    if (!box.contains(pick)) return;
     const now = kind === "view" ? this.chosen?.view : this.chosen?.talk;
     pick.replaceChildren(el("option", { value: "", selected: !rows.some((row) => row.path === now) }, t(rows.length ? "pnPick" : "empty")), ...rows.map((row) => el("option", { value: row.path, selected: row.path === now }, row.name)));
     pick.onchange = () => {

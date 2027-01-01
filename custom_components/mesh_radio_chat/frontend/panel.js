@@ -355,6 +355,7 @@ class Panel extends HTMLElement {
   _pinned() {
     if (this._fixed.chosen?.talk && this._fixed.chosen.talk === this._shown) { history.replaceState(history.state, "", location.pathname); this._show(null); }
     this._items();
+    if (!this._prefs.hidden) this._drawPrefs();
   }
 
   _go(id, target) {
@@ -759,10 +760,11 @@ class Panel extends HTMLElement {
       toggle("collapse", "collapse", "collapseHelp"), toggle("enter", "enterSend", "enterHelp"),
       choice(t("startFilter"), prefs.filter, ["all", "new", "private"].map((id) => [id, t(id)]), (filter) => save({ filter })),
       el("label", { class: "stack" }, el("span", {}, t("badge")), el("select", { class: "field", onchange: (ev) => save({ badge: ev.target.value }) }, ["all", "important", "private", "off"].map((id) => el("option", { value: id, selected: id === prefs.badge }, t(`b_${id}`)))), el("span", { class: "muted" }, t("badgeHelp"))),
-    )], ["order", t("ndOrder"), this._ordering(save, moveGroup)], ["sound", t("sdTitle"), this._sounds()], ["talks", t("rmTitle"), this._talks(save)], ["notify", t("ndNotify"), this._alerts(save)]];
+    )], ...(this._fixed ? [["side", t("pnSide"), this._fixed.section()]] : []), ["order", t("ndOrder"), this._ordering(save, moveGroup)], ["sound", t("sdTitle"), this._sounds()], ["talks", t("rmTitle"), this._talks(save)], ["notify", t("ndNotify"), this._alerts(save)]];
     if (prefs.hide?.length) items.push(["put", t("hiddenPeople"), box(...prefs.hide.map((name) => el("div", { class: "row" }, el("span", {}, name), el("button", { class: "chip", type: "button", onclick: () => save({ hide: prefs.hide.filter((item) => item !== name) }) }, t("show")))))]);
     const list = W.parts("mine", items);
     list.status("look", `${prefs.size} px`);
+    if (this._fixed) list.status("side", this._fixed.status);
     list.status("order", state.prefs.groups.filter((id) => state.convs.some((item) => W.groupOf(state, item) === id)).map((id) => t(`g_${id}`)).join(", "));
     list.status("sound", t(S.settings().on ? "sdOnNow" : "sdOffNow"));
     list.status("notify", state.phone ? "" : t("off"));

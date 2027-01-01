@@ -112,7 +112,7 @@ Na bardzo szerokim ekranie pinezka w nagłówku rozmowy otwiera **Stały panel z
 - Ta sama rozmowa nie otwiera się po obu stronach: kliknięcie jej na liście przenosi kursor do panelu.
 - **Mój czat** otwiera się na chwilę nad panelem. Gdy okno jest za wąskie, panel się chowa i wraca po poszerzeniu.
 
-Wybór pamięta to urządzenie, a nie konto.
+To samo ustawisz w **Mój czat → Panel z prawej**, także od razu z widokiem, bez przypinania rozmowy. Wybór pamięta to urządzenie, a nie konto.
 
 ### Znaczek @
 
@@ -275,6 +275,10 @@ Który filtr listy jest włączony po otwarciu czatu.
 ### Liczba nowych w menu bocznym
 
 Co liczyć przy nazwie „Czat radiowy”: wszystko, co nie jest wyciszone, tylko prywatne i alarmowe, tylko prywatne albo nic.
+
+## Panel z prawej {#mine.side}
+
+Co ma być stale widoczne z prawej na bardzo szerokim ekranie: **Nic**, **Rozmowa** albo **Widok z Home Assistanta**. Potem wybierasz z listy, która rozmowa lub który widok. Panel zobaczysz po zamknięciu „Mój czat”. Skrótem jest pinezka 📌 w nagłówku rozmowy, a zawartość zmienisz też przyciskiem ⇄ w panelu. Szerzej w haśle „Pokazuj stale z prawej”.
 
 ## Grupy i kolejność {#mine.order}
 

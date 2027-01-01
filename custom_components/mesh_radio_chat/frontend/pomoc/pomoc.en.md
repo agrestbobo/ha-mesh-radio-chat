@@ -112,7 +112,7 @@ On a very wide screen the pin in the conversation header opens the **Fixed panel
 - The same conversation does not open on both sides: clicking it on the list moves the cursor to the panel.
 - **My chat** opens over the panel for a moment. When the window is too narrow, the panel hides and returns once there is room.
 
-The choice is remembered by this device, not by the account.
+The same setting is in **My chat → Panel on the right**, where you can choose a view straight away, without pinning a conversation. The choice is remembered by this device, not by the account.
 
 ### The @ badge
 
@@ -275,6 +275,10 @@ Which list filter is on when the chat opens.
 ### Number of new messages in the sidebar
 
 What to count next to “Radio chat”: everything not muted, private and alarm, private only, or nothing.
+
+## Panel on the right {#mine.side}
+
+What always shows on the right on a very wide screen: **Nothing**, a **Conversation** or a **Home Assistant view**. Then choose which one from the list. You see the panel once you close “My chat”. The 📌 pin in the conversation header is a shortcut, and the ⇄ button in the panel changes the content too. More under “Always show on the right”.
 
 ## Groups and order {#mine.order}
 

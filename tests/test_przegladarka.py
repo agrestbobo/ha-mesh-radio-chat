@@ -2273,6 +2273,40 @@ class BrowserTest(unittest.TestCase):
             page.locator("aside .item").first.wait_for()
             self.assertFalse(fixed.is_visible())
 
+    def test_fixed_from_settings(self):
+        """„Mój czat → Panel z prawej”: widok od razu, bez przypinania rozmowy, i z powrotem na „Nic”."""
+        self.open(width=1940, height=960)
+        page, fixed, prefs = self.page, self.page.locator(".fixed"), self.page.locator(".prefs")
+        mine = page.get_by_role("button", name="Mój czat", exact=True)
+        page.route("**/dom/kamery", lambda route: route.fulfill(content_type="text/html", body="Kamera na dachu"))
+        mine.click()
+        self.section("Panel z prawej")
+        self.assertEqual(prefs.get_by_role("button", name="Nic", exact=True).get_attribute("aria-pressed"), "true")
+        prefs.get_by_role("button", name="Widok z Home Assistanta").click()
+        pick = prefs.get_by_label("Który widok")
+        pick.locator("option", has_text="Kamery").wait_for(state="attached")
+        self.shot("panel_z_prawej_ustawienia")
+        pick.select_option("Dom: Kamery")
+        prefs.locator(".secs>button small", has_text="Dom: Kamery").wait_for()
+        mine.click()
+        fixed.frame_locator("iframe").get_by_text("Kamera na dachu").wait_for()
+        mine.click()
+        prefs.get_by_role("button", name="Rozmowa", exact=True).click()
+        prefs.get_by_label("Która rozmowa").select_option("Rodzina")
+        mine.click()
+        self.assertEqual(fixed.locator("textarea").get_attribute("placeholder"), "Napisz: Rodzina")
+        self.assertEqual(page.locator("textarea:visible").count(), 2)
+        mine.click()
+        prefs.get_by_role("button", name="Nic", exact=True).click()
+        mine.click()
+        self.assertFalse(fixed.is_visible())
+        self.assertIsNone(page.evaluate("localStorage.getItem('mesh-radio-chat-stala')"))
+        # Na mniejszym ekranie ustawienie jest, z wyjaśnieniem
+        self.open()
+        self.page.get_by_role("button", name="Mój czat", exact=True).click()
+        self.section("Panel z prawej")
+        self.page.get_by_text("Teraz okno jest za wąskie.").wait_for()
+
     def test_help_sign_in_frame(self):
         """„?” stoi w pasku tytułu, także gdy pod kartą jest coś innego niż druga karta."""
         for width in (1280, 390):

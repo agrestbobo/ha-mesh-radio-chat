@@ -8,7 +8,7 @@ const { t, el } = W;
 const CSS = `
 .note:not(:empty){position:sticky;top:8px;z-index:3;margin:0 0 12px;padding:12px 14px;border-radius:12px;border:1px solid currentColor;background:var(--card-background-color)}${W.CSS}${W.PAGE}
 .danger{color:var(--st-bad)}
-main{display:block}.card>.sec:first-child{border:0;padding-top:0;margin-top:0}.in>.pills{align-items:center;margin-bottom:16px}.error:not(:empty){margin-bottom:12px}
+main{display:block}.secs>.in:has(>.card~div>.card)>.askrow{top:calc(23px + var(--secs-drop,0px))!important;right:27px!important}.secs.tight>.in:has(>.card~div>.card)>.askrow{top:calc(11px + var(--secs-drop,0px))!important;right:20px!important}.card>.sec:first-child{border:0;padding-top:0;margin-top:0}.in>.pills{align-items:center;margin-bottom:16px}.error:not(:empty){margin-bottom:12px}
 ${SECTIONS_CSS}`;
 
 // Jeden wspólny wykres: linie przekaźników na tle progów, pod nim szum tła, na końcu legenda od najsilniejszego

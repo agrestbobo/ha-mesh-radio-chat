@@ -30,12 +30,12 @@ export const SECTIONS_CSS = `
 .secs:not(.tight)>.in{position:sticky;top:0;align-self:start}
 /* „?” z opisem działu: w rogu, przy tytule karty. Dział bez tytułu dostaje własny wiersz */
 .secs.tight>.in{position:relative}.secs .askrow{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 2px 10px}.secs .askrow b{font-size:20px;font-weight:700;line-height:1.3}.secs.tight .askrow b{visibility:hidden}
-.secs>.in:has(h2,[data-titled])>.askrow{position:absolute;top:calc(12px + var(--secs-drop,0px));right:14px;padding:0;z-index:1}.secs>.in:has(>.card~:is(.card,div))>.askrow{top:calc(23px + var(--secs-drop,0px))!important;right:27px!important}.secs>.in:has(h2,[data-titled])>.askrow b{display:none}.secs>.in:has(>.askrow) h2{padding-right:56px!important}.secs>.in:has(>[data-framed])>.askrow{margin:5px 8px 0 0}
+.secs>.in:has(h2,[data-titled])>.askrow{position:absolute;top:calc(12px + var(--secs-drop,0px));right:14px;padding:0;z-index:1}.secs>.in:has(>.card~.card)>.askrow{top:calc(23px + var(--secs-drop,0px))!important;right:27px!important}.secs>.in:has(h2,[data-titled])>.askrow b{display:none}.secs>.in:has(>.askrow) h2{padding-right:56px!important}.secs>.in:has(>[data-framed])>.askrow{margin:5px 8px 0 0}
 /* Tytuł z przyciskiem w jednym wierszu: miejsce na „?” zostawia cały wiersz */
 .secs>.in:has(>.askrow) .row:has(>h2){padding-right:46px;min-height:44px}.secs>.in:has(>.askrow) .row>h2{padding-right:0!important}.secs>.in:has(.row>h2:first-child)>.askrow{margin-top:10px}
 .secs .askhead{display:flex;align-items:center;gap:12px}.secs .askhead>:last-child{margin-left:auto}.secs .askhead>button:nth-last-child(2){margin-left:auto}.secs .askhead>button:nth-last-child(2)+button{margin-left:0}
 .secs :is(.askrow,.askhead)>button:last-child{flex:none;width:32px;height:32px;padding:0;border:1.5px solid var(--primary-color);border-radius:50%;background:var(--ha-card-background,var(--card-background-color));font:inherit;font-size:15px;font-weight:700;color:color-mix(in srgb,var(--primary-color) 75%,var(--primary-text-color));cursor:pointer;position:relative}.secs :is(.askrow,.askhead)>button:last-child::after{content:"";position:absolute;inset:-8px}.secs :is(.askrow,.askhead)>button:last-child:hover{background:color-mix(in srgb,var(--primary-color) 18%,transparent)}
-.secs.tight>.in:has(h2,[data-titled])>.askrow{top:calc(4px + var(--secs-drop,0px));right:10px}.secs.tight>.in:has(>.card~:is(.card,div))>.askrow{top:calc(11px + var(--secs-drop,0px))!important;right:20px!important}`;
+.secs.tight>.in:has(h2,[data-titled])>.askrow{top:calc(4px + var(--secs-drop,0px));right:10px}.secs.tight>.in:has(>.card~.card)>.askrow{top:calc(11px + var(--secs-drop,0px))!important;right:20px!important}`;
 
 const node = (tag, props = {}, ...children) => {
   const made = Object.assign(document.createElement(tag), props);
