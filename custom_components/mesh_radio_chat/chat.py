@@ -28,13 +28,15 @@ from .bot import Bot
 from .const import DOMAIN, VERSION
 from .czujka import Guard, Watch
 from .doreczanie import Deliveries
-from .kolejka import Outbox, Queue, Radio as QueueRadio, kind_of
+from .kolejka import Outbox, Queue, kind_of
+from .kolejka import Radio as QueueRadio
 from .kopie import Copies
 from .nasluch import Overheard, channel_of
 from .podstawa import NetworkError, RadioNode
 from .powiadomienia import Notifier
 from .proba import Trials
 from .przekazniki import Book
+from .przekazywanie import Bridge
 from .radio import Radio
 from .ruch import Traffic
 from .siec import Network
@@ -106,12 +108,13 @@ class Chat:
             station.gate = Queue(lambda: self.settings["queue"]["order"])
         self.outbox = Outbox(
             hass,
-            QueueRadio(self._outbox_send, self._outbox_size, self._outbox_find),
+            QueueRadio(self._outbox_send, self.outbox_size, self._outbox_find),
             lambda: self.settings["queue"]["rows"],
         )
         self._queue: Store[dict[str, Any]] = Store(hass, 1, f"{DOMAIN}.queue", private=True)
         self.packets = 0  # odebrane z radia od uruchomienia
         self.bot = Bot(hass, self)
+        self.bridge = Bridge(hass, self)
         self.deliveries = Deliveries(hass, self)
         self.book = Book(hass)
         self.ranges = Ranges(self)
@@ -330,6 +333,7 @@ class Chat:
         """Zapisz i odłącz."""
         self._stopped = True
         self.bot.async_close()
+        self.bridge.async_close()
         self.deliveries.async_close()
         self.trials.close()
         waiting = self.outbox.data()
@@ -893,6 +897,7 @@ class Chat:
         self._record(conv, msg)
         if self._notifier:
             self.hass.async_create_task(self._notifier.async_message(conv, self.name_of(conv), msg, control))
+        self.bridge.async_message(conv, msg)
         return msg
 
     def _record(self, conv: str, msg: dict[str, Any]) -> None:
@@ -1575,6 +1580,19 @@ class Chat:
 
     # ---- kolejka dla innych integracji ----
 
+    async def async_forward(self, conv: str, text: str, until: float) -> bool:
+        """Nadaj wiadomość z innej sieci. False = żaden węzeł tej rozmowy teraz nie działa."""
+        station = next((item for item in self._within(conv) if self.has(item, conv) and item.node.online), None)
+        if station is None:
+            return False
+        await self.async_transmit(station, conv, text, {"fw": 1}, until=until)
+        return True
+
+    @callback
+    def async_forward_changed(self) -> None:
+        """Nowy stan reguł przekazywania."""
+        self._send_admins({"type": "forward", "rules": self.bridge.shown()})
+
     async def _outbox_send(self, conv: str, text: str, item: dict[str, Any], until: float) -> str | None:
         """Nadaj cudzą wiadomość pierwszym działającym węzłem. None = trzeba poczekać."""
         station = next((item for item in self._within(conv) if self.has(item, conv) and item.node.online), None)
@@ -1589,7 +1607,8 @@ class Chat:
                 return None
             raise
 
-    def _outbox_size(self, conv: str) -> int | None:
+    def outbox_size(self, conv: str) -> int | None:
+        """Ile bajtów zmieści się w tej rozmowie. None, gdy żaden węzeł jej nie ma."""
         found = [item for item in self._within(conv) if self.has(item, conv)]
         return min((logic.limit_for(conv, item.node.node_name) for item in found), default=None)
 

@@ -393,7 +393,7 @@ class Conversation extends HTMLElement {
     const name = W.author(msg, me);
     const { state } = this._client;
     // Przy jednym węźle i człowieku nazwa węzła tylko by się powtarzała
-    const through = msg.o && msg.w && (msg.b || state.nodes.length > 1) && el("span", { class: "through" }, `${t("through")} ${W.nodeName(state, msg.w)}`);
+    const through = msg.o && msg.w && (msg.b || state.nodes.length > 1) && el("span", { class: "through" }, `${msg.fw ? `${t("fwBy")} · ` : ""}${t("through")} ${W.nodeName(state, msg.w)}`);
     if (msg.o || !(state.user.admin || this._options.onMessages)) return el("b", {}, name, through);
     return el("button", { class: "who", type: "button", "aria-expanded": String(this._person?.node === node), onclick: () => this._openPerson(node, msg) }, name);
   }

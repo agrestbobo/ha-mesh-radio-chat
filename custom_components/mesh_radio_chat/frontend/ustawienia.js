@@ -66,6 +66,7 @@ class Settings extends HTMLElement {
 
   _start() {
     this._stop ||= this._client.listen((event) => {
+      if (event.type === "forward") { this._forward?.event(event.rules); return; }
       if (event.type === "queue") { this._queue?.event(event); return; }
       // Nie przerysowujemy pod palcami osoby, która właśnie coś wpisuje
       if (event.type !== "state") return;
@@ -108,6 +109,7 @@ class Settings extends HTMLElement {
       { id: "accounts", name: t("secAccounts"), body: this._account ? [this._who(), this._access()] : [] },
       { id: "talks", name: t("secTalks"), body: [this._alarm(), this._direct(), this._small()] },
       { id: "queue", name: t("quTitle"), body: [this._queueCard()] },
+      ...(W.netsIn(this._client.state).length > 1 ? [{ id: "forward", name: t("fwTitle"), body: [this._forwardCard()] }] : []),
       { id: "history", name: t("history"), body: [this._history()] },
       { id: "integration", name: t("secIntegration"), body: [this._copiesCard(), el("div", { style: "margin-top:16px" }, this._usageCard())] },
     ], { open: this._open, onopen: (id) => { this._open = id; }, ask: W.ask("settings") });
@@ -118,6 +120,7 @@ class Settings extends HTMLElement {
   // Krótki stan pod nazwą sekcji
   _states() {
     if (this._told) this._list?.status("queue", this._told);
+    if (this._toldForward) this._list?.status("forward", this._toldForward);
     const { settings } = this, pl = W.locale() === "pl", say = this._list?.status;
     if (!say || !settings) return;
     const count = (n, one, few, many) => `${n} ${n === 1 ? one : pl && n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? few : many}`;
@@ -127,6 +130,17 @@ class Settings extends HTMLElement {
     say("history", count(settings.months, t("stMonth"), t("stMonths"), t("stMonthsMany")));
     const version = new URL(import.meta.url).searchParams.get("v");
     say("integration", version ? `${t("copyVersion")} ${version}` : "");
+  }
+
+  _forwardCard() {
+    const box = el("div");
+    import(`./przekaz.js${V}`).then(async ({ Przekaz }) => {
+      this._forward ??= new Przekaz({ client: this._client, save: (change) => this._save(change), told: (text) => { this._toldForward = text; this._list?.status("forward", text); } });
+      box.replaceChildren(this._forward.root);
+      this._forward.draw();
+      await this._forward.load();
+    }, () => {});
+    return box;
   }
 
   _queueCard() {

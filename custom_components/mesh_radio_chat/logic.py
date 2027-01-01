@@ -11,7 +11,7 @@ import re
 from typing import Any
 
 from .kolejka import OWN, clean_order, clean_rows, is_outside
-from .sieci import MESHCORE, NETS, net_of
+from .sieci import MESHCOM, MESHCORE, NETS, net_of
 from .wzmianka import about, clean_words
 
 TEXT_MAX = MESHCORE.text_max  # bajtów razem z nazwą węzła, którą MeshCore dokleja na kanałach
@@ -52,6 +52,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "time_server": "",
     "watch": {},  # przekaźnik: po ilu godzinach ciszy powiadomić
     "guard": {},  # własny przekaźnik: co ile godzin czat pyta, czy działa
+    "forward": [],  # reguły przekazywania między sieciami
     "queue": {"order": list(OWN), "rows": {}},  # kolejność nadawania i wiadomości innych integracji
     "mt_far": {},  # węzeł Meshtastic: numery węzłów, którymi zarządza przez radio
     "relay_node": {},  # przekaźnik: przez który węzeł się z nim łączyć, gdy hasło jest przy kilku
@@ -399,6 +400,47 @@ def _watch(value: Any, hours: Any = WATCH_USUAL, limits: tuple[int, int] = WATCH
     }
 
 
+_FORWARD_RULES = 10
+_FORWARD_LIMIT = (1, 120, 20)  # na godzinę: najmniej, najwięcej i na początku
+
+
+def may_forward(source: str, target: str) -> bool:
+    """Czy między tymi rozmowami wolno przekazywać w tym kierunku."""
+    return (
+        channel_name(source) is not None
+        and channel_name(target) is not None
+        and net_of(source) is not net_of(target)
+        and net_of(target) is not MESHCOM
+    )
+
+
+def leaks(source: str, target: str) -> bool:
+    """Czy treść z kanału z kluczem trafiłaby tam, gdzie czyta ją każdy."""
+    return not is_open(source) and is_open(target)
+
+
+def clean_forward(value: Any) -> list[dict[str, Any]]:
+    """Reguły z panelu. Niepełna zostaje, ale wyłączona."""
+    rules: list[dict[str, Any]] = []
+    for row in value[:_FORWARD_RULES] if isinstance(value, list) else ():
+        if not isinstance(row, dict):
+            continue
+        source, target = (row.get(name) if _is_conv(row.get(name)) else "" for name in ("from", "to"))
+        ready, limit = may_forward(source, target) if source and target else False, row.get("limit")
+        rules.append(
+            {
+                "id": str(row.get("id") or "")[:12] or f"r{len(rules)}",
+                "on": bool(row.get("on")) and ready,
+                "from": source,
+                "to": target,
+                "both": bool(row.get("both")) and ready and may_forward(target, source),
+                "limit": max(_FORWARD_LIMIT[0], min(_FORWARD_LIMIT[1], limit)) if type(limit) is int else _FORWARD_LIMIT[2],
+                "sure": row.get("sure") is True,  # administrator wie, że kanał docelowy czyta każdy
+            }
+        )
+    return rules
+
+
 # O czym powiadamia czat przy własnym przekaźniku, którego pilnuje. Bateria: próg w woltach, 0 = wcale
 RELAY_NEWS: dict[str, Any] = {"quiet": True, "clock": True, "boot": True, "battery": 3.5, "repeat": False}
 
@@ -497,6 +539,8 @@ def clean_settings(old: dict[str, Any], change: dict[str, Any]) -> dict[str, Any
         # Wiersz bez miejsca trafia na koniec, a miejsce bez wiersza znika
         order = [kind for kind in order if not is_outside(kind) or kind in rows]
         new["queue"] = {"order": [*order, *(kind for kind in rows if kind not in order)], "rows": rows}
+    if "forward" in change:
+        new["forward"] = clean_forward(change["forward"])
     if isinstance(change.get("mt_far"), dict):
         new["mt_far"] = {
             str(tag)[:12]: [key for key in _names(keys) if re.fullmatch(r"[0-9a-f]{8}", key)][:20]

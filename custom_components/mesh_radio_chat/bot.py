@@ -337,6 +337,11 @@ class Bot:
                 break
         self.async_message(station, conv, msg, live, sent, late=True)
 
+    def orders(self, text: str) -> bool:
+        """Czy to polecenie dla domu, także ze złym kodem. Takiej treści nie wolno powtarzać w innej sieci."""
+        rules = [rule for rule in self.settings["rules"] if rule["action"] or rule["code"]]
+        return any(reguly.matches_code(rule, text, self._chat.names) is not None for rule in rules)
+
     def controls(self, conv: str, msg: dict[str, Any]) -> bool:
         """Czy ta wiadomość to przyjęte polecenie, o którym przyjdzie osobne powiadomienie."""
         if not self.settings["on"] or not self.settings["notify"]:

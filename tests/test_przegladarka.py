@@ -2315,6 +2315,38 @@ class BrowserTest(unittest.TestCase):
                 page.get_by_text("czat liczy na razie tylko w MeshCore").wait_for()
                 page.close()
 
+    def test_forwarding(self):
+        """Reguła powstaje wyłączona, do MeshCom się nie da, a z kanału z kluczem dopiero po zgodzie."""
+        for width in (1280, 390):
+            self.open("sieci&meshcom", width=width)
+            page = self.page
+            page.get_by_role("tab", name="Ustawienia").click()
+            self.section("Przekazywanie między sieciami")
+            page.get_by_role("button", name="Dodaj przekazywanie").click()
+            source, target = page.get_by_label("Z kanału 1"), page.get_by_label("Na kanał 1")
+            source.select_option("mc:c:Rodzina")
+            page.wait_for_timeout(100)
+            options = target.locator("option").evaluate_all("rows => rows.map((row) => row.value)")
+            self.assertTrue(any(value.startswith("mt:") for value in options))
+            self.assertFalse(any(value.startswith(("mc:", "cm:")) for value in options))
+            target.select_option("mt:c:LongFast")
+            page.get_by_text("Zgadzam się.").wait_for()
+            switch = page.get_by_label("Przekazuj 1")
+            self.assertTrue(switch.is_disabled())
+            page.get_by_text("Zgadzam się.").click()
+            page.wait_for_timeout(100)
+            page.get_by_label("Przekazuj 1").check()
+            page.wait_for_timeout(100)
+            rule = self.calls("settings")[-1]["settings"]["forward"][0]
+            self.assertEqual((rule["from"], rule["to"], rule["on"], rule["sure"], rule["both"]), ("mc:c:Rodzina", "mt:c:LongFast", True, True, False))
+            self.shot(f"przekazywanie_{width}")
+            page.get_by_role("button", name="Usuń regułę przekazywania").click()
+            page.get_by_role("button", name="na pewno?").click()
+            page.wait_for_timeout(100)
+            self.assertEqual(self.calls("settings")[-1]["settings"]["forward"], [])
+            if width == 1280:
+                page.close()
+
     def test_sending_queue(self):
         """Kolejność nadawania i zgoda dla innych integracji, osobno na kanał, który czyta każdy."""
         for width in (1280, 390):

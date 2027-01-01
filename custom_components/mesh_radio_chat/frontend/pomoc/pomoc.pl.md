@@ -1245,6 +1245,27 @@ Od tej chwili ta integracja niczego nie nada. Możesz ją dodać ponownie.
 
 Usuwa wiadomość, która jeszcze czeka. Nadawanej nie da się cofnąć.
 
+## Przekazywanie między sieciami {#settings.forward}
+
+Dział jest widoczny, gdy czat ma węzły w co najmniej dwóch sieciach. Na początku nic nie jest przekazywane.
+
+### Dodaj przekazywanie
+
+Wybierz kanał, z którego i na który mają iść wiadomości, a potem włącz **Przekazuj**. Druga sieć zobaczy znak pierwszej i autora, na przykład „[MC] Ala: hej”: MC to MeshCore, MT Meshtastic, CM MeshCom. Za długa wiadomość kończy się wielokropkiem.
+
+- Wiadomość, która ma już taki znak, dalej nie idzie, więc nic nie krąży, także gdy ktoś w okolicy przekazuje tak samo.
+- Nigdy nie idą dalej wiadomości prywatne, polecenia dla domu, odpowiedzi bota i próby zasięgu.
+- Do MeshCom czat nie przekazuje niczego. Tam wszystko wychodzi pod znakiem właściciela węzła, a autorzy z innych sieci znaków nie mają. Z MeshCom do innych sieci można.
+- Gdy kanał z kluczem ma trafić tam, gdzie czyta każdy, trzeba to osobno potwierdzić.
+
+Każda przekazana wiadomość zajmuje eter drugiej sieci. Nie przekazuj ruchliwych kanałów publicznych i zapytaj najpierw ich użytkowników. Limit na godzinę chroni przed zalaniem.
+
+:: Nadaje w radiu: tak
+
+### Usuń regułę przekazywania
+
+Od tej chwili nic już nie idzie. Wiadomości, które przeszły, zostają.
+
 ## Historia {#settings.history}
 
 ### Trzymaj wiadomości przez i Najwięcej wiadomości

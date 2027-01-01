@@ -1245,6 +1245,27 @@ From now on this integration transmits nothing. You can add it again.
 
 Removes a message that is still waiting. One being transmitted cannot be taken back.
 
+## Forwarding between networks {#settings.forward}
+
+You see this section when the chat has nodes in at least two networks. At first nothing is forwarded.
+
+### Add forwarding
+
+Choose the channel messages come from and the channel they go to, then turn on **Forward**. The other network sees the sign of the first one and the author, for example “[MC] Ala: hi”: MC is MeshCore, MT Meshtastic, CM MeshCom. A message that is too long ends with an ellipsis.
+
+- A message that already has such a sign goes no further, so nothing goes round in circles, also when someone nearby forwards the same way.
+- Private messages, commands for your home, the bot's replies and range tests are never forwarded.
+- The chat forwards nothing to MeshCom. Everything there goes out under the callsign of the node's owner, and authors from other networks have no callsigns. From MeshCom to other networks is possible.
+- When a channel with a key would go where everyone can read it, you have to confirm it separately.
+
+Every forwarded message takes up the air of the other network. Do not forward busy public channels, and ask their users first. The hourly limit protects against flooding.
+
+:: Transmits: yes
+
+### Delete the forwarding rule
+
+From now on nothing is forwarded. Messages that went through stay.
+
 ## History {#settings.history}
 
 ### Keep messages for and Most messages

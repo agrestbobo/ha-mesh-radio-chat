@@ -283,6 +283,12 @@ async def _queue(chat: Chat, connection: websocket_api.ActiveConnection, msg: di
     return chat.queue()
 
 
+@_command("forward", admin=True)
+async def _forward(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
+    """Ile przekazano według każdej reguły i dlaczego coś przepadło."""
+    return chat.bridge.shown()
+
+
 _NUMBER = vol.All(str, vol.Match(r"^[0-9a-f]{8}$"))
 _CALL = vol.All(str, vol.Match(r"^[a-z0-9]{3,7}(-[0-9]{1,2})?$"))  # znak węzła MeshCom
 _FAR = {vol.Optional("far", default=""): vol.Any("", _NUMBER, _CALL), **_NODE}  # węzeł zarządzany przez radio
