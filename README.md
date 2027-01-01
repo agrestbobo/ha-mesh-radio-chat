@@ -151,6 +151,16 @@ Zakres i kolejność prac: [docs/zakres.md](docs/zakres.md).
 
 **Aktualizacja:** po nowej wersji uruchom ponownie Home Assistanta. Na otwartych stronach, także na tabletach, pojawi się pasek „Jest nowa wersja” z numerami wersji i przyciskami **Odśwież** i **Później**. Nic nie odświeża się samo.
 
+### Wersje próbne
+
+Nowe funkcje wychodzą najpierw jako wersje próbne, z literą „b” w numerze, na przykład 0.30.0b1. Kto ich nie wybierze, dostaje tylko pełne wydania.
+
+- **Zainstaluj jedną:** zrób kopię zapasową, otwórz „Mesh Radio Chat + Bot” w Marketplace i wybierz **⋮ → Zainstaluj inną wersję** (Install another version). W HACS jest to **⋮ → Pobierz ponownie** (Redownload), a potem wybór innej wersji. Uruchom ponownie Home Assistanta.
+- **Dostawaj powiadomienia o następnych:** włącz przełącznik **Pre-release** na liście encji. Na początku encja jest wyłączona, więc najpierw pokaż wyłączone w filtrach, włącz ją w jej ustawieniach i po chwili włącz sam przełącznik.
+- **Wróć do pełnej wersji:** wyłącz przełącznik i tą samą drogą zainstaluj ostatnie pełne wydanie. Gdy wyjdzie pełna wersja o tym samym numerze, zainstaluje się jak zwykła aktualizacja.
+
+Błędy zgłaszaj w [Issues](https://github.com/agrestbobo/ha-mesh-radio-chat/issues): podaj numer wersji i co się stało.
+
 Integracja niczego nie nadaje sama, dopóki nie włączysz bota. Wiadomość, advert, polecenie do przekaźnika i próba zasięgu wychodzą dopiero po kliknięciu. Niepotwierdzoną wiadomość prywatną czat ponawia najwyżej dwa razy (można to wyłączyć).
 
 Na Public bot pisze dopiero po osobnej zgodzie przy regule, najwyżej raz na 5 minut na regułę. Na kanałach publicznych i w wiadomościach prywatnych nie poda osób, lokalizacji, zamków, drzwi, okien, ruchu ani alarmu.
@@ -227,6 +237,8 @@ Dwa węzły z tym samym kluczem nie mogą działać jednocześnie. Procedura wyn
 - **Sending queue:** you decide what goes first. Automations and other integrations can transmit through the chat too, only with your consent and only to chosen channels. [For authors](docs/kolejka.md).
 
 **Installation.** Home Assistant 2026.11 or newer: Settings → Marketplace → add from a link, paste `https://github.com/agrestbobo/ha-mesh-radio-chat`. Older versions (from 2025.8): HACS → ⋮ → Custom repositories, the same link, type: integration. Then restart Home Assistant, add **Mesh Radio Chat + Bot** in Settings → Devices & services and choose your node. It needs the [MeshCore](https://github.com/meshcore-dev/meshcore-ha) integration 3.0 or newer, or the [Meshtastic](https://github.com/meshtastic/home-assistant) or [MeshCom](https://github.com/netscout2001/meshcom-ha) integration, with a connected node.
+
+**Test versions.** New features come out first as pre-releases, with a "b" in the number, e.g. 0.30.0b1. Everyone else gets full releases only. To try one, make a backup, open "Mesh Radio Chat + Bot" in Marketplace and choose ⋮ → Install another version (HACS: ⋮ → Redownload). To be told about the next ones, enable the **Pre-release** switch entity, which is disabled at first, and turn it on. To go back, turn it off and install the last full release the same way.
 
 **Still being tested,** unofficial. After installation the bot is off and the chat transmits nothing by itself. Repeater management has been tested on one real repeater (RAK4631) so far. The interface is in Polish and English.
 
