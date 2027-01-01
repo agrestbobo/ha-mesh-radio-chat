@@ -59,6 +59,9 @@ class Settings extends HTMLElement {
     this.attachShadow({ mode: "open" });
   }
 
+  // Dział, który ma być od razu otwarty
+  set open(id) { this._open = id; }
+
   setup(client) {
     this._client = client;
     if (this.isConnected) this._start();

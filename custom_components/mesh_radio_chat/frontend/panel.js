@@ -134,9 +134,18 @@ class Panel extends HTMLElement {
     return true;
   }
 
+  // Alerty i Sieć UniFi prowadzą prosto do kolejki nadawania: #settings.queue
+  _aimed(id) {
+    if (id !== "settings.queue" || !this._admin || this._embed) return false;
+    history.replaceState(history.state, "", location.pathname + location.search);
+    this._part = "queue";
+    return true;
+  }
+
   // Ta sama pozycja w menu bocznym: czat z ostatnią rozmową, a na telefonie lista
   _again(id) {
     if (!this._built || (this._tab === "bot" && !this._body.querySelector("mesh-radio-chat-bot")?.ready())) return;
+    if (this._aimed(id)) { this._switch("settings"); return; }
     if (this._tab !== "chat") this._switch("chat");
     if (this._client.conv(id)) { this._show(id); return; }
     if (this._narrow) { this._prefs.hidden = true; this._mine.setAttribute("aria-pressed", "false"); this._show(null); } else if (this._current) history.replaceState(history.state, "", `#${encodeURIComponent(this._current)}`);
@@ -248,6 +257,7 @@ class Panel extends HTMLElement {
     this._root.addEventListener("mesh-radio-chat-notify", () => { W.openPart("mine", "notify"); this._openMine(); });
     this._root.addEventListener("mesh-radio-chat-write", ({ detail }) => { this._switch("chat"); this._go(detail.conv); this._talk.write(detail.text); });
     this._layout();
+    if (this._aimed(location.hash.slice(1))) this._tab = "settings";
     this._switch(!["chat", "help"].includes(this._tab) && !this._admin ? "chat" : this._tab);
     if (!this._embed) this._fromAddress();
     else if (!this._linked()) this._show(this._startId());
@@ -345,6 +355,7 @@ class Panel extends HTMLElement {
     } else if (tab !== "chat") {
       const settings = this._page = document.createElement(`mesh-radio-chat-${tab}`);
       if (this._sub[tab]) settings.show?.(this._sub[tab]);
+      if (tab === "settings" && this._part) { settings.open = this._part; this._part = ""; }
       settings.setup(this._client);
       this._body.replaceChildren(el("div", { class: "scroll" }, settings));
     } else if (this._body.firstChild !== this._chat[0]) this._body.replaceChildren(...this._chat);

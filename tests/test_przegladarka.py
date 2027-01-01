@@ -2762,6 +2762,20 @@ class BrowserTest(unittest.TestCase):
             self.assertLessEqual(read["x"] + read["width"], ask["x"], name)
         self.shot("pytajnik_390")
 
+    def test_link_to_the_queue(self):
+        """Alerty i Sieć UniFi otwierają czat od razu na kolejce nadawania, także gdy jest już otwarty."""
+        self.open("")
+        page = self.page
+        go = "history.pushState(null, '', '#settings.queue'); dispatchEvent(new CustomEvent('location-changed'))"
+        page.evaluate(go)
+        page.get_by_text("Kto pierwszy", exact=True).wait_for()
+        self.assertEqual(page.evaluate("location.hash"), "")
+        page.get_by_role("tab", name="Czat").click()
+        page.get_by_role("tab", name="Ustawienia").click()
+        page.get_by_text("Kto pierwszy", exact=True).wait_for(state="hidden")
+        page.goto(page.url.partition("?")[0] + "?x=1#settings.queue")
+        page.get_by_text("Kto pierwszy", exact=True).wait_for()
+
     def test_settings_look_the_same(self):
         """Każdy dział Ustawień: ramki z tytułem na pasku, a „?” stoi na pasku pierwszej ramki."""
         for width in (1280, 390):
