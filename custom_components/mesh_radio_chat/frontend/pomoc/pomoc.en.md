@@ -1229,11 +1229,22 @@ Adverts, commands to repeaters and route checks do not go through the queue.
 
 ### Now
 
-What every node is sending and what is waiting: the kind, where to, who sent it and for how many seconds. With several networks, the node name carries a mark of its network. It is usually empty, because a free node sends at once. “Waiting for a node” shows messages from integrations for which no node works now.
+What every node is sending and what is waiting: the kind, where to, who sent it and for how many seconds. It is usually empty, because a free node sends at once. “Waiting for a node” shows messages from integrations for which no node works now.
 
 ### Withdraw
 
 Removes a message that is still waiting. One that is being sent cannot be taken back. For a retry of a private message it ends the remaining attempts.
+
+### Recently sent
+
+At the bottom of the “Now” frame. The folded row shows the newest message and its result; click it to open the list. The last 50 messages, also after a restart of Home Assistant, without their text. Each shows how long it waited, which repeaters repeated it and what happened to it, and with several nodes also which one sent it:
+
+- **repeated 3×:** your node heard three repeats. Repeaters it cannot hear are not counted. Some networks give no number.
+- **delivered:** the recipient of a private message confirmed it.
+- **nobody repeated it** or **not confirmed:** it went out, but nobody knows whether anyone received it.
+- **not sent:** the reason is next to it.
+
+The “Show more” button opens the whole list.
 
 ### Which node
 
@@ -1265,17 +1276,6 @@ The description for authors of integrations and automations is in the repository
 ### Remove from the queue
 
 From now on this integration transmits nothing through the chat. You can add it again.
-
-### Recently sent
-
-The last 50 messages, also after a restart of Home Assistant, without their text. Each shows how long it waited, which repeaters repeated it and what happened to it, and with several nodes also which one sent it:
-
-- **repeated 3×:** your node heard three repeats. Repeaters it cannot hear are not counted. Some networks give no number.
-- **delivered:** the recipient of a private message confirmed it.
-- **nobody repeated it** or **not confirmed:** it went out, but nobody knows whether anyone received it.
-- **not sent:** the reason is next to it.
-
-The “Show more” button opens the whole list.
 
 ## Forwarding between networks {#settings.forward}
 

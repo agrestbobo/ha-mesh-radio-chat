@@ -114,7 +114,7 @@ class Settings extends HTMLElement {
       ...(W.netsIn(this._client.state).length > 1 ? [{ id: "forward", name: t("fwTitle"), body: [this._forwardCard()] }] : []),
       { id: "history", name: t("history"), body: [this._history()] },
       { id: "integration", name: t("secIntegration"), body: [this._copiesCard(), el("div", { style: "margin-top:16px" }, this._usageCard())] },
-    ], { open: this._open, onopen: (id) => { this._open = id; }, ask: W.ask("settings") });
+    ], { open: this._open, onopen: (id) => { this._open = id; this._queue?.unfold(false); }, ask: W.ask("settings") });
     this._states();
     this.shadowRoot.replaceChildren(el("style", {}, CSS), el("main", {}, this._note, this._list.root));
   }

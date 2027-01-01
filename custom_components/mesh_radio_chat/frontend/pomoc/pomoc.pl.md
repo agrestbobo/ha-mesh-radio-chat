@@ -1229,11 +1229,22 @@ Poza kolejką idą adverty, polecenia do przekaźników i sprawdzanie trasy.
 
 ### Teraz
 
-Co każdy węzeł nadaje i co czeka: rodzaj, dokąd, kto wysłał i od ilu sekund. Przy kilku sieciach obok nazwy węzła jest znaczek jego sieci. Zwykle jest pusto, bo wolny węzeł nadaje od razu. „Czekają na węzeł” pokazuje wiadomości integracji, dla których żaden węzeł teraz nie działa.
+Co każdy węzeł nadaje i co czeka: rodzaj, dokąd, kto wysłał i od ilu sekund. Zwykle jest pusto, bo wolny węzeł nadaje od razu. „Czekają na węzeł” pokazuje wiadomości integracji, dla których żaden węzeł teraz nie działa.
 
 ### Wycofaj
 
 Usuwa wiadomość, która jeszcze czeka. Nadawanej nie da się cofnąć. Przy ponowieniu wiadomości prywatnej kończy następne próby.
+
+### Ostatnio wyszły
+
+Na dole ramki „Teraz”. Zwinięty wiersz pokazuje najnowszą wiadomość i jej wynik, a po kliknięciu rozwija się lista. Ostatnie 50 wiadomości, także po restarcie Home Assistanta, bez treści. Przy każdej widać, jak długo czekała, które przekaźniki ją powtórzyły i co się z nią stało, a gdy masz kilka węzłów, także którym wyszła:
+
+- **powtórzona 3×:** Twój węzeł usłyszał trzy powtórzenia. Przekaźniki, których nie słyszy, się nie liczą. W niektórych sieciach liczby nie ma.
+- **dostarczona:** odbiorca wiadomości prywatnej potwierdził.
+- **nikt nie powtórzył** albo **bez potwierdzenia:** wyszła, ale nie wiadomo, czy ktoś ją odebrał.
+- **nie wyszła:** obok jest powód.
+
+Przycisk „Pokaż więcej” rozwija całą listę.
 
 ### Którym węzłem
 
@@ -1265,17 +1276,6 @@ Opis dla autorów integracji i automatyzacji jest w repozytorium, w pliku `docs/
 ### Usuń z kolejki
 
 Od tej chwili ta integracja niczego nie nada przez czat. Możesz ją dodać ponownie.
-
-### Ostatnio wyszły
-
-Ostatnie 50 wiadomości, także po restarcie Home Assistanta, bez treści. Przy każdej widać, jak długo czekała, które przekaźniki ją powtórzyły i co się z nią stało, a gdy masz kilka węzłów, także którym wyszła:
-
-- **powtórzona 3×:** Twój węzeł usłyszał trzy powtórzenia. Przekaźniki, których nie słyszy, się nie liczą. W niektórych sieciach liczby nie ma.
-- **dostarczona:** odbiorca wiadomości prywatnej potwierdził.
-- **nikt nie powtórzył** albo **bez potwierdzenia:** wyszła, ale nie wiadomo, czy ktoś ją odebrał.
-- **nie wyszła:** obok jest powód.
-
-Przycisk „Pokaż więcej” rozwija całą listę.
 
 ## Przekazywanie między sieciami {#settings.forward}
 

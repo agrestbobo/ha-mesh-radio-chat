@@ -592,8 +592,8 @@ export const nodeName = (state, tag) => state.nodes.find((node) => node.tag === 
 // Węzły MeshCore: tylko one mają przekaźniki, trasy i ruch w sieci
 export const coreNodes = (state) => state.nodes.filter((node) => (node.net || "mc") === "mc");
 export const nodeLabel = (state, tag) => { const net = NETS[state.nodes.find((node) => node.tag === tag)?.net]; return many(state) && net ? `${nodeName(state, tag)} · ${net}` : nodeName(state, tag); };
-// Nazwa węzła w dwóch częściach: zwykły tekst to węzeł, a kolorowy prostokąt to sieć
-export const nodeTitle = (state, tag) => [nodeName(state, tag), many(state) && el("span", { class: `net ${state.nodes.find((node) => node.tag === tag)?.net || "mc"}` }, NETS[state.nodes.find((node) => node.tag === tag)?.net || "mc"])];
+// Zwykły tekst to węzeł, a kolorowy prostokąt to sieć. Przy nazwie węzła widać ją zawsze, przy wiadomościach dopiero od dwóch sieci
+export const nodeTitle = (state, tag) => { const net = state.nodes.find((node) => node.tag === tag)?.net || "mc"; return [nodeName(state, tag), el("span", { class: `net ${net}` }, NETS[net])]; };
 // Nazwa węzła, gdy rozmowę ma tylko część węzłów tej sieci. Konto przypisane do jednego węzła nie ma czego odróżniać
 export const onlyBy = (state, conv) => {
   const same = new Set(state.convs.filter((item) => netOf(item.id) === netOf(conv.id)).flatMap((item) => item.nodes || [])), mine = conv.nodes || [];

@@ -2413,6 +2413,12 @@ class BrowserTest(unittest.TestCase):
             self.shot(f"kolejka_{width}")
 
             recent = page.locator(".qr")
+            fold = recent.get_by_role("button", name="Ostatnio wyszły")
+            self.assertRegex(fold.text_content(), r"\d+:\d\d Prywatna → Kolega, dostarczona")
+            self.assertFalse(recent.get_by_text("powtórzyły:").first.is_visible())
+            self.shot(f"kolejka_zwiniete_{width}")
+            fold.click()
+            recent.get_by_text("powtórzyły:").first.wait_for()
             self.assertIn("Ala, przez WEZEL", recent.text_content())
             self.assertEqual(recent.locator(".net.mc").count(), 8)
             self.assertEqual(live.locator("b .net").all_text_contents(), ["MeshCore", "Meshtastic"])
