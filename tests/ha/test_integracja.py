@@ -640,13 +640,15 @@ async def test_sets_command(hass, chat, hass_ws_client, monkeypatch):
     from custom_components.mesh_radio_chat import zestawy
 
     async def nothing(*_args, **_more):
-        return {"rows": [], "left": None, "stale": []}
+        return {}
 
-    monkeypatch.setattr(zestawy.Sets, "async_listed", nothing)
+    # Zastępujemy tylko odczyt z węzła. Dawna atrapa całej listy ukryła błąd przy węźle bez zestawów
+    monkeypatch.setattr(zestawy.Sets, "_now", nothing)
     admin = await hass_ws_client(hass)
     for more in ({}, {"action": "drop"}, {"action": "list", "set_id": "z1"}):
         found = await ask(admin, "sets", **more)
         assert found["success"], found
+        assert found["result"]["rows"] == []
 
 
 async def test_every_command_is_registered(hass, chat, hass_ws_client):

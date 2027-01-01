@@ -417,6 +417,10 @@ class Questions(unittest.IsolatedAsyncioTestCase):
         await sets.async_remove(KEY, ident)
         self.assertEqual([row["name"] for row in sets.rows[KEY]], ["Maszt"])
 
+    async def test_new_node_has_no_sets(self):
+        """Bez żadnego zestawu lista jest pusta, a nie błędna."""
+        self.assertEqual((await self.nodes.sets.async_listed(KEY))["rows"], [])
+
     async def test_state_before_changes(self):
         """Kilka zmian jednej osoby to jeden stan, sprzed pierwszej. Przekaźnik nie jest o nic pytany."""
         sets = self.nodes.sets

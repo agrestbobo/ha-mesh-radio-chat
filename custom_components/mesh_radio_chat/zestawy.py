@@ -89,6 +89,7 @@ class Sets:
         """Do działu „Zestawy ustawień”."""
         now = await self._now(key, antenna)
         rows = self.rows.get(key, [])
+        # Bez żadnego zestawu zostaje samo „teraz”, więc listy mają różną długość
         later = [*(row["values"] for row in rows[1:]), now]
         return {
             "rows": [
@@ -99,7 +100,7 @@ class Sets:
                     "diff": self._diff(now, row["values"]),
                     "radio": row["values"].get(_LOOK),
                 }
-                for row, after in zip(rows, later, strict=True)
+                for row, after in zip(rows, later, strict=False)
                 if not empty(row, after)
             ],
             "left": self.left.get(key),
