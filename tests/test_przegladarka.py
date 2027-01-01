@@ -706,13 +706,26 @@ class BrowserTest(unittest.TestCase):
         page = self.page
         page.evaluate("window.played = []")
         page.get_by_role("button", name="Mój czat").click()
-        self.section("Dźwięk")
-        page.locator(".row", has_text="Dźwięk nowej wiadomości").locator("input").check()
-        page.get_by_role("button", name="Pokaż rozmowy: Publiczne").click()
-        page.locator(".kids label", has_text="#okolica").locator("input").check()
-        self.assertTrue(
-            page.locator("label.tick", has_text="Publiczne").locator("input").evaluate("e => e.indeterminate")
-        )
+        self.section("Rozmowy")
+        talks, whole = page.locator(".talks"), page.get_by_role("checkbox", name="Dźwięk, cała grupa: Publiczne")
+        row = lambda name: page.get_by_role("checkbox", name=f"Dźwięk: {name}", exact=True)  # noqa: E731
+        # Wyłączony dźwięk: nic nie da się kliknąć, a przycisk włącza go na miejscu
+        self.assertTrue(whole.is_disabled() and row("#okolica").is_disabled())
+        talks.get_by_role("button", name="Włącz dźwięk").click()
+        self.assertEqual(talks.get_by_role("button", name="Włącz dźwięk").count(), 0)
+        self.assertTrue(row("Rodzina").is_checked())
+        whole.check()
+        self.assertTrue(row("#okolica").is_checked() and row("Public").is_checked())
+        whole.uncheck()
+        row("#okolica").check()
+        self.assertTrue(whole.evaluate("e => e.indeterminate"))
+        # Alarmowy gra zawsze, a wyciszony nigdy
+        self.assertEqual(row("#emergency").count(), 0)
+        talks.get_by_role("group", name="#emergency").get_by_text("gra zawsze").wait_for()
+        self.assertTrue(row("#test").is_disabled())
+        self.shot("dzwiek_rozmowy")
+        self.section("Powiadomienia i dźwięk")
+        self.assertTrue(page.get_by_role("checkbox", name="Zagraj dźwięk").is_checked())
         page.get_by_label("Nazwa osoby").fill("Marek")
         page.keyboard.press("Enter")
         page.get_by_role("button", name="usuń: Marek").wait_for()
@@ -1729,7 +1742,7 @@ class BrowserTest(unittest.TestCase):
         page.locator("text=dla Twojego konta").scroll_into_view_if_needed()
         self.shot("telefon_konta")
         page.get_by_role("button", name="Ustaw, o czym powiadamiać").click()
-        page.locator(".prefs .secs>button[aria-expanded=true]", has_text="Powiadomienia na telefon").wait_for()
+        page.locator(".prefs .secs>button[aria-expanded=true]", has_text="Powiadomienia i dźwięk").wait_for()
 
     def test_phone_link_narrow(self):
         """Na telefonie „Mój czat” potrzebuje otwartej rozmowy, więc przejście ją otwiera."""
@@ -1739,7 +1752,7 @@ class BrowserTest(unittest.TestCase):
             "document.querySelector('mesh-radio-chat-panel')._root"
             ".dispatchEvent(new CustomEvent('mesh-radio-chat-notify'))"
         )
-        page.locator(".prefs .secs>button[aria-expanded=true]", has_text="Powiadomienia na telefon").wait_for()
+        page.locator(".prefs .secs>button[aria-expanded=true]", has_text="Powiadomienia i dźwięk").wait_for()
 
     def test_map(self):
         self.tab_node()
@@ -1986,6 +1999,10 @@ class BrowserTest(unittest.TestCase):
         self.page.locator(".chip", has_text="Rodzina").click()
         self.assertFalse(self.page.get_by_text("Od kogo prywatnie").is_visible())
         self.page.locator(".chip", has_text="Wiadomości prywatne").click()
+        who = self.page.locator(".stack", has_text="Od kogo prywatnie").locator(".chip")
+        names = who.all_text_contents()
+        self.assertEqual(sorted(names), ["Kolega", "Rowerzysta"])
+        self.page.get_by_text("To osoby zapisane w węźle. Polecenia działają tylko od zaznaczonych.").wait_for()
         self.page.locator(".chip", has_text="Kolega").click()
         # Rodzaje tylko te, które są w domu. Bez zamków, bo tryb jest ostrożny
         kind = self.page.get_by_label("Rodzaj")
@@ -2114,7 +2131,7 @@ class BrowserTest(unittest.TestCase):
             page.get_by_role("button", name="Nowa rozmowa lub osoba").click()
             box = page.locator("mesh-radio-chat-people")
             write, fresh = box.locator(".st-box").nth(0), box.locator(".st-box").nth(1)
-            write.get_by_role("button", name="Rowerzysta").wait_for()
+            write.locator(".name", has_text="Rowerzysta").wait_for()
             self.shot(f"nowa_osoba_{width}")
             self.assertEqual(write.get_by_role("button", name="Kolega").count(), 0)
             # Ostatnio słyszani na górze
@@ -2123,11 +2140,40 @@ class BrowserTest(unittest.TestCase):
             write.get_by_role("button", name="Kolega Otwórz rozmowę").wait_for()
             box.get_by_role("searchbox").fill("")
             fresh.get_by_role("button", name="Dodaj do węzła: Kominiarz").click()
-            write.get_by_role("button", name="Kominiarz").click()
+            write.locator(".name", has_text="Kominiarz").click()
             box.wait_for(state="detached")
             page.locator(".head h2", has_text="Kominiarz").wait_for()
             self.assertEqual(self.calls("node")[-1]["key"], "222222222222")
             if width == 1280:
+                page.close()
+
+    def test_pin_person(self):
+        """Pinezka: osoba jest na liście bez pisania, zostaje w okienku do odpięcia, a potem znika."""
+        for width in (1280, 390):
+            self.open(width=width)
+            page = self.page
+            page.get_by_role("button", name="Nowa rozmowa lub osoba").click()
+            box = page.locator("mesh-radio-chat-people")
+            box.get_by_role("button", name="Przypnij do listy: Rowerzysta").click()
+            box.get_by_role("button", name="Odepnij od listy: Rowerzysta").wait_for()
+            self.shot(f"pinezka_{width}")
+            pins = self.calls("prefs")[-1]["prefs"]["pins"]
+            self.assertEqual([item[:5] for item in pins], ["mc:d:"])
+            box.get_by_role("button", name="Zamknij").click()
+            self.item("Rowerzysta").click()
+            page.locator(".head h2", has_text="Rowerzysta").wait_for()
+            page.locator("textarea").wait_for()
+            if width == 1280:
+                # Nic jeszcze nie napisano, więc nie ma czego kasować
+                page.get_by_role("button", name="Mój czat").click()
+                self.section("Rozmowy")
+                self.assertEqual(page.get_by_role("button", name="Usuń rozmowę").count(), 0)
+                page.get_by_role("button", name="Mój czat").click()
+                page.get_by_role("button", name="Nowa rozmowa lub osoba").click()
+                box.get_by_role("button", name="Odepnij od listy: Rowerzysta").click()
+                box.get_by_role("button", name="Przypnij do listy: Rowerzysta").wait_for()
+                box.get_by_role("button", name="Zamknij").click()
+                self.item("Rowerzysta").wait_for(state="detached")
                 page.close()
 
     def test_split(self):
@@ -2181,7 +2227,7 @@ class BrowserTest(unittest.TestCase):
         self.assertEqual(talk.bounding_box()["width"], 900)
         self.assertGreater(talk.bounding_box()["height"], 700)
         self.shot("szeroki_moj_czat")
-        self.section("Powiadomienia na telefon")
+        self.section("Powiadomienia i dźwięk")
         page.wait_for_timeout(100)
         self.assertGreaterEqual(page.locator(".side-top").bounding_box()["y"], prefs["y"] - 1)
         page.locator(".side-top").get_by_role("button", name="Zamknij").click()
@@ -2359,7 +2405,7 @@ class BrowserTest(unittest.TestCase):
         page = self.page
         self.item("#okolica").locator(".badge.at").wait_for()
         page.get_by_role("button", name="Mój czat").click()
-        self.section("Powiadomienia na telefon")
+        self.section("Powiadomienia i dźwięk")
         box = page.locator(".st-box", has_text="Gdy ktoś o mnie napisze")
         self.assertEqual(box.locator(".auto").all_text_contents(), ["WEZEL", "Przekaźnik 1"])
         box.get_by_role("textbox").fill("sq")
@@ -2411,7 +2457,7 @@ class BrowserTest(unittest.TestCase):
 
     def test_all_conversations(self):
         """Tabela rozmów na szerokim i wąskim ekranie oraz zbiorczy przełącznik prywatnych."""
-        for width in (1280, 390):
+        for width in (1560, 1280, 390):
             self.open(width=width)
             page = self.page
             if width == 390:
@@ -2419,17 +2465,17 @@ class BrowserTest(unittest.TestCase):
             page.get_by_role("button", name="Mój czat").click()
             self.section("Rozmowy")
             self.assertEqual(page.locator(".talks .now b").text_content(), "Rodzina" if width == 390 else page.locator(".head h2").text_content())
-            self.assertEqual(page.locator(".talks .say span").first.is_visible(), width == 390)
+            self.assertEqual(page.locator(".talks .say span").first.is_visible(), width < 1560)
             page.locator(".talks").scroll_into_view_if_needed()
             self.shot(f"tabela_rozmow_{width}")
-            page.locator(".talks").get_by_role("group", name="#emergency").get_by_role("checkbox").uncheck()
+            page.locator(".talks").get_by_role("group", name="#emergency").get_by_role("checkbox", name="Powiadomienia na telefon").uncheck()
             page.wait_for_timeout(80)
             self.assertFalse(self.calls("prefs")[-1]["prefs"]["notify"]["alarm"])
-            page.locator(".talks").get_by_role("group", name="Kolega").get_by_role("checkbox").uncheck()
+            page.locator(".talks").get_by_role("group", name="Kolega").get_by_role("checkbox", name="Powiadomienia na telefon").uncheck()
             page.wait_for_timeout(80)
             self.assertEqual(self.calls("prefs")[-1]["prefs"]["notify"]["convs"], {"mc:d:abcdefabcdef": False})
-            self.section("Powiadomienia na telefon")
-            self.assertFalse(page.get_by_role("checkbox", name="Kanał alarmowy").is_checked())
+            self.section("Powiadomienia i dźwięk")
+            self.assertEqual(page.get_by_role("checkbox", name="Kanał alarmowy").count(), 0)
             page.get_by_role("button", name="włączone 0 z 1").click()
             page.locator(".tip").get_by_role("checkbox", name="Kolega").check()
             page.get_by_role("button", name="włączone 1 z 1").wait_for()
@@ -2438,7 +2484,7 @@ class BrowserTest(unittest.TestCase):
             page.wait_for_timeout(80)
             change = self.calls("prefs")[-1]["prefs"]["notify"]
             self.assertEqual((change["direct"], change["convs"]), (False, {}))
-            if width == 1280:
+            if width != 390:
                 page.close()
 
     def test_hiding_accounts(self):

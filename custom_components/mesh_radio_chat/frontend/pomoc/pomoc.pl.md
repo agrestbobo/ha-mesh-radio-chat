@@ -94,6 +94,7 @@ Zeruje liczniki nowych we wszystkich rozmowach. Wiadomości zostają.
 Okrągły przycisk **+** nad listą otwiera okienko z dwiema częściami:
 
 - **Napisz do:** osoby dodane do węzła, z którymi nie ma jeszcze rozmowy. Kliknięcie otwiera rozmowę.
+- **📌 (Przypnij do listy):** osoba od razu jest po lewej, w grupie „Prywatne”, choć jeszcze nic do siebie nie napisaliście. Drugie kliknięcie (**Odepnij od listy**) ją zdejmuje. Widzisz to tylko Ty, a w radiu nic nie leci. Gdy osoby nie ma już w węźle, pusta rozmowa znika.
 - **Nowe osoby:** usłyszane, ale niedodane, ostatnio słyszane na górze. **Dodaj** zapisuje osobę w węźle.
 
 Ktoś, z kim rozmowa już jest, pojawi się po wpisaniu nazwy, z przyciskiem **Otwórz rozmowę**. Kogoś nie ma? Pojawi się sam, gdy wyśle swoje ogłoszenie (advert).
@@ -116,7 +117,7 @@ To samo ustawisz w **Mój czat → Panel z prawej**, także od razu z widokiem, 
 
 ### Znaczek @
 
-Wśród nieprzeczytanych jest wiadomość z nazwą Waszego węzła, przekaźnika albo z Twoim słowem („ktoś o Tobie pisze”). W rozmowie ma ona ramkę, a znalezione słowo jest podświetlone. Słowa dodasz w **Mój czat → Powiadomienia na telefon**.
+Wśród nieprzeczytanych jest wiadomość z nazwą Waszego węzła, przekaźnika albo z Twoim słowem („ktoś o Tobie pisze”). W rozmowie ma ona ramkę, a znalezione słowo jest podświetlone. Słowa dodasz w **Mój czat → Powiadomienia i dźwięk**.
 
 ## Pisanie
 
@@ -284,17 +285,6 @@ Co ma być stale widoczne z prawej na bardzo szerokim ekranie: **Nic**, **Rozmow
 
 Wszystkie rozmowy w grupach. Przeciągasz je za ⠿, a na telefonie używasz strzałek, czyli **Przesuń wyżej** i **Przesuń niżej**. Pole przy rozmowie przenosi ją do innej grupy, a pole przy nazwie grupy wybiera kolejność: najnowsze na górze albo własna. **Grupa wyżej** i **Grupa niżej** przesuwają całą grupę.
 
-## Dźwięk {#mine.sound}
-
-Krótki dźwięk nowej wiadomości, gdy czat jest otwarty. Na początku wyłączony. Ustawienia zostają na tym urządzeniu, więc tablet może milczeć, a komputer grać.
-
-- **Kiedy ma grać:** zaznacz całą grupę albo rozwiń ją strzałką **Pokaż rozmowy** i wybierz pojedyncze kanały i osoby.
-- **Gdy ktoś o mnie napisze** i **Gdy pisze wybrana osoba** działają na każdym kanale, także niezaznaczonym.
-- Wyciszone rozmowy i Twoje wiadomości są zawsze bez dźwięku. Kanał alarmowy ma osobny dźwięk i gra zawsze, chyba że go wyciszysz.
-- **Zwykły** i **Alarmowy** odtwarzają oba dźwięki na próbę.
-
-Po odświeżeniu strony przeglądarka pozwala na dźwięk dopiero po pierwszym kliknięciu.
-
 ## Rozmowy {#mine.talks}
 
 Tabela wszystkich rozmów, także ukrytych. Otwarta teraz jest wyróżniona. Do innej grupy przeniesiesz rozmowę w dziale **Grupy i kolejność**.
@@ -309,6 +299,12 @@ Tabela wszystkich rozmów, także ukrytych. Otwarta teraz jest wyróżniona. Do 
 
 Widać go, gdy administrator przypisał Ci telefon. O powiadomieniach z rozmowy decyduje tylko on, także przy ukrytej i wyciszonej. Na początku są włączone rozmowy prywatne, kanały z tajnym kluczem i kanał alarmowy, a publiczne wyłączone.
 
+### Dźwięk przy rozmowie i „cała grupa”
+
+Wybiera rozmowy, przy których gra dźwięk nowej wiadomości. Pole **cała grupa** zaznacza wszystkie naraz, także te, które dojdą później. Wyciszone i ukryte rozmowy nie grają, a kanał alarmowy gra zawsze, chyba że go wyciszysz. Gdy dźwięk jest wyłączony, **Włącz dźwięk** włącza go na tym urządzeniu.
+
+:: Kto zobaczy: tylko Ty, na tym urządzeniu
+
 ### Usuń rozmowę {admin}
 
 Widać pod tabelą, gdy otwarta jest rozmowa prywatna. Kasuje całą jej historię z Home Assistanta. Kontakt w węźle zostaje, a nowa wiadomość od tej osoby zacznie rozmowę od początku.
@@ -316,7 +312,15 @@ Widać pod tabelą, gdy otwarta jest rozmowa prywatna. Kasuje całą jej histori
 :: Kto zobaczy: znika dla wszystkich kont
 :: Cofnięcie: nie da się
 
-## Powiadomienia na telefon {#mine.notify}
+## Powiadomienia i dźwięk {#mine.notify}
+
+Co daje znać o nowej wiadomości: telefon, gdy czat jest zamknięty, i dźwięk, gdy jest otwarty. Pojedyncze rozmowy ustawiasz w dziale **Rozmowy**.
+
+### Dźwięk, Głośność, Posłuchaj
+
+Krótki dźwięk nowej wiadomości, gdy czat jest otwarty. Na początku wyłączony. Ustawienia zostają na tym urządzeniu, więc tablet może milczeć, a komputer grać. **Zwykły** i **Alarmowy** odtwarzają oba dźwięki na próbę. Twoje wiadomości są zawsze bez dźwięku. Po odświeżeniu strony przeglądarka pozwala na dźwięk dopiero po pierwszym kliknięciu.
+
+### Powiadomienia na telefon
 
 Telefon przypisuje administrator. Tu wybierasz, o czym ma powiadamiać. Z powiadomienia możesz od razu odpisać albo oznaczyć wiadomość jako przeczytaną. Jedna rozmowa wyśle najwyżej 5 powiadomień na minutę, potem jedno zbiorcze. Kanał alarmowy nie ma limitu.
 
@@ -324,13 +328,16 @@ Telefon przypisuje administrator. Tu wybierasz, o czym ma powiadamiać. Z powiad
 
 Włącza albo wyłącza wszystkie rozmowy prywatne naraz i decyduje o nowych osobach. Gdy są ustawione różnie, przełącznik stoi w połowie. Napis pod nim, np. „włączone 1 z 2”, otwiera listę osób z ich przełącznikami.
 
-### Kanał alarmowy
-
-O każdej wiadomości z kanału wybranego przez administratora jako alarmowy. To ten sam przełącznik co w dziale „Rozmowy”.
+Kanał alarmowy włączysz i wyłączysz w dziale **Rozmowy**.
 
 ### Gdy ktoś o mnie napisze
 
-Powiadamia, gdy ktoś na kanale, który widzisz, napisze jedną z nazw. Działa też na wyciszonym kanale i na takim z wyłączonym przełącznikiem.
+Działa, gdy ktoś na kanale, który widzisz, napisze jedną z nazw.
+
+- **Powiadom na telefon:** także z wyciszonego kanału i takiego z wyłączonym przełącznikiem.
+- **Zagraj dźwięk:** tylko na tym urządzeniu. Także z kanału, który sam nie gra, ale nie z wyciszonego.
+
+Nazwy:
 
 - **Z węzłów i przekaźników, same:** nazwy Waszych węzłów i przekaźników dodanych w integracji MeshCore. Muszą być osobnym słowem.
 - **Także te słowa:** najwyżej 10 własnych, od 3 znaków, np. znak wywoławczy albo miejscowość. Wystarczy część nazwy: „sq3i” znajdzie też „SQ3I-ANA” i „sq3itest”. Wielkość liter i polskie znaki nie mają znaczenia.
@@ -348,6 +355,10 @@ W nazwach z cyfrą wiele osób myli podobne znaki. Przycisk **?** pokazuje spis 
 - litery cyrylicy, które wyglądają jak łacińskie.
 
 Nie zamieniamy SQ3L ani par 5 i S, 8 i B, 2 i Z, U i V, bo to może być znak innej osoby.
+
+### Gdy pisze wybrana osoba
+
+Gra dźwięk na każdym kanale, także takim, który sam nie gra. Wpisz nazwę tak, jak widać ją w czacie. Widać to, gdy dźwięk jest włączony, a działa tylko na tym urządzeniu.
 
 ### Powiadom o braku węzła i gdy wiadomość nie wyszła {admin}
 
@@ -394,7 +405,7 @@ Kanały, na których reguła działa, i wiadomości prywatne. Przy sterowaniu ni
 
 ### Od kogo prywatnie
 
-Bez zaznaczenia odpowiedź może dostać każdy, kto napisze prywatnie, ale sterować nie może nikt. Liczy się klucz urządzenia, a nie nazwa. Zgubione urządzenie trzeba odznaczyć.
+Lista to osoby zapisane w węźle, zaznaczone są na początku. Bez zaznaczenia odpowiedź może dostać każdy, kto napisze prywatnie, ale sterować nie może nikt. Liczy się klucz urządzenia, a nie nazwa. Zgubione urządzenie trzeba odznaczyć.
 
 ### Kiedy reaguje i Na co reaguje
 
@@ -938,7 +949,7 @@ Telefon z aplikacją Home Assistant, na który przyjdą wiadomości tego konta. 
 
 ### Ustaw, o czym powiadamiać
 
-Widać przy własnym koncie. Otwiera **Czat → Mój czat → Powiadomienia na telefon**.
+Widać przy własnym koncie. Otwiera **Czat → Mój czat → Powiadomienia i dźwięk**.
 
 ### Ukryj to konto na liście
 

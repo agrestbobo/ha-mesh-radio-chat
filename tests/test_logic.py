@@ -217,6 +217,9 @@ class LogicTest(unittest.TestCase):
             },
         )
         self.assertEqual(new, {"size": 28, "colors": {"new": "#ff0000"}, "modes": {"d": "muted"}})
+        pins = ["mc:d:0123456789ab", "mc:c:Public", "mc:d:x", 5]
+        self.assertEqual(logic.clean_prefs({}, {"pins": pins}), {"pins": ["mc:d:0123456789ab"]})
+        self.assertEqual(logic.full_prefs({})["pins"], [])
 
     def test_clean(self):
         self.assertEqual(logic.clean(" a\x00b\r\nc \n"), "ab\nc")

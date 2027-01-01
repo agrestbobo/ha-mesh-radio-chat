@@ -49,7 +49,7 @@ Meshtastic i MeshCom w tym samym czacie. Dziś działa MeshCore.
 
 ## Wszystkie funkcje
 
-- **Czat w menu bocznym:** kanały i rozmowy prywatne prosto z węzła, licznik nowych, grupy Moje, Prywatne, Publiczne i Testowe z wybraną kolejnością. Do „Moje” przeniesiesz każdą rozmowę.
+- **Czat w menu bocznym:** kanały i rozmowy prywatne prosto z węzła, licznik nowych, grupy Moje, Prywatne, Publiczne i Testowe z wybraną kolejnością. Do „Moje” przeniesiesz każdą rozmowę, a osobę przypniesz do listy, zanim do niej napiszesz.
 - **Otwieranie przy pierwszej nieprzeczytanej:** gdy nowych jest dużo, zaczynasz od najstarszej z nich, a „Najnowsze” prowadzi na dół. Przeczytane jest tylko to, do czego ktoś doszedł.
 - **Dźwięk nowej wiadomości**, gdy czat jest otwarty: wybierasz grupy, pojedyncze rozmowy i osoby, osobno na każdym urządzeniu. Na początku wyłączony.
 - **Liczba nowych przy nazwie w menu bocznym:** każdy wybiera, czy liczyć wszystkie, prywatne i alarmowe, tylko prywatne, czy nic.

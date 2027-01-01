@@ -357,7 +357,9 @@ class Bot extends Page {
     let known = [];
     try { known = (await this._client.call("people")).filter((person) => person.added); } catch (err) { /* zostają już wybrane */ }
     const all = [...known, ...rule.people.filter((key) => !known.some((person) => person.key === key)).map((key) => ({ key, name: key }))];
-    box.replaceChildren(t("whoMay"), el("div", { class: "pills" }, all.map(({ key, name }) => chip(name, rule.people.includes(key), (on) => { rule.people = on ? [...rule.people, key] : rule.people.filter((item) => item !== key); }))), el("span", { class: "muted" }, t("whoHelp")));
+    // Zaznaczeni na początku, a potem bez przestawiania, żeby nic nie uciekało spod palca
+    all.sort((a, b) => rule.people.includes(b.key) - rule.people.includes(a.key));
+    box.replaceChildren(t("whoMay"), el("div", { class: "pills" }, all.map(({ key, name }) => chip(name, rule.people.includes(key), (on) => { rule.people = on ? [...rule.people, key] : rule.people.filter((item) => item !== key); }))), el("span", { class: "muted" }, `${t("whoFrom")} ${t(rule.action ? "whoAct" : "whoTell")} ${t("whoHelp")}`));
   }
 
   // Skutek może potwierdzić inna encja, np. czujnik otwarcia bramy

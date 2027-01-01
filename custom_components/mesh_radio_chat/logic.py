@@ -85,6 +85,7 @@ DEFAULT_PREFS: dict[str, Any] = {
     "sort": {},
     "closed": ["test"],
     "via": {},
+    "pins": [],
     "words": [],
     "similar": True,
     "backdrop": True,
@@ -542,6 +543,8 @@ def clean_prefs(old: dict[str, Any], change: dict[str, Any]) -> dict[str, Any]:
         new["modes"] = {str(conv)[:90]: mode for conv, mode in list(change["modes"].items())[:300] if mode in MODES}
     if "hide" in change:
         new["hide"] = [name.strip() for name in _names(change["hide"], 200) if name.strip()]
+    if "pins" in change:
+        new["pins"] = [conv for conv in _names(change["pins"], 100) if re.fullmatch(r"mc:d:[0-9a-f]{12}", conv)]
     if "words" in change:
         new["words"] = clean_words(change["words"])
     if "order" in change:

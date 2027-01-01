@@ -94,6 +94,7 @@ Clears the unread counts in all conversations. The messages stay.
 The round **+** button above the list opens a window with two parts:
 
 - **Write to:** people added to the node you have no conversation with yet. A click opens the conversation.
+- **📌 (Pin to the list):** the person is on the left at once, in the “Private” group, even before either of you wrote. A second click (**Unpin from the list**) takes them off. Only you see it and nothing is transmitted. When the person is no longer on the node, the empty conversation disappears.
 - **New people:** heard but not added, the most recently heard on top. **Add** saves the person on the node.
 
 Someone you already talk to shows up once you type the name, with **Open conversation**. Someone missing? They appear once they send an advert.
@@ -116,7 +117,7 @@ The same setting is in **My chat → Panel on the right**, where you can choose 
 
 ### The @ badge
 
-Among the unread messages is one with the name of your node, your repeater or your own word (“someone writes about you”). In the conversation it has a frame, and the word is highlighted. Add words in **My chat → Phone notifications**.
+Among the unread messages is one with the name of your node, your repeater or your own word (“someone writes about you”). In the conversation it has a frame, and the word is highlighted. Add words in **My chat → Notifications and sound**.
 
 ## Writing
 
@@ -284,17 +285,6 @@ What always shows on the right on a very wide screen: **Nothing**, a **Conversat
 
 All conversations in their groups. Drag them by ⠿, or on a phone use the arrows, **Move up** and **Move down**. The field next to a conversation moves it to another group, and the one next to a group name chooses the order: newest on top or your own. **Group up** and **Group down** move the whole group.
 
-## Sound {#mine.sound}
-
-A short sound for a new message while the chat is open. Off at first. The settings stay on this device, so a tablet can be silent while a computer plays.
-
-- **When to play:** select a whole group, or unfold it with the **Show conversations** arrow and choose single channels and people.
-- **When someone writes about me** and **When a chosen person writes** work on every channel, also one not selected.
-- Muted conversations and your own messages are always silent. The emergency channel has its own sound and always plays unless you mute it.
-- **Normal** and **Emergency** play both sounds as a trial.
-
-After a page reload the browser allows sound only after the first click.
-
 ## Conversations {#mine.talks}
 
 A table of all conversations, hidden ones too. The one open now is highlighted. Move a conversation to another group under **Groups and order**.
@@ -309,6 +299,12 @@ A table of all conversations, hidden ones too. The one open now is highlighted. 
 
 Visible once an administrator assigned you a phone. It alone decides about notifications from that conversation, also a hidden or muted one. At first, direct messages, channels with a secret key and the emergency channel are on, public channels off.
 
+### Sound in a row and “whole group”
+
+Chooses the conversations that play a sound for a new message. **Whole group** selects all of them, those added later too. Muted and hidden conversations stay silent, and the emergency channel always plays unless you mute it. When sound is off, **Turn the sound on** enables it on this device.
+
+:: Who sees it: only you, on this device
+
 ### Delete the conversation {admin}
 
 Below the table when a private conversation is open. Deletes its whole history from Home Assistant. The contact stays on the node, and a new message from that person starts the conversation afresh.
@@ -316,7 +312,15 @@ Below the table when a private conversation is open. Deletes its whole history f
 :: Who sees it: it disappears for all accounts
 :: Undo: not possible
 
-## Phone notifications {#mine.notify}
+## Notifications and sound {#mine.notify}
+
+What tells you about a new message: the phone when the chat is closed, and a sound when it is open. Set single conversations under **Conversations**.
+
+### Sound, Volume, Listen
+
+A short sound for a new message while the chat is open. Off at first. The settings stay on this device, so a tablet can be silent while a computer plays. **Normal** and **Emergency** play both sounds as a trial. Your own messages are always silent. After a page reload the browser allows sound only after the first click.
+
+### Phone notifications
 
 An administrator assigns the phone. Here you choose what to be notified about. You can reply or mark as read straight from the notification. One conversation sends at most 5 notifications a minute, then a single summary. The emergency channel has no limit.
 
@@ -324,13 +328,16 @@ An administrator assigns the phone. Here you choose what to be notified about. Y
 
 Turns all private conversations on or off at once, and decides about new people. When they differ, the switch stands in the middle. The text below, e.g. “on: 1 of 2”, opens a list of people with their switches.
 
-### Emergency channel
-
-About every message on the channel chosen as the emergency channel. The same switch as under “Conversations”.
+Turn the emergency channel on and off under **Conversations**.
 
 ### When someone writes about me
 
-Notifies when someone writes one of the names on a channel you can see. It also works on a muted channel and on one with its switch off.
+Works when someone writes one of the names on a channel you can see.
+
+- **Notify the phone:** also from a muted channel and one with its switch off.
+- **Play a sound:** only on this device. Also from a channel that does not play itself, but not from a muted one.
+
+Names:
 
 - **From nodes and repeaters, automatic:** names of your nodes and of the repeaters added in the MeshCore integration. They must be separate words.
 - **These words too:** up to 10 of your own, from 3 characters, e.g. a call sign or your town. A part of the name is enough: “sq3i” also finds “SQ3I-ANA” and “sq3itest”. Letter case and accents do not matter.
@@ -348,6 +355,10 @@ In names with a digit people often mix up similar characters. The **?** button s
 - Cyrillic letters that look like Latin ones.
 
 SQ3L and the pairs 5 and S, 8 and B, 2 and Z, U and V are not replaced, because that can be someone else’s call sign.
+
+### When a chosen person writes
+
+Plays a sound on every channel, also one that does not play itself. Type the name as you see it in the chat. Visible when sound is on, and it works only on this device.
 
 ### Notify about a missing node and failed messages {admin}
 
@@ -394,7 +405,7 @@ Channels the rule works on, and private messages. When controlling, public chann
 
 ### Who may write privately
 
-With nobody chosen, anyone who writes privately can get a reply, but nobody can control. The device key counts, not the name. Untick a lost device.
+The list shows people saved on the node, the selected ones first. With nobody chosen, anyone who writes privately can get a reply, but nobody can control. The device key counts, not the name. Untick a lost device.
 
 ### When and what it reacts to
 
@@ -938,7 +949,7 @@ A phone with the Home Assistant app that gets this account’s messages. Only af
 
 ### Set what to notify about
 
-Visible at your own account. Opens **Chat → My chat → Phone notifications**.
+Visible at your own account. Opens **Chat → My chat → Notifications and sound**.
 
 ### Hide this account on the list
 

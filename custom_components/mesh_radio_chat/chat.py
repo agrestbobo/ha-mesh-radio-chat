@@ -155,6 +155,10 @@ class Chat:
         """Kontakt znany któremukolwiek węzłowi."""
         return next((found for item in self.stations.values() if (found := item.node.contact(key))), None)
 
+    def _added(self, key: str) -> bool:
+        """Czy któryś węzeł ma tę osobę zapisaną, a nie tylko usłyszaną."""
+        return any((item.node.contact(key) or {}).get("added_to_node") for item in self.stations.values())
+
     def people(self) -> list[dict[str, Any]]:
         """Osoby ze wszystkich węzłów. node = gdzie dodać albo skąd pisać."""
         found: dict[str, dict[str, Any]] = {}
@@ -1046,7 +1050,8 @@ class Chat:
     def async_state(self, user: User) -> dict[str, Any]:
         """Wszystko, co konto może zobaczyć, bez treści starszych wiadomości."""
         channels = [logic.channel_id(name) for item in self.stations.values() for name in item.node.channels]
-        convs = list(dict.fromkeys([*channels, *self._messages]))
+        pins = [conv for conv in self.prefs(user)["pins"] if self._added(conv[5:])]
+        convs = list(dict.fromkeys([*channels, *self._messages, *pins]))
         state: dict[str, Any] = {
             "type": "state",
             "version": VERSION,
@@ -1232,7 +1237,7 @@ class Chat:
         data = self._user(user)
         data["prefs"] = logic.clean_prefs(data["prefs"], change)
         await self._save_config()
-        if {"via", "hide", "words", "similar"} & set(change):
+        if {"via", "hide", "words", "similar", "pins"} & set(change):
             # Inny węzeł to inny limit znaków, a ukryte osoby i własne słowa zmieniają liczniki i znaczki
             self.async_reset(user.id)
         self._send_user(user.id, {"type": "prefs", "prefs": self.prefs(user)})

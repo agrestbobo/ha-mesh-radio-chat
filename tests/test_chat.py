@@ -805,6 +805,23 @@ class ChatTest(unittest.IsolatedAsyncioTestCase):
         self.node.answer = "ok"
         await self.chat.async_send(ADMIN, "mc:c:Rodzina", "hej")
 
+    async def test_pinned_person(self):
+        """Przypięta osoba jest na liście bez wiadomości, tylko na tym koncie i dopóki węzeł ją ma."""
+        conv, key = "mc:d:ab12cd34ef56", "ab12cd34ef56"
+        ids = lambda who: [item["id"] for item in self.chat.async_state(who)["convs"]]  # noqa: E731
+        person = {"adv_name": "Kolega", "type": 1, "added_to_node": True}
+        self.node.contact = lambda asked: person if asked == key else None
+        await self.chat.async_set_prefs(ADMIN, {"pins": [conv]})
+        self.assertEqual(ids(ADMIN).count(conv), 1)
+        item = next(item for item in self.chat.async_state(ADMIN)["convs"] if item["id"] == conv)
+        self.assertEqual((item["name"], item["last"], item["unread"], item["private"]), ("Kolega", None, 0, True))
+        self.assertEqual(self.chat.async_messages(ADMIN, conv, None)["messages"], [])
+        # Zwykłe konto nie widzi cudzej rozmowy prywatnej, nawet gdy samo ją wpisze
+        await self.chat.async_set_prefs(ALA, {"pins": [conv]})
+        self.assertNotIn(conv, ids(ALA))
+        person["added_to_node"] = False
+        self.assertNotIn(conv, ids(ADMIN))
+
     async def test_two_people_at_once(self):
         await asyncio.gather(
             self.chat.async_send(ALA, "mc:c:Rodzina", "raz"), self.chat.async_send(ADMIN, "mc:c:Rodzina", "dwa")

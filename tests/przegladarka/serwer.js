@@ -34,7 +34,7 @@ export const hass = ({ admin = true, empty = false, language = "pl" } = {}) => {
       if (conv.startsWith("mc:d:")) return { ...common, name: "Kolega", private: true, writable: true, limit: 160 };
       const name = conv.slice(5);
       return { ...common, name, public: name.startsWith("#") || name === "Public", region: (settings.node_regions?.aaaaaa || { channels: settings.regions }).channels[name] || "", small: settings.small.includes(name), writable: true, limit: 153 };
-    }),
+    }).concat((prefs.pins || []).filter((conv) => !data[conv]?.length).map((conv) => ({ nodes: ["aaaaaa"], via: "aaaaaa", id: conv, unread: 0, since: now, mention: false, last: null, name: "Rowerzysta", private: true, writable: true, limit: 160 }))),
   }));
   const send = (event) => { for (const listener of listeners) listener(JSON.parse(JSON.stringify(event))); };
   const add = (conv, msg) => { data[conv].push(msg); send({ type: "message", conv, msg }); };
@@ -166,7 +166,7 @@ export const hass = ({ admin = true, empty = false, language = "pl" } = {}) => {
     search: ({ text, author, since = 0, until = Infinity }) => Object.entries(data).filter(([conv]) => allowed(conv)).flatMap(([conv, list]) => list.filter((x) => x.t >= since && x.t < until && !hid(x)).filter((x) => (author ? !x.o && x.s === text : x.m.toLowerCase().includes(text.toLowerCase()))).map((msg) => ({ conv, msg }))),
     find: ({ conv, text }) => { const flat = (x) => x.normalize("NFD").replace(/\p{M}/gu, "").replace(/ł/g, "l").toLowerCase(); return data[conv].filter((x) => !hid(x) && flat(x.m).includes(flat(text))).map((x) => x.i); },
     read: ({ conv, until }) => { for (const key of conv ? [conv] : Object.keys(data)) read[key] = Math.max(read[key], until || Date.now() / 1000); send(conv ? { type: "read", conv, since: read[conv], unread: unread(conv), mention: about(conv) } : state()); },
-    prefs: ({ prefs: change }) => { Object.assign(prefs, change); if (change.via || change.hide || change.words) send(state()); send({ type: "prefs", prefs }); },
+    prefs: ({ prefs: change }) => { Object.assign(prefs, change); if (change.via || change.hide || change.words || change.pins) send(state()); send({ type: "prefs", prefs }); },
     settings: ({ settings: change }) => { Object.assign(settings, { ...change, ...(change.node_regions && { node_regions: { ...settings.node_regions, ...change.node_regions } }) }); send(state()); },
     accounts: () => users.map((user) => ({ admin: false, ...user, node: settings.accounts[user.id]?.node || "", phone: settings.accounts[user.id]?.phone || "", channels: settings.accounts[user.id]?.channels || [], signature: settings.accounts[user.id]?.signature ?? (user.admin ? "" : `${user.name}:`) })),
     radio: ({ hours }) => [["Wieża Północ", 7], ["Komin", 2.5], ["Las", -4]].map(([name, snr], n) => ({ name, packets: 90 - n, snr, last: n === 2 ? now - 9000 : now - 60, points: Array.from({ length: hours > 24 ? hours : 96 }, (_, i) => [now - hours * 3600 + (i + 0.5) * (hours > 24 ? 3600 : 900), Math.round((snr + Math.sin(i / 7 + n) * 2 + Math.sin(i * 2.3 + n)) * 10) / 10, hours > 24 ? 3600 : 900]).filter(([at]) => n !== 2 || at < now - 9000 && (at < now - 40000 || at > now - 30000)) })),

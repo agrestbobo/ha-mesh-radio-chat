@@ -33,7 +33,7 @@ section.talk{flex:1;min-width:0;display:flex;flex-direction:column;min-height:0}
 .items{display:flex;flex-direction:column}
 .items{gap:12px}.grp{flex:none;border:1px solid var(--divider-color);border-radius:12px;overflow:hidden;background:var(--ha-card-background,var(--card-background-color))}.group{display:flex;align-items:center;gap:10px;width:100%;min-height:48px;padding:8px 14px;border:0;background:var(--secondary-background-color);font-size:18px;text-align:left}.gname{flex:1;min-width:0;font-weight:600}.gname .muted{font-weight:400}.fold:disabled{opacity:1}.grp .item{border:0;border-radius:0}.grp>*+.item{border-top:1px solid var(--divider-color)}.grp .group:focus-visible,.grp .item:focus-visible{outline-offset:-2px}
 .order{display:flex;flex-direction:column;gap:6px}.order .head2{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:18px;font-weight:600;padding-top:10px}.order .head2 span:nth-child(2){flex:1}.ord{display:grid;grid-template-columns:20px minmax(0,1fr) auto auto;gap:8px;align-items:center;border:1px solid var(--divider-color);border-radius:10px;padding:4px 8px 4px 12px;cursor:grab}.ord b{font-weight:500;overflow-wrap:anywhere}.ord.over{border-color:var(--primary-color);border-style:dashed}.ord select,.head2 select{min-height:40px;width:auto;font-size:14px}.pair .chip{min-width:44px;min-height:40px}.narrow .ord{grid-template-columns:20px minmax(0,1fr) auto}.narrow .ord select{grid-column:2;grid-row:2}.narrow .ord .pair{grid-column:3;grid-row:1/3;align-self:center}
-.mark{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.mark .chip span{color:var(--secondary-text-color);margin-left:6px}.tick{display:flex;align-items:center;gap:10px;min-height:44px}.tick input{flex:none;width:20px;height:20px;margin:0;accent-color:var(--primary-color)}.tick label{flex:1;min-width:0}.tick .sub{margin-left:0}.kids{margin-left:30px}.tick .link{font-size:18px;text-decoration:none;min-width:44px;min-height:44px}h3{margin:8px 0 0;font-size:18px;font-weight:600}.item[draggable=true]{cursor:grab}.item.over{border-color:var(--primary-color);border-style:dashed}
+.mark{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.mark .chip span{color:var(--secondary-text-color);margin-left:6px}h3{margin:8px 0 0;font-size:18px;font-weight:600}.item[draggable=true]{cursor:grab}.item.over{border-color:var(--primary-color);border-style:dashed}
 .item{text-align:left;background:var(--ha-card-background,var(--card-background-color));border:1px solid var(--divider-color);border-radius:12px;padding:10px 14px;display:flex;flex-direction:column;gap:4px;width:100%;min-height:44px;justify-content:center}
 .item[aria-current=true],.talks .now{background:color-mix(in srgb,var(--primary-text-color) 13%,var(--secondary-background-color))}.item.alarm{background:var(--c-alarm);color:var(--c-alarm-text)}.item.alarm[aria-current=true]{background:color-mix(in srgb,var(--c-alarm-text) 20%,var(--c-alarm))}.item.alarm .muted{color:inherit}
 .top{display:flex;align-items:center;gap:8px;width:100%}.kind{display:flex;flex:none;color:var(--secondary-text-color)}.kind svg{width:18px;height:18px;fill:currentColor}.alarm .kind{color:inherit}.top b{font-weight:500;overflow-wrap:anywhere}.unread .top b{font-weight:700}.top time{margin-left:auto;font-size:13px;color:var(--secondary-text-color);flex:none}.alarm .top time{color:inherit}
@@ -49,9 +49,10 @@ ${W.TIP_CSS}${SZUKAJ_CSS}${STALA_CSS}
 /* Tło dokładnie takie, jakie motyw daje na dashboardach */
 .body.backdrop{background:var(--lovelace-background)}.backdrop .head{background:color-mix(in srgb,var(--primary-background-color) 85%,transparent)}
 /* Tabela rozmów: na szerokim trzy kolumny, na wąskim trzy wiersze */
-.talks{container-type:inline-size;display:flex;flex-direction:column}.talks .g{padding:14px 8px 6px;font-weight:700}.talks .r{display:grid;grid-template-columns:minmax(0,1fr) 222px 104px;align-items:center;gap:6px 14px;min-height:56px;padding:6px 8px;border-top:1px solid var(--divider-color)}.talks .two{grid-template-columns:minmax(0,1fr) 222px}.talks .h{min-height:0;border:0;padding:0 8px;font-size:13px;color:var(--secondary-text-color)}.talks b{font-weight:600;overflow-wrap:anywhere}.talks .off b{color:var(--secondary-text-color)}.talks .r>div>.muted{display:block;font-size:13px}.talks .say{display:flex;align-items:center;justify-content:space-between;gap:12px}.talks .say span{display:none}.talks .h .seg{border:0}
+.talks{container-type:inline-size;display:flex;flex-direction:column}.talks .g{padding:14px 8px 6px;font-weight:700}.talks .r{display:grid;grid-template-columns:minmax(0,1fr) 222px 70px 110px;align-items:center;gap:6px 14px;min-height:56px;padding:6px 8px;border-top:1px solid var(--divider-color)}.talks .two{grid-template-columns:minmax(0,1fr) 222px 110px}.talks .both{display:contents}.talks .g{display:flex;align-items:center;justify-content:space-between;gap:12px}.talks .g label{width:110px;display:flex;align-items:center;gap:8px;font-weight:400;font-size:14px;white-space:nowrap}.talks .g input{flex:none;width:20px;height:20px;margin:0;accent-color:var(--primary-color)}.talks .shut{opacity:.5}.talks .here{margin:0 0 10px}.only{flex:1;display:flex;align-items:baseline;justify-content:space-between;gap:12px}.only .muted{font-weight:400;font-size:13px}.talks .dim{color:var(--secondary-text-color);font-size:14px;justify-content:flex-start}.talks .h{min-height:0;border:0;padding:0 8px;font-size:13px;color:var(--secondary-text-color)}.talks b{font-weight:600;overflow-wrap:anywhere}.talks .off b{color:var(--secondary-text-color)}.talks .r>div>.muted{display:block;font-size:13px}.talks .say{display:flex;align-items:center;justify-content:space-between;gap:12px}.talks .say span{display:none}.talks .h .seg{border:0}
 .seg{display:inline-grid;grid-template-columns:repeat(3,auto);border:1px solid var(--divider-color);border-radius:10px;overflow:hidden}.seg button{border:0;background:none;min-height:38px;padding:0 11px;font-size:14px}.seg button+button{border-left:1px solid var(--divider-color)}.seg button[aria-pressed=true]{background:var(--primary-color);color:var(--mrc-on-primary,var(--text-primary-color,#fff));font-weight:600}.seg button:focus-visible{outline-offset:-3px}
-@container (max-width:519px){.talks .r{grid-template-columns:minmax(0,1fr);padding:10px 8px}.talks .h{display:none}.talks .say span{display:inline}.talks .seg{display:grid;grid-template-columns:repeat(3,1fr)}.talks .seg button{min-height:42px;padding:0 4px}}
+@container (max-width:619px){.talks .r{grid-template-columns:222px minmax(0,1fr);padding:10px 8px}.talks .r>div:first-child{grid-column:1/-1}.talks .h{display:none}.talks .say span{display:inline}.talks .both{display:flex;justify-content:flex-end;gap:20px}.talks .g label{width:auto}}
+@container (max-width:489px){.talks .r{grid-template-columns:minmax(0,1fr)}.talks .both{justify-content:space-between}.talks .seg{display:grid;grid-template-columns:repeat(3,1fr)}.talks .seg button{min-height:42px;padding:0 4px}}
 .stacked{display:flex;flex-direction:column;gap:16px}.tip .ln{display:flex;align-items:center;justify-content:space-between;gap:24px;min-height:42px}.tip{min-width:min(100%,280px)}.tip .link{min-height:0}.q{width:30px;height:30px;margin-left:10px;border:1.5px solid var(--primary-color);border-radius:50%;background:none;font-size:14px;font-weight:700;color:color-mix(in srgb,var(--primary-color) 75%,var(--primary-text-color))}.q[aria-expanded=true]{background:var(--primary-color);color:var(--mrc-on-primary,var(--text-primary-color,#fff))}
 .same{border-collapse:collapse;margin:6px 0 12px;font-size:14px}.same th,.same td{padding:6px 14px 6px 0;border-top:1px solid var(--divider-color);text-align:left;font-weight:500;vertical-align:top}.same td{font-weight:400;color:var(--secondary-text-color)}.auto{border:1px dashed var(--divider-color);border-radius:18px;padding:6px 12px;font-size:14px;color:var(--secondary-text-color)}
 /* Szeroki ekran: rozmowa w kolumnie przy liście, a „Mój czat” obok niej, gdy jest na niego miejsce */
@@ -605,34 +606,25 @@ class Panel extends HTMLElement {
     }));
   }
 
-  // Zapisuje się w przeglądarce, a nie na koncie: tablet może milczeć, a komputer grać
+  // Dźwięk zapisuje się w przeglądarce, a nie na koncie: tablet może milczeć, a komputer grać
+  _keepSound(change) { S.save(change); this._drawPrefs(); }
+
+  _own(title) { return el("span", { class: "only" }, title, el("span", { class: "muted" }, t("sdHere"))); }
+
   _sounds() {
-    const { state } = this._client, now = S.settings();
-    const keep = (change) => { S.save(change); this._drawPrefs(); };
-    const tick = (checked, change, name, help, some) => { const box = el("input", { type: "checkbox", checked, onchange: (ev) => change(ev.target.checked) }); box.indeterminate = !!some; return el("label", { class: "tick" }, box, el("span", {}, el("b", { class: "nm" }, name), help && el("span", { class: "muted" }, ` ${help}`))); };
-    const parts = [el("label", { class: "row" }, el("span", {}, el("b", { class: "nm" }, t("sdOn")), el("span", { class: "muted" }, el("br"), t("sdOnHelp"))), el("input", { type: "checkbox", class: "sw", checked: now.on, onchange: (ev) => keep({ on: ev.target.checked }) }))];
-    if (now.on) {
-      const groups = state.prefs.groups.flatMap((id) => {
-        const items = W.sortConvs(state, state.convs.filter((conv) => W.groupOf(state, conv) === id), state.prefs.sort[id] === "own");
-        if (!items.length) return [];
-        const count = items.filter((conv) => S.chosen(state, conv)).length, open = this._rooms === id;
-        const whole = (on) => { const convs = { ...now.convs }; for (const conv of items) delete convs[conv.id]; keep({ groups: { ...now.groups, [id]: on }, convs }); };
-        const row = tick(count === items.length, whole, `${W.SIGNS_OF[id]} ${t(`g_${id}`)}`, count === items.length ? `${t("sdAll")} ${count}` : count ? `${count} ${t("ndOf")} ${items.length}` : t("sdNone"), count && count < items.length);
-        return [el("div", { class: "tick" }, row, el("button", { class: "link", type: "button", "aria-expanded": String(open), "aria-label": `${t("sdRooms")}: ${t(`g_${id}`)}`, onclick: () => { this._rooms = open ? null : id; this._drawPrefs(); } }, open ? "▴" : "▾")),
-          open && el("div", { class: "kids" }, items.map((conv) => tick(S.chosen(state, conv), (on) => keep({ convs: { ...now.convs, [conv.id]: on } }), conv.name)))];
-      });
-      const person = el("input", { class: "field", placeholder: t("sdPerson"), "aria-label": t("sdPerson"), maxLength: 60, style: "flex:1 1 160px;width:auto" });
-      const add = () => { const name = person.value.trim(); if (name) keep({ people: [...new Set([...now.people, name])] }); };
-      person.addEventListener("keydown", (ev) => { if (ev.key === "Enter") { ev.preventDefault(); add(); } });
-      const loud = el("span", { class: "nm" }, `${t("sdVolume")}: ${now.volume} %`);
-      parts.push(el("h3", {}, t("sdWhen")), ...groups.filter(Boolean), tick(now.mention, (mention) => keep({ mention }), t("sdMention"), t("sdMentionHelp")),
-        el("div", { class: "stack" }, el("b", { class: "nm" }, t("sdPeople")), el("span", { class: "muted" }, t("sdPeopleHelp")),
-          el("div", { class: "mark" }, now.people.map((name) => el("button", { class: "chip", type: "button", "aria-label": `${t("remove")}: ${name}`, onclick: () => keep({ people: now.people.filter((item) => item !== name) }) }, name, el("span", { "aria-hidden": "true" }, "✕"))), person, el("button", { class: "b", type: "button", onclick: add }, t("add")))),
-        el("h3", {}, t("sdHow")), el("label", { class: "stack" }, loud, el("input", { type: "range", min: 5, max: 100, step: 5, value: now.volume, oninput: (ev) => { loud.textContent = `${t("sdVolume")}: ${ev.target.value} %`; }, onchange: (ev) => S.save({ volume: Number(ev.target.value) }) })),
-        el("div", { class: "row" }, el("b", { class: "nm" }, t("sdListen")), el("span", { class: "pair" }, [["plain", "sdPlain"], ["alarm", "sdAlarm"]].map(([kind, name]) => el("button", { class: "b", type: "button", onclick: () => S.play(kind).catch(() => {}) }, `▶ ${t(name)}`)))),
-        el("span", { class: "muted" }, t("sdHelp")));
-    }
-    return el("div", {}, parts);
+    const now = S.settings(), loud = el("span", { class: "nm" }, `${t("sdVolume")}: ${now.volume} %`);
+    return W.part(this._own(t("sdTitle")), el("label", { class: "row" }, el("span", {}, t("sdOn"), el("span", { class: "muted" }, el("br"), t("sdOnHelp"))), el("input", { type: "checkbox", class: "sw", "aria-label": t("sdOn"), checked: now.on, onchange: (ev) => this._keepSound({ on: ev.target.checked }) })),
+      ...(now.on ? [el("label", { class: "stack" }, loud, el("input", { type: "range", min: 5, max: 100, step: 5, value: now.volume, oninput: (ev) => { loud.textContent = `${t("sdVolume")}: ${ev.target.value} %`; }, onchange: (ev) => S.save({ volume: Number(ev.target.value) }) })),
+        el("div", { class: "row" }, el("span", {}, t("sdListen")), el("span", { class: "pair" }, [["plain", "sdPlain"], ["alarm", "sdAlarm"]].map(([kind, name]) => el("button", { class: "b", type: "button", onclick: () => S.play(kind).catch(() => {}) }, `▶ ${t(name)}`)))),
+        el("span", { class: "muted" }, t("sdHelp"))] : []));
+  }
+
+  _soundPeople() {
+    const now = S.settings(), person = el("input", { class: "field", placeholder: t("sdPerson"), "aria-label": t("sdPerson"), maxLength: 60, style: "flex:1 1 160px;width:auto" });
+    const add = () => { const name = person.value.trim(); if (name) this._keepSound({ people: [...new Set([...now.people, name])] }); };
+    person.addEventListener("keydown", (ev) => { if (ev.key === "Enter") { ev.preventDefault(); add(); } });
+    return W.part(this._own(t("sdPeople")), el("span", { class: "muted" }, t("sdPeopleHelp")),
+      el("div", { class: "mark" }, now.people.map((name) => el("button", { class: "chip", type: "button", "aria-label": `${t("remove")}: ${name}`, onclick: () => this._keepSound({ people: now.people.filter((item) => item !== name) }) }, name, el("span", { "aria-hidden": "true" }, "✕"))), person, el("button", { class: "b", type: "button", onclick: add }, t("add"))));
   }
 
   _byGroup(rows) {
@@ -648,19 +640,33 @@ class Panel extends HTMLElement {
     return save({ notify: alarm ? { ...notify, alarm: on } : { ...notify, convs: { ...notify.convs, [conv.id]: on } } });
   }
 
-  // Wszystkie rozmowy naraz, także ukryte: jak wyglądają na liście i czy dzwonią
+  // Wszystkie rozmowy naraz, także ukryte: jak wyglądają na liście, czy dzwoni telefon i czy gra to urządzenie
   _talks(save) {
-    const { state } = this._client, { prefs } = state, phone = state.phone, conv = this._shown && this._client.conv(this._shown);
+    const { state } = this._client, { prefs } = state, phone = state.phone, conv = this._shown && this._client.conv(this._shown), now = S.settings();
     const cols = phone ? "r" : "r two", modes = ["normal", "muted", "hidden"];
-    return el("div", { class: "talks" }, el("div", { class: `${cols} h` }, el("span", {}, t("rmChat")), el("span", {}, t("rmList")), phone && el("span", {}, t("ndNotify"))),
-      ...this._byGroup((id, items) => [el("div", { class: "g" }, `${W.SIGNS_OF[id]} ${t(`g_${id}`)}`), ...items.map((item) => {
-        const mode = W.modeOf(prefs, item), now = item.id === conv?.id;
-        return el("div", { class: `${cols}${now ? " now" : ""}${mode === "hidden" ? " off" : ""}`, role: "group", "aria-label": item.name }, el("div", {}, el("b", {}, item.name), now && el("span", { class: "muted" }, t("rmOpen"))),
+    const plays = (item, mode) => {
+      if (mode === "normal" && !item.private && item.name === state.alarm.channel) return el("span", { class: "say dim" }, el("span", {}, t("sdTitle")), t(now.on ? "sdAlways" : "sdOffNow"));
+      const off = mode !== "normal";
+      return el("label", { class: `say${off || !now.on ? " shut" : ""}`, title: off ? t("sdMuted") : "" }, el("span", {}, t("sdTitle")), el("input", { type: "checkbox", class: "sw", "aria-label": `${t("sdTitle")}: ${item.name}`, disabled: off || !now.on, checked: !off && S.chosen(state, item), onchange: (ev) => this._keepSound({ convs: { ...now.convs, [item.id]: ev.target.checked } }) }));
+    };
+    // Zaznaczona grupa obejmuje też rozmowy, które dojdą później
+    const whole = (id, items) => {
+      const count = items.filter((item) => S.chosen(state, item)).length, name = `${t("sdTitle")}, ${t("sdGroup")}: ${t(`g_${id}`)}`;
+      const box = el("input", { type: "checkbox", "aria-label": name, disabled: !now.on, checked: count === items.length, onchange: (ev) => { const convs = { ...now.convs }; for (const item of items) delete convs[item.id]; this._keepSound({ groups: { ...now.groups, [id]: ev.target.checked }, convs }); } });
+      box.indeterminate = count > 0 && count < items.length;
+      return el("label", { class: now.on ? "" : "shut" }, box, t("sdGroup"));
+    };
+    return el("div", { class: "talks" }, el("p", { class: "muted here" }, t("rmHere")),
+      !now.on && el("div", { class: "row here" }, el("span", {}, t("sdOffHere")), el("button", { class: "b", type: "button", onclick: () => this._keepSound({ on: true }) }, t("sdTurnOn"))),
+      el("div", { class: `${cols} h` }, el("span", {}, t("rmChat")), el("span", {}, t("rmList")), phone && el("span", {}, t("rmPhone")), el("span", {}, t("sdTitle"))),
+      ...this._byGroup((id, items) => [el("div", { class: "g" }, el("span", {}, `${W.SIGNS_OF[id]} ${t(`g_${id}`)}`), whole(id, items)), ...items.map((item) => {
+        const mode = W.modeOf(prefs, item), open = item.id === conv?.id;
+        return el("div", { class: `${cols}${open ? " now" : ""}${mode === "hidden" ? " off" : ""}`, role: "group", "aria-label": item.name }, el("div", {}, el("b", {}, item.name), open && el("span", { class: "muted" }, t("rmOpen"))),
           el("div", { class: "seg" }, modes.map((name) => el("button", { type: "button", "aria-pressed": String(name === mode), onclick: () => save({ modes: { ...prefs.modes, [item.id]: name } }) }, t(`rm_${name}`)))),
-          phone && el("label", { class: "say" }, el("span", {}, t("ndNotify")), el("input", { type: "checkbox", class: "sw", "aria-label": `${t("ndNotify")}: ${item.name}`, checked: W.wants(state, item), onchange: (ev) => this._notifyFor(item, ev.target.checked, save) })));
+          el("div", { class: "both" }, phone && el("label", { class: "say" }, el("span", {}, t("rmPhone")), el("input", { type: "checkbox", class: "sw", "aria-label": `${t("sPhone")}: ${item.name}`, checked: W.wants(state, item), onchange: (ev) => this._notifyFor(item, ev.target.checked, save) })), plays(item, mode)));
       })]),
       el("p", { class: "muted" }, t("modeHelp")),
-      conv?.private && state.user.admin && !this._client.extra.has(conv.id) && el("div", { class: "stack" }, this._forget(conv), el("span", { class: "muted" }, t("cdChatHelp"))));
+      conv?.private && conv.last && state.user.admin && !this._client.extra.has(conv.id) && el("div", { class: "stack" }, this._forget(conv), el("span", { class: "muted" }, t("cdChatHelp"))));
   }
 
   _alerts(save) {
@@ -672,20 +678,20 @@ class Panel extends HTMLElement {
     };
     const simple = (key, label, help) => line(t(label), help && t(help), notify[key] ?? true, (on) => save({ notify: { ...notify, [key]: on } }));
     const people = state.convs.filter((conv) => conv.private), on = people.filter((conv) => W.wants(state, conv)).length;
-    const parts = [];
+    const parts = [this._sounds()];
     if (!state.phone) parts.push(el("p", { class: "muted stack" }, t("nNone")));
     else {
       const all = (value) => save({ notify: { ...notify, direct: value, convs: Object.fromEntries(Object.entries(notify.convs).filter(([id]) => !id.startsWith("mc:d:"))) } });
       const mixed = on > 0 && on < people.length, whole = people.length ? on === people.length : notify.direct;
       const which = people.length > 0 && el("button", { class: "link fold", type: "button", "aria-expanded": String(!!this._whoRings), onclick: () => { this._whoRings = !this._whoRings; this._drawPrefs(); } }, `${t("nOn")} ${on} ${t("ndOf")} ${people.length}`);
       const close = () => { this._whoRings = false; this._drawPrefs(); };
-      parts.push(W.part(t("rmTitle"), ...[
+      parts.push(W.part(t("sPhone"), ...[
         admin && line(t("nPrivate"), t("nPrivateHelp"), whole, all, mixed),
         admin && which && el("div", {}, which, this._whoRings && W.tip(() => which, close, ...people.map((conv) => el("label", { class: "ln" }, el("span", {}, conv.name), el("input", { type: "checkbox", class: "sw", "aria-label": conv.name, checked: W.wants(state, conv), onchange: (ev) => this._notifyFor(conv, ev.target.checked, save) }))))),
-        state.convs.some((conv) => conv.name === state.alarm.channel) && simple("alarm", "nAlarm", "nAlarmHelp"),
         el("p", { class: "muted", style: "margin:0" }, t("nRooms"))].filter(Boolean)));
     }
     parts.push(this._aboutMe(save, line));
+    if (S.settings().on) parts.push(this._soundPeople());
     if (state.phone && admin) parts.push(W.part(t("nMore"), simple("offline", "nOffline"), simple("failed", "nFailed"), simple("firmware", "nFirmware")));
     return el("div", { class: "stacked" }, parts);
   }
@@ -716,6 +722,7 @@ class Panel extends HTMLElement {
     place.addEventListener("pointerleave", () => { if (by === "hover") show(""); });
     const similar = el("div", { class: "row" }, el("span", { style: "display:flex;align-items:center" }, t("abSimilar"), ask), el("input", { type: "checkbox", class: "sw", "aria-label": t("abSimilar"), checked: prefs.similar !== false, onchange: (ev) => save({ similar: ev.target.checked }) }));
     return W.part(t("abTitle"), ...[state.phone && line(t("abOn"), t("abOnHelp"), prefs.notify.mention ?? true, (mention) => save({ notify: { ...prefs.notify, mention } })),
+      S.settings().on && line(t("sdMention"), t("sdMentionHelp"), S.settings().mention, (mention) => this._keepSound({ mention })),
       state.mentions?.length > 0 && el("div", { class: "stack" }, el("span", { class: "muted" }, `${t("abOwn")}:`), el("div", { class: "mark" }, state.mentions.map((name) => el("span", { class: "auto" }, name)))),
       el("div", { class: "stack" }, el("span", { class: "muted" }, `${t("abWords")} (${words.length} ${t("ndOf")} 10):`),
         words.length > 0 && el("div", { class: "mark" }, words.map((word) => el("button", { class: "chip", type: "button", "aria-label": `${t("remove")}: ${word}`, onclick: () => save({ words: words.filter((item) => item !== word) }) }, word, el("span", { "aria-hidden": "true" }, "✕")))),
@@ -760,14 +767,13 @@ class Panel extends HTMLElement {
       toggle("collapse", "collapse", "collapseHelp"), toggle("enter", "enterSend", "enterHelp"),
       choice(t("startFilter"), prefs.filter, ["all", "new", "private"].map((id) => [id, t(id)]), (filter) => save({ filter })),
       el("label", { class: "stack" }, el("span", {}, t("badge")), el("select", { class: "field", onchange: (ev) => save({ badge: ev.target.value }) }, ["all", "important", "private", "off"].map((id) => el("option", { value: id, selected: id === prefs.badge }, t(`b_${id}`)))), el("span", { class: "muted" }, t("badgeHelp"))),
-    )], ...(this._fixed ? [["side", t("pnSide"), this._fixed.section()]] : []), ["order", t("ndOrder"), this._ordering(save, moveGroup)], ["sound", t("sdTitle"), this._sounds()], ["talks", t("rmTitle"), this._talks(save)], ["notify", t("ndNotify"), this._alerts(save)]];
+    )], ...(this._fixed ? [["side", t("pnSide"), this._fixed.section()]] : []), ["order", t("ndOrder"), this._ordering(save, moveGroup)], ["talks", t("rmTitle"), this._talks(save)], ["notify", t("ndNotify"), this._alerts(save)]];
     if (prefs.hide?.length) items.push(["put", t("hiddenPeople"), box(...prefs.hide.map((name) => el("div", { class: "row" }, el("span", {}, name), el("button", { class: "chip", type: "button", onclick: () => save({ hide: prefs.hide.filter((item) => item !== name) }) }, t("show")))))]);
     const list = W.parts("mine", items);
     list.status("look", `${prefs.size} px`);
     if (this._fixed) list.status("side", this._fixed.status);
     list.status("order", state.prefs.groups.filter((id) => state.convs.some((item) => W.groupOf(state, item) === id)).map((id) => t(`g_${id}`)).join(", "));
-    list.status("sound", t(S.settings().on ? "sdOnNow" : "sdOffNow"));
-    list.status("notify", state.phone ? "" : t("off"));
+    list.status("notify", `${t("sdTitle")}: ${t(S.settings().on ? "sdOnNow" : "sdOffNow")}`);
     list.status("talks", hidden ? `${t("rmGone")}: ${hidden}` : "");
     if (prefs.hide?.length) list.status("put", String(prefs.hide.length));
     const top = this._prefs.scrollTop;

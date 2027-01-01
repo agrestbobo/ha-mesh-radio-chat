@@ -11,6 +11,7 @@ dialog::backdrop{background:rgba(0,0,0,.55)}@media (max-width:600px){dialog{widt
 .head{flex:none;display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid var(--divider-color)}.head h2{flex:1;margin:0;font-size:19px;font-weight:600}.x{flex:none;width:44px;height:44px;border:0;border-radius:50%;background:var(--secondary-background-color);font-size:17px}
 .body{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:14px 16px;display:flex;flex-direction:column;gap:14px}.st-box{flex:none;gap:0;padding-bottom:4px}.st-box>.muted{margin:0;padding:10px 0}
 .who{display:flex;align-items:center;gap:12px;width:100%;min-height:52px;padding:4px 0;border:0;background:none;text-align:left}.who+.who{border-top:1px solid var(--divider-color)}.who b{flex:1;min-width:0;font-weight:500;overflow-wrap:anywhere}.who .muted{flex:none}
+.who .name{flex:1;min-width:0;min-height:44px;display:flex;align-items:center;gap:12px;padding:0;border:0;background:none;text-align:left}.pin{flex:none;width:44px;height:44px;border:1px solid transparent;border-radius:50%;background:none;font-size:17px;filter:grayscale(1);opacity:.6}.pin[aria-pressed=true]{filter:none;opacity:1;border-color:var(--primary-color)}
 .foot{display:flex;flex-direction:column;gap:8px;align-items:flex-start}.foot p{margin:0}`;
 
 class People extends MapDialog {
@@ -60,17 +61,31 @@ class People extends MapDialog {
     this._show();
   }
 
+  // Przypięty stoi na liście „Prywatne”, zanim ktokolwiek coś napisze. Zapis na koncie
+  async _pin(id, on) {
+    const pins = (this._client.state.prefs.pins || []).filter((item) => item !== id);
+    this._error.textContent = "";
+    try { await this._client.setPrefs({ pins: on ? [...pins, id] : pins }); } catch (err) { this._error.textContent = W.problem(err); }
+    this._show();
+    this._lists.querySelector(`.pin[value="${id}"]`)?.focus();
+  }
+
   _show() {
     if (!this._people) return;
     const text = this._field.value.trim().toLowerCase(), found = this._people.filter((person) => person.name.toLowerCase().includes(text));
-    const talks = (person) => this._client.state.convs.some((conv) => conv.id === `mc:d:${person.key}`);
+    // Przypięty bez wiadomości zostaje tutaj, żeby dało się go odpiąć
+    const talks = (person) => this._client.state.convs.some((conv) => conv.id === `mc:d:${person.key}` && conv.last);
+    const pin = (person) => {
+      const id = `mc:d:${person.key}`, on = !!this._client.state.prefs.pins?.includes(id), name = `${t(on ? "ppUnpin" : "ppPin")}: ${person.name}`;
+      return !talks(person) && el("button", { class: "pin", type: "button", title: t(on ? "ppUnpin" : "ppPin"), "aria-label": name, "aria-pressed": String(on), value: id, onclick: () => this._pin(id, !on) }, "📌");
+    };
     // Z kim rozmowa już jest, ten stoi na liście obok. Tu wraca dopiero przy szukaniu
     const known = found.filter((person) => person.added && (text || !talks(person)));
     const fresh = found.filter((person) => !person.added).sort((a, b) => (b.heard || 0) - (a.heard || 0) || a.name.localeCompare(b.name));
     const list = (rows, make, none) => (rows.length ? [...rows.slice(0, MANY).map(make), ...(rows.length > MANY ? [el("p", { class: "muted" }, `${W.others(rows.length - MANY)}. ${t("ppMore")}`)] : [])] : [el("p", { class: "muted" }, none)]);
     const same = (person) => found.filter((item) => item.name === person.name).length > 1 && el("span", { class: "muted" }, person.key.slice(0, 8));
     this._lists.replaceChildren(
-      W.part(t("ppWrite"), ...list(known, (person) => el("button", { class: "who", type: "button", onclick: () => this._choose(person) }, el("b", {}, person.name), same(person), el("span", { class: "muted" }, talks(person) ? t("ppOpen") : "", " ›")), t(text ? "ppNobody" : "ppAll"))),
+      W.part(t("ppWrite"), known.some((person) => !talks(person)) && el("p", { class: "muted" }, t("ppPinHelp")), ...list(known, (person) => el("div", { class: "who" }, el("button", { class: "name", type: "button", onclick: () => this._choose(person) }, el("b", {}, person.name), same(person), el("span", { class: "muted" }, talks(person) ? t("ppOpen") : "", " ›")), pin(person)), t(text ? "ppNobody" : "ppAll"))),
       W.part(t("ppNew"), ...list(fresh, (person) => el("div", { class: "who" }, el("b", {}, person.name), same(person), person.heard && el("span", { class: "muted" }, W.when(person.heard)), el("button", { class: "b", type: "button", "aria-label": `${t("addToNode")}: ${person.name}`, onclick: (ev) => this._add(person, ev.currentTarget) }, t("add"))), t(text ? "ppNobody" : "ppNoNew"))));
   }
 }
