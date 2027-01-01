@@ -1,8 +1,8 @@
 """Przekazywanie wiadomości między sieciami. Tylko według reguł administratora, na początku nie ma żadnej.
 
 Zasady: para kanałów i kierunek; na początku znak sieci i autor; przekazana wiadomość nie idzie dalej; limit na godzinę.
-Nigdy: wiadomości prywatne, polecenia dla domu i odpowiedzi bota. Do MeshCom niczego nie przekazujemy, bo to sieć
-krótkofalarska: wszystko wychodzi pod znakiem właściciela węzła, a autorzy z innych sieci nie mają znaków.
+Nigdy: wiadomości prywatne, polecenia dla domu i odpowiedzi bota. Do MeshCom idzie tylko to, co właściciel znaku
+napisał sam ze swojego konta: to sieć krótkofalarska, a wszystko wychodzi tam pod jego znakiem.
 """
 
 from __future__ import annotations
@@ -61,6 +61,11 @@ class Bridge:
             return None
         return target
 
+    @staticmethod
+    def _licensed(rule: dict[str, Any], target: str, msg: dict[str, Any]) -> bool:
+        """Konto pewne jest tylko przy wiadomości napisanej w czacie. Nazwę w radiu może wpisać każdy."""
+        return not logic.needs_owner(target) or bool(msg.get("o") and rule["owner"] and msg.get("u") == rule["owner"])
+
     def _skip(self, conv: str, msg: dict[str, Any]) -> bool:
         """Co nie idzie dalej, niezależnie od reguł."""
         if msg.get("o"):
@@ -76,7 +81,7 @@ class Bridge:
         """Nowa wiadomość na kanale."""
         targets: dict[str, dict[str, Any]] = {}
         for rule in self._chat.settings["forward"]:
-            if (target := self._way(rule, conv)) is not None:
+            if (target := self._way(rule, conv)) is not None and self._licensed(rule, target, msg):
                 targets.setdefault(target, rule)
         if not targets or self._skip(conv, msg):
             return

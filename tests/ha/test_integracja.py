@@ -666,7 +666,7 @@ async def test_queue_for_others(hass, chat, radio, hass_ws_client):
     admin, states = await hass_ws_client(hass), []
     hass.bus.async_listen("mesh_radio_chat_delivery", lambda event: states.append(event.data["state"]))
 
-    async def action(name, **data):
+    async def action(name, /, **data):
         return await hass.services.async_call("mesh_radio_chat", name, data, blocking=True, return_response=True)
 
     await action("register_messages", source="poland_alerts", name="Ostrzeżenia", kinds={"p1": "Alarm P1"})

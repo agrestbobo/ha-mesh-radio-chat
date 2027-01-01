@@ -410,8 +410,12 @@ def may_forward(source: str, target: str) -> bool:
         channel_name(source) is not None
         and channel_name(target) is not None
         and net_of(source) is not net_of(target)
-        and net_of(target) is not MESHCOM
     )
+
+
+def needs_owner(target: str) -> bool:
+    """Czy tu wolno przekazać tylko to, co napisał właściciel znaku. MeshCom to sieć krótkofalarska."""
+    return net_of(target) is MESHCOM
 
 
 def leaks(source: str, target: str) -> bool:
@@ -427,13 +431,17 @@ def clean_forward(value: Any) -> list[dict[str, Any]]:
             continue
         source, target = (row.get(name) if _is_conv(row.get(name)) else "" for name in ("from", "to"))
         ready, limit = may_forward(source, target) if source and target else False, row.get("limit")
+        both, owner = bool(row.get("both")) and ready, str(row.get("owner") or "")[:64]
+        if ready and not owner and (needs_owner(target) or (both and needs_owner(source))):
+            ready = False  # najpierw trzeba wskazać, czyj jest znak
         rules.append(
             {
                 "id": str(row.get("id") or "")[:12] or f"r{len(rules)}",
                 "on": bool(row.get("on")) and ready,
                 "from": source,
                 "to": target,
-                "both": bool(row.get("both")) and ready and may_forward(target, source),
+                "both": both,
+                "owner": owner,  # konto właściciela znaku, tylko do MeshCom
                 "limit": max(_FORWARD_LIMIT[0], min(_FORWARD_LIMIT[1], limit)) if type(limit) is int else _FORWARD_LIMIT[2],
                 "sure": row.get("sure") is True,  # administrator wie, że kanał docelowy czyta każdy
             }

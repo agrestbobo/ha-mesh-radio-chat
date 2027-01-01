@@ -113,13 +113,28 @@ class BridgeTest(unittest.IsolatedAsyncioTestCase):
         await self.settle()
         self.assertEqual(self.mt.sent, [("Spacer", "[MC] WEZEL: idziemy")])
 
-    async def test_never_to_meshcom(self):
-        rows = await self.rules({"from": "mc:c:#okolica", "to": "cm:c:260"}, {"from": "cm:c:260", "to": "mt:c:Spacer", "both": True})
-        self.assertEqual([(row["on"], row["both"]) for row in rows], [(False, False), (True, False)])
+    async def test_only_owner_to_meshcom(self):
+        """Do MeshCom idzie tylko to, co właściciel znaku napisał sam ze swojego konta."""
+        rule = {"from": "mc:c:#okolica", "to": "cm:c:260", "both": True}
+        self.assertFalse((await self.rules(rule))[0]["on"])  # nie wiadomo, czyj jest znak
+        self.assertTrue((await self.rules({**rule, "owner": ADMIN.id}))[0]["on"])
         self.mc.hear("#okolica", "Ala", "hej")
+        self.mc.hear("#okolica", "SQ3I", "podpis właściciela, ale z radia")
+        await self.chat.async_transmit(self.chat.station("wezel"), "mc:c:#okolica", "żona", {"n": "Ala", "u": "ala"})
+        await self.settle()
+        self.assertEqual(self.cm.sent, [])
+        await self.chat.async_send(ADMIN, "mc:c:#okolica", "jestem na paśmie")
+        await self.settle()
+        self.assertEqual(self.cm.sent, [("260", "[MC] WEZEL: jestem na paśmie")])
+        self.cm.hear("260", "SP3ABC-1", "73")
+        await asyncio.sleep(0)
+        self.assertEqual(self.chat.bridge.shown()["r0"]["done"], 1)
+
+    async def test_from_meshcom(self):
+        await self.rules({"from": "cm:c:260", "to": "mt:c:Spacer"})
         self.cm.hear("260", "SP3ABC-1", "73")
         await self.settle()
-        self.assertEqual((self.cm.sent, self.mt.sent), ([], [("Spacer", "[CM] SP3ABC-1: 73")]))
+        self.assertEqual(self.mt.sent, [("Spacer", "[CM] SP3ABC-1: 73")])
 
     async def test_private_stays(self):
         rows = await self.rules({"from": "mc:d:abcdefabcdef", "to": "mt:c:Spacer"}, {"from": "mc:c:Rodzina", "to": "mc:c:#okolica"})

@@ -1255,7 +1255,7 @@ Choose the channel messages come from and the channel they go to, then turn on *
 
 - A message that already has such a sign goes no further, so nothing goes round in circles, also when someone nearby forwards the same way.
 - Private messages, commands for your home, the bot's replies and range tests are never forwarded.
-- The chat forwards nothing to MeshCom. Everything there goes out under the callsign of the node's owner, and authors from other networks have no callsigns. From MeshCom to other networks is possible.
+- Only what the **owner of the callsign** writes in the chat from their own account goes to MeshCom. Everything there goes out under that callsign, and authors from other networks have none. A message sent from the radio app does not count, because anyone can enter any name on the radio. From MeshCom to other networks everything goes.
 - When a channel with a key would go where everyone can read it, you have to confirm it separately.
 
 Every forwarded message takes up the air of the other network. Do not forward busy public channels, and ask their users first. The hourly limit protects against flooding.

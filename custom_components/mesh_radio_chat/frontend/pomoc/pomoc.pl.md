@@ -1255,7 +1255,7 @@ Wybierz kanał, z którego i na który mają iść wiadomości, a potem włącz 
 
 - Wiadomość, która ma już taki znak, dalej nie idzie, więc nic nie krąży, także gdy ktoś w okolicy przekazuje tak samo.
 - Nigdy nie idą dalej wiadomości prywatne, polecenia dla domu, odpowiedzi bota i próby zasięgu.
-- Do MeshCom czat nie przekazuje niczego. Tam wszystko wychodzi pod znakiem właściciela węzła, a autorzy z innych sieci znaków nie mają. Z MeshCom do innych sieci można.
+- Do MeshCom idzie tylko to, co **właściciel znaku** napisze w czacie ze swojego konta. Tam wszystko wychodzi pod jego znakiem, a autorzy z innych sieci znaków nie mają. Wiadomość wysłana z aplikacji radia się nie liczy, bo nazwę w radiu może wpisać każdy. Z MeshCom do innych sieci idzie wszystko.
 - Gdy kanał z kluczem ma trafić tam, gdzie czyta każdy, trzeba to osobno potwierdzić.
 
 Każda przekazana wiadomość zajmuje eter drugiej sieci. Nie przekazuj ruchliwych kanałów publicznych i zapytaj najpierw ich użytkowników. Limit na godzinę chroni przed zalaniem.
