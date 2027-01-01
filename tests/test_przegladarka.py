@@ -2244,7 +2244,7 @@ class BrowserTest(unittest.TestCase):
             lambda route: route.fulfill(
                 content_type="text/html",
                 body="""<home-assistant></home-assistant><script>
-                const deep = (node, name) => { const root = node.attachShadow({ mode: "open" }); root.innerHTML = `<${name}></${name}>`; return root.firstChild; };
+                const deep = (node, name) => { const root = node.attachShadow({ mode: "open" }); root.innerHTML = `<${name}></${name}>${name === "ha-panel-lovelace" ? "<ha-sidebar>Menu</ha-sidebar>" : ""}`; return root.firstChild; };
                 let node = document.querySelector("home-assistant");
                 for (const name of ["home-assistant-main", "ha-panel-lovelace", "hui-root"]) node = deep(node, name);
                 node.attachShadow({ mode: "open" }).innerHTML = '<div class="header">Pasek</div><div id="view">Kamera na dachu</div>';
@@ -2262,6 +2262,7 @@ class BrowserTest(unittest.TestCase):
         inside = fixed.frame_locator("iframe")
         inside.get_by_text("Kamera na dachu").wait_for()
         inside.get_by_text("Pasek").wait_for(state="hidden")
+        inside.get_by_text("Menu").first.wait_for(state="hidden")
         self.assertEqual(fixed.locator("h2").text_content(), "📌 Dom: Kamery")
         self.assertEqual(page.locator("textarea:visible").count(), 1)
         self.shot("staly_widok")

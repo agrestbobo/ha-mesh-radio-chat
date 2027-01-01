@@ -114,16 +114,15 @@ export class Fixed {
     this.trim = setInterval(() => this.bare(), 500);
   }
 
-  // Pasek dashboardu tylko zabiera miejsce. Gdy Home Assistant zmieni budowę strony, po prostu zostanie
+  // Pasek dashboardu i menu boczne (wraca przy szerokim panelu) tylko zabierają miejsce. Gdy Home Assistant zmieni budowę strony, po prostu zostanie
   bare() {
     try {
       const deep = (node, name) => node?.shadowRoot?.querySelector(name);
       const main = deep(this.frame?.contentDocument?.querySelector("home-assistant"), "home-assistant-main"), board = deep(main, "ha-panel-lovelace"), root = deep(board, "hui-root")?.shadowRoot;
       if (!root || root.querySelector("style.bare")) return;
-      const style = document.createElement("style");
-      style.className = "bare";
-      style.textContent = ".header{display:none!important}hui-view-container,#view{padding-top:0!important;min-height:100vh!important}";
-      root.append(style);
+      const add = (where, css) => { const style = document.createElement("style"); style.className = "bare"; style.textContent = css; where.append(style); };
+      add(root, ".header{display:none!important}hui-view-container,#view{padding-top:0!important;min-height:100vh!important}");
+      if (!main.shadowRoot.querySelector("style.bare")) add(main.shadowRoot, "ha-sidebar{display:none!important}ha-drawer{--mdc-drawer-width:0px!important;--ha-sidebar-width:0px!important}");
     } catch (err) { clearInterval(this.trim); }
   }
 
