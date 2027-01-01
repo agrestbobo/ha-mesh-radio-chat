@@ -477,6 +477,8 @@ Co bot zrobił, a czego nie i dlaczego. Filtrujesz według reguły i wyniku, a �
 
 Kafelek pokazuje, na którym węźle jesteś. Wszystko w ramce pod nim dotyczy tego węzła, także w podzakładce **Ruch w sieci**.
 
+Zielona kropka: węzeł działa i nic nie czeka. Czerwona: nie jest połączony albo ma coś do zrobienia, a co, mówi opis pod nazwą. Tak samo jest przy przekaźnikach.
+
 **+ Dodaj węzeł** pokazuje dwa kroki z przyciskami: **Otwórz MeshCore**, **Otwórz Meshtastic** albo **Otwórz MeshCom**, gdzie dodajesz węzeł do Home Assistanta, i **Otwórz integrację czatu**, gdzie zaznaczasz go w „Zmień konfigurację”.
 
 ## Stan i zegar {#node.state}
@@ -700,7 +702,7 @@ Dziennik działa tak samo w każdej sieci, także dla przekaźników i węzłów
 
 ### Przypominaj o kopii
 
-Wyłącza przypomnienie i czerwoną kropkę przy nazwie zakładki.
+Wyłącza przypomnienie i czerwoną kropkę przy nazwie zakładki i na kafelku.
 
 ### Zrobiłem kopię dzisiaj
 
@@ -990,6 +992,8 @@ Kafelek „zdalny” mają węzły, które dodasz do zarządzania w integracji M
 ## Moje przekaźniki
 
 Przekaźniki, którymi zarządzasz. Tylko te, które dodasz w integracji MeshCore przez „Add Repeater Station”. Hasło zostaje tam, czat go nie zna.
+
+Czerwona kropka przy nazwie zakładki: któryś z nich nie odpowiada albo czeka na kopię klucza.
 
 ### Dodaj przekaźnik
 

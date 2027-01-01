@@ -63,6 +63,10 @@
           "name": "Person",
           "description": "Name or key of one of the allowed people."
         },
+        "region": {
+          "name": "Region",
+          "description": "MeshCore only: the region of this message on a channel. Without it: the region set in the chat."
+        },
         "expires": {
           "name": "Expires after",
           "description": "Seconds after which the message is no longer worth sending."

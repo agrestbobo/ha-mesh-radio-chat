@@ -490,6 +490,10 @@ class Nodes:
 
     # ---- przekaźniki ----
 
+    def fails(self, key: str) -> int:
+        """Ile pytań z rzędu zostało bez odpowiedzi."""
+        return self._fails.get(key, (0, 0))[0]
+
     def tracked(self) -> dict[str, str]:
         """Przekaźniki dodane w integracji MeshCore: początek klucza i nazwa."""
         start = f"{self._node.entry_id}_repeater_"
@@ -516,7 +520,7 @@ class Nodes:
                     **self._saved.get(key, {}),
                     "copy": self.backups.key_shown(key),
                     "mute": self.mute.get(key),
-                    "fails": self._fails.get(key, (0, 0))[0],
+                    "fails": self.fails(key),
                     "trial": self._trials.get(key),
                     "way": codes_of(contact, "out_path_hash_mode", 1) if contact else None,
                     "firmware": self._node.firmware(key),

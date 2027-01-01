@@ -18,6 +18,7 @@ data:
   message: "Water leak in the basement"
   network: meshcore        # optional
   channel: Family          # or person
+  region: pl               # optional, MeshCore only
   source: my_integration   # optional; without it the message counts as an automation
   kind: alarm              # optional
   expires: 900             # seconds, 30 to 86400, default 600
@@ -31,6 +32,7 @@ response_variable: answer
 | `source`, `kind` | Lower-case letters, digits and `_`, up to 40 characters each. |
 | `network` | `meshcore`, `meshtastic` or `meshcom`. Without it: every network that has this channel or person. |
 | `channel` or `person` | Required. The name of a channel, or the name or key of a person. Call the action once for every channel. |
+| `region` | MeshCore only: the region of this message on a channel, for example `pl`. Without it: the region set in the chat. |
 | `expires` | After this time the message is not worth sending any more. |
 | `ref` | Comes back in events. While the first message waits, the same `ref` does not create a second one. |
 

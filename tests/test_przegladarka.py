@@ -1448,6 +1448,8 @@ class BrowserTest(unittest.TestCase):
         self.tab_relays("milczy&daleko")
         page = self.page
         page.locator(".alarm", has_text="Nie odpowiada od").wait_for()
+        self.assertEqual(page.get_by_role("tab", name="Przekaźniki").locator(".todo").get_attribute("title"), "Przekaźnik nie odpowiada, Kopia do zrobienia")
+        self.assertIn("nie odpowiada", page.locator(".tile[aria-pressed=true]").text_content())
         page.locator(".alarm", has_text="Skasuj zapisaną drogę").wait_for()
         self.assertEqual(page.locator(".secs>button", has_text="nie odpowiada od").locator("i.bad").count(), 1)
         page.locator(".way", has_text="Komin → Las").wait_for()
@@ -1622,7 +1624,10 @@ class BrowserTest(unittest.TestCase):
         self.assertEqual(self.calls("node")[-1]["action"], "skip_firmware")
         page.locator(".tile.new", has_text="Dodaj węzeł").click()
         page.get_by_role("button", name="Otwórz MeshCore").wait_for()
-        self.assertEqual(page.locator(".tile .todo").count(), 1)
+        # Jedna kropka na kafelku, a obok powód
+        tile = page.locator(".tile[aria-pressed=true]")
+        self.assertEqual((page.locator(".tile .todo").count(), tile.locator(".dot").count(), tile.locator(".dot.on").count()), (0, 1, 0))
+        self.assertIn("Węzeł połączony · zrób kopię węzła", tile.text_content())
         for name in ("Meshtastic", "MeshCom"):
             page.get_by_role("button", name=f"Otwórz {name}").wait_for()
         page.keyboard.press("Escape")

@@ -205,6 +205,16 @@ class OutboxTest(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(self.events[-1][1]["final"])
         self.assertEqual((self.events[-1][1]["ref"], self.chat.outbox.items), ("a1", {}))
 
+    async def test_region_from_the_integration(self):
+        """Podany region ma pierwszeństwo przed ustawionym w czacie i nie zostaje w historii."""
+        await self.allow()
+        await self.chat.async_set_settings({"regions": {"Rodzina": "okolica"}})
+        for given in ("PL!", ""):
+            self.add("hej", region=given)
+            await self.settle()
+        self.assertEqual([data["scope"] for data, _ in self.node.sent], ["#pl", "#okolica"])
+        self.assertNotIn("rg", self.chat.async_messages(ADMIN, "mc:c:Rodzina", None)["messages"][0])
+
     async def test_every_network_has_its_own_queue(self):
         """Kanał o tej samej nazwie w dwóch sieciach: obie naraz, a wynik liczy się osobno."""
         self.other.channels = {"Rodzina": 1}

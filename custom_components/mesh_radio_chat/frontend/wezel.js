@@ -42,7 +42,7 @@ table{width:100%;border-collapse:collapse;font-size:14px}td{padding:6px 0;border
 .tidy{border-top:1px solid var(--divider-color)}.tidy>div{display:flex;flex-direction:column;gap:10px}.sort{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px;align-items:center}
 .fresh{color:var(--st-warn);font-weight:500}
 .how{margin:0;padding-left:22px;display:grid;gap:6px;line-height:1.45}
-.dot{flex:none;width:10px;height:10px;border-radius:50%;background:var(--error-color,#c62828)}.dot.on{background:var(--success-color,#43a047)}.tile .todo{flex:none;width:9px;height:9px;border-radius:50%;background:#e53935;box-shadow:0 0 0 1.5px #fff}
+.dot{flex:none;width:10px;height:10px;border-radius:50%;background:var(--error-color,#c62828)}.dot.on{background:var(--success-color,#43a047)}
 .secs i.gone{background:#7b8f85}.old b{font-weight:400;color:var(--secondary-text-color)}.alarm{border:1px solid var(--error-color,#c62828);background:color-mix(in srgb,var(--error-color,#c62828) 18%,transparent);border-radius:10px;padding:12px 14px;line-height:1.45}.soft{border:1px solid #fb8c00;background:color-mix(in srgb,#fb8c00 16%,transparent);border-radius:10px;padding:12px 14px;line-height:1.45}.soft .pills{margin-top:10px}.way{display:flex;align-items:center;gap:12px;flex-wrap:wrap;border:1px solid var(--divider-color);border-radius:10px;padding:10px 14px}.way>span{flex:1 1 200px;overflow-wrap:anywhere}.pop{border:1px solid var(--primary-color);border-radius:10px;padding:8px 8px 8px 14px;display:flex;align-items:center;gap:8px}.pop>span{flex:1;min-width:0;overflow-wrap:anywhere}.pop .more{background:none;border:0;min-width:44px;min-height:44px;color:var(--secondary-text-color)}h2 .b,h3 .b{font-size:15px;font-weight:400}.soft .pills{align-items:center}.soft .link{font-size:15px}
 .missing{padding:10px 14px;border:1px solid var(--warning-color,#fb8c00);border-radius:10px}
 .bar{position:sticky;bottom:0;max-width:1240px;margin:0 auto;padding:0 16px 16px}.bar .note{margin:0;padding:12px 16px;border:1px solid var(--divider-color);border-radius:12px;box-shadow:0 4px 16px rgba(0,0,0,.35);background:linear-gradient(var(--ha-card-background,var(--card-background-color)),var(--ha-card-background,var(--card-background-color))),var(--primary-background-color)}.danger{color:var(--st-bad)}.busy{opacity:.55;pointer-events:none}.parts{display:flex;flex-direction:column;gap:14px}.note{position:sticky;top:0;z-index:1;margin:0 -16px;padding:8px 16px;background:var(--ha-card-background,var(--card-background-color))}.note:empty{display:none}.facts .muted::first-letter{text-transform:uppercase}`;
@@ -77,7 +77,7 @@ export class Page extends HTMLElement {
   // Kafelki urządzeń, a za nimi kafelek dodawania
   _tiles(items, chosen, choose, add) {
     this._which.replaceChildren(...items.map(({ id, name, net, on, todo, lines }) => el("button", { class: "tile", type: "button", "aria-pressed": String(id === chosen), onclick: () => choose(id) },
-      el("b", {}, on !== undefined && el("span", { class: `dot${on ? " on" : ""}` }), name, net && W.many(this._client.state) && el("span", { class: `net ${net}` }, W.NETS[net]), todo && el("span", { class: "todo", role: "img", "aria-label": t("kpDot"), title: t("kpDot") })), el("span", { class: "muted" }, lines.filter(Boolean).join(" · ")))), add);
+      el("b", {}, (on !== undefined || todo) && el("span", { class: `dot${on && !todo ? " on" : ""}`, ...(todo && { role: "img", "aria-label": todo, title: todo }) }), name, net && W.many(this._client.state) && el("span", { class: `net ${net}` }, W.NETS[net])), el("span", { class: "muted" }, lines.filter(Boolean).join(" · ")))), add);
     this._frame.classList.toggle("free", items[0]?.id !== chosen);
     // Kafelek wybrany poza ekranem trzeba przysunąć, ale tylko przy zmianie wyboru
     if (this._seenTile !== chosen) { this._seenTile = chosen; requestAnimationFrame(() => { const tile = this._which.querySelector("[aria-pressed=true]"); if (tile) this._which.scrollLeft = tile.offsetLeft - 40; }); }
@@ -228,7 +228,7 @@ class Node extends Page {
     const { nodes } = this._client.state, { states } = this._client.hass;
     this._tiles(nodes.flatMap((node, index) => {
       const battery = states?.[node.entities.battery_percentage];
-      const tile = { id: node.tag, name: node.name, net: node.net, on: node.online, todo: this._client.state.backup?.nodes?.includes(node.tag), lines: [t(node.online ? "online" : "offline"), battery && !node.mains && !isNaN(battery.state) && `${t("battery")}: ${Math.round(battery.state)} %`, !index && t("firstNode")] };
+      const tile = { id: node.tag, name: node.name, net: node.net, on: node.online, todo: this._client.state.backup?.nodes?.includes(node.tag) && t("kpNode"), lines: [t(node.online ? "online" : "offline"), this._client.state.backup?.nodes?.includes(node.tag) && t("kpNode"), battery && !node.mains && !isNaN(battery.state) && `${t("battery")}: ${Math.round(battery.state)} %`, !index && t("firstNode")] };
       // Węzły zarządzane przez radio stoją zaraz za tym, przez który czat się z nimi łączy
       return [tile, ...(node.far || []).map((far) => ({ id: `${node.tag}>${far.key}`, name: far.name, net: node.net, lines: [`${t("mtFarTile")} ${node.name}`] }))];
     }), this._far ? `${this._tag}>${this._far}` : this._tag, (id) => { const [tag, far = ""] = id.split(">"); if (tag === this._tag && far === this._far) return; this._tag = tag; this._far = far; this._load(); }, this._adder(t("adNode"), [[t("adNode1"), Object.values(W.NETS).map((net) => [`${t("adOpen")} ${net}`, net.toLowerCase()])], [t("adNode2"), [[t("adOpenChat"), "mesh_radio_chat"]]]]));
@@ -599,7 +599,8 @@ class Relays extends Page {
     this._relay = relay.id;
     const nodeName = (tag) => W.nodeName(this._client.state, tag), mains = (item) => W.mains(this._client.state, item.key), volted = (item) => t(mains(item) ? "ms_supply" : "battery");
     this._whose(relay.name);
-    this._tiles(this._relays.map((item) => ({ id: item.id, name: item.name, on: item.status && !this._down(item) ? !isQuiet(item) : undefined, todo: item.copy?.due && item.copy.remind, lines: [
+    this._tiles(this._relays.map((item) => ({ id: item.id, name: item.name, on: this._down(item) ? undefined : isQuiet(item) ? false : item.status ? true : undefined, todo: item.copy?.due && item.copy.remind && t("kpRelay"), lines: [
+      !this._down(item) && isQuiet(item) && t("rlQuiet"), item.copy?.due && item.copy.remind && t("kpRelay"),
       item.status ? `${volted(item)}: ${num(item.status.v.bat && Math.round(item.status.v.bat / 10) / 100, "V")} · ${stamp(item.status.t)}` : t("notRead"),
       nodes.length > 1 && `${t("viaNode")} ${nodeName(item.node)}${this._down(item) ? `, ${t("rnDown")}` : ""}`] })), relay.id, (id) => { if (this._busy) return; this._relay = id; this._problem = this._done = ""; this._draw(); }, this._adder(t("adRelay"), how));
     const busy = !!this._busy;

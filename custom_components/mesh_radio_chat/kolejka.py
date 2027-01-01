@@ -358,6 +358,7 @@ class Outbox:
         network: str = "",
         channel: str = "",
         person: str = "",
+        region: str = "",
     ) -> dict[str, Any]:
         """Przyjmij wiadomość. Odmowa przychodzi od razu, a dalsze stany zdarzeniem."""
         now, row = time.time(), self._rows().get(kind)
@@ -383,6 +384,8 @@ class Outbox:
         if not channel and not person:
             return self._refuse(item, "no_place")
         item["to"] = (channel or person)[:80]
+        if region:
+            item["region"] = region
         if not item["text"]:
             return self._refuse(item, "empty")
         # Adres podaje ten, kto wysyła. Tu sprawdzamy tylko, czy istnieje i czy wolno tam pisać

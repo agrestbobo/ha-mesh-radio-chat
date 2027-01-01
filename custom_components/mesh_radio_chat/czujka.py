@@ -150,6 +150,13 @@ class Guard:
             "news": relay_news(self._chat.settings, key),
         }
 
+    def silent(self, station: Station, key: str) -> bool:
+        """Czy przekaźnik milczy. Ta sama zasada co przy kafelku w zakładce „Przekaźniki”."""
+        row, mute, fails = self.rows.get(key, {}), station.manager.mute.get(key) or 0, station.manager.fails(key)
+        if row.get("quiet"):
+            return self._heard(key) <= (mute or row.get("from") or 0)
+        return fails >= 3 and self._heard(key) <= mute
+
     def _heard(self, key: str) -> float:
         """Ostatni advert. Baza zapisuje go rzadko, więc liczy się też to, co węzeł wie teraz."""
         book = [row[1] for full, row in self._chat.book.heard.items() if full.startswith(key)]

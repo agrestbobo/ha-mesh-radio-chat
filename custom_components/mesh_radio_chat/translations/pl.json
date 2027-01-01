@@ -63,6 +63,10 @@
           "name": "Osoba",
           "description": "Nazwa albo klucz jednej z dozwolonych osób."
         },
+        "region": {
+          "name": "Region",
+          "description": "Tylko MeshCore: region tej wiadomości na kanale. Bez niego obowiązuje ustawiony w czacie."
+        },
         "expires": {
           "name": "Ważna przez",
           "description": "Po tylu sekundach nie warto już nadawać."

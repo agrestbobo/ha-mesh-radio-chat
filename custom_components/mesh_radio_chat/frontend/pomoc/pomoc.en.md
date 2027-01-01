@@ -477,6 +477,8 @@ What the bot did or did not do, and why. Filter by rule and result, or click “
 
 The tile shows which node you are on. Everything in the frame below is about that node, also under **Network traffic**.
 
+Green dot: the node works and nothing waits. Red: it is not connected or something is to be done, and the text under the name says what. Repeaters work the same way.
+
 **+ Add a node** shows two steps with buttons: **Open MeshCore**, **Open Meshtastic** or **Open MeshCom**, where you add the node to Home Assistant, and **Open the chat integration**, where you select it under Reconfigure.
 
 ## State and clock {#node.state}
@@ -700,7 +702,7 @@ The log works the same in every network, also for repeaters and remote nodes. It
 
 ### Remind me about the backup
 
-Turns off the reminder and the red dot next to the tab name.
+Turns off the reminder and the red dot next to the tab name and on the tile.
 
 ### I made a backup today
 
@@ -990,6 +992,8 @@ Nodes you add for management in the MeshCom integration get a “remote” tile:
 ## My repeaters
 
 Repeaters you manage. Only those you add in the MeshCore integration with “Add Repeater Station”. The password stays there; the chat does not know it.
+
+Red dot next to the tab name: one of them does not answer or waits for a key backup.
 
 ### Add a repeater
 

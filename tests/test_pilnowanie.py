@@ -521,7 +521,10 @@ class GuardTest(unittest.IsolatedAsyncioTestCase):
             trying=lambda _key: False,
             async_relay_forget_way=forget,
             async_relay_ask=ask,
+            mute={},
+            fails=lambda _key: self.fails,
         )
+        self.fails = 0
         clocks = types.SimpleNamespace(
             async_boot=lambda _station, _key, moment: moment == 5 and not self.followed,
             async_follow=lambda _station, key: self.followed.append(key),
@@ -560,12 +563,21 @@ class GuardTest(unittest.IsolatedAsyncioTestCase):
         ((name, last),) = await self.tick(210)
         self.assertEqual((name, round(last - self.now) < 5), ("Wieża", True))
         self.assertTrue(self.guard.shown(KEY)["quiet"])
+        # Od tego zależy kropka przy zakładce: cisza, a po ogłoszeniu w sieci już nie
+        station = next(iter(self.guard._chat.stations.values()))
+        self.assertTrue(self.guard.silent(station, KEY))
+        self.book.heard[KEY + "0" * 52] = ["Wieża", self.now + 215 * 60]
+        self.assertFalse(self.guard.silent(station, KEY))
+        self.book.heard.clear()
         await self.tick(220)
         self.assertEqual(self.asked, 4)  # kto zamilkł, tego pyta raz na godzinę
         self.error = None
         with patch.object(czujka.time, "time", lambda: self.now + 280 * 60):
             self.assertEqual(await self.tick(280), [("Wieża", None)])
         self.assertFalse(self.guard.shown(KEY)["quiet"])
+        # Niepilnowany: liczą się trzy pytania bez odpowiedzi
+        for self.fails, silent in ((2, False), (3, True)):
+            self.assertEqual(self.guard.silent(station, KEY), silent)
 
     async def test_moved_relay_is_found_again(self):
         """Przed alarmem czat raz kasuje starą drogę i pyta jeszcze raz."""

@@ -269,7 +269,8 @@ class Panel extends HTMLElement {
 
   _header() {
     const { state } = this._client;
-    const tab = (id, name = id) => el("button", { type: "button", role: "tab", "aria-selected": String(this._tab === id), onclick: () => this._switch(id) }, t(name), state.backup?.[id] ? el("span", { class: "todo", role: "img", "aria-label": t("kpDot"), title: t("kpDot") }) : state.firmware?.[id] && el("span", { class: "todo soft", role: "img", "aria-label": t("fwDot"), title: t("fwDot") }));
+    const red = (id) => [id === "relays" && state.silent && t("rlDot"), state.backup?.[id] && t("kpDot")].filter(Boolean).join(", ");
+    const tab = (id, name = id) => el("button", { type: "button", role: "tab", "aria-selected": String(this._tab === id), onclick: () => this._switch(id) }, t(name), red(id) ? el("span", { class: "todo", role: "img", "aria-label": red(id), title: red(id) }) : state.firmware?.[id] && el("span", { class: "todo soft", role: "img", "aria-label": t("fwDot"), title: t("fwDot") }));
     // Na telefonie stan węzła stoi pod nazwą, żeby zmieścił się przycisk Pomocy
     const narrow = !!this._narrow, title = el("h1", {}, t(this._tab === "help" ? "help" : "title"));
     this._header1.replaceChildren(

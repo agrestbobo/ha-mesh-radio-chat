@@ -153,6 +153,7 @@ class Chat:
         self._settling: CALLBACK_TYPE | None = None
         self._followed: set[str] = set()  # czujniki stanu węzłów
         self._unfollow: CALLBACK_TYPE | None = None
+        self._silent = False  # czy któryś przekaźnik milczy, tak jak widzą to strony
         self._links: dict[str, bool] = {}  # stan węzłów, który widzą strony
         self._told: dict[str, str] = {}  # encja aktualizacji: wersja, o której już było powiadomienie
         self._stopped = False
@@ -818,6 +819,7 @@ class Chat:
         for name, last in await self.guard.async_tick(time.time()):
             if self._notifier:
                 await self._notifier.async_guard(name, last)
+        self._check_silent()
         await self._async_firmware()
         for name, off in await self.clocks.async_tick(time.time()):
             if self._notifier:
@@ -1145,11 +1147,28 @@ class Chat:
     def async_relay_changed(self, user: User, station: Station) -> None:
         """Postęp odczytu przekaźnika, tylko dla tego, kto go zaczął."""
         self._send_user(user.id, {"type": "relay", "node": station.tag, "relays": self.relays(station)})
+        self._check_silent()
 
     @callback
     def async_relays_changed(self, station: Station) -> None:
         """Czat sam czegoś się o przekaźniku dowiedział."""
         self._send_admins({"type": "relay", "node": station.tag, "relays": self.relays(station)})
+        self._check_silent()
+
+    def _any_silent(self) -> bool:
+        return any(
+            self.guard.silent(station, key)
+            for station in self._tooled.values()
+            for key in station.manager.tracked()
+            if self.is_through(station, key)
+        )
+
+    @callback
+    def _check_silent(self) -> None:
+        """Przekaźnik ucichł albo wrócił, więc kropka przy zakładce się zmienia."""
+        if (now := self._any_silent()) != self._silent:
+            self._silent = now
+            self.async_reset()
 
     def own_keys(self) -> set[str]:
         """Klucze naszych węzłów."""
@@ -1201,6 +1220,7 @@ class Chat:
             due = {tag: item.manager.backup_due(partial(self.is_through, item)) for tag, item in self.stations.items()}
             state["backup"] = {part: any(row[part] for row in due.values()) for part in ("node", "relays")}
             state["backup"]["nodes"] = [tag for tag, row in due.items() if row["node"]]
+            state["silent"] = self._any_silent()
             state["firmware"] = {
                 "node": any((item.node.firmware() or {}).get("fresh") for item in self.stations.values()),
                 "relays": any(
@@ -1602,6 +1622,8 @@ class Chat:
         spot: dict[str, Any],
     ) -> str:
         node, name = station.node, logic.channel_name(conv)
+        given = logic.clean_region(author.get("rg", ""))
+        author = {key: value for key, value in author.items() if key != "rg"}
         if not node.net.replies or not (reply or {}).get("e"):
             reply = None
         if node.net is not net_of(conv) or (name is not None and name not in node.channels):
@@ -1628,7 +1650,8 @@ class Chat:
             station.pending["target"] = ("channel", node.channels[name])
             context = Context(user_id=user_id)
             try:
-                region = logic.region_for(self.settings, name, station.tag)
+                # Integracja może podać własny region, a bez niego obowiązuje ustawiony w czacie
+                region = f"#{given}" if given else logic.region_for(self.settings, name, station.tag)
                 more = {"reply": reply["e"]} if reply else {}
                 await node.async_send_channel(name, content, region, context, **more)
             except HomeAssistantError as err:
@@ -1675,6 +1698,8 @@ class Chat:
             return None
         names = self.outbox.kinds.get(item["kind"]) or {}
         author = {"n": names.get("source") or item["kind"], "ex": item["kind"]}
+        if item.get("region"):
+            author["rg"] = item["region"]
         try:
             return await self.async_transmit(station, conv, text, author, until=until, mark=item["id"])
         except NetworkError as err:

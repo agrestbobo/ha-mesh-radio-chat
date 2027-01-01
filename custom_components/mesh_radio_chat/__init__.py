@@ -57,7 +57,7 @@ def _register_queue(hass: HomeAssistant) -> None:
 
     async def send(call: ServiceCall) -> ServiceResponse:
         data = call.data
-        more = {key: data[key] for key in ("expires", "ref", "network", "channel", "person") if key in data}
+        more = {key: data[key] for key in ("expires", "ref", "network", "channel", "person", "region") if key in data}
         return chat().outbox.add(kind_of(data), data["message"], **more)
 
     async def register(call: ServiceCall) -> ServiceResponse:
@@ -78,6 +78,7 @@ def _register_queue(hass: HomeAssistant) -> None:
                 vol.Optional("network"): vol.In(("meshcore", "meshtastic", "meshcom")),
                 vol.Exclusive("channel", "target"): vol.All(cv.string, vol.Length(max=80)),
                 vol.Exclusive("person", "target"): vol.All(cv.string, vol.Length(max=80)),
+                vol.Optional("region"): vol.All(cv.string, vol.Length(max=40)),
                 vol.Optional("expires"): vol.Coerce(int),
                 vol.Optional("ref"): vol.All(cv.string, vol.Length(max=60)),
             },
