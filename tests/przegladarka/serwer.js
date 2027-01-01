@@ -13,7 +13,12 @@ export const hass = ({ admin = true, empty = false, language = "pl" } = {}) => {
     "mc:d:abcdefabcdef": [m(90, "WEZEL", "Jaki masz zasięg?", { o: true, u: "robert", n: "Robert", to: "Kolega", x: { ack: false, end: true, n: 3, of: 3, all: true } }), m(12, "Kolega", "Spokojnie łapię miasto.", { h: 3, d: 5.5, km: ["least", 86.4], k: "abcdefabcdef", r: ["Las", "7c", "a41357", "Komin", "Wieża Północ"] })],
   };
   if (nets) Object.assign(data, {
-    "mt:c:LongFast": [m(25, "Ola", "ktoś mnie słyszy?", { w: "dddddd" })], "mt:c:Rodzina": [m(33, "Jan", "druga sieć", { w: "dddddd" })],
+    "mt:c:LongFast": [m(25, "Ola", "ktoś mnie słyszy?", { w: "dddddd" })],
+    "mt:c:Spacer": [m(40, "Ola", "Kto idzie dziś nad jezioro?", { w: "dddddd", e: 7, i: "pyt", h: 2, d: 4.5, rs: -101, rx: [["👍", "Jan", "1"], ["👍", "Ewa", "2"], ["❤️", "Ewa", "2"]] }),
+      m(38, "Dom", "Ja idę", { w: "dddddd", e: 8, i: "moja", o: true, n: "Robert", u: "robert", x: { heard: true, end: true }, re: { i: "pyt", s: "Ola", m: "Kto idzie dziś nad jezioro?" } }),
+      m(36, "Jan", "To czekam przy moście", { w: "dddddd", e: 9, h: 1, net: 1, re: { i: "moja", s: "Dom", o: 1, m: "Ja idę" } }),
+      m(34, "Ewa", "Dołączę później", { w: "dddddd", e: 10, h: 0, v: 1, d: 9, late: 1, re: {} }),
+      m(30, "Dom", "Ktoś jeszcze?", { w: "dddddd", e: 11, o: true, n: "Robert", u: "robert", x: { heard: false, end: true, why: "DUTY_CYCLE_LIMIT" } })], "mt:c:Rodzina": [m(33, "Jan", "druga sieć", { w: "dddddd" })],
     "mt:d:!a1b2c3d4": [m(14, "Marek", "hej z Meshtastica", { w: "dddddd", k: "!a1b2c3d4" })],
   });
   const settings = { accounts: { ala: { channels: ["Rodzina"] }, tablet: { channels: ["Rodzina"], signature: "Kuchnia:" } }, hidden_accounts: [], regions: { "#okolica": "okolica" }, default_region: "", small: ["#test"], alarm: "#emergency", relay_map: "", relay_km: 200, relay_every: "week", relay_keep: true, relay_days: 180, records: true, records_skip: [], records_notify: false, watch: {}, guard: {}, relay_news: {}, mains: [], relay_node: {}, traffic_notify: false, clock_relays: [], time_server: "", tries: 3, merge: true, alarm_hours: 24, months: 6, limit: 200, limit_small: 100, limit_direct: 1000, offline: 10 };

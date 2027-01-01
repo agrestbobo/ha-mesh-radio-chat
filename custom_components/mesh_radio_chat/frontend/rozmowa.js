@@ -36,6 +36,9 @@ ${W.TIP_CSS}
 .more.tip{padding:10px 50px 10px 14px;color:var(--primary-text-color)}.mine .tip{margin-left:auto}
 .tip .line{display:grid;grid-template-columns:minmax(76px,auto) 1fr;gap:0 10px;align-items:baseline;padding:2px 0}.tip .line>:first-child{color:var(--secondary-text-color)}.tip .line .relay-info{grid-column:2}
 .tip .foot{display:flex;flex-wrap:wrap;gap:0 20px;margin:6px -36px 0 0;padding-top:4px;border-top:1px solid var(--divider-color)}
+.quote{display:block;width:100%;box-sizing:border-box;margin:2px 0 6px;padding:5px 10px;border:0;border-left:3px solid currentColor;border-radius:6px;background:color-mix(in srgb,currentColor 10%,transparent);font:inherit;font-size:.88em;color:inherit;text-align:left;white-space:normal;overflow-wrap:anywhere}.quote>span{font-weight:600}
+.reacts{display:flex;flex-wrap:wrap;gap:4px;margin:-6px 8px 0;position:relative}.mine .reacts{justify-content:flex-end}.reacts span{background:var(--card-background-color);border:1px solid var(--divider-color);border-radius:14px;padding:2px 9px;font-size:15px;line-height:1.4}
+.answer{display:flex;align-items:center;gap:10px;border-left:3px solid var(--primary-color);padding:2px 0 2px 10px;font-size:14px}.answer[hidden]{display:none}.answer>div{flex:1;min-width:0}.answer b,.answer>div>span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.answer>div>span{color:var(--secondary-text-color)}
 .older{align-self:center}
 form{border-top:1px solid var(--divider-color);padding:12px 16px;display:flex;flex-direction:column;gap:8px}
 .line{display:flex;gap:10px;align-items:flex-end}textarea.field{flex:1;padding:10px 12px;resize:none;line-height:1.35;max-height:160px}
@@ -103,12 +106,13 @@ class Conversation extends HTMLElement {
     this._via = el("select", { class: "via", "aria-label": t("via"), onchange: (ev) => this._client.setPrefs({ via: { ...this._client.state.prefs.via, [this._id]: ev.target.value } }).catch(() => {}) });
     this._warn = el("span", { class: "warn muted" });
     this._error = el("span", { class: "error", role: "alert" });
+    this._answer = el("div", { class: "answer", hidden: true });
     this._iconsButton = el("button", { class: "chip", type: "button", "aria-pressed": "false", onclick: () => this._toggleIcons() }, `😊 ${t("icons")}`);
     this._icons = el("div", { class: "icons", hidden: true });
     // Kursor zostaje w polu, więc ikonka trafia tam, gdzie się pisze
     for (const type of ["pointerdown", "mousedown"]) this._icons.addEventListener(type, (ev) => { if (!ev.target.closest("input")) ev.preventDefault(); });
     this._form = el("form", { onsubmit: (ev) => { ev.preventDefault(); this._send(); } },
-      this._warn, el("div", { class: "line" }, this._text, this._go), this._icons,
+      this._warn, this._answer, el("div", { class: "line" }, this._text, this._go), this._icons,
       el("div", { class: "under" }, this._iconsButton, this._via, this._info, this._count), this._error);
     this._hiddenBar = el("div", { class: "hid muted", hidden: true });
     this.shadowRoot.append(el("style", {}, CSS), this._list, el("div", { class: "down" }, this._latest), this._hiddenBar, this._form);
@@ -123,6 +127,7 @@ class Conversation extends HTMLElement {
       this._saveDraft();
       this._id = id;
       this._error.textContent = "";
+      this._answerTo(null);
       this._open.clear();
       this._text.value = this._client.drafts.get(id) || "";
       this._since = this.conv?.since ?? Infinity;
@@ -290,13 +295,13 @@ class Conversation extends HTMLElement {
   _row(node, msg, me) {
     const { state } = this._client;
     const details = state.prefs.details, open = this._open.has(msg.i), mine = W.isMine(msg, me);
-    const stamp = JSON.stringify([this._query, this._hit === msg.i, msg.x, msg.c, msg.st, msg.z, msg.p, details, open, W.locale(), W.day(msg.t), state.prefs.size, state.prefs.distance, state.prefs.signal, state.nodes[0]?.sf, msg.km, msg.t > this._since, W.isHidden(state, this._id, msg), state.mentions, state.prefs.words, state.prefs.similar]);
+    const stamp = JSON.stringify([this._query, this._hit === msg.i, msg.x, msg.c, msg.st, msg.z, msg.p, details, open, W.locale(), W.day(msg.t), state.prefs.size, state.prefs.distance, state.prefs.signal, state.nodes[0]?.sf, msg.km, msg.rx, msg.t > this._since, W.isHidden(state, this._id, msg), state.mentions, state.prefs.words, state.prefs.similar]);
     if (node.stamp === stamp) return;
     node.stamp = stamp;
     const alarm = W.isAlarm(state, this.conv) && !msg.o && Date.now() / 1000 - msg.t < state.alarm.hours * 3600;
     const wanted = this._query ? places(W.body(msg), this._query) : [];
     const about = W.about(state, this._id, msg), marks = this._query ? wanted.map((place) => [...place, "hit"]) : about;
-    node.className = `msg${W.isUnread(msg, me) ? "" : " mine"}${msg.t > Math.max(this._since, this._calmed || 0) && W.isUnread(msg, me) ? " new" : ""}${about.length ? " about" : ""}${this._hit === msg.i ? " hitnow" : ""}${alarm ? " alarm" : ""}${W.isHidden(state, this._id, msg) ? " dim" : ""}`;
+    node.className = `msg${W.isUnread(msg, me) ? "" : " mine"}${msg.t > Math.max(this._since, this._calmed || 0) && W.isUnread(msg, me) ? " new" : ""}${W.isAbout(state, this._id, msg) ? " about" : ""}${this._hit === msg.i ? " hitnow" : ""}${alarm ? " alarm" : ""}${W.isHidden(state, this._id, msg) ? " dim" : ""}`;
     const meta = el("div", { class: "meta" }, el("span", {}, msg.st ? `${t("sentAt")} ${W.sameDay(msg.st, msg.t) ? "" : `${W.day(msg.st)} `}${W.clock(msg.st)}, ${t("gotAt")} ${W.clock(msg.t)}` : W.clock(msg.t)));
     const turn = () => {
       if (!this._open.delete(msg.i)) this._open.add(msg.i);
@@ -319,9 +324,11 @@ class Conversation extends HTMLElement {
         meta.append(toggle(`${t("came")} ${msg.c.length + 1}×`));
         more.push([t("cameWhen"), ...[msg, ...msg.c].map((item) => el("div", {}, `${W.sameDay(item.t, msg.t) ? "" : `${W.day(item.t)} `}${W.clock(item.t)}${hops(item)}`))]);
       }
+      for (const [key, text] of [["net", "viaNet"], ["late", "storedLate"]]) if (msg[key]) { meta.append(el("span", {}, t(text))); more.push(el("div", {}, t(`${text}Help`))); }
       if (state.prefs.distance && msg.km) meta.append(el("span", {}, W.distance(msg.km)));
       if (this._canWrite()) meta.append(el("button", { class: "link", type: "button", onclick: () => this._reply(msg) }, t("reply")));
       if (msg.r?.length) more.push([`${t("route")}: `, ...msg.r.flatMap((name, index) => [this._relay(name, msg.p?.[index]), " → "]), W.heardAs(state.prefs.signal === false ? null : msg.d, state, msg.w, W.me(state, msg.w))]);
+      else if (!this._mc) { if (msg.h) more.push(el("div", {}, t("hopsOnly"))); }
       else if (msg.h) more.push(el("div", {}, t(msg.off ? "rtOff" : "rtLost")));
       else if (this.conv.private && !msg.v && msg.h !== undefined) more.push(el("div", {}, t("rtKnown")));
       if (msg.km) more.push(W.distance(msg.km, true));
@@ -329,15 +336,37 @@ class Conversation extends HTMLElement {
       if (msg.z) more.push(el("div", {}, `${t("senderClock")}: ${t(msg.z > 0 ? "tfFast" : "tfSlow")} ${span(msg.z)}`));
       if (msg.d !== undefined && !msg.r?.length) more.push(el("div", {}, ...(msg.h === 0 ? [`${msg.s} → `, W.heardAs(msg.d, state, msg.w, W.me(state, msg.w))] : ["… → ", W.heardAs(msg.d, state, msg.w, W.me(state, msg.w))])));
     }
+    if (msg.rs) more.push(`RSSI: ${msg.rs} dBm`);
     meta.append(el("button", { class: "link", type: "button", onclick: (ev) => this._copy(ev.currentTarget, msg) }, t("copyMsg")));
     if (msg.w && (msg.o || state.nodes.length > 1)) more = [...more, `${t(msg.o ? "sentBy" : "heardBy")}: ${W.nodeName(state, msg.w)}`];
     if (msg.rn) more = [...more, `${t("ruleOf")}: ${msg.rn}`];
     // Usuwanie musi być dostępne także bez hopów i stanu
     if (state.user.admin && !meta.querySelector("[aria-expanded]")) meta.append(toggle(t("details")));
-    const parts = [el("div", { class: "bubble", style: `font-size:${state.prefs.size}px` }, this._author(node, msg, me), ...W.linkify(W.body(msg), marks)), meta];
+    const parts = [el("div", { class: "bubble", style: `font-size:${state.prefs.size}px` }, this._author(node, msg, me), this._quote(msg), ...W.linkify(W.body(msg), marks)), this._reactions(msg), meta].filter(Boolean);
     if (open) parts.push(this._tip(node, more, map, state.user.admin && this._remove(msg), turn));
     if (this._person?.node === node) parts.push(this._person.box);
     node.replaceChildren(...parts);
+  }
+
+  get _mc() { return W.netOf(this._id) === "mc"; }
+
+  // Na co to odpowiedź. Kliknięcie przewija do tamtej wiadomości
+  _quote({ re }) {
+    if (!re) return null;
+    if (!re.i) return el("span", { class: "quote" }, t("answerLost"));
+    return el("button", { class: "quote", type: "button", onclick: async () => {
+      try { await this._client.reach(this._id, re.i); } catch (err) { return; }
+      this._draw();
+      this._point(re.i);
+    } }, el("span", {}, re.s), ` ${re.m}`);
+  }
+
+  // Ta sama ikonka od kilku osób to jeden znaczek z liczbą. Nazwy są w podpowiedzi i dla czytników
+  _reactions({ rx }) {
+    if (!rx?.length) return null;
+    const who = new Map();
+    for (const [icon, name] of rx) who.set(icon, [...(who.get(icon) || []), name]);
+    return el("div", { class: "reacts", role: "group", "aria-label": t("reactions") }, [...who].map(([icon, names]) => el("span", { title: names.join(", "), role: "img", "aria-label": `${icon} ${names.join(", ")}` }, names.length > 1 ? `${icon} ${names.length}` : icon)));
   }
 
   // Dymek ze szczegółami. Dzióbek stoi pod przyciskiem, który go otworzył
@@ -411,9 +440,10 @@ class Conversation extends HTMLElement {
     let people;
     try { people = await this._client.call("people"); } catch (err) { show(); report(W.problem(err)); return; }
     // Na kanale jest tylko nazwa, w rozmowie prywatnej także klucz
-    const found = people.filter((item) => (msg.k ? msg.k.startsWith(item.key) || item.key.startsWith(msg.k) : item.name.trim() === msg.s.trim()));
+    const mine = people.filter((item) => W.netOf(item.conv || "mc") === W.netOf(this._id));
+    const found = mine.filter((item) => (msg.k ? msg.k.startsWith(item.key) || item.key.startsWith(msg.k) : item.name.trim() === msg.s.trim()));
     // Kto napisał prywatnie, ten ma już nasz klucz
-    const advert = !(found.length && found.every((item) => item.knows)) && W.advertButton(this._client, report);
+    const advert = this._mc && !(found.length && found.every((item) => item.knows)) && W.advertButton(this._client, report);
     if (advert && found.length) advert.append(el("span", { class: "muted" }, ` (${t("advertWhy")})`));
     // Drugie kliknięcie potwierdza
     const drop = (item) => {
@@ -431,7 +461,7 @@ class Conversation extends HTMLElement {
       return button;
     };
     const draw = () => show(found.length > 1 && el("span", { class: "muted" }, t("samePerson")), ...found.flatMap((item) => {
-      if (item.added) return [!this.conv.private && this._options.onWrite && el("button", { class: "b", type: "button", onclick: () => { this._closePerson(); this._options.onWrite(item); } }, t("writeTo"), found.length > 1 && el("span", { class: "muted" }, ` (${t("key")} ${item.key.slice(0, 8)})`)), drop(item)];
+      if (item.added) return [!this.conv.private && this._options.onWrite && el("button", { class: "b", type: "button", onclick: () => { this._closePerson(); this._options.onWrite(item); } }, t("writeTo"), found.length > 1 && el("span", { class: "muted" }, ` (${t("key")} ${item.key.slice(0, 8)})`)), this._mc && drop(item)];
       const button = el("button", { class: "b", type: "button", onclick: async () => {
         button.disabled = true;
         report("");
@@ -448,11 +478,15 @@ class Conversation extends HTMLElement {
   _status(msg) {
     const state = msg.x || {};
     const tries = state.of > 1 && `${state.n} ${t("tryOf")} ${state.of}`;
+    // Sieć bez listy powtórzeń: wiadomo tylko tyle, że ktoś powtórzył albo odbiorca potwierdził
+    const why = state.why && state.why !== "TIMEOUT" && [el("div", {}, W.reason(state.why))];
+    if (state.heard !== undefined) return [t(state.heard ? "someone" : "nobody"), !state.heard, state.heard ? [el("div", {}, t("someoneHelp"))] : why];
+    if (why) return [t("noAck"), true, why];
     if (state.ack !== undefined) return [t(state.ack ? "delivered" : "noAck"), !state.ack, tries && [`${t(state.ack ? "confirmedTry" : "triesMade")}: ${tries}`]];
     if (state.by?.length) return [W.repeatCount(state.by.length), false, [`${t("snrHeard")} ${W.me(this._client.state, msg.w) === t("you") ? t("snrYourNode") : W.me(this._client.state, msg.w)}:`, ...state.by.map(([name, snr, code]) => [this._relay(name, code), ...(snr === null ? [] : [", ", W.snr(snr, this._client.state, msg.w, "")])])]];
     if (state.old) return [""];
     if (!state.end && state.n > 1) return [`${t("attempt")} ${tries}, ${state.all ? `${t("allWays")}, ` : ""}${t("waitingAck")}`];
-    if (!state.end) return [t(this.conv.private ? "waitingAck" : "waiting")];
+    if (!state.end) return [t(this.conv.private || !this._mc ? "waitingAck" : "waiting")];
     if (state.blind) return [t("blind")];
     return state.by ? [t("nobody"), true] : [""];
   }
@@ -587,9 +621,9 @@ class Conversation extends HTMLElement {
     this._error.textContent = "";
     this._typed();
     try {
-      await this._client.call("send", { conv: id, text });
+      await this._client.call("send", { conv: id, text, ...(this._answered ? { reply: this._answered.i } : {}) });
       this._client.drafts.delete(id);
-      if (this._id === id) { this._text.value = ""; this._list.scrollTop = this._list.scrollHeight; }
+      if (this._id === id) { this._text.value = ""; this._answerTo(null); this._list.scrollTop = this._list.scrollHeight; }
     } catch (err) {
       // Treść zostaje w polu, nic nie ginie
       if (this._id === id) this._error.textContent = W.problem(err);
@@ -599,7 +633,15 @@ class Conversation extends HTMLElement {
     this._typed();
   }
 
+  // Sieć z numerami wiadomości: odpowiedź wskazuje wiadomość, więc w treści nie ma nazwy
+  _answerTo(msg) {
+    this._answered = msg;
+    this._answer.hidden = !msg;
+    if (msg) this._answer.replaceChildren(el("div", {}, el("b", {}, `${t("answering")}: ${W.author(msg, this._client.state.user.id)}`), el("span", {}, W.body(msg))), el("button", { class: "b", type: "button", title: t("answerDrop"), "aria-label": t("answerDrop"), onclick: () => { this._answerTo(null); this._text.focus(); } }, "✕"));
+  }
+
   _reply(msg) {
+    if (!this._mc && msg.e) { this._answerTo(msg); this._text.focus(); return; }
     const tag = this.conv.private ? "" : `@[${msg.s}] `;
     if (!this._text.value.startsWith(tag)) this._text.value = tag + this._text.value;
     this._typed();

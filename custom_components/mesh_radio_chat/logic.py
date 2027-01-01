@@ -266,7 +266,8 @@ def delivery(old: dict[str, Any], data: dict[str, Any], name_of: Callable[[str],
 def quoted(msg: dict[str, Any]) -> dict[str, Any]:
     """Skrót wiadomości, na którą ktoś odpowiada. Zostaje, nawet gdy ją usunięto."""
     text = " ".join(msg["m"].split())
-    return {"i": msg["i"], "s": msg["s"], "m": text if len(text) <= _QUOTE else f"{text[: _QUOTE - 1]}…"}
+    mine = {"o": 1} if msg.get("o") else {}
+    return {"i": msg["i"], "s": msg["s"], **mine, "m": text if len(text) <= _QUOTE else f"{text[: _QUOTE - 1]}…"}
 
 
 def reacted(old: list[list[str]], icon: str, name: str, key: str) -> list[list[str]]:
@@ -326,6 +327,8 @@ def mentioned(
     """Czy cudza wiadomość na kanale dotyczy tego konta: rodzaj i nazwa, która zadziałała."""
     if msg.get("o") or channel_name(conv) is None:
         return None
+    if (msg.get("re") or {}).get("o"):
+        return "mention", msg["re"]["s"]  # odpowiedź na naszą wiadomość
     return about(msg["m"], nodes, relays, prefs["words"], prefs["similar"])
 
 

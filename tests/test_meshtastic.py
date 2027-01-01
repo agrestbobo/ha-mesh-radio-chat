@@ -238,7 +238,7 @@ class MeshtasticTest(unittest.IsolatedAsyncioTestCase):
         for conv in ("mt:c:Dom", "mt:d:0000beef"):
             with self.assertRaises(chat_module.NetworkError) as caught:
                 await self.chat.async_send(ADMIN, conv, "hej")
-            self.assertEqual(caught.exception.code, "no_reply")
+            self.assertEqual(caught.exception.code, "not_taken")
         self.assertEqual(self.chat._messages, {})
         self.client.connection_state = "reconnecting"
         with self.assertRaises(chat_module.NetworkError) as caught:

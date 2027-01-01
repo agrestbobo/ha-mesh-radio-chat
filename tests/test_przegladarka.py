@@ -2180,6 +2180,54 @@ class BrowserTest(unittest.TestCase):
                 self.assertEqual(saved, ["Rodzina", "mt:c:Rodzina"])
                 page.close()
 
+    def test_replies_reactions_and_reasons(self):
+        """Sieć z numerami wiadomości: cytat, reakcje, powody niedostarczenia i odpowiedź bez nazwy w treści."""
+        for width in (1280, 390):
+            self.open("sieci", width=width)
+            page = self.page
+            self.item("Spacer").click()
+            asked = page.locator(".msg", has_text="Kto idzie dziś nad jezioro?").first
+            asked.wait_for()
+            self.assertEqual(asked.locator(".reacts span").all_text_contents(), ["👍 2", "❤️"])
+            self.assertEqual(asked.locator(".reacts span").first.get_attribute("title"), "Jan, Ewa")
+            mine = page.locator(".msg.mine", has_text="Ja idę")
+            self.assertEqual(mine.locator(".quote").text_content(), "Ola Kto idzie dziś nad jezioro?")
+            self.assertTrue(mine.get_by_text("ktoś powtórzył").is_visible())
+            # Odpowiedź na naszą wiadomość wyróżnia się tak jak nazwa w treści
+            answer = page.locator(".msg.about", has_text="To czekam przy moście")
+            self.assertTrue(answer.get_by_text("z internetu").is_visible())
+            self.assertTrue(page.get_by_text("odpowiedź na wiadomość, której czat nie ma").is_visible())
+            page.get_by_role("button", name="nikt nie powtórzył").click()
+            page.get_by_text("Radio wyczerpało dozwolony czas nadawania").wait_for()
+            asked.get_by_role("button", name="2 hopy").click()
+            page.get_by_text("Ta sieć podaje tylko liczbę hopów").wait_for()
+            self.assertEqual(asked.locator(".tip").get_by_text("-101 dBm").count(), 1)
+            answer.locator(".quote").click()
+            page.locator(".msg.found", has_text="Ja idę").wait_for()
+
+            asked.get_by_role("button", name="Odpowiedz").click()
+            bar = page.locator(".answer")
+            self.assertIn("Odpowiadasz: Ola", bar.text_content())
+            self.shot(f"odpowiedz_{width}")
+            self.assertEqual(page.locator("textarea").input_value(), "")
+            bar.get_by_role("button").click()
+            self.assertTrue(bar.is_hidden())
+            asked.get_by_role("button", name="Odpowiedz").click()
+            page.locator("textarea").fill("Ja też")
+            page.get_by_role("button", name="Wyślij", exact=True).click()
+            page.wait_for_timeout(150)
+            self.assertEqual(self.calls("send")[-1], {"conv": "mt:c:Spacer", "text": "Ja też", "reply": "pyt"})
+            self.assertTrue(bar.is_hidden())
+            # Inna rozmowa nie przejmuje rozpoczętej odpowiedzi
+            asked.get_by_role("button", name="Odpowiedz").click()
+            if width == 390:
+                page.get_by_role("button", name="Wróć").first.click()
+            self.item("LongFast").click()
+            page.wait_for_timeout(100)
+            self.assertTrue(bar.is_hidden())
+            if width == 1280:
+                page.close()
+
     def test_one_network_shows_nothing_new(self):
         """Kto ma tylko MeshCore, nie widzi wyboru sieci ani znaczków, także przy dwóch węzłach."""
         for query in ("", "dwa"):

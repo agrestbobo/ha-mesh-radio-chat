@@ -257,9 +257,10 @@ class Notifier:
     async def _send(self, user_id: str, phone: str, conv: str, name: str, msg: dict[str, Any], reason: str) -> None:
         token = uuid.uuid4().hex[:10]
         author = msg.get("n") or msg["s"]
-        # Na kanale odpowiedź zaczyna się od @[nadawca], tak jak w aplikacji
-        tag = "" if msg.get("o") or logic.channel_name(conv) is None else f"@[{msg['s']}] "
-        self._replies[token] = (conv, tag)
+        # Na kanale odpowiedź zaczyna się od @[nadawca], tak jak w aplikacji, albo wskazuje numer wiadomości
+        numbered = msg["i"] if msg.get("e") else None
+        tag = "" if numbered or msg.get("o") or logic.channel_name(conv) is None else f"@[{msg['s']}] "
+        self._replies[token] = (conv, tag, numbered)
         while len(self._replies) > _KEEP:
             self._replies.popitem(last=False)
         self._shown.add((user_id, conv))
@@ -300,14 +301,14 @@ class Notifier:
         user = await self._hass.auth.async_get_user(event.context.user_id)
         if user is None:
             return
-        conv, tag = self._replies.get(token, (None, ""))
+        conv, tag, numbered = self._replies.get(token, (None, "", None))
         problem = "old" if conv is None and kind == "REPLY" else None
         if conv and self._chat.allowed(user, conv):
             text = str(event.data.get("reply_text") or "").strip()
             if kind == "REPLY" and text:
                 self.replying = True
                 try:
-                    await self._chat.async_send(user, conv, tag + text)
+                    await self._chat.async_send(user, conv, tag + text, reply=numbered)
                 except NetworkError as err:
                     problem = "too_long" if err.code == "too_long" else "failed"
                 finally:

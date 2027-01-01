@@ -367,7 +367,7 @@ class Meshtastic(RadioNode):
                 await taken
         except TimeoutError as err:
             task.cancel()
-            raise NetworkError("no_reply") from err
+            raise NetworkError("not_taken") from err
         finally:
             self._mine.pop(number, None)
         return number
@@ -383,7 +383,7 @@ class Meshtastic(RadioNode):
                 return
         if not taken.done():
             # Radio nie przyjęło wiadomości na czas
-            taken.set_exception(NetworkError("no_reply"))
+            taken.set_exception(NetworkError("not_taken"))
             return
         await asyncio.sleep(0.05)  # odpowiedź nie może wyprzedzić wpisu w historii
         answer = {"ack_received": got} if kind == "direct" else {"heard": got}
