@@ -98,6 +98,8 @@ class Node:
         self.flood = False
         self.contacts = {}
         self.place = None
+        self.closed = set()
+        self.retries = net is sieci.MESHCORE
         self.spreading = 8
         self.versions = {}
         self.first = {}

@@ -230,14 +230,18 @@ class MeshCore(RadioNode):
             key=lambda item: (not item["added"], item["name"].lower()),
         )
 
-    async def async_send_channel(self, name: str, text: str, region: str | None, context: Context) -> None:
+    async def async_send_channel(
+        self, name: str, text: str, region: str | None, context: Context, reply: int | None = None
+    ) -> None:
         """Nadaj na kanał."""
         data: dict[str, Any] = {"channel_idx": self.channels[name], "message": text}
         if region:
             data["scope"] = region
         await self._send("send_channel_message", data, context)
 
-    async def async_send_direct(self, key: str, text: str, stamp: int, attempt: int = 0) -> dict[str, Any]:
+    async def async_send_direct(
+        self, key: str, text: str, stamp: int, attempt: int = 0, reply: int | None = None
+    ) -> dict[str, Any]:
         """Jedna próba wysłania wiadomości prywatnej. Zwraca kod, którym odbiorca ją potwierdzi."""
         # Numer próby zmienia pakiet, inaczej przekaźniki pominęłyby go jako już słyszany
         more = f", {attempt}" if attempt else ""

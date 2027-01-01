@@ -157,11 +157,13 @@ async def _find(chat: Chat, connection: websocket_api.ActiveConnection, msg: dic
         vol.Required("conv"): _CONV,
         vol.Optional("text", default=""): vol.All(str, vol.Length(max=1000)),
         vol.Optional("again"): _ID,
+        vol.Optional("reply"): _ID,
         **_NODE,
     },
 )
 async def _send(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
-    await chat.async_send(connection.user, msg["conv"], msg["text"], msg.get("again"), msg.get("node"))
+    more = (msg.get("again"), msg.get("node"), msg.get("reply"))
+    await chat.async_send(connection.user, msg["conv"], msg["text"], *more)
 
 
 @_command("read", {vol.Optional("conv"): _CONV, vol.Optional("until"): vol.Coerce(float)})

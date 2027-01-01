@@ -49,7 +49,7 @@ from .zegar import Clocks
 _LOGGER = logging.getLogger(__name__)
 _SAVE_DELAY = 30
 _PAGE = 50
-_CHANGES = ("x", "c", "st", "z", "p", "r", "km")  # co może się zmienić w pokazanej wiadomości
+_CHANGES = ("x", "c", "st", "z", "p", "r", "km", "rx")  # co może się zmienić w pokazanej wiadomości
 _SEARCH = 60
 _FIND = 500  # w jednej rozmowie
 
@@ -250,6 +250,12 @@ class Chat:
                     places[key.lower()] = spot
         self.book.learn(relays, seen, self.settings, places)
         self.ranges.learn()
+        logic.CLOSED.clear()
+        logic.CLOSED.update(
+            logic.channel_id(name, station.node.net.code)
+            for station in self.stations.values()
+            for name in station.node.closed
+        )
 
     async def async_start(self) -> None:
         """Wczytaj dane i zacznij słuchać."""
@@ -365,6 +371,11 @@ class Chat:
             msg["h"] = hops
         if isinstance(data.get("snr"), int | float):
             msg["d"] = data["snr"]
+        if station.node.net.replies:
+            if data.get("reaction"):
+                self._reaction(conv, data["reply"], msg)
+                return
+            self._extras(conv, data, msg)
         path = logic.route(data.get("rx_log_data"), hops)
         if direct:
             path, straight = station.overheard.find(key, station.node.key, hops, data.get("snr"), time.time())
@@ -375,7 +386,7 @@ class Chat:
         if path:
             msg |= {"p": path, "r": [self.book.name_of(code) for code in path]}
             self.watch.heard(path, time.time())
-        elif msg.get("h") and time.time() - station.linked < _BACKLOG:
+        elif station.node.net.tools and msg.get("h") and time.time() - station.linked < _BACKLOG:
             msg["off"] = 1  # węzeł oddaje to, co odebrał bez Home Assistanta, a trasy nie przechowuje
         self._stamp(station, conv, msg)
         if not direct and self._echo(conv, msg):
@@ -395,6 +406,35 @@ class Chat:
         if isinstance(data.get("sent_at"), int | float):
             sent = data["sent_at"]
         self.bot.async_message(station, conv, msg, bool(heard), sent)
+
+    def _extras(self, conv: str, data: dict[str, Any], msg: dict[str, Any]) -> None:
+        """To, co podaje sieć z numerami wiadomości."""
+        if data.get("number"):
+            msg["e"] = data["number"]
+        if isinstance(data.get("rssi"), int):
+            msg["rs"] = data["rssi"]
+        if data.get("internet"):
+            msg["net"] = 1
+        if data.get("stored"):
+            msg["late"] = 1
+        if msg.get("h") == 0 and not msg.get("net"):
+            msg["v"] = 1
+        if data.get("reply"):
+            old = self._numbered(conv, data["reply"])
+            msg["re"] = logic.quoted(old) if old else {}
+
+    def _numbered(self, conv: str, number: Any) -> dict[str, Any] | None:
+        """Wiadomość o tym numerze. Numery powtarzają się po czasie, więc od najnowszej."""
+        return next((msg for msg in reversed(self._messages.get(conv, [])) if msg.get("e") == number), None)
+
+    def _reaction(self, conv: str, number: Any, msg: dict[str, Any]) -> None:
+        """Dopisz reakcję do wiadomości. Na nieznaną nie ma gdzie, więc przepada."""
+        if (old := self._numbered(conv, number)) is None:
+            return
+        rows = logic.reacted(old.get("rx", []), msg["m"], msg["s"], msg.get("k", ""))
+        if rows != old.get("rx", []):
+            old["rx"] = rows
+            self.async_changed(conv, old)
 
     def _overheard(self, station: Station, conv: str, msg: dict[str, Any]) -> list[str]:
         """Trasa z kanału, gdy integracja MeshCore jej nie podała."""
@@ -439,6 +479,8 @@ class Chat:
 
     def _repeated(self, conv: str, msg: dict[str, Any]) -> bool:
         """Dopisz ponowną wysyłkę do pierwszej wiadomości, bez nowego powiadomienia."""
+        if msg.get("e"):
+            return False  # radio samo pomija powtórki, więc ta sama treść to nowa wiadomość
         now = time.time()
         old = logic.repeated(self._messages.get(conv, []), msg, now) if self.settings["merge"] else None
         if old is None:
@@ -508,9 +550,11 @@ class Chat:
         msg: dict[str, Any] = {"o": True, "s": station.node.node_name, "m": text, "q": send_id, "x": {}}
         if direct:
             msg["to"] = str(data.get("receiver") or "")
+        if data.get("number"):
+            msg["e"] = data["number"]
         pending = station.pending
         if pending and pending["conv"] == conv and pending["text"] == text:
-            msg |= pending["author"]
+            msg |= pending["author"] | pending["more"]
             station.pending = None
             pending["done"].set_result(None)
         else:
@@ -691,6 +735,7 @@ class Chat:
         if self._stopped:
             return
         await station.node.async_refresh(True)
+        self._learn()
         self._settle()
         if self._notifier:
             self._notifier.async_link(station.node)
@@ -1370,9 +1415,15 @@ class Chat:
     # ---- wysyłka ----
 
     async def async_send(
-        self, user: User, conv: str, text: str, again: str | None = None, wanted: str | None = None
+        self,
+        user: User,
+        conv: str,
+        text: str,
+        again: str | None = None,
+        wanted: str | None = None,
+        reply: str | None = None,
     ) -> None:
-        """Wyślij wiadomość. again = ta, którą zastępuje ponowna wysyłka, wanted = węzeł."""
+        """Wyślij wiadomość. again = ta, którą zastępuje ponowna wysyłka, wanted = węzeł, reply = na którą odpowiada."""
         if not self.allowed(user, conv):
             raise NetworkError("not_allowed")
         author = {"u": user.id, "n": user.name or ""}
@@ -1382,6 +1433,7 @@ class Chat:
             if old is None or (old.get("u") != user.id and not user.is_admin):
                 raise NetworkError("not_allowed")
             content = old["m"]
+            reply = (old.get("re") or {}).get("i")
             author = {key: old[key] for key in ("u", "n", "g") if key in old}
         else:
             text = logic.clean(text)
@@ -1396,15 +1448,24 @@ class Chat:
         name = logic.channel_name(conv)
         if not self._able(user, conv):
             raise NetworkError("no_contact" if name is None else "no_channel")
-        await self.async_transmit(self._pick(user, conv, wanted), conv, content, author, user.id)
+        quote = self.async_exists(conv, reply) if reply else None
+        await self.async_transmit(self._pick(user, conv, wanted), conv, content, author, user.id, quote)
         if old is not None:
             await self.async_delete([old["i"]])
 
     async def async_transmit(
-        self, station: Station, conv: str, content: str, author: dict[str, Any], user_id: str | None = None
+        self,
+        station: Station,
+        conv: str,
+        content: str,
+        author: dict[str, Any],
+        user_id: str | None = None,
+        reply: dict[str, Any] | None = None,
     ) -> None:
         """Nadaj gotową treść. Uprawnienia sprawdza ten, kto to wywołuje."""
         node, name = station.node, logic.channel_name(conv)
+        if not node.net.replies or not (reply or {}).get("e"):
+            reply = None
         if node.net is not net_of(conv) or (name is not None and name not in node.channels):
             raise NetworkError("no_contact" if name is None else "no_channel")
         if logic.size(content) > logic.limit_for(conv, node.node_name):
@@ -1414,7 +1475,7 @@ class Chat:
         await node.async_ready()
         if name is None:
             try:
-                await self.deliveries.async_send(station, conv, content, author)
+                await self.deliveries.async_send(station, conv, content, author, reply)
             except NetworkError as err:
                 code = err.detail if err.detail in ("rejected", "contact_not_found") else err.code
                 if self._notifier and not self._notifier.replying:
@@ -1426,11 +1487,13 @@ class Chat:
         async with station.gate.turn(kind_of(author)):
             done = self.hass.loop.create_future()
             station.pending = {"conv": conv, "text": content, "author": author, "done": done}
+            station.pending["more"] = {"re": logic.quoted(reply)} if reply else {}
             station.pending["target"] = ("channel", node.channels[name])
             context = Context(user_id=user_id)
             try:
                 region = logic.region_for(self.settings, name, station.tag)
-                await node.async_send_channel(name, content, region, context)
+                more = {"reply": reply["e"]} if reply else {}
+                await node.async_send_channel(name, content, region, context, **more)
             except HomeAssistantError as err:
                 # Powód bywa już w zdarzeniu, wtedy jest dokładniejszy
                 if not (done.done() and done.exception()):

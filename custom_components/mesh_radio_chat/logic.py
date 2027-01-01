@@ -143,10 +143,13 @@ def channel_ref(conv: str) -> str | None:
     return name if name is None or net_of(conv) is MESHCORE else conv
 
 
+CLOSED: set[str] = set()  # rozmowy na kanałach z własnym kluczem w sieciach, które go pokazują. Uzupełnia czat
+
+
 def is_open(conv: str) -> bool:
     """Czy na tym kanale może czytać i pisać każdy. W nowej sieci tak, dopóki nie wiadomo, że jest inaczej."""
     name = channel_name(conv)
-    return name is not None and (net_of(conv) is not MESHCORE or is_public(name))
+    return name is not None and (is_public(name) if net_of(conv) is MESHCORE else conv not in CLOSED)
 
 
 def is_public(name: str) -> bool:
@@ -239,6 +242,13 @@ def named(msg: dict[str, Any], name_of: Callable[[str], str]) -> dict[str, Any]:
 def delivery(old: dict[str, Any], data: dict[str, Any], name_of: Callable[[str], str]) -> dict[str, Any]:
     """Nowy stan doręczenia. end = nic więcej już nie przyjdzie."""
     new = dict(old)
+    if data.get("unknown"):
+        return new | {"end": True, "old": True}
+    if data.get("why"):
+        new["why"] = str(data["why"])
+    if "heard" in data:
+        # Sieć, która mówi tylko, czy ktokolwiek powtórzył wiadomość
+        return new | {"heard": bool(data["heard"]), "end": True}
     if data.get("message_type") == "direct":
         # Pierwsze „nie” przychodzi od razu po wysłaniu i jeszcze nic nie znaczy
         if data.get("ack_received") or not data.get("progressive"):
@@ -251,6 +261,21 @@ def delivery(old: dict[str, Any], data: dict[str, Any], name_of: Callable[[str],
     if data.get("collecting") is False or (data.get("progressive") is False and not data.get("collecting")):
         new["end"] = True
     return new
+
+
+def quoted(msg: dict[str, Any]) -> dict[str, Any]:
+    """Skrót wiadomości, na którą ktoś odpowiada. Zostaje, nawet gdy ją usunięto."""
+    text = " ".join(msg["m"].split())
+    return {"i": msg["i"], "s": msg["s"], "m": text if len(text) <= _QUOTE else f"{text[: _QUOTE - 1]}…"}
+
+
+def reacted(old: list[list[str]], icon: str, name: str, key: str) -> list[list[str]]:
+    """Reakcje: [ikonka, nazwa, klucz]. Ta sama osoba z tą samą ikonką liczy się raz."""
+    row = [icon.strip()[:8], name, key]
+    return old if not row[0] or any(item[0] == row[0] and item[2] == key for item in old) else [*old, row][-50:]
+
+
+_QUOTE = 90
 
 
 def same_message(old: dict[str, Any], msg: dict[str, Any], heard: set[str], tag: str) -> bool:

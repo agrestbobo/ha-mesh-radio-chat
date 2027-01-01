@@ -19,6 +19,7 @@ jobs:
           python-version: "3.13"
       - run: python tests/test_logic.py
       - run: python tests/test_chat.py
+      - run: python tests/test_meshtastic.py
       - run: python tests/test_zegar.py
       - run: python tests/test_pilnowanie.py
       - run: python tests/test_reguly.py

@@ -5,8 +5,9 @@ Czat nie wie, jak działa radio. Dostaje od węzła kanały, kontakty i zdarzeni
 Zdarzenia, które węzeł przekazuje do async_listen (wszystkie jako zwykły słownik):
 
 - message: message_type „channel” albo „direct”, message, sender_name, channel albo pubkey_prefix,
-  opcjonalnie hop_count, snr i sent_at (godzina nadania, sekundy od 1970 roku),
-- message_sent: message_type, message, send_id, channel_idx albo contact_public_key i receiver,
+  opcjonalnie hop_count, snr, rssi i sent_at (godzina nadania, sekundy od 1970 roku), a w sieci, która numeruje
+  wiadomości: number, reply (numer tej, na którą odpowiada), reaction, internet i stored (oddana z opóźnieniem),
+- message_sent: message_type, message, send_id, channel_idx albo contact_public_key i receiver, opcjonalnie number,
 - message_send_failed: message_type, channel_idx, reason,
 - delivery_update: send_id, a dalej jak w logic.delivery,
 - connected, disconnected: bez treści,
@@ -42,6 +43,7 @@ class RadioNode(ABC):
     """Jeden węzeł dowolnej sieci. Metody bez treści musi mieć każda, pozostałe mają bezpieczną odpowiedź."""
 
     net: Net
+    retries = True  # czat ponawia wiadomości prywatne. False, gdy robi to samo radio
 
     def __init__(self, hass: HomeAssistant, entry_id: str) -> None:
         """Przygotuj to, czego czat szuka w każdym węźle."""
@@ -53,6 +55,7 @@ class RadioNode(ABC):
         self.seen: dict[str, float] = {}  # kiedy ostatnio słyszane
         self.own: dict[str, Any] = {}  # nazwa, moc i radio, dla przypomnienia o kopii
         self.spreading: int | None = None  # SF, od niego zależy najsłabszy możliwy odbiór
+        self.closed: set[str] = set()  # kanały z własnym kluczem, gdy sieć go pokazuje
         self.silent = False  # nie odpowiada, choć integracja sieci widzi go jako połączony
         self._unsubs: list[CALLBACK_TYPE] = []
 
@@ -82,12 +85,16 @@ class RadioNode(ABC):
         """Wczytaj kanały i kontakty. Zwraca True, gdy zmieniły się kanały."""
 
     @abstractmethod
-    async def async_send_channel(self, name: str, text: str, region: str | None, context: Context) -> None:
-        """Nadaj na kanał."""
+    async def async_send_channel(
+        self, name: str, text: str, region: str | None, context: Context, reply: int | None = None
+    ) -> None:
+        """Nadaj na kanał. reply = numer wiadomości, na którą to odpowiedź."""
 
     @abstractmethod
-    async def async_send_direct(self, key: str, text: str, stamp: int, attempt: int = 0) -> dict[str, Any]:
-        """Jedna próba wysłania wiadomości prywatnej."""
+    async def async_send_direct(
+        self, key: str, text: str, stamp: int, attempt: int = 0, reply: int | None = None
+    ) -> dict[str, Any]:
+        """Jedna próba wysłania wiadomości prywatnej. Bez „retries” oddaje send_id i number, a resztę powie zdarzenie."""
 
     # ---- wspólne ----
 
@@ -121,6 +128,11 @@ class RadioNode(ABC):
     async def async_place(self) -> Place | None:
         """Odczytaj położenie, które węzeł sam rozgłasza."""
         return self.place
+
+    @property
+    def quiet_for(self) -> float:
+        """Ile sekund minęło od ostatniego znaku życia. Zero, gdy sieć sama pilnuje połączenia."""
+        return 0
 
     @callback
     def async_entities(self) -> dict[str, str]:

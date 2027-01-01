@@ -17,7 +17,7 @@
       }
     },
     "abort": {
-      "no_meshcore": "Add the MeshCore integration first and connect a node.",
+      "no_meshcore": "Add the MeshCore or Meshtastic integration first and connect a node.",
       "reconfigure_successful": "Saved. The history stays."
     },
     "error": {

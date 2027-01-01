@@ -1,7 +1,7 @@
 {
   "domain": "mesh_radio_chat",
   "name": "Mesh Radio Chat + Bot",
-  "after_dependencies": ["meshcore"],
+  "after_dependencies": ["meshcore", "meshtastic"],
   "codeowners": ["@agrestbobo"],
   "config_flow": true,
   "dependencies": ["frontend", "http", "lovelace", "panel_custom", "websocket_api"],

@@ -17,7 +17,7 @@
       }
     },
     "abort": {
-      "no_meshcore": "Najpierw dodaj integrację MeshCore i połącz węzeł.",
+      "no_meshcore": "Najpierw dodaj integrację MeshCore albo Meshtastic i połącz węzeł.",
       "reconfigure_successful": "Zapisano. Historia zostaje."
     },
     "error": {

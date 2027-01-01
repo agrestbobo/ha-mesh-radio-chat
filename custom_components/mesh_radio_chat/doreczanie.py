@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING, Any
 
 from homeassistant.core import HomeAssistant, callback
 
+from .logic import quoted
 from .podstawa import NetworkError
 from .stan import METER
 from .wysylka import kind_of
@@ -51,8 +52,13 @@ class Deliveries:
         for task in self._tasks:
             task.cancel()
 
-    async def async_send(self, station: Station, conv: str, text: str, author: dict[str, Any]) -> None:
+    async def async_send(
+        self, station: Station, conv: str, text: str, author: dict[str, Any], reply: dict[str, Any] | None = None
+    ) -> None:
         """Pierwsza próba od razu, następne w tle."""
+        if not station.node.retries:
+            await self._send_once(station, conv, text, author, reply)
+            return
         # Ta sama godzina w każdej próbie: po niej program odbiorcy może poznać powtórkę
         stamp = int(time.time())
         async with station.gate.turn(kind_of(author), alone=False):
@@ -68,6 +74,20 @@ class Deliveries:
         )
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
+
+    async def _send_once(
+        self, station: Station, conv: str, text: str, author: dict[str, Any], reply: dict[str, Any] | None
+    ) -> None:
+        """Radio samo ponawia i powie, czy odbiorca potwierdził."""
+        async with station.gate.turn(kind_of(author), alone=False):
+            answer = await station.node.async_send_direct(
+                conv[5:], text, int(time.time()), reply=reply["e"] if reply else None
+            )
+        receiver = str((self._chat.contact(conv) or {}).get("adv_name") or "")
+        msg = {"m": text, "to": receiver, "x": {}, "q": answer["send_id"], "e": answer["number"], **author}
+        if reply:
+            msg["re"] = quoted(reply)
+        self._chat.async_sent(station, conv, msg)
 
     @METER.task
     async def _follow(
