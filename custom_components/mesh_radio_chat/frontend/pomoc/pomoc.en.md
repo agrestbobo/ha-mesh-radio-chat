@@ -1183,6 +1183,8 @@ Deletes remembered names and positions. Names saved with messages stay, and repe
 
 Tick what the person sees. It works at once.
 
+With several networks the channels are grouped, and the switch next to a network’s name hides all of it, also channels added later. Your ticks stay, so turning it back on restores everything. An administrator sees every network.
+
 ### Signature
 
 Text added before messages from this account, e.g. “Anna:”. Without it others do not know who at home is writing.

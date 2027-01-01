@@ -167,7 +167,8 @@ def allowed(settings: dict[str, Any], user_id: str, admin: bool, conv: str) -> b
         return True
     name = channel_ref(conv)
     account = settings["accounts"].get(user_id) or {}
-    return name is not None and name in account.get("channels", [])
+    # Wyłączona sieć ukrywa wszystkie swoje kanały, a zaznaczenia zostają na później
+    return name is not None and name in account.get("channels", []) and net_of(conv).code not in account.get("nets_off", [])
 
 
 def signature(settings: dict[str, Any], user_id: str, name: str, admin: bool) -> str:
@@ -610,6 +611,8 @@ def clean_account(account: dict[str, Any]) -> dict[str, Any]:
         result["phone"] = account["phone"]
     if re.fullmatch(r"[0-9a-z]{1,12}", str(account.get("node") or "")):
         result["node"] = account["node"]
+    if off := [net for net in _names(account.get("nets_off")) if net in NETS]:
+        result["nets_off"] = off
     return result
 
 

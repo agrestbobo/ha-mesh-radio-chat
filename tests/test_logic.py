@@ -63,6 +63,13 @@ class LogicTest(unittest.TestCase):
         for conv in ("mc:c:#wlkp", "mc:c:rodzina", "mc:d:abcdefabcdef", "Rodzina", ""):
             self.assertFalse(logic.allowed(settings, "a", False, conv), conv)
         self.assertFalse(logic.allowed(settings, "obcy", False, "mc:c:Rodzina"))
+        # Ukryta sieć zabiera swoje kanały, a zaznaczenia zostają. Nieznane nazwy sieci odpadają
+        account = logic.clean_account({"channels": ["Rodzina", "mt:c:Dom"], "nets_off": ["mt", "xx", "mt"]})
+        self.assertEqual(account, {"channels": ["Rodzina", "mt:c:Dom"], "nets_off": ["mt"]})
+        settings["accounts"] = {"a": account}
+        self.assertTrue(logic.allowed(settings, "a", False, "mc:c:Rodzina"))
+        self.assertFalse(logic.allowed(settings, "a", False, "mt:c:Dom"))
+        self.assertTrue(logic.allowed(settings, "a", True, "mt:c:Dom"))
         self.assertTrue(logic.allowed(settings, "admin", True, "mc:d:abcdefabcdef"))
 
     def test_signature(self):

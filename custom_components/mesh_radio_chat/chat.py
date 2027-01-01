@@ -1476,6 +1476,7 @@ class Chat:
                 "signature": logic.signature(self.settings, user.id, user.name or "", user.is_admin),
                 "phone": (self.settings["accounts"].get(user.id) or {}).get("phone", ""),
                 "node": (self.settings["accounts"].get(user.id) or {}).get("node", ""),
+                "nets_off": (self.settings["accounts"].get(user.id) or {}).get("nets_off", []),
             }
             for user in await self.hass.auth.async_get_users()
             if user.is_active and not user.system_generated

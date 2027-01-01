@@ -10,6 +10,7 @@ const CSS = `
 .danger{color:var(--st-bad)}
 main{display:block}.secs>.in:has(>.card~div)>.askrow{top:calc(23px + var(--secs-drop,0px))!important;right:27px!important}.secs.tight>.in:has(>.card~div)>.askrow{top:calc(11px + var(--secs-drop,0px))!important;right:20px!important}.card>.sec:first-child{border:0;padding-top:0;margin-top:0}.in>.pills{align-items:center;margin-bottom:16px}.error:not(:empty){margin-bottom:12px}
 ${SECTIONS_CSS}
+.ng{border:1px solid var(--divider-color);border-radius:10px;padding:8px 12px;margin-top:10px}.ng>.lines{margin-top:6px;border-top:1px solid var(--divider-color)}.ng>.shut{opacity:.55}
 /* „?” na pasku pierwszej ramki, także gdy ramki dorysują się później */
 .secs>.in:has(>.framed)>.askrow{position:absolute;top:calc(23px + var(--secs-drop,0px));right:27px;padding:0;z-index:1}.secs>.in:has(>.framed)>.askrow b{display:none}.secs.tight>.in:has(>.framed)>.askrow{top:calc(11px + var(--secs-drop,0px));right:20px}.framed .st-box{margin-top:0}.framed>.stack{margin-top:0}.framed .find{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px}`;
 
@@ -197,12 +198,22 @@ class Settings extends HTMLElement {
       if (!isHidden && !this._all) this._account = null;
       this._draw();
     };
+    const line = (conv, shut = false) => {
+      const ref = W.refOf(conv), on = account.channels.includes(ref);
+      return el("label", { class: "row" }, el("span", {}, conv.name, conv.public && el("span", { class: "muted" }, el("br"), t("everyone"))),
+        el("input", { type: "checkbox", class: "sw", checked: on, disabled: shut, onchange: (ev) => change({ channels: ev.target.checked ? [...account.channels, ref] : account.channels.filter((name) => name !== ref) }) }));
+    };
+    // Przy kilku sieciach każda ma własną ramkę i jeden przełącznik na całość. Ukrytą widać też wtedy, gdy została jedna
+    const off = account.nets_off || [], nets = W.netsIn(this._client.state), grouped = nets.length > 1 || nets.some((net) => off.includes(net));
+    const group = (net) => {
+      const shut = off.includes(net), name = W.NETS[net], mine = channels.filter((conv) => W.netOf(conv.id) === net);
+      return el("div", { class: "ng", role: "group", "aria-label": name },
+        el("label", { class: "row" }, el("span", {}, el("span", { class: `net ${net}` }, name), el("span", { class: "muted" }, el("br"), t(shut ? "netShut" : "netShown"))),
+          el("input", { type: "checkbox", class: "sw", "aria-label": `${t("netWhole")}: ${name}`, checked: !shut, onchange: async (ev) => { await change({ nets_off: ev.target.checked ? off.filter((item) => item !== net) : [...off, net] }); this._draw(); } })),
+        mine.length > 0 && el("div", { class: `lines${shut ? " shut" : ""}` }, mine.map((conv) => line(conv, shut))));
+    };
     return el("section", { class: "card" },
-      W.part(t("sPermissions"), account.admin ? el("p", { class: "muted" }, t("adminAll")) : el("div", { class: "lines" }, channels.map((conv) => {
-        const ref = W.refOf(conv), on = account.channels.includes(ref);
-        return el("label", { class: "row" }, el("span", {}, W.fullName(this._client.state, conv), conv.public && el("span", { class: "muted" }, el("br"), t("everyone"))),
-          el("input", { type: "checkbox", class: "sw", checked: on, onchange: (ev) => change({ channels: ev.target.checked ? [...account.channels, ref] : account.channels.filter((name) => name !== ref) }) }));
-      })),
+      W.part(t("sPermissions"), account.admin ? el("p", { class: "muted" }, t("adminAll")) : grouped ? nets.map(group) : el("div", { class: "lines" }, channels.map((conv) => line(conv))),
       !account.admin && el("p", { class: "muted" }, t("accessHelp"))),
       W.part(t("sign"), el("input", { class: "field", "aria-label": t("sign"), value: account.signature, maxLength: 30, placeholder: t("noSign"), oninput: (ev) => show(ev.target.value.trim()), onchange: (ev) => change({ signature: ev.target.value.trim() }) }), el("p", { class: "muted" }, `${t("signHelp")} ${t("receiver")}: `, preview)),
       // Dopiero przy kilku węzłach jest co wybierać

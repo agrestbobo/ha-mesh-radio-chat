@@ -2182,10 +2182,22 @@ class BrowserTest(unittest.TestCase):
                 page.get_by_role("tab", name="Ustawienia").click()
                 self.section("Konta")
                 page.get_by_role("button", name="Ala", exact=True).click()
-                page.locator("section", has_text="Dostęp do kanałów").locator("label.row", has_text="Rodzina · Meshtastic").locator("input").first.check()
+                group = page.get_by_role("group", name="Meshtastic", exact=True)
+                row = group.locator("label.row", has_text="Rodzina").locator("input")
+                row.check()
                 page.wait_for_timeout(100)
-                saved = self.calls("settings")[-1]["settings"]["accounts"]["ala"]["channels"]
-                self.assertEqual(saved, ["Rodzina", "mt:c:Rodzina"])
+                saved = lambda: self.calls("settings")[-1]["settings"]["accounts"]["ala"]
+                self.assertEqual(saved()["channels"], ["Rodzina", "mt:c:Rodzina"])
+                # Jeden przełącznik ukrywa całą sieć, a zaznaczenia zostają
+                group.get_by_label("Cała sieć: Meshtastic").click()
+                page.wait_for_timeout(100)
+                self.assertEqual((saved()["nets_off"], saved()["channels"]), (["mt"], ["Rodzina", "mt:c:Rodzina"]))
+                self.assertTrue(row.is_checked() and row.is_disabled())
+                self.assertTrue(page.get_by_role("group", name="MeshCore", exact=True).get_by_label("Cała sieć: MeshCore").is_checked())
+                self.shot("konta_sieci")
+                group.get_by_label("Cała sieć: Meshtastic").click()
+                page.wait_for_timeout(100)
+                self.assertEqual(saved()["nets_off"], [])
                 page.close()
 
     def mesh(self, width=1280, query="sieci", height=860):
@@ -2726,6 +2738,24 @@ class BrowserTest(unittest.TestCase):
         # Jeden węzeł w sieci: niczego nie trzeba odróżniać
         self.open("sieci")
         self.assertEqual(self.page.locator(".preview", has_text="WEZEL · ").count(), 0)
+
+    def test_question_mark_stays_up(self):
+        """Na telefonie „?” przekaźnika jest w prawym górnym rogu, także przy długim tytule z „Odczytaj”."""
+        self.open("", width=390)
+        page = self.page
+        page.get_by_role("tab", name="Przekaźniki").click()
+        for name in ("Słyszy bezpośrednio", "Przekazywanie i adverty", "Regiony"):
+            page.locator(".secs>button", has_text=name).first.click()
+            head = page.locator(".askhead:visible")
+            head.wait_for()
+            page.wait_for_timeout(150)
+            line, ask = head.bounding_box(), head.locator("button").last.bounding_box()
+            self.assertLess(ask["y"] - line["y"], 8, name)
+            self.assertLess(line["x"] + line["width"] - ask["x"] - ask["width"], 12, name)
+            # Tytuł i „Odczytaj” nie wchodzą pod znak
+            read = head.get_by_role("button", name="Odczytaj").bounding_box()
+            self.assertLessEqual(read["x"] + read["width"], ask["x"], name)
+        self.shot("pytajnik_390")
 
     def test_settings_look_the_same(self):
         """Każdy dział Ustawień: ramki z tytułem na pasku, a „?” stoi na pasku pierwszej ramki."""

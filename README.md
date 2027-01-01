@@ -54,7 +54,7 @@
 - **Wyszukiwanie:** po słowach, osobie i dniach. Kliknięcie wyniku otwiera rozmowę dokładnie na tej wiadomości.
 - **Kilka węzłów** w jednym czacie, bez powtórzonych wiadomości. Administrator może przypisać kontu konkretny węzeł.
 - **Jeden węzeł, cała rodzina:** każdy pisze ze swojego konta, a pozostali widzą to jako nową wiadomość, nawet gdy nadajecie z tego samego węzła.
-- **Osobny czat dla każdego konta Home Assistanta:** administrator wybiera, które kanały widzi dana osoba, i ustawia jej podpis. Nowy kanał widzi najpierw tylko administrator. To wygoda, a nie zabezpieczenie przed domownikami: konto w Home Assistancie ma też inne drogi do MeshCore, np. jego akcje i dziennik.
+- **Osobny czat dla każdego konta Home Assistanta:** administrator wybiera, które kanały widzi dana osoba, i ustawia jej podpis. Przy kilku sieciach jednym przełącznikiem ukrywa całą sieć. Nowy kanał widzi najpierw tylko administrator. To wygoda, a nie zabezpieczenie przed domownikami: konto w Home Assistancie ma też inne drogi do MeshCore, np. jego akcje i dziennik.
 - **Pisanie:** ikonki, licznik znaków z podpisem i blokada za długiej wiadomości. „Kopiuj” przy każdej wiadomości, a na komputerze może wysyłać Enter (do włączenia w „Mój czat”).
 - **Co stało się z wiadomością:** które przekaźniki ją powtórzyły albo czy odbiorca potwierdził. Jeśli nie, „Wyślij ponownie”.
 - **Ponawianie prywatnych:** bez potwierdzenia czat wysyła jeszcze raz, a ostatnią próbę wszystkimi drogami, i pokazuje, która to próba. Ta sama wiadomość przysłana kilka razy jest jedna, z liczbą powtórzeń.

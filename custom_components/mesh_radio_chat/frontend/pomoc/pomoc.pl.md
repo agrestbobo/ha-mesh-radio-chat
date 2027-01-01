@@ -1183,6 +1183,8 @@ Kasuje zapamiętane nazwy i położenia. Nazwy zapisane przy wiadomościach zost
 
 Zaznacz, co widzi dana osoba. Zmiana działa od razu.
 
+Przy kilku sieciach kanały są pogrupowane, a przełącznik przy nazwie sieci ukrywa ją w całości, także kanały dodane później. Zaznaczenia zostają, więc po włączeniu wszystko wraca. Administrator widzi wszystkie sieci.
+
 ### Podpis
 
 Tekst dopisywany na początku wiadomości z tego konta, np. „Anna:”. Bez niego inni nie wiedzą, kto z domowników pisze.

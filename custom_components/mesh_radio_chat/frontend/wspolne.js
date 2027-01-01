@@ -95,7 +95,7 @@ const pl = {
   color: "Kolor", c_mine: "moje wiadomości", c_other: "cudze wiadomości", c_new: "nowe", c_alarm: "alarm", themeColors: "Przywróć kolory z motywu",
   myIcons: "Ikonki pod przyciskiem „Ikonki”", show: "Pokaż", close: "Zamknij",
   newChat: "Nowa rozmowa lub osoba", g_private: "Prywatne", g_public: "Publiczne", g_test: "Testowe", byNew: "najnowsze", byOwn: "własna kolejność", sentBy: "Nadane przez", ruleOf: "Reguła", through: "przez", via: "Nadaje", netAll: "Każda sieć", netPick: "Sieć", accountNode: "Nadaje przez węzeł", anyNode: "dowolny, wybiera sam przy pisaniu", accountNodeHelp: "To konto nadaje tylko przez wskazany węzeł. Gdy węzeł nie działa, czat pokaże, że jest niedostępny.", nodesOn: "Połączone węzły", heardBy: "Odebrał", addContact: "Dodaj kontakt", writeTo: "Napisz prywatnie", herMessages: "Pokaż wiadomości tej osoby", key: "klucz", samePerson: "Tak nazywa się kilka osób. Wybierz według klucza.", advertWhy: "żeby ta osoba mogła dodać Ciebie", notHeard: "Nie można dodać, dopóki ta osoba nie wyśle swojego advertu. Wyślij swój, żeby mogła dodać Ciebie.", findPerson: "Szukaj osoby", addToNode: "Dodaj do węzła", 
-  accessHelp: "Nowy kanał widzi najpierw tylko administrator.", adminAll: "Administrator widzi wszystkie rozmowy i ustawienia.",
+  netWhole: "Cała sieć", netShown: "Widać zaznaczone kanały", netShut: "Cała sieć ukryta, także kanały dodane później", accessHelp: "Nowy kanał widzi najpierw tylko administrator.", adminAll: "Administrator widzi wszystkie rozmowy i ustawienia.",
   everyone: "Czyta to każdy w sieci", signHelp: "Z jednego węzła może nadawać kilka osób, więc podpis mówi, kto pisze.", receiver: "Odbiorca zobaczy", example: "Będę o 17:00", noSign: "bez podpisu",
   channelsHelp: "Kanały i kontakty pojawiają się same, prosto z węzła.",
   regionHelp: "Wiadomość z regionem przekazują dalej tylko przekaźniki, które mają go ustawiony. Zły region oznacza, że może nigdzie nie dotrzeć.",
@@ -324,7 +324,7 @@ const en = {
   color: "Colour", c_mine: "my messages", c_other: "other messages", c_new: "new", c_alarm: "emergency", themeColors: "Restore theme colours",
   myIcons: "Emoji under the “Emoji” button", show: "Show", close: "Close",
   newChat: "New conversation or person", g_private: "Private", g_public: "Public", g_test: "Test", byNew: "newest", byOwn: "own order", sentBy: "Sent by", ruleOf: "Rule", through: "via", via: "Sends", netAll: "Every network", netPick: "Network", accountNode: "Sends through node", anyNode: "any, chosen while writing", accountNodeHelp: "This account sends only through the selected node. When it is down, the chat says it is unavailable.", nodesOn: "Connected nodes", heardBy: "Received by", addContact: "Add contact", writeTo: "Write privately", herMessages: "Show messages from this person", key: "key", samePerson: "Several people use this name. Choose by key.", advertWhy: "so this person can add you", notHeard: "This person cannot be added until they send an advert. Send yours so they can add you.", findPerson: "Find a person", addToNode: "Add to node", 
-  accessHelp: "A new channel is visible only to administrators at first.", adminAll: "An administrator sees all conversations and settings.",
+  netWhole: "Whole network", netShown: "Ticked channels are visible", netShut: "The whole network is hidden, also channels added later", accessHelp: "A new channel is visible only to administrators at first.", adminAll: "An administrator sees all conversations and settings.",
   everyone: "Everyone on the network can read it", signHelp: "Several people may send through one node, so the signature says who is writing.", receiver: "The receiver sees", example: "Home at 5 pm", noSign: "no signature",
   channelsHelp: "Channels and contacts come straight from the node.",
   regionHelp: "Only repeaters with the same region pass such a message on. With a wrong region it may reach nobody.",
@@ -759,6 +759,8 @@ export const part = (title, ...children) => (title ? el("section", { class: "st-
 export const raw = (name) => el("span", { class: "raw" }, ` (${name})`);
 
 export const CSS = `${STYLE_CSS}
+/* Na telefonie „?” stoi zawsze w prawym górnym rogu, a zawija się tylko tytuł z „Odczytaj” */
+.secs.tight .askhead{position:relative;padding-right:46px}.secs.tight .askhead>button:last-child{position:absolute;top:0;right:4px;margin:0}
 :host{--c-mine:var(--mrc-mine,color-mix(in srgb,var(--primary-color) 28%,var(--card-background-color)));--c-mine-text:var(--mrc-mine-text,var(--primary-text-color));
 --c-other:var(--mrc-other,var(--secondary-background-color));--c-other-text:var(--mrc-other-text,var(--primary-text-color));
 --c-new:var(--mrc-new,var(--primary-color));--c-new-text:var(--mrc-new-text,var(--mrc-on-primary,var(--text-primary-color,#fff)));--c-alarm:var(--mrc-alarm,var(--error-color,#c62828));--c-alarm-text:var(--mrc-alarm-text,#fff);
