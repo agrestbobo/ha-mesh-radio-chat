@@ -330,6 +330,16 @@ Turns all private conversations on or off at once, and decides about new people.
 
 Turn the emergency channel on and off under **Conversations**.
 
+### A different sound on the phone
+
+On Android, ordinary messages and the emergency channel are two separate notification categories, so each can have its own sound. A category appears on the phone after its first notification.
+
+1. Home Assistant app → **Settings → Companion app → Notification channels**.
+2. Choose **Radio chat** or **Emergency channel**.
+3. Tap **Sound** and choose your own.
+
+Everyone sets it on their own phone. Menu names may differ slightly. On an iPhone the chat uses the usual notification sound.
+
 ### When someone writes about me
 
 Works when someone writes one of the names on a channel you can see.

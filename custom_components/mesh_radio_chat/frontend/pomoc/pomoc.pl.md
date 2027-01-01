@@ -330,6 +330,16 @@ Włącza albo wyłącza wszystkie rozmowy prywatne naraz i decyduje o nowych oso
 
 Kanał alarmowy włączysz i wyłączysz w dziale **Rozmowy**.
 
+### Inny dźwięk w telefonie
+
+Na Androidzie zwykłe wiadomości i kanał alarmowy to dwie osobne kategorie powiadomień, więc każdej możesz dać inny dźwięk. Kategoria pojawia się w telefonie po pierwszym takim powiadomieniu.
+
+1. Aplikacja Home Assistant → **Ustawienia → Aplikacja towarzysząca → Kanały powiadomień**.
+2. Wybierz **Czat radiowy** albo **Kanał alarmowy**.
+3. Dotknij **Dźwięk** i wybierz własny.
+
+Każdy ustawia to na swoim telefonie. Nazwy w menu mogą się trochę różnić. Na iPhonie czat używa zwykłego dźwięku powiadomień.
+
 ### Gdy ktoś o mnie napisze
 
 Działa, gdy ktoś na kanale, który widzisz, napisze jedną z nazw.
