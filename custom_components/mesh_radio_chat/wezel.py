@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Callable
+from copy import deepcopy
 import json
 import logging
 import re
@@ -189,10 +190,26 @@ class Nodes:
             self.backups.done()
         await self.async_save()
 
-    def backup_due(self) -> dict[str, bool]:
+    def take(self, other: Nodes, key: str, newer: bool) -> None:
+        """Przejmij z innego węzła to, co czat wie o przekaźniku. newer: tamten łączył się z nim ostatnio."""
+        if key in other._saved and (newer or key not in self._saved):
+            self._saved[key] = deepcopy(other._saved[key])
+        if other.sets.rows.get(key) and (newer or not self.sets.rows.get(key)):
+            self.sets.rows[key] = deepcopy(other.sets.rows[key])
+            self.sets.left.pop(key, None)
+            if key in other.sets.left:
+                self.sets.left[key] = deepcopy(other.sets.left[key])
+        if key in other.backups.keys and (newer or key not in self.backups.keys):
+            self.backups.keys[key] = dict(other.backups.keys[key])
+        if key in other._trials:
+            self._trials[key] = deepcopy(other._trials[key])
+        self.mute.pop(key, None)
+        self._fails.pop(key, None)
+
+    def backup_due(self, mine: Callable[[str], bool] = lambda _key: True) -> dict[str, bool]:
         """Czy przy zakładce ma być kropka: węzeł, przekaźniki."""
         node = self.backups.shown()
-        keys = [self.backups.key_shown(key) for key in self.tracked()]
+        keys = [self.backups.key_shown(key) for key in self.tracked() if mine(key)]
         return {"node": node["due"] and node["remind"], "relays": any(row["due"] and row["remind"] for row in keys)}
 
     # ---- własny węzeł ----

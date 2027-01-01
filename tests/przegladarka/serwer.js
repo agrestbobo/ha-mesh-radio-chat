@@ -2,7 +2,7 @@
 export const hass = ({ admin = true, empty = false, language = "pl" } = {}) => {
   const now = Date.now() / 1000, me = admin ? "robert" : "ala";
   let id = 0;
-  const two = location.search.includes("dwa");
+  const two = location.search.includes("dwa"), three = location.search.includes("trzy");
   const m = (ago, s, text, more = {}) => ({ i: `m${++id}`, t: now - ago * 60, s, m: text, ...more });
   const data = {
     "mc:c:Rodzina": [m(1500, "WEZEL", "Jadę po chleb, coś jeszcze?", { o: true, u: "robert", n: "Robert", x: { by: [["Wieża Północ", 7.5], ["Komin", 3]], end: true } }), m(47, "WEZEL", "Ala: Masło i mleko", { o: true, u: "ala", n: "Ala", g: "Ala:", x: { by: [], end: true } }), m(5, "WEZEL", "Kuchnia: Śniadanie za 10 minut!", { o: true, u: "tablet", n: "Tablet", g: "Kuchnia:", x: { by: [["Komin", 2]], end: true } })],
@@ -12,7 +12,7 @@ export const hass = ({ admin = true, empty = false, language = "pl" } = {}) => {
     "mc:c:Public": [],
     "mc:d:abcdefabcdef": [m(90, "WEZEL", "Jaki masz zasięg?", { o: true, u: "robert", n: "Robert", to: "Kolega", x: { ack: false, end: true, n: 3, of: 3, all: true } }), m(12, "Kolega", "Spokojnie łapię miasto.", { h: 3, d: 5.5, km: ["least", 86.4], k: "abcdefabcdef", r: ["Las", "7c", "a41357", "Komin", "Wieża Północ"] })],
   };
-  const settings = { accounts: { ala: { channels: ["Rodzina"] }, tablet: { channels: ["Rodzina"], signature: "Kuchnia:" } }, hidden_accounts: [], regions: { "#okolica": "okolica" }, default_region: "", small: ["#test"], alarm: "#emergency", relay_map: "", relay_km: 200, relay_every: "week", relay_keep: true, relay_days: 180, records: true, records_skip: [], records_notify: false, watch: {}, guard: {}, relay_news: {}, mains: [], traffic_notify: false, clock_relays: [], time_server: "", tries: 3, merge: true, alarm_hours: 24, months: 6, limit: 200, limit_small: 100, limit_direct: 1000, offline: 10 };
+  const settings = { accounts: { ala: { channels: ["Rodzina"] }, tablet: { channels: ["Rodzina"], signature: "Kuchnia:" } }, hidden_accounts: [], regions: { "#okolica": "okolica" }, default_region: "", small: ["#test"], alarm: "#emergency", relay_map: "", relay_km: 200, relay_every: "week", relay_keep: true, relay_days: 180, records: true, records_skip: [], records_notify: false, watch: {}, guard: {}, relay_news: {}, mains: [], relay_node: {}, traffic_notify: false, clock_relays: [], time_server: "", tries: 3, merge: true, alarm_hours: 24, months: 6, limit: 200, limit_small: 100, limit_direct: 1000, offline: 10 };
   const users = [{ id: "robert", name: "Robert", admin: true }, { id: "ala", name: "Ala" }, { id: "tablet", name: "Tablet" }];
   const prefs = { size: 16, details: true, collapse: true, distance: true, signal: true, backdrop: true, map_tiles: false, filter: "all", badge: "all", modes: {}, order: [], test: ["mc:c:#test"], mine: [], groups: ["mine", "private", "public", "test"], sort: {}, closed: ["test"], via: {}, words: [], similar: true, colors: {}, icons: "📻 🏡", notify: { direct: true, mention: true, alarm: true, offline: true, convs: {} } };
   const read = Object.fromEntries(Object.keys(data).map((conv) => [conv, now - 30 * 60]));
@@ -27,7 +27,7 @@ export const hass = ({ admin = true, empty = false, language = "pl" } = {}) => {
   const listeners = new Set(), calls = [];
   const state = () => JSON.parse(JSON.stringify({
     type: "state", phone: admin, mentions: ["WEZEL", "Przekaźnik 1"], user: { id: me, name: admin ? "Robert" : "Ala", admin }, signature: sign,
-    nodes: [{ tag: "aaaaaa", name: "WEZEL", online: true, sf: 8, mains: settings.mains.includes("aaaaaa"), entities: { battery_percentage: "sensor.b", noise_floor: "sensor.n", last_snr: "sensor.s", nb_recv: "sensor.r" } }, ...(two ? [{ tag: "bbbbbb", name: "DZIALKA", online: false, entities: { battery_percentage: "sensor.b" } }] : [])],
+    nodes: [{ tag: "aaaaaa", name: "WEZEL", online: true, sf: 8, mains: settings.mains.includes("aaaaaa"), entities: { battery_percentage: "sensor.b", noise_floor: "sensor.n", last_snr: "sensor.s", nb_recv: "sensor.r" } }, ...(two ? [{ tag: "bbbbbb", name: "DZIALKA", online: false, entities: { battery_percentage: "sensor.b" } }, ...(three ? [{ tag: "cccccc", name: "AUTO", online: true, entities: {} }] : [])] : [])],
     alarm: { channel: settings.alarm, hours: settings.alarm_hours }, prefs, ...(admin ? { settings, backup: { node: copy.due && copy.remind, relays: relay.copy.due && relay.copy.remind }, firmware: { node: update.fresh, relays: relay.firmware.fresh } } : {}),
     convs: empty ? [] : Object.keys(data).filter(allowed).map((conv) => {
       const common = { nodes: two && conv === "mc:c:Rodzina" ? ["aaaaaa", "bbbbbb"] : ["aaaaaa"], via: prefs.via[conv] || "aaaaaa", id: conv, unread: unread(conv), since: read[conv], mention: about(conv), last: data[conv].findLast((x) => !hid(x)) || null };
@@ -148,7 +148,8 @@ export const hass = ({ admin = true, empty = false, language = "pl" } = {}) => {
     contact_link: ({ key }) => `meshcore://${key || "cccc"}00ff`,
     nearby: ({ start }) => { const at = Date.now() / 1000; if (start) window.around = { at, until: at + 1, again: at + 60, rows: [] }; else if (window.around) window.around.rows = [{ key: "bb2200000000", name: "Komin", type: 2, snr: 8.5, back: -2.25 }, { key: "aa1100000000", name: "Wieża Północ", type: 2, snr: 1, back: 4 }]; return window.around || null; },
     contacts_remove: ({ keys }) => { for (const key of keys) { const at = contacts.findIndex((x) => x.key === key); if (at >= 0) contacts.splice(at, 1); } return keys.length; },
-    relays: ({ node: tag }) => (location.search.includes("bezprzekaznika") ? [] : tag === "bbbbbb" ? [{ key: "dddddddddddd", name: "Maszt", hops: 2, status: fresh({ bat: 3980 }) }, { key: "eeeeeeeeeeee", name: "Szopa", hops: null, clock: late }] : [relay]),
+    relay_through: ({ key, node: tag }) => { settings.relay_node[key] = tag; },
+    relays: ({ node: tag }) => (three ? (tag === "cccccc" ? [] : [{ ...relay, chosen: (settings.relay_node[relay.key] || "bbbbbb") === tag, ways: [{ node: "aaaaaa", added: true, hops: 0 }, { node: "bbbbbb", added: true, hops: 3 }, { node: "cccccc", added: false, hops: null }] }]) : location.search.includes("bezprzekaznika") ? [] : tag === "bbbbbb" ? [{ key: "dddddddddddd", name: "Maszt", hops: 2, status: fresh({ bat: 3980 }) }, { key: "eeeeeeeeeeee", name: "Szopa", hops: null, clock: late }] : [relay]),
     relay: async ({ action, ...rest }) => { await new Promise((done) => setTimeout(done, 60)); relayActions[action]?.(rest); return [action !== "set" ? relay : { ...relay, result: rest.name === "flood.max" ? { state: "other", got: "60", want: String(rest.value) } : { state: "same" } }]; },
     node_radio: ({ action, value }) => { if (action === "back") node.trial = null; else if (action === "keep") node.radio = value.split(",").map(Number); else node.trial = { until: Date.now() / 1000 + 600, old: node.radio, new: value.split(",").map(Number) }; return { ...node, firmware: update }; },
     sets: ({ key = "", action = "list", set_id: ident, name, items }) => {

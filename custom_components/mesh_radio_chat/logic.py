@@ -48,6 +48,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "time_server": "",
     "watch": {},  # przekaźnik: po ilu godzinach ciszy powiadomić
     "guard": {},  # własny przekaźnik: co ile godzin czat pyta, czy działa
+    "relay_node": {},  # przekaźnik: przez który węzeł się z nim łączyć, gdy hasło jest przy kilku
     "mains": [],  # węzły i przekaźniki bez baterii: napięcie to zasilanie, a nie stan baterii
     "relay_news": {},  # własny przekaźnik: o czym powiadamiać, gdy inaczej niż RELAY_NEWS
 }
@@ -428,6 +429,12 @@ def clean_settings(old: dict[str, Any], change: dict[str, Any]) -> dict[str, Any
         new["guard"] = _watch(change["guard"], limits=GUARD_HOURS)
     if isinstance(change.get("relay_news"), dict):
         new["relay_news"] = _relay_news(change["relay_news"])
+    if isinstance(change.get("relay_node"), dict):
+        new["relay_node"] = {
+            key: str(tag)[:12]
+            for key, tag in list(change["relay_node"].items())[:50]
+            if re.fullmatch(r"[0-9a-f]{12}", str(key))
+        }
     if "mains" in change:
         new["mains"] = [key for key in _names(change["mains"]) if re.fullmatch(r"[0-9a-f]{6,12}", key)]
     if "records_skip" in change:

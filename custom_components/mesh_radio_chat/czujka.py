@@ -203,7 +203,9 @@ class Guard:
                 continue
             for relay in station.manager.relays():
                 key = relay["key"]
-                if key not in chosen or key in done or station.manager.trying(key):
+                if key not in chosen or key in done or not self._chat.is_through(station, key):
+                    continue
+                if station.manager.trying(key):
                     continue
                 done.add(key)
                 row = self.rows.setdefault(key, {})

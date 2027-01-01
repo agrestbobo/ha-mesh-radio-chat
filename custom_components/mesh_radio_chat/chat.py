@@ -692,6 +692,7 @@ class Chat:
                 await self._notifier.async_crowd(station.node.node_name, round(level))
         if self.book.due(self.settings, time.time()):
             self.async_download_relays()
+        await self.async_settle()
         for name, last in await self.guard.async_tick(time.time()):
             if self._notifier:
                 await self._notifier.async_guard(name, last)
@@ -706,6 +707,8 @@ class Chat:
         for station in self.stations.values():
             devices = [("", station.node.node_name), *((row["key"], row["name"]) for row in station.manager.relays())]
             for key, name in devices:
+                if key and not self.is_through(station, key):
+                    continue
                 item = station.node.firmware(key)
                 if item and item["fresh"] and self._told.get(item["entity"]) != item["new"]:
                     self._told[item["entity"]] = item["new"]
@@ -846,6 +849,50 @@ class Chat:
         nodes = {tag: item.traffic.data() for tag, item in self.stations.items()}
         return {"nodes": nodes, "clocks": self.clocks.data(), "guard": self.guard.rows, "firmware": self._told}
 
+    def _tracking(self, key: str) -> list[Station]:
+        """Węzły, przy których jest hasło tego przekaźnika."""
+        return [station for station in self.stations.values() if key in station.manager.tracked()]
+
+    def _through(self, key: str) -> tuple[Station | None, bool]:
+        """Przez który węzeł łączyć się z przekaźnikiem i czy to już ustalone."""
+        able = self._tracking(key)
+        if len(able) < 2:
+            return (able[0] if able else None), True
+        chosen = self.settings["relay_node"].get(key)
+        if found := next((station for station in able if station.tag == chosen), None):
+            return found, True
+
+        def far(station: Station) -> tuple[bool, int]:
+            hops = (station.node.contact(key) or {}).get("out_path_len")
+            return not station.node.online, hops if isinstance(hops, int) and hops >= 0 else 99
+
+        return min(able, key=far), False
+
+    def is_through(self, station: Station, key: str) -> bool:
+        """Czy z tym przekaźnikiem łączy się ten węzeł. Pozostałe go wtedy nie pytają."""
+        return self._through(key)[0] is station
+
+    async def async_settle(self) -> None:
+        """Wybór zrobiony samemu zostaje na stałe, żeby czat nie przeskakiwał między węzłami."""
+        for key in {key for station in self.stations.values() for key in station.manager.tracked()}:
+            station, settled = self._through(key)
+            if not settled and station and station.node.online:
+                await self.async_relay_through(station, key)
+
+    async def async_relay_through(self, station: Station, key: str) -> None:
+        """Od teraz łącz się przez ten węzeł. Ostatnie odczyty, zestawy i data kopii klucza idą za przekaźnikiem."""
+        if key not in station.manager.tracked():
+            raise NetworkError("no_relay")
+        before = self._through(key)[0]
+        # Najpierw ten, który łączył się ostatnio, bo ma najnowsze odczyty
+        for item in sorted(self._tracking(key), key=lambda item: item is not before):
+            if item is not station:
+                station.manager.take(item.manager, key, item is before)
+        await station.manager.async_save()
+        await self.async_set_settings({"relay_node": {**self.settings["relay_node"], key: station.tag}})
+        for item in self.stations.values():
+            self.async_relays_changed(item)
+
     def relays(self, station: Station) -> list[dict[str, Any]]:
         """Przekaźniki jednego węzła razem z ich zegarami."""
         came = {key: station.network.came(key) for key in station.manager.tracked()}
@@ -863,9 +910,27 @@ class Chat:
                 else None,
                 "clock": self.clocks.shown(station, row["key"]),
                 "guard": self.guard.shown(row["key"]),
+                "chosen": self.is_through(station, row["key"]),
+                "ways": self._ways(row["key"]),
             }
             for row in station.manager.relays()
         ]
+
+    def _ways(self, key: str) -> list[dict[str, Any]]:
+        """Wszystkie węzły i droga z każdego. Przy jednym nie ma czego wybierać."""
+        if len(self.stations) < 2:
+            return []
+        rows = []
+        for station in self.stations.values():
+            hops = (station.node.contact(key) or {}).get("out_path_len")
+            rows.append(
+                {
+                    "node": station.tag,
+                    "added": key in station.manager.tracked(),
+                    "hops": hops if isinstance(hops, int) and hops >= 0 else None,
+                }
+            )
+        return rows
 
     @callback
     def _save(self) -> None:
@@ -998,7 +1063,7 @@ class Chat:
         }
         if user.is_admin:
             state["settings"] = self.settings
-            due = [station.manager.backup_due() for station in self.stations.values()]
+            due = [station.manager.backup_due(partial(self.is_through, station)) for station in self.stations.values()]
             state["backup"] = {part: any(row[part] for row in due) for part in ("node", "relays")}
             state["firmware"] = {
                 "node": any((item.node.firmware() or {}).get("fresh") for item in self.stations.values()),
@@ -1006,6 +1071,7 @@ class Chat:
                     (item.node.firmware(key) or {}).get("fresh")
                     for item in self.stations.values()
                     for key in item.manager.tracked()
+                    if self.is_through(item, key)
                 ),
             }
         return state
@@ -1172,7 +1238,7 @@ class Chat:
         # Od razu po włączeniu, bo kto włącza pilnowanie, zwykle ma właśnie zły zegar
         for station in self.stations.values():
             for relay in station.manager.relays():
-                if relay["key"] in self.settings["clock_relays"] and relay["key"] not in clocks:
+                if relay["key"] in self.settings["clock_relays"] and relay["key"] not in clocks and self.is_through(station, relay["key"]):
                     self.clocks.async_follow(station, relay["key"])
         await self._save_config()
         if kept != (self.settings["relay_keep"], self.settings["relay_days"]):

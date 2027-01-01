@@ -1350,6 +1350,29 @@ class BrowserTest(unittest.TestCase):
         self.assertEqual(self.calls("settings")[-1]["settings"], {"mains": ["000000000000", "aaaaaa"]})
         self.assertEqual(page.locator(".tile", has_text="Bateria").count(), 0)
 
+    def test_relay_through(self):
+        """Przekaźnik dodany w dwóch węzłach ma jeden kafelek i wybór węzła."""
+        self.tab_relays("dwa&trzy")
+        page = self.page
+        page.locator(".tile", has_text="przez węzeł DZIALKA, nie działa").wait_for()
+        self.assertEqual(page.locator(".tile", has_text="Przekaźnik 1").count(), 1)
+        page.locator(".alarm", has_text="Węzeł DZIALKA nie działa.").wait_for()
+        pick = page.get_by_label("Łącz się przez", exact=True)
+        self.assertEqual([item.strip() for item in pick.locator("option").all_inner_texts()], ["WEZEL · wprost", "DZIALKA · przekaźników po drodze: 3", "AUTO · brak hasła"])
+        self.assertTrue(pick.locator("option").nth(2).is_disabled())
+        self.shot("przez_wezel")
+        page.get_by_role("button", name="Łącz się przez WEZEL").click()
+        page.locator(".tile", has_text="przez węzeł WEZEL").wait_for()
+        self.assertEqual(self.calls("relay_through"), [{"key": "000000000000", "node": "aaaaaa"}])
+        self.assertEqual((page.locator(".alarm").count(), self.calls("relay")), (0, []))
+        self.section("Pomiary")
+        page.locator("text=Historię zebrał węzeł WEZEL.").wait_for()
+
+    def test_one_node_has_no_choice(self):
+        self.tab_relays()
+        self.page.locator("h3", has_text="Droga do przekaźnika").wait_for()
+        self.assertEqual(self.page.get_by_label("Łącz się przez").count(), 0)
+
     def test_relay_access(self):
         self.tab_relays()
         page = self.page

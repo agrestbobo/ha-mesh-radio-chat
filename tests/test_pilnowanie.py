@@ -480,7 +480,7 @@ class GuardTest(unittest.IsolatedAsyncioTestCase):
         async def ask(key, name):
             return self.repeat
 
-        self.moved = False
+        self.moved, self.through = False, True
         manager = types.SimpleNamespace(
             relays=lambda: [{"key": KEY, "name": "Wieża"}],
             async_relay_status=status,
@@ -499,6 +499,7 @@ class GuardTest(unittest.IsolatedAsyncioTestCase):
         self.guard = czujka.Guard(
             types.SimpleNamespace(
                 settings={"guard": {KEY: 3}, "relay_news": {}},
+                is_through=lambda _station, _key: self.through,
                 async_relay_news=lambda _station, key, kind, value: self.news.append((kind, value)),
                 stations={"a": types.SimpleNamespace(node=self.node, manager=manager)},
                 book=self.book,
@@ -552,6 +553,12 @@ class GuardTest(unittest.IsolatedAsyncioTestCase):
             self.node.seen[KEY + "0" * 52] = self.now + 205 * 60
             self.assertEqual(await self.tick(210), [])
             self.assertEqual((self.guard.shown(KEY)["fails"], self.guard.shown(KEY)["quiet"]), (0, False))
+
+    async def test_other_node_asks(self):
+        """Przekaźnika dodanego w dwóch węzłach pyta tylko wybrany."""
+        self.through, self.error = False, "no_reply"
+        self.assertEqual([await self.tick(0), await self.tick(190), await self.tick(200), await self.tick(210)], [[]] * 4)
+        self.assertEqual(self.guard.shown(KEY)["fails"], 0)
 
     async def test_no_battery(self):
         """Przekaźnik bez baterii podaje napięcie zasilania, więc nie ma o czym ostrzegać."""

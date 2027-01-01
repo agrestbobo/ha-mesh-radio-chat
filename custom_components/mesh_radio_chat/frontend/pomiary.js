@@ -35,8 +35,8 @@ const spark = (points) => {
 };
 
 export class Pomiary {
-  constructor({ client, node, key, told, mains }) {
-    Object.assign(this, { client, node, key, told, mains, open: "", hours: 24 });
+  constructor({ client, node, key, told, mains, note }) {
+    Object.assign(this, { client, node, key, told, mains, note, open: "", hours: 24 });
     this.root = el("section", { class: "card" }, el("p", { class: "muted" }, t("loading")));
   }
 
@@ -98,7 +98,7 @@ export class Pomiary {
     const shown = this.data.groups.map((group) => [group, group.rows.filter((row) => row.id !== "level" || !this.mains?.()).map((row) => [row, this.now(row)]).filter(([row, value]) => value !== null || this.day.found[row.id].length)]).filter(([, rows]) => rows.length);
     const noise = this.rows().find((row) => row.id === "noise"), value = noise && this.now(noise);
     this.told?.(value !== null && value !== undefined ? `${t("noise").toLowerCase()} ${this.text(noise, value)}` : "");
-    this.root.replaceChildren(...[el("h2", {}, t("msTitle")), el("p", { class: "muted" }, t(this.key ? "msHelpRelay" : "msHelp")),
+    this.root.replaceChildren(...[el("h2", {}, t("msTitle")), el("p", { class: "muted" }, t(this.key ? "msHelpRelay" : "msHelp"), this.note && ` ${this.note}`),
       ...(shown.length ? shown.map(([group, rows]) => W.part(t(`msg_${group.id}`), el("div", { class: "tilegrid" }, rows.map(([row, current]) => {
         const points = this.day.found[row.id], on = this.open === row.id;
         const tile = el("button", { class: "measure", type: "button", "aria-expanded": String(on), onclick: () => { this.open = on ? "" : row.id; this.hours = 24; this.draw(); } }, el("span", { class: "muted" }, t(`ms_${this.name(row)}`)), el("b", {}, current === null ? "–" : this.text(row, current)), points.length > 3 && row.id !== "uptime" && spark(points));

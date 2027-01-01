@@ -312,7 +312,9 @@ class Clocks:
                 continue
             for relay in station.manager.relays():
                 key = relay["key"]
-                if key not in chosen or not (off := await self._watch(station, key, now, state)):
+                if key not in chosen or not self._chat.is_through(station, key):
+                    continue
+                if not (off := await self._watch(station, key, now, state)):
                     continue
                 if relay_news(self._chat.settings, key)["clock"]:
                     news.append((relay["name"], off))

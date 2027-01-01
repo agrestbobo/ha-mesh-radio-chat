@@ -65,6 +65,7 @@ class ClockTest(unittest.IsolatedAsyncioTestCase):
             ),
             stations={"a": self.station},
             async_relays_changed=lambda _station: None,
+            is_through=lambda _station, _key: True,
         )
 
         async def offset(server):

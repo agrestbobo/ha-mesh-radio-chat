@@ -528,9 +528,25 @@ class Relays extends Page {
     });
   }
 
-  // Ten sam przekaźnik może być dodany w dwóch węzłach, dlatego klucz razem z węzłem
+  // Ten sam przekaźnik może być dodany w kilku węzłach. Kafelek jest jeden, od węzła, przez który się z nim łączymy
   _merge(node, rows) {
-    this._relays = [...this._relays.filter((item) => item.node !== node), ...rows.map((item) => ({ ...item, node, id: `${node}:${item.key}` }))].sort((a, b) => a.name.localeCompare(b.name));
+    this._relays = [...this._relays.filter((item) => item.node !== node && !rows.some((row) => row.key === item.key && row.chosen !== false)), ...rows.filter((item) => item.chosen !== false).map((item) => ({ ...item, node, id: item.key }))].sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  // Węzeł, przez który łączymy się z przekaźnikiem, nie działa
+  _down(relay) { return this._client.state.nodes.find((node) => node.tag === relay.node)?.online === false; }
+
+  // Inny węzeł z hasłem tego przekaźnika. Nic nie nadaje
+  async _through(relay, node) {
+    if (this._busy || node === relay.node) return;
+    this._problem = this._done = "";
+    try {
+      await this._client.call("relay_through", { key: relay.key, node });
+      const { nodes } = this._client.state, lists = await Promise.all(nodes.map((item) => this._client.call("relays", { node: item.tag })));
+      nodes.forEach((item, index) => this._merge(item.tag, lists[index]));
+      this._done = `${t("saved")} ✓`;
+    } catch (err) { this._problem = W.problem(err); }
+    this._draw();
   }
 
   // ---- przekaźniki ----
@@ -549,9 +565,9 @@ class Relays extends Page {
     this._relay = relay.id;
     const nodeName = (tag) => W.nodeName(this._client.state, tag), mains = (item) => W.mains(this._client.state, item.key), volted = (item) => t(mains(item) ? "ms_supply" : "battery");
     this._whose(relay.name);
-    this._tiles(this._relays.map((item) => ({ id: item.id, name: item.name, on: item.status ? !isQuiet(item) : undefined, lines: [
+    this._tiles(this._relays.map((item) => ({ id: item.id, name: item.name, on: item.status && !this._down(item) ? !isQuiet(item) : undefined, lines: [
       item.status ? `${volted(item)}: ${num(item.status.v.bat && Math.round(item.status.v.bat / 10) / 100, "V")} · ${stamp(item.status.t)}` : t("notRead"),
-      nodes.length > 1 && `${t("viaNode")} ${nodeName(item.node)}`] })), relay.id, (id) => { if (this._busy) return; this._relay = id; this._problem = this._done = ""; this._draw(); }, this._adder(t("adRelay"), how));
+      nodes.length > 1 && `${t("viaNode")} ${nodeName(item.node)}${this._down(item) ? `, ${t("rnDown")}` : ""}`] })), relay.id, (id) => { if (this._busy) return; this._relay = id; this._problem = this._done = ""; this._draw(); }, this._adder(t("adRelay"), how));
     const busy = !!this._busy;
     const run = (action, data = {}) => this._run(relay, action, data);
     const set = (name) => (value) => run("set", { name, value });
@@ -580,6 +596,7 @@ class Relays extends Page {
     const volt = status?.v.bat && num(Math.round(status.v.bat / 10) / 100, "V");
     part("state", t("ndRelay"), relay.trial ? `${t("raTrial").toLowerCase()} ${W.clock(relay.trial.until)}` : silent ? `${t("rlSilent").toLowerCase()} ${moment(silent)}` : deaf || once ? t("rlOnceState") : status ? `${volt ? `${volt}, ` : ""}${stamp(status.t)}` : t("notRead"), relay.trial ? "warn" : silent ? "bad" : deaf ? "warn" : status ? "ok" : "gone");
     add(el("h2", {}, t("ndRelay")), el("p", { class: "muted" }, [`${t("key")} ${relay.key}`, nodes.length > 1 && `${t("viaNode")} ${nodeName(relay.node)}`, version && `${t("version")}: ${version.v}${relay.firmware && !relay.firmware.fresh && relay.firmware.own === relay.firmware.new ? ` (${t("fwLatest")})` : ""}`].filter(Boolean).join(", ")),
+      this._down(relay) && el("div", { class: "alarm" }, el("b", {}, `${t("rnNode")} ${nodeName(relay.node)} ${t("rnDown")}.`), ` ${t("rnDownHelp")}`, el("div", { class: "pills", style: "margin-top:10px" }, (relay.ways || []).filter((item) => item.added && item.node !== relay.node && nodes.find((node) => node.tag === item.node)?.online).map((item) => el("button", { class: "go", type: "button", onclick: () => this._through(relay, item.node) }, `${t("rnSwitch")} ${nodeName(item.node)}`)))),
       silent && !relay.trial && el("div", { class: "alarm" }, el("b", {}, `${t("rlSilent")} ${moment(silent)}.`), status && ` ${t("rlRead")} ${moment(status.t)}.`, el("div", {}, t("rlFar"), relay.way && ` ${t("rlTryForget")}`)),
       deaf && !relay.trial && el("div", { class: "soft" }, el("b", {}, t("rlHears")), ` ${t("rlHeardAt")} ${moment(guard.heard)}, ${t("rlNoAnswer")} ${moment(deaf)}.`, el("div", {}, relay.way ? t("rlTryForget") : came ? t("rlTryWay") : "")),
       once && !relay.trial && el("p", { class: "muted" }, `${t("rlOnce")} (${moment(once)}).`),
@@ -591,15 +608,18 @@ class Relays extends Page {
       add(el("div", { class: `facts${silent ? " old" : ""}` }, [[volted(relay), num(s.bat && Math.round(s.bat / 10) / 100, "V")], [t(silent ? "rlUptime" : "uptime"), s.uptime ? span(s.uptime) : "–"], [t("noise"), num(s.noise_floor, "dBm")], [t("snrRelay"), num(s.last_snr, "dB")], [t("received"), num(s.nb_recv)], [t("sentCount"), num(s.nb_sent)], [t("airtime"), s.uptime ? `${W.decimal(Math.round((s.airtime / s.uptime) * 1000) / 10)} %` : "–"]].map(([name, value]) => el("span", {}, el("span", { class: "muted" }, name), el("b", {}, value)))));
     }
     const way = relay.way ?? (relay.hops === null || relay.hops === undefined ? null : []);
-    add(el("h3", {}, t("rlWay")), el("div", { class: "way" }, el("span", {}, el("b", {}, way ? (way.length ? way.join(" → ") : t("rlStraight")) : t("rlNoWay")), way && el("span", { class: "muted" }, el("br"), t("rlSaved"))), way && el("button", { class: silent || deaf ? "go" : "b", type: "button", onclick: () => run("forget_way") }, t("rlForget"))), way && el("p", { class: "muted" }, t("rlForgetHelp")),
+    const ways = relay.ways || [], far = (item) => (!item.added ? t("rnNoPassword") : item.hops === null ? t("rnNoWay") : item.hops ? `${t("rnHops")}: ${item.hops}` : t("rnStraight"));
+    const through = ways.length > 1 && el("div", { class: "way" }, el("span", {}, el("b", {}, t("rnTitle")), el("span", { class: "muted" }, el("br"), t("rnHelp"))),
+      el("select", { class: "field", style: "width:auto;max-width:100%", "aria-label": t("rnTitle"), disabled: busy, onchange: (ev) => this._through(relay, ev.target.value) }, ways.map((item) => el("option", { value: item.node, selected: item.node === relay.node, disabled: !item.added }, `${nodeName(item.node)} · ${far(item)}`))));
+    add(el("h3", {}, t("rlWay")), through, ways.some((item) => !item.added) && el("p", { class: "muted" }, t("rnAdd")), el("div", { class: "way" }, el("span", {}, el("b", {}, way ? (way.length ? way.join(" → ") : t("rlStraight")) : t("rlNoWay")), way && el("span", { class: "muted" }, el("br"), t("rlSaved"))), way && el("button", { class: silent || deaf ? "go" : "b", type: "button", onclick: () => run("forget_way") }, t("rlForget"))), way && el("p", { class: "muted" }, t("rlForgetHelp")),
       came && el("div", { class: "way" }, el("span", {}, el("b", {}, came.way.length ? [...came.way].reverse().join(" → ") : t("rlStraight")), el("span", { class: "muted" }, el("br"), `${t("rlCame")}, ${moment(came.at)}`)), !came.same && el("button", { class: deaf && !way ? "go" : "b", type: "button", onclick: () => run("use_way") }, t("rlUse"))),
       came && !came.same && el("p", { class: "muted" }, t("rlUseHelp")));
     add(el("h3", {}, t("orders")), el("div", { class: "pills" }, el("button", { class: "b", type: "button", onclick: () => run("advert") }, t("advert")), el("button", { class: "b", type: "button", onclick: () => run("zerohop") }, t("advertNear")), el("button", { class: "b", type: "button", onclick: () => run("login") }, t("login")), this._ask(t("rebootRelay"), () => run("reboot"), t("rebootSure"))), el("p", { class: "muted" }, t("loginHelp")));
 
-    if (this._measuresFor !== relay.id) {
-      this._measuresFor = relay.id;
+    if (this._measuresFor !== `${relay.node}:${relay.id}`) {
+      this._measuresFor = `${relay.node}:${relay.id}`;
       this._measuresState = "";
-      this._measures = new Pomiary({ client: this._client, node: relay.node, key: relay.key, mains: () => W.mains(this._client.state, relay.key), told: (text) => { this._measuresState = text; this._parts?.status("measures", text); } });
+      this._measures = new Pomiary({ client: this._client, node: relay.node, key: relay.key, note: (relay.ways || []).filter((item) => item.added).length > 1 ? `${t("rnCharts")} ${nodeName(relay.node)}.` : "", mains: () => W.mains(this._client.state, relay.key), told: (text) => { this._measuresState = text; this._parts?.status("measures", text); } });
       this._measures.load();
     }
     part("measures", t("msTitle"), this._measuresState);
@@ -713,8 +733,8 @@ class Relays extends Page {
     if (values.radio) add(W.part([t("raTitle"), W.raw("radio")], ...radioBox({ radio: values.radio, own: ownRadio, trial: relay.trial, name: relay.name, node: false, country: config?.country, act: (action, value, name) => run(`radio_${action}`, { value, ...(name && { name }) }) })));
 
     // Zestawy pytają serwer osobno, więc nie powstają od nowa przy każdym rysowaniu
-    if (this._setsFor !== relay.id) {
-      this._setsFor = relay.id;
+    if (this._setsFor !== `${relay.node}:${relay.id}`) {
+      this._setsFor = `${relay.node}:${relay.id}`;
       this._sets = new Zestawy({ call: (data) => this._client.call("sets", { ...data, node: relay.node, key: relay.key }), relay: true, told: (...told) => { this._setsState = told; this._parts?.status("sets", ...told); }, after: () => this._draw() });
       this._setsState = [""];
       this._sets.load();

@@ -519,6 +519,15 @@ async def _relay(chat: Chat, connection: websocket_api.ActiveConnection, msg: di
     return chat.relays(station)
 
 
+@_command("relay_through", {vol.Required("key"): _KEY, vol.Required("node"): vol.All(str, vol.Length(max=12))}, admin=True)
+async def _relay_through(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
+    """Przez który węzeł łączyć się z przekaźnikiem. Nic nie nadaje."""
+    station = chat.stations.get(msg["node"])
+    if station is None:
+        raise NetworkError("no_relay")
+    await chat.async_relay_through(station, msg["key"])
+
+
 @_command("bot", admin=True)
 async def _bot(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
     return chat.bot.public()

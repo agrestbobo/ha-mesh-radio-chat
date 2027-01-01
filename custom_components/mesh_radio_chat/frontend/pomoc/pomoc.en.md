@@ -762,6 +762,14 @@ Nodes that logged in with a password, and their rights: administrator, read and 
 
 Green: fine. Orange: needs a look, for example forwarding is off. Red: does not work. Grey: not known, because the section was not read or the repeater is silent.
 
+### Connect through
+
+Shown with several nodes. Choose the node that talks to the repeater: readings, changes, sets, the clock and watching all go through it. Each one shows its route. The best one is usually the node that hears the repeater directly. A node without a password is greyed out, add the repeater to it in the MeshCore integration.
+
+A repeater added to several nodes has one tile. The latest readings and sets stay after the change, and the charts show the history collected by the chosen node. When the node is not working, the chat says so and offers another one, but never changes it by itself.
+
+:: Transmits: no
+
 ### Clear the route
 
 The node remembers which repeaters lead to yours. When you move the repeater, it keeps asking by the old route and gets no answer. After clearing, the next question goes by all routes and the node saves the one that worked.

@@ -762,6 +762,14 @@ Węzły, które zalogowały się hasłem, i ich prawa: administrator, odczyt i z
 
 Zielona: w porządku. Pomarańczowa: do sprawdzenia, np. przekazywanie jest wyłączone. Czerwona: nie działa. Szara: nie wiadomo, bo dział nie był odczytany albo przekaźnik milczy.
 
+### Łącz się przez
+
+Widać przy kilku węzłach. Wybierasz węzeł, który rozmawia z przekaźnikiem: przez niego idą odczyty, zmiany, zestawy, zegar i pilnowanie. Przy każdym widać drogę. Najlepszy jest zwykle ten, który słyszy przekaźnik wprost. Węzeł bez hasła jest wyszarzony, dodaj przy nim przekaźnik w integracji MeshCore.
+
+Przekaźnik dodany w kilku węzłach ma jeden kafelek. Ostatnie odczyty i zestawy zostają po zmianie, a wykresy pokazują historię zebraną przez wybrany węzeł. Gdy węzeł nie działa, czat to napisze i zaproponuje inny, ale sam go nie zmieni.
+
+:: Nadaje w radiu: nie
+
 ### Skasuj drogę
 
 Węzeł pamięta, przez które przekaźniki iść do Twojego. Gdy przestawisz przekaźnik, pyta dalej starą drogą i nie dostaje odpowiedzi. Po skasowaniu następne pytanie idzie wszystkimi drogami, a węzeł zapamiętuje tę, która zadziałała.

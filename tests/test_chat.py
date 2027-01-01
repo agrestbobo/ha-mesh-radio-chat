@@ -1371,6 +1371,39 @@ class ChatTest(unittest.IsolatedAsyncioTestCase):
         first.on["message_sent"](sent)
         self.assertEqual(find(), ["próba", "z domu"])
 
+    async def test_one_relay_in_two_nodes(self):
+        """Hasło przy dwóch węzłach: łączy się jeden, a wybór nie zmienia się sam."""
+        relay, first, second = "aa1100000000", Node(), Node("bbbbbb", "DRUGI")
+        for node, hops in ((first, 3), (second, 0)):
+            node.contact = lambda _key, hops=hops: {"out_path_len": hops}
+        chat = chat_module.Chat(self.hass, [first, second])
+        await chat.async_start()
+        one, two = chat.stations.values()
+        one.manager.tracked = lambda: {relay: "Wieża", "bb2200000000": "Komin"}
+        two.manager.tracked = lambda: {relay: "Wieża"}
+        through = lambda: [chat.is_through(item, relay) for item in (one, two)]  # noqa: E731
+        one.manager._saved = {relay: {"status": {"t": 1, "v": {"bat": 4000}}}}
+        one.manager.sets.rows = {relay: [{"id": "m1", "name": "Maszt"}]}
+        first.online = second.online = False
+        await chat.async_settle()
+        self.assertEqual(chat.settings["relay_node"], {})  # po starcie jeszcze nic nie wiadomo
+        first.online = second.online = True
+        await chat.async_settle()
+        self.assertEqual((through(), chat.settings["relay_node"]), ([False, True], {relay: "bbbbbb"}))
+        self.assertEqual(two.manager.status(relay), {"bat": 4000})
+        self.assertEqual(two.manager.sets.rows[relay][0]["name"], "Maszt")
+        second.online = False
+        await chat.async_settle()
+        self.assertEqual(through(), [False, True])
+        self.assertTrue(chat.is_through(one, "bb2200000000"))
+        two.manager._saved[relay]["status"]["v"]["bat"] = 3900
+        await chat.async_relay_through(one, relay)
+        self.assertEqual((through(), one.manager.status(relay)), ([True, False], {"bat": 3900}))
+        with self.assertRaises(meshcore.NetworkError):
+            await chat.async_relay_through(two, "bb2200000000")
+        two.manager.tracked = dict  # hasło usunięte z wybranego węzła
+        self.assertTrue(chat.is_through(one, relay))
+
     async def test_firmware_is_told_once(self):
         told = []
 
