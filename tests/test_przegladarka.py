@@ -1279,6 +1279,107 @@ class BrowserTest(unittest.TestCase):
         page.locator("text=hasło w integracji MeshCore jest złe").wait_for()
         self.shot("przekaznik")
 
+    def test_relay_neighbours(self):
+        """Szukanie: odliczanie, lista sama się odczytuje, nowi są zaznaczeni, a wpis można usunąć."""
+        self.tab_relays()
+        page = self.page
+        self.section("Słyszy bezpośrednio")
+        page.locator(".in.on h3").get_by_role("button").first.click()
+        page.locator(".neigh tr").nth(1).wait_for()
+        page.get_by_role("button", name="Szukaj sąsiadów").click()
+        page.locator("text=Zbieram odpowiedzi, jeszcze").wait_for()
+        page.locator("text=Nowych po ostatnim szukaniu: 1").wait_for()
+        self.assertTrue(page.get_by_role("button", name="Szukaj sąsiadów").is_disabled())
+        self.assertIn("nowy", page.locator(".neigh tr", has_text="Wieża Północ").text_content())
+        self.shot("sasiedzi")
+        row = page.locator(".neigh tr", has_text="Komin")
+        row.get_by_role("button", name="usuń").click()
+        row.get_by_role("button", name="na pewno?").click()
+        row.wait_for(state="detached")
+        self.assertEqual(self.calls("relay")[-1]["name"], "bb220000")
+
+    def test_relay_device(self):
+        """Powód startu po ludzku, pomiar baterii z miernika, czujniki i tryb aktualizacji po ostrzeżeniu."""
+        self.tab_relays()
+        page = self.page
+        self.section("Zasilanie i płytka")
+        self.assertEqual(page.get_by_label("Wynik z miernika (V)").count(), 0)
+        page.locator(".in.on h3").get_by_role("button").first.click()
+        page.locator(".facts", has_text="włączenie prądu").wait_for()
+        page.locator(".facts", has_text="za niskie napięcie").wait_for()
+        page.locator(".facts", has_text="4,07 V").wait_for()
+        page.get_by_role("button", name="Odczytaj czujniki").click()
+        page.locator("td", has_text="81 %").wait_for()
+        self.shot("plytka")
+        page.get_by_label("Wynik z miernika (V)").fill("4,2")
+        page.get_by_role("button", name="Popraw pomiar").click()
+        page.locator("text=Mnożnik: 1,731").wait_for()
+        self.assertEqual(self.calls("relay")[-1]["value"], 4.2)
+        page.get_by_label("Wynik z miernika (V)").fill("42")
+        page.get_by_role("button", name="Popraw pomiar").click()
+        page.locator("text=ponad 30%").wait_for()
+        page.get_by_role("button", name="Włącz tryb aktualizacji").click()
+        self.assertNotIn("ota", [call["action"] for call in self.calls("relay")])
+        page.get_by_role("button", name="Jestem obok, włącz").click()
+        page.locator("text=Tryb aktualizacji włączony o").wait_for()
+        self.shot("plytka_ota")
+
+    def test_relay_access(self):
+        self.tab_relays()
+        page = self.page
+        self.section("Kto ma dostęp")
+        page.locator(".in.on h3").get_by_role("button").first.click()
+        page.locator("td", has_text="Kolega").wait_for()
+        self.assertEqual(page.get_by_role("button", name="odbierz").count(), 2)  # nie przy własnym węźle
+        self.shot("dostep")
+        row = page.locator("tr", has_text="Kolega")
+        row.get_by_role("button", name="odbierz").click()
+        row.get_by_role("button", name="na pewno?").click()
+        row.wait_for(state="detached")
+        self.section("Regiony")
+        page.locator(".in.on h3").get_by_role("button").first.click()
+        page.get_by_label("Region nadrzędny").wait_for()
+        page.get_by_label("Region nadrzędny").select_option("pl")
+        page.get_by_label("Nazwa regionu").fill("Konin")
+        page.get_by_role("button", name="Dodaj", exact=True).click()
+        page.locator(".lines", has_text="konin").wait_for()
+        call = self.calls("relay")[-1]
+        self.assertEqual((call["name"], call["value"], call["parent"]), ("konin", "add", "pl"))
+        self.shot("regiony_nadrzedny")
+
+    def test_node_nearby_and_sharing(self):
+        self.tab_node()
+        page = self.page
+        self.section("Kto jest w pobliżu")
+        page.get_by_role("button", name="Zapytaj okolicę").click()
+        page.locator("tr", has_text="słyszy nas").wait_for()
+        page.locator("[role=status]", has_text="Odpowiedziało: 2").wait_for()
+        self.shot("w_poblizu")
+        self.section("Kontakty")
+        page.get_by_label("Dodawaj usłyszane kontakty same").select_option("own")
+        page.get_by_label("pokoje").uncheck()
+        page.get_by_label("pokoje").and_(page.locator(":not(:checked)")).wait_for()
+        page.wait_for_timeout(150)
+        self.assertEqual(self.calls("node_set")[-1]["value"], "people+relays+sensors")
+        self.shot("rodzaje")
+        page.get_by_role("button", name="Szczegóły: Kolega").click()
+        page.locator(".about").get_by_role("button", name="Pokaż sąsiadom").click()
+        page.locator(".about").get_by_role("button", name="Pokaż sąsiadom ✓").wait_for()
+        page.locator(".about").get_by_role("button", name="Kopiuj link").click()
+        page.wait_for_timeout(100)
+        self.assertEqual(self.calls("contact_link")[-1]["key"], "abcdefabcdef")
+        self.shot("udostepnianie")
+        self.section("Zaawansowane")
+        page.get_by_label("Domyślny region węzła").fill("pl")
+        page.locator(".set", has_text="Domyślny region węzła").get_by_role("button", name="Zapisz").click()
+        page.wait_for_timeout(100)
+        self.assertEqual(self.calls("node_set")[-1]["value"], "pl")
+
+    def test_list_fills_phone(self):
+        """Od 0.23.0 lista rozmów na telefonie miała najwyżej 300 px."""
+        self.open(width=390, height=800)
+        self.assertEqual(self.page.locator("aside").first.evaluate("e => e.getBoundingClientRect().width"), 390)
+
     def test_silent_relay(self):
         """Milczący przekaźnik: stare liczby są przygaszone, a drogę można skasować."""
         self.tab_relays("milczy&daleko")

@@ -43,10 +43,23 @@ RELAY_SETTINGS: dict[str, tuple[Any, ...]] = {
     "powersaving": _SWITCH,
     "region.home": ("region",),
     "region.default": ("region",),
+    "advert.loc": ("choice", ("prefs", "share", "none")),
+    "gps": _SWITCH,
+    "adc.multiplier": ("float", 0, 10, None),
+}
+# Zależą od egzemplarza płytki, więc nie trafiają do zestawów
+OWN = ("gps", "adc.multiplier")
+# Tylko do odczytu, z wzorem odpowiedzi
+_FACTS = {
+    "board": r"(?!OK\b|on\b|off\b)[^>\s].{1,60}",
+    "bootloader.ver": r".{1,40}",
+    "pwrmgt.source": r"external|battery",
+    "pwrmgt.bootreason": r"Reset: .+; Shutdown: .+",
+    "pwrmgt.bootmv": r"\d+ mV",
 }
 # Działy na stronie. Każdy czyta tylko swoje
 RELAY_PARTS = {
-    "basic": ("name", "tx", "lat", "lon"),
+    "basic": ("name", "tx", "lat", "lon", "advert.loc"),
     "forward": (
         "repeat",
         "flood.max",
@@ -75,9 +88,10 @@ RELAY_PARTS = {
         "region.home",
         "region.default",
     ),
+    "device": (*_FACTS, "adc.multiplier", "gps"),
 }
 # Tych nie pyta się przez „get”
-_QUESTIONS = {"powersaving": "powersaving", "region.home": "region home", "region.default": "region default"}
+_QUESTIONS = {"powersaving": "powersaving", "region.home": "region home", "region.default": "region default", "board": "board", "gps": "gps"}
 REGION = re.compile(r"^(\*|[a-z0-9][a-z0-9-]{0,29})$")
 # Pasma w kHz, które znają układy LoRa
 BANDS = (7.8, 10.4, 15.6, 20.8, 31.25, 41.7, 62.5, 125.0, 250.0, 500.0)
@@ -162,12 +176,18 @@ def read_answer(text: str) -> str | None:
 
 def is_error(text: str) -> bool:
     """Czy przekaźnik odmówił."""
-    return bool(re.match(r"^\(?(err|error|unknown|invalid|board not|bridge not|\?\?)", text.strip(), re.IGNORECASE))
+    return bool(re.match(r"^\(?(err|error|unknown|invalid|board not|bridge not|gps (provider|toggle) not|\?\?)", text.strip(), re.IGNORECASE))
 
 
 def read_setting(name: str, text: str) -> str | None:
     """Wartość ustawienia z odpowiedzi. None, gdy przekaźnik go nie zna albo to nie ta odpowiedź."""
     text = text.strip()
+    if name in _FACTS:
+        value = text if name == "board" else read_answer(text)
+        return value if value and re.fullmatch(_FACTS[name], value) and not is_error(text) else None
+    if name == "gps":  # „> on, active, 7 sats…”, a starsze firmware bez „>”
+        found = re.match(r"^>?\s*(on|off)\b", text)
+        return found[1] if found else None
     if name == "powersaving":
         return text.split(" ")[0] if re.match(r"^(on|off)\b", text) else None
     if name in ("region.home", "region.default"):
@@ -197,7 +217,7 @@ def fits_setting(name: str, text: str) -> bool:
     try:
         if name == "radio":
             return bool(clean_radio(value))
-        return name in ("name", "owner.info") or bool(clean_setting(name, value))
+        return name in ("name", "owner.info", *_FACTS) or bool(clean_setting(name, value))
     except NetworkError:
         return False
 
@@ -208,7 +228,7 @@ def same_value(name: str, one: str, two: str) -> bool:
         return clean_radio(one) == clean_radio(two)
     if RELAY_SETTINGS[name][0] in ("int", "float"):
         # Ten czas firmware zaokrągla w dół do wielokrotności czterech sekund
-        near = 4 if name == "agc.reset.interval" else 0.002 if "delay" in name else 0.0001
+        near = 4 if name == "agc.reset.interval" else 0.002 if "delay" in name or name == "adc.multiplier" else 0.0001
         try:
             return abs(float(one) - float(two)) < near
         except ValueError:

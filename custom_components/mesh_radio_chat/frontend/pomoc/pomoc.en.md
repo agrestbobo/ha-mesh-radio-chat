@@ -457,6 +457,10 @@ Announces your node. Once in a while is enough.
 
 Restarts the node. For a dozen seconds the chat is disconnected and messages from that time may be lost.
 
+### Copy the node link
+
+A link that starts with `meshcore://`. Whoever opens it in the MeshCore app adds your node to contacts. If you share your position in adverts, it is in the link too.
+
 ## Contacts {#node.contacts}
 
 ### New, Hide
@@ -479,6 +483,12 @@ Saves a heard one on the node.
 
 Shows the key and buttons: “Check the route” for a repeater, “Show on the map” if it gives a position, and “Remove the contact” for a saved one.
 
+### Show to neighbours and Copy link
+
+Two ways to give someone a saved contact. **Show to neighbours** sends its advert to those who hear you directly. **Copy link** gives a text to paste into any message, without radio.
+
+:: Transmits: only “Show to neighbours”
+
 ### Tidy up: Not heard for and Select
 
 Unfolds below the saved list. Selects repeaters and other devices not heard for the chosen time. People are not selected, and repeaters added in MeshCore cannot be.
@@ -493,6 +503,7 @@ Deletes the chosen contacts from the node, after confirmation. Conversation hist
 
 - **All:** the node saves everyone it hears.
 - **People only:** the list does not fill up with repeaters; their names still show in routes.
+- **Chosen kinds:** you tick people, repeaters, rooms and sensors separately.
 - **None:** you add them yourself, and removed ones do not return.
 
 ## Readings {#node.measures relay.measures}
@@ -512,6 +523,14 @@ SNR chart of the most often heard repeaters for 24 hours, 3 or 7 days, as your n
 A gap in the line means nothing came from that repeater. Below the chart you then see “last heard”.
 
 **Noise floor** underneath shows why repeaters disappear: the lower, the quieter, and weaker stations can be heard. A jump up is usually interference from nearby: a TV, a power supply, an LED lamp. Moving the antenna 2–3 metres away helps.
+
+## Who is nearby {#node.near}
+
+**Ask around:** the node asks which repeaters and room servers hear it directly and collects answers for several seconds. “We hear it” and “it hears us” are the strength both ways. If the second is much weaker, the problem is with sending, not receiving.
+
+A repeater with forwarding off does not answer, and neither does an ordinary node. You can ask once a minute.
+
+:: Transmits: yes, one short question
 
 ## Check the route {#node.route}
 
@@ -597,9 +616,11 @@ On: everyone in the network sees the node on the map. Off: the position stays on
 
 ## Advanced {#node.advanced}
 
-Settings that rarely change: the route code (`path.hash.mode`), double confirmations (`multi.acks`), telemetry and radio parameters (`radio`). The grey name in brackets is the original MeshCore name, the same as in guides.
+Settings that rarely change: the route code (`path.hash.mode`), double confirmations (`multi.acks`), the default region (`default scope`), telemetry and radio parameters (`radio`). The grey name in brackets is the original MeshCore name, the same as in guides.
 
 **Telemetry** says who may ask the node over the radio about its battery, position and sensors. The position reveals where you are.
+
+**Default region of the node** is used for adverts, private messages and channels you set no region for in “Channels and regions”. Once you enter it, repeaters without that region will not pass them on, so enter one that is used in your area.
 
 ### Try for 10 minutes and Go back now
 
@@ -696,6 +717,35 @@ Repeaters you manage. Only those you add in the MeshCore integration with “Add
 
 Repeaters your repeater hears without help, and how well. The list comes from their adverts, so after a restart or an antenna change it is empty and fills up over a few hours.
 
+**Search for neighbours** fills it at once: the repeater asks who hears it, collects answers for a minute, and the chat reads the list by itself and marks the new ones. Another search is possible after two minutes, because neighbours answer only a few times. Needs firmware 1.14 or newer.
+
+**Remove** next to a name deletes the entry, for example of someone who is gone. It comes back once the repeater hears them again.
+
+:: Transmits: yes
+
+### Power and board {#relay.device}
+
+Where the repeater gets its power, why it last started, at what voltage, which board it is and the bootloader version. “Power came on” usually means it was lost before, while “it froze” is not about the power supply. What the board does not give is not shown.
+
+- **Read sensors:** voltage, board temperature and connected sensors, at once, without waiting for the MeshCore integration.
+- **Correct the reading:** enter the battery voltage from a meter and the chat recalculates the multiplier (`adc.multiplier`). Battery protection depends on this reading too. **Back to factory** undoes it.
+- **GPS on** and **Take the position from GPS:** only on boards with GPS.
+- **Reset counters:** received, sent and time on air start from zero.
+
+:: Transmits: yes
+
+### Turn on update mode
+
+The repeater then waits for new firmware over Bluetooth or Wi-Fi, depending on the board. You upload the file with a phone, standing next to it. Do not use it from afar, because after a failed upload you have to come with a cable. A restart of the repeater turns this mode off.
+
+:: Undo: restart the repeater
+
+### Who has access {#relay.access}
+
+Nodes that logged in with a password, and their rights: administrator, read and write, or read only. **Revoke** removes a node from the list. You cannot remove your own, because the chat would lose the repeater. Whoever knows the password will log in again, so also change the password in the MeshCore app and in the integration.
+
+:: Transmits: yes
+
 ### Dots next to sections
 
 Green: fine. Orange: needs a look, for example forwarding is off. Red: does not work. Grey: not known, because the section was not read or the repeater is silent.
@@ -726,7 +776,7 @@ The chat repeats an unanswered question, at most three times in total. If someth
 
 ### Name, power and position, and Forwarding and adverts {#relay.basic relay.forward}
 
-Name (`name`), power (`tx`), position (`lat`, `lon`), forwarding (`repeat`), adverts (`flood.advert.interval`, `advert.interval`), hop limits (`flood.max`, `flood.max.unscoped`), route hash (`path.hash.mode`) and loop detection (`loop.detect`). After each change the chat reads the value back and only then says “Confirmed”.
+Name (`name`), power (`tx`), position (`lat`, `lon`), position in adverts (`advert.loc`), forwarding (`repeat`), adverts (`flood.advert.interval`, `advert.interval`), hop limits (`flood.max`, `flood.max.unscoped`), route hash (`path.hash.mode`) and loop detection (`loop.detect`). After each change the chat reads the value back and only then says “Confirmed”.
 
 - **Adverts:** how often the repeater announces itself to the whole network, and separately to its neighbours.
 - **Repeat messages up to hops:** packets that made more jumps are not repeated. “Without region” is a separate limit for messages without a region.
@@ -759,7 +809,9 @@ They work as for a node. Before saving, the chat reads all sections, and after e
 
 ### Regions {#relay.regions}
 
-Regions that are on are passed on. “Remove” deletes a region from the repeater.
+Regions that are on are passed on. “Remove” deletes a region from the repeater, but first remove the ones inside it.
+
+When adding, choose the **parent region**, for example a county inside a country. If you enter a name that already exists, the region moves, and it stays on or off as it was.
 
 ### Clock and commands {#relay.clock}
 

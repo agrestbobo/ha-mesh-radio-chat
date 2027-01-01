@@ -326,6 +326,72 @@ async def test_relay(hass, chat, hass_ws_client, hass_read_only_access_token, mo
     assert (await ask(admin, "messages", conv=f"mc:d:{key}"))["result"]["messages"] == []
 
 
+async def test_relay_access(hass, chat, hass_ws_client, monkeypatch):
+    """Dostęp, telemetria, liczniki i tryb aktualizacji. Własnego węzła nie da się odciąć."""
+    monkeypatch.setattr("custom_components.mesh_radio_chat.wezel.REPLY_TIMEOUT", 0.05)
+    admin = await hass_ws_client(hass)
+    main, answers, key = hass.data["mesh_radio_chat"], hass.data["test_answers"], "aa1100000000"
+    monkeypatch.setattr(type(main.station().node), "key", "c" * 64)
+    rows = [{"key": "c" * 12, "perm": 3}, {"key": "abcdefabcdef", "perm": 2}, {"key": "1" * 12, "perm": 0}]
+    answers |= {
+        "req_acl_sync": {"result": rows},
+        "req_telemetry_sync": {"result": [{"channel": 1, "type": "voltage", "value": 4.12}]},
+        "req_status_sync": {"bat": 4120, "uptime": 100, "nb_recv": 0},
+        "setperm abcdefabcdef 0": "OK",
+        "clear stats": "(OK - stats reset)",
+        "start ota": "OK - mac: 00:11:22:33:44:55",
+        "neighbor.remove bb220000": "OK",
+    }
+
+    async def run(action, **data):
+        return await ask(admin, "relay", key=key, action=action, **data)
+
+    shown = (await run("access"))["result"][0]["access"]["v"]
+    assert [(row["name"], row["level"], row["own"]) for row in shown] == [("", 3, True), ("Kolega", 2, False)]
+    assert (await run("revoke", name="c" * 12))["error"]["code"] == "own_access"
+    rows.pop(1)
+    assert len((await run("revoke", name="abcdefabcdef"))["result"][0]["access"]["v"]) == 1
+    assert (await run("revoke", name="abc; reboot"))["error"]["code"] == "bad_value"
+    assert (await run("sensors"))["result"][0]["sensors"]["v"][0]["value"] == 4.12
+    assert (await run("clear_stats"))["result"][0]["status"]["v"]["nb_recv"] == 0
+    assert (await run("forget_neighbour", name="bb220000"))["success"]
+    assert (await run("ota"))["result"][0]["ota"]["v"].startswith("OK - mac")
+    assert "ota" not in (await run("reboot"))["result"][0]
+    answers["start ota"] = "Error"
+    assert (await run("ota"))["error"]["code"] == "refused"
+
+
+async def test_node_more(hass, chat, hass_ws_client):
+    """Domyślny region, rodzaje kontaktów, odnośnik i pytanie, kto jest w pobliżu."""
+    admin = await hass_ws_client(hass)
+    answers, commands = hass.data["test_answers"], hass.data["test_commands"]
+    answers |= {
+        "get_default_flood_scope": {"scope_name": "#pl", "scope_key": "00"},
+        "export_contact": {"uri": "meshcore://00ff"},
+    }
+    answers["send_appstart"]["manual_add_contacts"] = True
+    answers["get_autoadd_config"] = {"config": 0x15}
+    info = (await ask(admin, "node_info"))["result"]
+    assert (info["region"], info["auto"]) == ("pl", "relays+sensors")
+    for name, value, wanted in (
+        ("region", "#Wlkp", 'set_default_flood_scope("wlkp")'),
+        ("region", "", "reset_default_flood_scope"),
+        ("auto", "people+rooms", "set_autoadd_config 11"),
+    ):
+        commands.clear()
+        assert (await ask(admin, "node_set", name=name, value=value))["success"], value
+        assert wanted in commands
+    for name, value in (("region", 'a") or ("'), ("region", "*"), ("auto", "people+x"), ("auto", "")):
+        assert (await ask(admin, "node_set", name=name, value=value))["error"]["code"] == "bad_value"
+    assert (await ask(admin, "contact_link"))["result"] == "meshcore://00ff"
+    assert (await ask(admin, "contact_link", key="abcdefabcdef"))["success"]
+    assert (await ask(admin, "node", action="share_contact", key="abcdefabcdef"))["success"]
+    assert commands[-3:] == ["export_contact", "export_contact abcdefabcdef", "share_contact abcdefabcdef"]
+    assert (await ask(admin, "nearby"))["result"] is None
+    assert (await ask(admin, "nearby", start=True))["result"]["rows"] == []
+    assert commands[-1].startswith("send_node_discover_req(12, True, ")
+
+
 async def test_looking_inside(hass):
     """Bot widzi zamek także wtedy, gdy jest schowany w skrypcie, scenie, automatyzacji albo grupie."""
     from custom_components.mesh_radio_chat.sterowanie import contents

@@ -74,6 +74,9 @@ Meshtastic i MeshCom w tym samym czacie. Dziś działa MeshCore.
 - **Przypomnienie o kopii** (tylko administrator): czerwona kropka i napis, gdy kopia węzła z aplikacji MeshCore jest nieaktualna albo nie masz zapisanego klucza przekaźnika. Osobny wyłącznik przy każdym urządzeniu.
 - **Kafelki urządzeń:** każdy węzeł i przekaźnik ma swój kafelek, połączony ramką ze swoimi działami, więc widać, czego dotyczą ustawienia. Obok jest „+ Dodaj”, który prowadzi krok po kroku.
 - **Przekaźniki** dodane w integracji MeshCore (tylko administrator, funkcja próbna): stan, sąsiedzi, ustawienia, regiony i polecenia. Po każdej zmianie integracja odczytuje ustawienie z przekaźnika i dopiero wtedy pokazuje „Potwierdzone”. Zgubione odpowiedzi powtarza, a czego brakuje, dopyta przycisk „Dokończ”. Hasło przekaźnika zostaje w MeshCore.
+- **Kogo słyszy przekaźnik** (tylko administrator): „Szukaj sąsiadów” pyta okolicę i po minucie sam pokazuje listę z nowymi. To samo może zrobić Twój węzeł, wtedy widać siłę w obie strony.
+- **Zasilanie i płytka przekaźnika** (tylko administrator): skąd ma prąd, dlaczego się uruchomił, czujniki na żądanie, poprawka pomiaru baterii według miernika, GPS, liczniki i tryb aktualizacji.
+- **Kto ma dostęp do przekaźnika** (tylko administrator): lista zalogowanych węzłów i odbieranie im praw.
 - **Zegar przekaźnika** (tylko administrator): czat pokazuje, czy zegar przekaźnika jest dobry, a po włączeniu „Pilnuj zegara” sam ustawia ten, który się spóźnia o ponad 2 minuty, najwyżej raz na dobę. Po restarcie przekaźnika, gdy zegar cofa się o lata, robi to od razu. Najpierw porównuje zegar Home Assistanta z serwerem czasu (w Polsce wzorzec Głównego Urzędu Miar, można wpisać własny) i sprawdza zegar węzła. Gdy zegar przekaźnika spieszy, dostajesz powiadomienie i przycisk „Napraw zegar”, bo cofnięcie wymaga ponownego uruchomienia przekaźnika.
 - **Pilnowanie przekaźnika** (tylko administrator): czat co 1–24 godziny pyta własny przekaźnik, czy działa, i powiadamia telefon, gdy nie odpowie trzy razy. Gdy słyszał go niedawno, nie pyta. Do wyboru także powiadomienia o restarcie, słabej baterii, zegarze i wyłączonym przekazywaniu.
 - **Droga do przekaźnika** (tylko administrator): widać, którędy węzeł do niego trafia i którędy przyszło jego ostatnie ogłoszenie. Tę drugą drogę ustawisz jednym przyciskiem. Gdy przekaźnik działa, ale nie odpowiada, czat to odróżnia od przekaźnika, który zamilkł.
@@ -205,7 +208,7 @@ Dwa węzły z tym samym kluczem nie mogą działać jednocześnie. Procedura wyn
 
 ## English
 
-**MeshCore chat and bot for Home Assistant: write from your phone or computer, see on a map which way a message came, and control your home over the radio, even without internet.**
+**MeshCore chat and bot for Home Assistant: write from your phone or computer, see on a map which way a message came, and control your home over the radio, even without internet.** For a repeater also a neighbour search, power and restart reason, sensors on demand, battery reading correction and a list of who has access.
 
 - **Chat:** opens at the first unread message, your own “Mine” group, an optional sound, phone notifications you can reply to, delivery state, automatic retries of private messages, separate channels for each household member.
 - **Settings:** node and repeater settings with their original MeshCore names, a 10-minute trial of radio parameters, named setting sets with comparison and restore, and charts of battery, noise and traffic.

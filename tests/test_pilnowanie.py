@@ -1,5 +1,6 @@
 """Martwy węzeł, pytania do przekaźnika i pilnowanie, bez radia."""
 
+import asyncio
 import sys
 import time
 import types
@@ -109,6 +110,7 @@ class Questions(unittest.IsolatedAsyncioTestCase):
             "direct.txdelay": "0.300000012",
             "rxdelay": "0.0",
             "owner.info": "",
+            "advert.loc": "prefs",
         }
         self.extra = {
             "powersaving": "off",
@@ -239,6 +241,132 @@ class Questions(unittest.IsolatedAsyncioTestCase):
         for name, value in (("dutycycle", 0), ("radio", "869.6,62.5,8,8"), ("owner.info", "a" * 101), ("cad", "x")):
             with self.assertRaises(meshcore.NetworkError):
                 await self.nodes.async_relay_set(KEY, name, value)
+
+    async def test_device(self):
+        """Dane płytki: każda odpowiedź ma własny wzór, a czego płytka nie zna, tego nie ma."""
+        self.values |= {
+            "bootloader.ver": "0.9.2",
+            "pwrmgt.source": "battery",
+            "pwrmgt.bootreason": "Reset: Cold Boot; Shutdown: Low Voltage",
+            "pwrmgt.bootmv": "4074 mV",
+            "adc.multiplier": "1.752",
+        }
+        del self.values["gps"]
+        self.extra |= {"board": "RAK 4631", "gps": "Error, gps provider not found"}
+        await self.read("device")
+        found = self.row()["settings"]["v"]
+        self.assertEqual(self.row()["parts"]["v"]["device"]["missing"], [])
+        self.assertEqual((found["board"], found["pwrmgt.source"]), ("RAK 4631", "battery"))
+        self.assertEqual(found["pwrmgt.bootmv"], "4074 mV")
+        self.assertNotIn("gps", found)
+        # Cechy egzemplarza nie trafiają do zestawów i nie są do nich potrzebne
+        self.assertEqual(self.nodes.settings(KEY), {})
+        self.assertNotIn("device", self.nodes.missing(KEY))
+        for name, text, good in (
+            ("board", "> 20", False),
+            ("board", "OK", False),
+            ("gps", "> on, active, 7 sats 3s ago, continuous", True),
+            ("gps", "gps provider not found", True),
+            ("pwrmgt.source", "> 20", False),
+            ("pwrmgt.bootmv", "ERROR: Power management not supported", True),
+        ):
+            self.assertEqual(nastawy.fits_setting(name, text), good, (name, text))
+
+    async def test_battery(self):
+        self.values["adc.multiplier"] = "1.700"
+
+        async def status(key, tries=2):
+            self.nodes._keep(key, "status", {"bat": 4000})
+
+        self.nodes.async_relay_status = status
+        for volts, code in ((9, "far_volts"), (0.4, "far_volts"), (True, "bad_value"), ("4", "bad_value")):
+            with self.assertRaises(meshcore.NetworkError) as caught:
+                await self.nodes.async_relay_battery(KEY, volts)
+            self.assertEqual(caught.exception.code, code, volts)
+        self.assertEqual((await self.nodes.async_relay_battery(KEY, 4.2))["state"], "same")
+        self.assertIn("set adc.multiplier 1.785000", self.sent)
+        await self.nodes.async_relay_battery(KEY, 0)
+        self.assertIn("set adc.multiplier 0", self.sent)
+        del self.values["adc.multiplier"]
+        with self.assertRaises(meshcore.NetworkError) as caught:
+            await self.nodes.async_relay_battery(KEY, 4.2)
+        self.assertEqual(caught.exception.code, "no_adc")
+
+    async def test_parent_region(self):
+        self.extra["region"] = "* F\n pl F\n  wlkp^ F\n   poznan\n  maz F"
+        await self.read("regions")
+        above = {"*": "", "pl": "*", "wlkp": "pl", "poznan": "wlkp", "maz": "pl"}
+        self.assertEqual(self.nodes.parents(KEY), above)
+        self.sent.clear()
+        await self.nodes.async_relay_region(KEY, "konin", "add", "wlkp")
+        self.assertEqual(self.sent[:2], ["region put konin wlkp", "region save"])
+        # Przeniesiony region zostaje wyłączony, choć firmware go przy tym włącza
+        self.sent.clear()
+        await self.nodes.async_relay_region(KEY, "poznan", "add", "maz")
+        self.assertEqual(self.sent[:3], ["region put poznan maz", "region denyf poznan", "region save"])
+        for region, parent, code in (("pl", "poznan", "region_loop"), ("pl", "pl", "region_loop"), ("x", "brak", "")):
+            with self.assertRaises(meshcore.NetworkError) as caught:
+                await self.nodes.async_relay_region(KEY, region, "add", parent)
+            self.assertEqual(caught.exception.code, code or "bad_value")
+
+    async def test_search_for_neighbours(self):
+        lists = [["bb220000"], ["bb220000", "cc330000"]]
+
+        async def command(text):
+            if text.startswith("fetch_all_neighbours"):
+                return {"neighbours": [{"pubkey": key, "snr": 5, "secs_ago": 3} for key in lists.pop(0)]}
+            self.sent.append(text.split(", ", 1)[1].strip(')"'))
+            self.nodes.on_direct(KEY, "OK - Discover sent")
+            return {}
+
+        self.nodes._node.async_command = command
+        self.nodes._hass = types.SimpleNamespace(
+            async_create_background_task=lambda job, _name: asyncio.get_running_loop().create_task(job)
+        )
+        await self.nodes.async_relay_neighbours(KEY)
+        told = []
+        with patch.object(wezel, "SEARCH", 0):
+            await self.nodes.async_relay_search(KEY, lambda: told.append(1))
+            self.assertEqual(self.nodes._searches[KEY]["state"], "waiting")
+            with self.assertRaises(meshcore.NetworkError) as caught:
+                await self.nodes.async_relay_search(KEY, lambda: None)
+            self.assertEqual(caught.exception.code, "search_wait")
+            await asyncio.gather(*self.nodes._tasks)
+        self.assertEqual((told, self.nodes._searches[KEY]["state"]), ([1], "done"))
+        rows = self.row()["neighbours"]["v"]
+        self.assertEqual({row["key"]: row["new"] for row in rows}, {"bb220000": False, "cc330000": True})
+        await self.nodes.async_relay_forget_neighbour(KEY, "bb220000")
+        self.assertEqual(self.sent, ["discover.neighbors", "neighbor.remove bb220000"])
+        self.assertEqual([row["key"] for row in self.row()["neighbours"]["v"]], ["cc330000"])
+        for key in ("", "bb", "bb220000 x"):
+            with self.assertRaises(meshcore.NetworkError):
+                await self.nodes.async_relay_forget_neighbour(KEY, key)
+
+    async def test_who_is_nearby(self):
+        asked = []
+
+        async def command(text):
+            asked.append(text)
+            return {}
+
+        self.nodes._node.async_command = command
+        self.assertIsNone(await self.nodes.async_nearby(False, str))
+        await self.nodes.async_nearby(True, str)
+        tag = int(asked[0].rstrip(")").rsplit(", ", 1)[1]).to_bytes(4, "little").hex()
+
+        def packet(body, kind=11):
+            self.nodes.on_packet({"payload": {"payload_type": kind, "pkt_payload": body, "snr": 7.5}})
+
+        packet(f"92f6{tag}bb22000000000000")
+        packet(f"92f600000000cc33000000000000")  # odpowiedź na cudze pytanie
+        packet(f"92f6{tag}dd44000000000000", 2)
+        packet("nie hex")
+        found = await self.nodes.async_nearby(False, lambda code: f"?{code}")
+        (row,) = found["rows"]
+        self.assertEqual((row["name"], row["snr"], row["back"], row["type"]), ("?bb220000", 7.5, -2.5, 2))
+        with self.assertRaises(meshcore.NetworkError) as caught:
+            await self.nodes.async_nearby(True, str)
+        self.assertEqual((caught.exception.code, len(asked)), ("search_wait", 1))
 
     async def test_radio(self):
         """Na próbę przekaźnik wraca sam, a na stałe trzeba wpisać jego nazwę."""

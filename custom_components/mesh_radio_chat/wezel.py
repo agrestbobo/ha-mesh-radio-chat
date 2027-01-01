@@ -11,6 +11,7 @@ from collections.abc import Callable
 import json
 import logging
 import re
+import secrets
 import time
 from typing import Any
 
@@ -25,8 +26,10 @@ from .kopia import Backups
 from .meshcore import PUBLIC, MeshCore, NetworkError
 from .nastawy import (
     NAME_MAX,
+    OWN,
     REGION,
     RELAY_PARTS,
+    RELAY_SETTINGS,
     clean_name,
     clean_radio,
     clean_setting,
@@ -47,9 +50,16 @@ REPLY_NEAR = 10  # sekundy, gdy przekaźnik słychać wprost
 TRIES = 3  # w radiu pojedyncze pytanie potrafi zginąć nawet przy dobrym sygnale
 DRAIN = 2  # sekundy po ponowieniu, bo spóźniona pierwsza odpowiedź nie może trafić do następnego pytania
 RELAY_ACTIONS = {"advert": "advert", "zerohop": "advert.zerohop", "reboot": "reboot"}
+SEARCH = 62  # sekundy, przez minutę przekaźnik zbiera odpowiedzi sąsiadów
+SEARCH_GAP = 120  # sekund, sąsiad odpowiada najwyżej cztery razy na dwie minuty
+NEARBY, NEARBY_GAP = 20, 60  # to samo, gdy pyta nasz węzeł: odpowiedzi przychodzą od razu
+_NEARBY_TYPES = 1 << 2 | 1 << 3  # przekaźniki i serwery pokojów, reszta nie odpowiada
+_CONTROL, _DISCOVER = 11, 0x90  # rodzaj pakietu i pierwszy bajt odpowiedzi
+_ADC_STEP = 0.3  # o tyle najwyżej może się mylić pomiar baterii, większa różnica to pomyłka przy wpisywaniu
 TRIAL = 10  # minut, tyle trwa próba parametrów radia
 _TELEMETRY = ("base", "loc", "env")  # bateria i czas pracy, położenie, czujniki
 AUTO_ADD = {"all": None, "people": 0x02, "none": 0x00}  # bity typów w firmware MeshCore
+AUTO_KINDS = {"people": 0x02, "relays": 0x04, "rooms": 0x08, "sensors": 0x10}
 _AUTO_TYPES = 0x1E
 STATUS = ("bat", "uptime", "noise_floor", "last_rssi", "last_snr", "nb_recv", "nb_sent", "airtime", "tx_queue_len")
 
@@ -84,6 +94,16 @@ def read_regions(text: str) -> list[dict[str, Any]]:
     return regions
 
 
+def parents_of(regions: list[dict[str, Any]]) -> dict[str, str]:
+    """Region i ten, w którym leży. Wynika z wcięć w odpowiedzi przekaźnika."""
+    found, trail = {}, []
+    for row in regions:
+        trail = [item for item in trail if item[0] < row["level"]]
+        found[row["name"]] = trail[-1][1] if trail else ""
+        trail.append((row["level"], row["name"]))
+    return found
+
+
 class Nodes:
     """Własny węzeł, kontakty i przekaźniki."""
 
@@ -98,6 +118,9 @@ class Nodes:
         self._fails: dict[str, tuple[int, float]] = {}  # przekaźnik: ile razy z rzędu milczał i kiedy ostatnio
         self._trials: dict[str, dict[str, Any]] = {}  # próby parametrów radia, „” to nasz węzeł
         self.sets = Sets(self)
+        self._searches: dict[str, dict[str, Any]] = {}  # przekaźnik szuka sąsiadów
+        self._tasks: set[asyncio.Task[None]] = set()
+        self._nearby: dict[str, Any] | None = None  # nasz węzeł szuka, kto jest w pobliżu
         self._lock = asyncio.Lock()
         self._pending: tuple[str, asyncio.Future[str], Callable[[str], bool]] | None = None
 
@@ -111,6 +134,8 @@ class Nodes:
 
     async def async_stop(self) -> None:
         """Zapisz ostatnie odczyty."""
+        for task in list(self._tasks):
+            task.cancel()
         if self._saved or self.backups.node or self.backups.keys or self._trials or self.sets.rows:
             await self.async_save()
 
@@ -127,18 +152,25 @@ class Nodes:
         await self._store.async_save(self._data())
 
     def settings(self, key: str) -> dict[str, str]:
-        """Ostatnio odczytane ustawienia przekaźnika."""
-        return dict(self._saved.get(key, {}).get("settings", {}).get("v", {}))
+        """Ostatnio odczytane ustawienia przekaźnika, bez cech samej płytki."""
+        values = self._saved.get(key, {}).get("settings", {}).get("v", {})
+        return {name: value for name, value in values.items() if name in RELAY_SETTINGS and name not in OWN}
 
     def regions(self, key: str) -> list[dict[str, Any]]:
         """Ostatnio odczytane regiony."""
         return list((self._saved.get(key, {}).get("regions") or {}).get("v") or [])
 
+    def parents(self, key: str) -> dict[str, str]:
+        """Który region leży w którym."""
+        return parents_of(self.regions(key))
+
     def missing(self, key: str) -> list[str]:
         """Działy, które trzeba doczytać: nieczytane, niepełne albo sprzed ponad pół godziny."""
         parts, now = self._saved.get(key, {}).get("parts", {}).get("v", {}), time.time()
         late = [
-            part for part in RELAY_PARTS if part not in parts or parts[part]["missing"] or now - parts[part]["t"] > 1800
+            part
+            for part in RELAY_PARTS
+            if part != "device" and (part not in parts or parts[part]["missing"] or now - parts[part]["t"] > 1800)
         ]
         regions = self._saved.get(key, {}).get("regions")
         return late + ([] if regions and now - regions["t"] <= 1800 else ["regions"])
@@ -184,8 +216,13 @@ class Nodes:
                 flags = int((await self._node.async_command("get_autoadd_config")).get("config") or 0) & _AUTO_TYPES
             except (NetworkError, TypeError, ValueError):
                 flags = 0
-            auto = "none" if not flags else "people" if flags == AUTO_ADD["people"] else "other"
+            auto = "none" if not flags else "+".join(kind for kind, bit in AUTO_KINDS.items() if flags & bit)
         moment = clock.get("time")
+        try:
+            scope = await self._node.async_command("get_default_flood_scope")
+            region = str(scope.get("scope_name") or "").lstrip("#")
+        except NetworkError:
+            region = None  # starsze firmware nie zna domyślnego regionu
         return {
             "name": me.get("name", ""),
             "key": str(me.get("public_key", ""))[:12],
@@ -200,6 +237,7 @@ class Nodes:
             "max_contacts": device.get("max_contacts"),
             "drift": round(moment - time.time()) if isinstance(moment, int | float) else None,
             "auto": auto,
+            "region": region,
             "hash": device.get("path_hash_mode"),
             "acks": me.get("multi_acks"),
             **{f"telemetry_{part}": me.get(f"telemetry_mode_{part}") for part in _TELEMETRY},
@@ -227,8 +265,17 @@ class Nodes:
             await command(f"set_advert_loc_policy {1 if value else 0}")
         elif name == "clock":
             await command(f"set_time {int(time.time())}")
-        elif name == "auto" and value in AUTO_ADD:
-            flags = AUTO_ADD[value]
+        elif name == "region" and isinstance(value, str):
+            value = value.strip().lstrip("#").lower()
+            if value and (value == "*" or not REGION.match(value)):
+                raise NetworkError("bad_value")
+            await command(f'set_default_flood_scope("{value}")' if value else "reset_default_flood_scope")
+        elif (
+            name == "auto"
+            and isinstance(value, str)
+            and (value in AUTO_ADD or set(value.split("+")) <= AUTO_KINDS.keys())
+        ):
+            flags = AUTO_ADD[value] if value in AUTO_ADD else sum(AUTO_KINDS[kind] for kind in set(value.split("+")))
             if flags is not None:
                 # Pozostałe bity, np. „nadpisuj najstarsze”, zostają bez zmian
                 old = int((await command("get_autoadd_config")).get("config") or 0)
@@ -368,6 +415,62 @@ class Nodes:
         await self._node.async_refresh(True)
         return done
 
+    async def async_share(self, key: str) -> None:
+        """Nadaj advert tego kontaktu do sąsiadów, żeby mogli go dodać."""
+        await self._node.async_command(f"share_contact {key}")
+
+    async def async_link(self, key: str | None) -> str:
+        """Odnośnik meshcore:// do kontaktu albo do naszego węzła. Nic nie nadaje."""
+        answer = await self._node.async_command(f"export_contact {key}" if key else "export_contact")
+        link = str(answer.get("uri") or "")
+        if not link.startswith("meshcore://"):
+            raise NetworkError("failed")
+        return link
+
+    async def async_nearby(self, start: bool, name_of: Callable[[str], str]) -> dict[str, Any] | None:
+        """Kto odpowiada wprost naszemu węzłowi. Jedno pytanie przez radio, odpowiedzi łapie on_packet."""
+        now = time.time()
+        if start:
+            if self._nearby and now < self._nearby["again"]:
+                raise NetworkError("search_wait")
+            found: dict[str, Any] = {"at": now, "until": now + NEARBY, "again": now + NEARBY_GAP, "rows": {}}
+            # Numer losujemy sami, bo najszybsza odpowiedź mogłaby wyprzedzić odpowiedź węzła
+            tag = secrets.randbits(32) or 1
+            found["tag"], before = tag.to_bytes(4, "little").hex(), self._nearby
+            self._nearby = found
+            try:
+                await self._node.async_command(f"send_node_discover_req({_NEARBY_TYPES}, True, {tag})")
+            except NetworkError:
+                self._nearby = before
+                raise
+        if self._nearby is None:
+            return None
+        rows = []
+        for key, row in self._nearby["rows"].items():
+            name = str((self._node.contact(key) or {}).get("adv_name") or "") or name_of(key[:8])
+            rows.append({"key": key[:12], "name": name, **row})
+        rows.sort(key=lambda row: -(-99 if row["snr"] is None else row["snr"]))
+        return {**{name: self._nearby[name] for name in ("at", "until", "again")}, "rows": rows}
+
+    @callback
+    def on_packet(self, event: dict[str, Any]) -> None:
+        """Odpowiedź na „kto jest w pobliżu”: rodzaj, jak nas słyszał, numer pytania i początek klucza."""
+        packet = event.get("payload")
+        if self._nearby is None or not isinstance(packet, dict) or packet.get("payload_type") != _CONTROL:
+            return
+        try:
+            body = bytes.fromhex(str(packet.get("pkt_payload") or ""))
+        except ValueError:
+            return
+        if len(body) < 14 or body[0] & 0xF0 != _DISCOVER or body[2:6].hex() != self._nearby["tag"]:
+            return
+        snr = packet.get("snr")
+        self._nearby["rows"][body[6:14].hex()] = {
+            "type": body[0] & 0x0F,
+            "snr": snr if isinstance(snr, int | float) else None,
+            "back": int.from_bytes(body[1:2], "little", signed=True) / 4,
+        }
+
     # ---- przekaźniki ----
 
     def tracked(self) -> dict[str, str]:
@@ -400,6 +503,7 @@ class Nodes:
                     "trial": self._trials.get(key),
                     "way": codes_of(contact, "out_path_hash_mode", 1) if contact else None,
                     "firmware": self._node.firmware(key),
+                    "search": self._searches.get(key),
                 }
             )
         return sorted(rows, key=lambda row: row["name"].lower())
@@ -524,23 +628,154 @@ class Nodes:
         self._spoke(key)
         self._keep(key, "status", {name: answer[name] for name in STATUS if isinstance(answer.get(name), int | float)})
 
-    async def async_relay_neighbours(self, key: str) -> None:
-        """Kogo przekaźnik słyszy bezpośrednio."""
+    async def async_relay_neighbours(self, key: str, fresh: bool = False) -> None:
+        """Kogo przekaźnik słyszy bezpośrednio. fresh = zaznacz tych, których wcześniej nie było."""
         self._check(key)
+        old = (self._saved.get(key, {}).get("neighbours") or {}).get("v") or []
+        known = {row.get("key") for row in old} | {row["name"] for row in old}
         async with self._lock:
             answer = await self._node.async_command(f"fetch_all_neighbours {key}")
         rows = []
         for item in answer.get("neighbours") or []:
             prefix = str(item.get("pubkey") or "").lower()
             contact = self._node.contact(prefix) if len(prefix) >= 8 else None
+            name = str((contact or {}).get("adv_name") or prefix)
             rows.append(
                 {
-                    "name": str((contact or {}).get("adv_name") or prefix),
+                    "key": prefix,
+                    "name": name,
+                    "new": fresh and prefix not in known and name not in known,
                     "snr": item.get("snr"),
                     "ago": item.get("secs_ago"),
                 }
             )
         self._keep(key, "neighbours", sorted(rows, key=lambda row: -(-99 if row["snr"] is None else row["snr"])))
+
+    async def async_relay_search(self, key: str, changed: Callable[[], None]) -> None:
+        """Przekaźnik pyta okolicę, kto go słyszy, i przez minutę zbiera odpowiedzi. Listę czat odczyta sam."""
+        self._check(key)
+        now = time.time()
+        if (last := self._searches.get(key)) and now < last["again"]:
+            raise NetworkError("search_wait")
+        # Bez ponawiania, bo każde pytanie zużywa limit odpowiedzi sąsiadów
+        answer = await self._ask(key, "discover.neighbors")
+        if is_error(answer):
+            raise NetworkError("refused", answer.strip()[:120])
+        now = time.time()
+        self._searches[key] = {"at": now, "until": now + SEARCH, "again": now + SEARCH_GAP, "state": "waiting"}
+        task = self._hass.async_create_background_task(self._search_end(key, changed), f"{DOMAIN} neighbours {key}")
+        self._tasks.add(task)
+        task.add_done_callback(self._tasks.discard)
+
+    async def _search_end(self, key: str, changed: Callable[[], None]) -> None:
+        await asyncio.sleep(SEARCH)
+        state = "failed"
+        for _ in range(TRIES):
+            try:
+                await self.async_relay_neighbours(key, True)
+            except NetworkError as err:
+                _LOGGER.debug("Lista sąsiadów: %s", err)
+                if err.code != "no_reply":
+                    break
+                continue
+            state = "done"
+            break
+        self._searches[key]["state"] = state
+        changed()
+
+    async def async_relay_forget_neighbour(self, key: str, other: str) -> None:
+        """Usuń wpis z listy sąsiadów. Wróci, gdy przekaźnik znów go usłyszy wprost."""
+        self._check(key)
+        if not re.fullmatch(r"([0-9a-f]{2}){4,32}", other):
+            raise NetworkError("bad_value")
+        await self._order(key, f"neighbor.remove {other}")
+        rows = (self._saved.get(key, {}).get("neighbours") or {"v": []})["v"]
+        self._keep(key, "neighbours", [row for row in rows if row.get("key") != other])
+
+    async def async_relay_access(self, key: str, mine: set[str]) -> None:
+        """Kto zalogował się hasłem i jakie ma prawa. mine = klucze naszych węzłów."""
+        self._check(key)
+        async with self._lock:
+            answer = await self._node.async_command(f"req_acl_sync {key}")
+        rows = []
+        for item in answer.get("result") or []:
+            who, level = str(item.get("key") or "").lower(), int(item.get("perm") or 0) & 3
+            if level:
+                name = str((self._node.contact(who) or {}).get("adv_name") or "")
+                own = any(full and full.startswith(who) for full in mine)
+                rows.append({"key": who, "name": name, "level": level, "own": own})
+        self._spoke(key)
+        self._keep(key, "access", sorted(rows, key=lambda row: (not row["own"], -row["level"], row["name"].lower())))
+
+    async def async_relay_revoke(self, key: str, who: str, mine: set[str]) -> None:
+        """Odbierz dostęp. Kto zna hasło, może zalogować się ponownie."""
+        self._check(key)
+        if not re.fullmatch(r"[0-9a-f]{12}", who):
+            raise NetworkError("bad_value")
+        if any(full.startswith(who) for full in mine if full):
+            raise NetworkError("own_access")  # czat straciłby przekaźnik
+        try:
+            await self._order(key, f"setperm {who} 0")
+        except NetworkError as err:
+            # Po zgubionej odpowiedzi powtórzone polecenie nie ma już kogo usunąć
+            if "invalid params" not in err.detail.lower():
+                raise
+        await self.async_relay_access(key, mine)
+
+    async def async_relay_sensors(self, key: str) -> None:
+        """Telemetria na żądanie: napięcie, temperatura i podłączone czujniki."""
+        self._check(key)
+        async with self._lock:
+            answer = await self._node.async_command(f"req_telemetry_sync {key}")
+        self._spoke(key)
+        rows = [
+            {"channel": item.get("channel"), "type": str(item.get("type")), "value": item.get("value")}
+            for item in answer.get("result") or []
+            if isinstance(item, dict)
+        ]
+        self._keep(key, "sensors", rows)
+
+    async def async_relay_battery(self, key: str, volts: Any) -> dict[str, str]:
+        """Popraw pomiar baterii według miernika. 0 = mnożnik fabryczny płytki."""
+        self._check(key)
+        if isinstance(volts, bool) or not isinstance(volts, int | float) or volts < 0:
+            raise NetworkError("bad_value")
+        if (old := await self.async_relay_ask(key, "adc.multiplier")) is None:
+            raise NetworkError("no_adc")
+        if volts:
+            await self.async_relay_status(key)
+            shown = self.status(key).get("bat") or 0
+            ratio = volts * 1000 / shown if shown else 0
+            if not 1 - _ADC_STEP <= ratio <= 1 + _ADC_STEP:
+                raise NetworkError("far_volts")
+            result = await self.async_relay_set(key, "adc.multiplier", float(old) * ratio)
+        else:
+            await self._order(key, "set adc.multiplier 0")
+            await self.async_relay_ask(key, "adc.multiplier")
+            result = {"state": "same"}
+        await self.async_relay_status(key)
+        return result
+
+    async def async_relay_clear(self, key: str) -> None:
+        """Wyzeruj liczniki przekaźnika."""
+        self._check(key)
+        await self._order(key, "clear stats")
+        await self.async_relay_status(key)
+
+    async def async_relay_gps_place(self, key: str) -> None:
+        """Zapisz w przekaźniku pozycję z jego GPS."""
+        self._check(key)
+        await self._order(key, "gps setloc")
+        for name in ("lat", "lon"):
+            await self.async_relay_ask(key, name)
+
+    async def async_relay_ota(self, key: str) -> None:
+        """Tryb aktualizacji. Plik wgrywa się telefonem, stojąc obok. Wyłącza go restart."""
+        self._check(key)
+        answer = (await self._ask(key, "start ota")).strip()[:120]
+        if is_error(answer):
+            raise NetworkError("refused", answer)
+        self._keep(key, "ota", answer)
 
     async def async_relay_read(self, key: str, progress: Callable[[], None], part: str, rest: bool = False) -> None:
         """Odczytaj jeden dział. Każde ustawienie to osobne pytanie przez radio. rest = tylko to, czego brakuje."""
@@ -633,15 +868,26 @@ class Nodes:
             raise NetworkError("not_saved")
         return {"state": "other", "got": got, "want": new}
 
-    async def async_relay_region(self, key: str, region: str, change: str) -> None:
-        """Dodaj, usuń, włącz albo wyłącz region i zapisz w przekaźniku."""
+    async def async_relay_region(self, key: str, region: str, change: str, parent: str = "") -> None:
+        """Dodaj, przenieś, usuń, włącz albo wyłącz region i zapisz w przekaźniku. parent = region nadrzędny."""
         self._check(key)
         words = {"add": "put", "remove": "remove", "on": "allowf", "off": "denyf"}
+        known, above = {row["name"]: row["on"] for row in self.regions(key)}, parents_of(self.regions(key))
+        parent = "" if parent == "*" or change != "add" else parent
+        if parent and (parent not in known or not REGION.match(parent)):
+            raise NetworkError("bad_value")
+        step = parent
+        while step:  # region nie może trafić do samego siebie ani do tego, co w nim leży
+            if step == region:
+                raise NetworkError("region_loop")
+            step = above.get(step, "")
         if not REGION.match(region) or change not in words or (region == "*" and change in ("add", "remove")):
             raise NetworkError("bad_value")
         try:
             try:
-                await self._order(key, f"region {words[change]} {region}")
+                await self._order(key, f"region {words[change]} {region}{f' {parent}' if parent else ''}")
+                if change == "add" and known.get(region) is False:
+                    await self._order(key, f"region denyf {region}")  # przeniesienie włącza region
             except NetworkError as err:
                 # Po zgubionej odpowiedzi powtórzone usuwanie trafia już w pustkę
                 if change != "remove" or "not found" not in err.detail.lower():
@@ -657,6 +903,7 @@ class Nodes:
         """Advert, zegar, restart. Po restarcie przekaźnik nie odpowiada."""
         self._check(key)
         if action == "reboot":
+            self._saved.get(key, {}).pop("ota", None)
             return await self._ask(key, RELAY_ACTIONS[action], answer=False)
         # Bez ponawiania: każde powtórzenie to następne ogłoszenie w sieci
         answer = (await self._ask(key, RELAY_ACTIONS[action])).strip()[:120]

@@ -16,7 +16,7 @@ if TYPE_CHECKING:
 KEPT = 10  # zestawów na jedno urządzenie, bez zapisanego samoczynnie
 _NAME = 40
 _LOOK = "radio"  # tylko do podglądu, bo zła wartość odcina od urządzenia
-_NODE = ("name", "tx", "share", "auto", "hash", "acks", "telemetry_base", "telemetry_loc", "telemetry_env")
+_NODE = ("name", "tx", "share", "auto", "region", "hash", "acks", "telemetry_base", "telemetry_loc", "telemetry_env")
 _REGION = "region:"
 
 
@@ -126,6 +126,8 @@ class Sets:
                 raise NetworkError("set_partial")
         row = {"id": secrets.token_hex(4), "name": auto or name, "at": time.time(), "auto": bool(auto)}
         row["values"] = await self._now(key, antenna)
+        if key:
+            row["parents"] = self._nodes.parents(key)
         if auto:
             rows[:] = [old for old in rows if not old["auto"]]
         rows.append(row)
@@ -157,6 +159,7 @@ class Sets:
         items = [[item["name"], item["then"]] for item in diff if item["name"] != "antenna"]
         await self.async_add(key, "", antenna, progress, auto)
         self.left[key] = {"set": row["name"], "items": items, "total": len(items), "bad": []}
+        self.left[key]["parents"] = row.get("parents") or {}
         await self.async_finish(key, progress)
 
     async def async_finish(self, key: str, progress: Callable[[], None]) -> None:
@@ -168,7 +171,7 @@ class Sets:
             while left["items"]:
                 name, value = left["items"][0]
                 try:
-                    await self._put(key, name, value)
+                    await self._put(key, name, value, left.get("parents") or {})
                 except NetworkError as err:
                     if err.code in ("no_reply", "unsure", "node_silent", "no_node", "traffic_policy", "failed"):
                         raise
@@ -185,7 +188,7 @@ class Sets:
         self.left.pop(key, None)
         await self._nodes.async_save()
 
-    async def _put(self, key: str, name: str, value: Any) -> None:
+    async def _put(self, key: str, name: str, value: Any, parents: dict[str, str]) -> None:
         if not key:
             await self._nodes.async_set(name, {"lat": value[0], "lon": value[1]} if name == "position" else value)
         elif name.startswith(_REGION):
@@ -195,7 +198,8 @@ class Sets:
                 await self._nodes.async_relay_region(key, region, "remove")
                 return
             if region not in known:
-                await self._nodes.async_relay_region(key, region, "add")
+                above = parents.get(region, "")
+                await self._nodes.async_relay_region(key, region, "add", above if above in known else "")
             await self._nodes.async_relay_region(key, region, value)
         else:
             if (await self._nodes.async_relay_set(key, name, value))["state"] == "other":

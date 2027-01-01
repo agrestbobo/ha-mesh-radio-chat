@@ -4,12 +4,13 @@ const W = await import(`./wspolne.js${V}`);
 const { copyParts, copyBrief } = await import(`./kopia.js${V}`);
 const { clockParts, offText } = await import(`./zegar.js${V}`);
 const { powerBox, bandFor } = await import(`./moc.js${V}`);
-const { radioBox, relayAdvanced, nodeAdvanced, NASTAWY_CSS } = await import(`./nastawy.js${V}`);
+const { radioBox, relayAdvanced, nodeAdvanced, line: setLine, NASTAWY_CSS } = await import(`./nastawy.js${V}`);
 const { Pomiary, POMIARY_CSS } = await import(`./pomiary.js${V}`);
 const { Zestawy, ZESTAWY_CSS, nameOf } = await import(`./zestawy.js${V}`);
 const { Kanaly, KANALY_CSS } = await import(`./kanaly.js${V}`);
 await import(`./baza.js${V}`);
 await import(`./ruch.js${V}`);
+const { deviceParts, accessParts, PLYTKA_CSS } = await import(`./plytka.js${V}`);
 await import(`./proba.js${V}`);
 const { TraceCard, SLAD_CSS, finder } = await import(`./slad.js${V}`);
 const { HELPER_CSS } = await import(`./podrecznik.js${V}`);
@@ -26,7 +27,7 @@ export const FRAME_CSS = `
 .frame{border:2px solid var(--primary-color);border-radius:0 12px 12px 12px;background:var(--ha-card-background,var(--card-background-color));--secs-edge:0;--secs-face:none;--secs-round:0;--secs-drop:22px}.frame.free{border-radius:12px}.frame>.card{border:0;background:none}
 .steps{display:grid;gap:16px;margin:0;padding:6px 20px 22px;list-style:none;counter-reset:step}.steps li{counter-increment:step;display:grid;grid-template-columns:30px minmax(0,1fr);gap:4px 14px;line-height:1.45}.steps li::before{content:counter(step);display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--primary-color);color:var(--mrc-on-primary,var(--text-primary-color,#fff));font-weight:700}.steps .b{grid-column:2;justify-self:start;margin-top:6px}`;
 
-const CSS = `${W.CSS}${W.PAGE}${W.PARTS_CSS}${FRAME_CSS}${HELPER_CSS}${SLAD_CSS}${NASTAWY_CSS}${ZESTAWY_CSS}${KANALY_CSS}${POMIARY_CSS}
+const CSS = `${W.CSS}${W.PAGE}${W.PARTS_CSS}${FRAME_CSS}${HELPER_CSS}${SLAD_CSS}${NASTAWY_CSS}${ZESTAWY_CSS}${KANALY_CSS}${POMIARY_CSS}${PLYTKA_CSS}
 .pair{display:grid;grid-template-columns:1fr 1fr;gap:8px}.save{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
 .facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}.facts span{display:block}.facts b{font-weight:500;overflow-wrap:anywhere}
 .people{max-height:min(520px,65vh);overflow-y:auto;border:1px solid var(--divider-color);border-radius:10px}
@@ -42,7 +43,7 @@ table{width:100%;border-collapse:collapse;font-size:14px}td{padding:6px 0;border
 .dot{flex:none;width:10px;height:10px;border-radius:50%;background:var(--error-color,#c62828)}.dot.on{background:var(--success-color,#43a047)}
 .secs i.gone{background:#7b8f85}.old b{font-weight:400;color:var(--secondary-text-color)}.alarm{border:1px solid var(--error-color,#c62828);background:color-mix(in srgb,var(--error-color,#c62828) 18%,transparent);border-radius:10px;padding:12px 14px;line-height:1.45}.soft{border:1px solid #fb8c00;background:color-mix(in srgb,#fb8c00 16%,transparent);border-radius:10px;padding:12px 14px;line-height:1.45}.soft .pills{margin-top:10px}.way{display:flex;align-items:center;gap:12px;flex-wrap:wrap;border:1px solid var(--divider-color);border-radius:10px;padding:10px 14px}.way>span{flex:1 1 200px;overflow-wrap:anywhere}.pop{border:1px solid var(--primary-color);border-radius:10px;padding:8px 8px 8px 14px;display:flex;align-items:center;gap:8px}.pop>span{flex:1;min-width:0;overflow-wrap:anywhere}.pop .more{background:none;border:0;min-width:44px;min-height:44px;color:var(--secondary-text-color)}h2 .b,h3 .b{font-size:15px;font-weight:400}.soft .pills{align-items:center}.soft .link{font-size:15px}
 .missing{padding:10px 14px;border:1px solid var(--warning-color,#fb8c00);border-radius:10px}
-.bar{position:sticky;bottom:0;max-width:1240px;margin:0 auto;padding:0 16px 16px}.bar .note{margin:0;padding:12px 16px;border:1px solid var(--divider-color);border-radius:12px;box-shadow:0 4px 16px rgba(0,0,0,.35)}.danger{color:var(--st-bad)}.busy{opacity:.55;pointer-events:none}.parts{display:flex;flex-direction:column;gap:14px}.note{position:sticky;top:0;z-index:1;margin:0 -16px;padding:8px 16px;background:var(--ha-card-background,var(--card-background-color))}.note:empty{display:none}.facts .muted::first-letter{text-transform:uppercase}`;
+.bar{position:sticky;bottom:0;max-width:1240px;margin:0 auto;padding:0 16px 16px}.bar .note{margin:0;padding:12px 16px;border:1px solid var(--divider-color);border-radius:12px;box-shadow:0 4px 16px rgba(0,0,0,.35);background:linear-gradient(var(--ha-card-background,var(--card-background-color)),var(--ha-card-background,var(--card-background-color))),var(--primary-background-color)}.danger{color:var(--st-bad)}.busy{opacity:.55;pointer-events:none}.parts{display:flex;flex-direction:column;gap:14px}.note{position:sticky;top:0;z-index:1;margin:0 -16px;padding:8px 16px;background:var(--ha-card-background,var(--card-background-color))}.note:empty{display:none}.facts .muted::first-letter{text-transform:uppercase}`;
 
 const num = (value, unit = "") => (value === null || value === undefined ? "–" : `${W.decimal(value)}${unit && ` ${unit}`}`);
 const span = (sec) => {
@@ -191,7 +192,7 @@ class Node extends Page {
     this._sort = { saved: "old", heard: "new" };
   }
 
-  disconnectedCallback() { super.disconnectedCallback(); this._tracing?.stop(); clearInterval(this._timer); }
+  disconnectedCallback() { super.disconnectedCallback(); this._tracing?.stop(); clearInterval(this._timer); clearTimeout(this._asking); }
 
   _start() {
     if (this._stop) return;
@@ -250,6 +251,7 @@ class Node extends Page {
     this._frame ??= el("div", { class: "frame" });
     [this._mine, this._powerCard, this._spot, this._auto, this._gone, this._signal, this._contactCard, this._copy, this._advanced] = Array.from({ length: 9 }, card);
     this._traceBox = el("div", { class: "trace" });
+    this._around = el("section", { class: "card" }, el("h2", {}, t("nbNode")));
     this._trial = document.createElement("mesh-radio-chat-trial");
     this._trial.setAttribute("flat", "");
     const { settings } = this._client.state, tag = this._tag;
@@ -259,10 +261,11 @@ class Node extends Page {
     let told = "";
     this._channels = new Kanaly({ client: this._client, tag, told: (text) => { told = text; this._list?.status("channels", text); } });
     this._list = W.parts("node", [["state", t("ndState"), this._mine], ["contacts", t("contacts"), this._contactCard, this._auto], ["measures", t("msTitle"), this._measures.root], ["signal", t("signal"), this._signal],
-      ["route", t("drTitle"), this._traceBox], ["trial", t("trTitle"), this._trial], ["power", t("sPower"), this._powerCard], ["channels", t("secNodeChannels"), this._channels.root], ["position", t("ndNamePlace"), this._spot], ["advanced", t("ndAdvanced"), this._advanced], ["sets", t("stTitle"), this._sets.root], ["copy", t("kpTitle"), this._copy],
+      ["route", t("drTitle"), this._traceBox], ["near", t("nbNode"), this._around], ["trial", t("trTitle"), this._trial], ["power", t("sPower"), this._powerCard], ["channels", t("secNodeChannels"), this._channels.root], ["position", t("ndNamePlace"), this._spot], ["advanced", t("ndAdvanced"), this._advanced], ["sets", t("stTitle"), this._sets.root], ["copy", t("kpTitle"), this._copy],
       ...(settings ? [["missing", t("gdTitle"), this._gone]] : [])], undefined,
-    [[t("gView"), ["state", "measures", "signal", "contacts"]], [t("gSet"), ["channels", "position", "power", "missing", "advanced"]], [t("gTests"), ["route", "trial"]], [t("gCopies"), ["sets", "copy"]]]);
+    [[t("gView"), ["state", "measures", "signal", "contacts"]], [t("gSet"), ["channels", "position", "power", "missing", "advanced"]], [t("gTests"), ["route", "near", "trial"]], [t("gCopies"), ["sets", "copy"]]]);
     this._list.status("trial", t("ndTrial"));
+    this._list.status("near", t("nbBrief"));
     this._list.status("channels", told);
     if (!this._frame.isConnected) this.shadowRoot.replaceChildren(el("style", {}, CSS), el("main", {}, this._which, this._frame));
     this.show(this._shown || "mine");
@@ -276,6 +279,7 @@ class Node extends Page {
     this._measures.load();
     this._part(this._mine, t("ndState"), async () => { this._info = await this._call("node_info"); this._drawMine(); if (this._contacts) this._drawContacts(); });
     this._part(this._signal, t("signal"), () => this._loadSignal(this._hours));
+    this._nearby().catch(() => {});
     this._part(this._contactCard, t("contacts"), async () => { this._contacts = await this._call("contacts"); this._drawContacts(); this._drawTrace(); });
   }
 
@@ -314,6 +318,7 @@ class Node extends Page {
       W.part(t("sClock"), el("div", { class: "row" }, el("span", {}, `${t("clock")}: ${clock}`), el("button", { class: "b", type: "button", onclick: () => save(mine, "clock") }, t("setClock"))),
       el("div", { class: "pills" }, W.advertButton(this._client, (text) => { mine.querySelector(".fail").textContent = text; }, this._tag), this._ask(t("reboot"), () => send(mine, () => this._call("node", { action: "reboot" })), t("rebootSure"))),
       el("p", { class: "muted" }, t("advertHelp"))),
+      W.part(t("ctMine"), el("p", { class: "muted" }, t("ctMineHelp")), this._linkButton(t("ctMineLink"))),
       );
     list.status("state", node?.online === false ? t("offline") : `${info.name}${info.drift === null ? "" : `, ${t("clock").toLowerCase()}: ${clock}`}`, node?.online === false ? "bad" : info.drift !== null && offBy >= 60 ? "warn" : "ok");
 
@@ -324,7 +329,9 @@ class Node extends Page {
       W.part(t("sPosition"), this._place(info.lat, info.lon, (value) => save(spot, "position", value)), el("label", { class: "row" }, el("span", {}, t("share"), el("span", { class: "muted" }, el("br"), t("shareHelp"))), el("input", { type: "checkbox", class: "sw", checked: info.share, onchange: (ev) => save(spot, "share", ev.target.checked) }))));
     list.status("position", info.lat || info.lon ? t(info.share ? "ndShared" : "ndHidden") : t("ndNoPlace"));
 
-    fill(auto, this._pick(t("auto"), info.auto, [["all", t("autoAll")], ["people", t("autoPeople")], ["none", t("autoNone")], ...(info.auto === "other" ? [["other", t("autoOther")]] : [])], (value) => value !== "other" && save(auto, "auto", value), t("autoHelp")));
+    const KINDS_ALL = ["people", "relays", "rooms", "sensors"], own = !["all", "people", "none"].includes(info.auto), kinds = own ? info.auto.split("+") : [];
+    fill(auto, this._pick(t("auto"), own ? "own" : info.auto, [["all", t("autoAll")], ["people", t("autoPeople")], ["own", t("autoOwn")], ["none", t("autoNone")]], (value) => save(auto, "auto", value === "own" ? KINDS_ALL.join("+") : value), t("autoHelp")),
+      own && el("div", { class: "pills" }, KINDS_ALL.map((kind) => el("label", { class: "pick" }, el("input", { type: "checkbox", checked: kinds.includes(kind), onchange: (ev) => save(auto, "auto", KINDS_ALL.filter((item) => (item === kind ? ev.target.checked : kinds.includes(item))).join("+") || "none") }), t(`auk_${kind}`)))));
 
     const country = this._client.hass.config?.country, radio = info.radio.every((value) => value !== null && value !== undefined);
     const change = (action, value) => send(this._advanced, async () => { this._info = await this._call("node_radio", { action, ...(value && { value }) }); this._sets.load(); });
@@ -335,6 +342,14 @@ class Node extends Page {
     if (!settings) return;
     fill(gone, el("h2", {}, t("gdTitle")), W.part(t("sMissing"), this._slide(t("offlineAfter"), settings.offline, "min", 1, 60, (value) => send(gone, () => this._client.call("settings", { settings: { offline: value } })))));
     list.status("missing", `${t("ndMissing")}: ${t("ndAfter")} ${settings.offline} min`);
+  }
+
+  // Odnośnik meshcore:// do schowka. Bez klucza to nasz węzeł
+  _linkButton(name, key) {
+    const note = el("span", { class: "muted", role: "status" });
+    return el("div", { class: "pills" }, el("button", { class: "b", type: "button", onclick: async () => {
+      try { await W.copy(await this._call("contact_link", key ? { key } : {}), note); } catch (err) { note.textContent = W.problem(err); }
+    } }, name), note);
   }
 
   async _loadSignal(hours) {
@@ -352,6 +367,25 @@ class Node extends Page {
       } }, t(key)))), el("div", {}, relayRows(this._rows, this._hours, this._client.state, this._tag, this._noise)));
     const best = this._rows.length && this._rows.reduce((one, two) => (two.snr > one.snr ? two : one));
     this._list.status("signal", best ? `${t("ndBest")}: ${W.decimal(Math.round(best.snr * 10) / 10)} dB` : t("noRelays"));
+  }
+
+  // Kto odpowiada wprost: jedno pytanie, potem przez kilkanaście sekund zbieranie odpowiedzi
+  async _nearby(start = false) {
+    clearTimeout(this._asking);
+    const problem = el("p", { class: "error", role: "alert" });
+    let found = null;
+    try { found = await this._call("nearby", { start }); } catch (err) {
+      if (!start) return;
+      problem.textContent = W.problem(err);
+      found = await this._call("nearby", {}).catch(() => null);
+    }
+    const now = Date.now() / 1000, busy = found && now < found.until, db = (value) => (typeof value === "number" ? W.snr(value, this._client.state, this._tag, "") : "–");
+    if (found && !busy) this._list.status("near", `${t("nbFound")}: ${found.rows.length}`);
+    this._around.replaceChildren(...[el("h2", {}, t("nbNode")), el("p", { class: "muted" }, t("nbNodeHelp")),
+      el("div", { class: "pills" }, el("button", { class: "b", type: "button", disabled: !!found && now < found.again, onclick: (ev) => { ev.currentTarget.disabled = true; this._nearby(true); } }, t("nbNodeGo")), el("span", { class: "muted", role: "status" }, busy ? t("nbAsking") : found ? `${t("nbFound")}: ${found.rows.length} · ${W.clock(found.at)}` : "")), problem,
+      found?.rows.length > 0 && el("table", {}, el("tr", {}, el("td"), el("td", { class: "muted" }, t("nbIn")), el("td", { class: "muted" }, t("nbOut"))), found.rows.map((row) => el("tr", {}, el("td", {}, row.name), el("td", {}, db(row.snr)), el("td", {}, db(row.back))))),
+      found && !busy && !found.rows.length && el("p", { class: "muted" }, t("nbNobody"))].filter(Boolean));
+    if (found && now < found.again) this._asking = setTimeout(() => this._nearby().catch(() => {}), busy ? 2500 : (found.again - now) * 1000 + 300);
   }
 
   // ---- kontakty ----
@@ -386,7 +420,8 @@ class Node extends Page {
         open && el("div", { class: "about" }, el("p", { class: "muted" }, `${t("key")}: ${item.key.match(/.{4}/g).join(" ")}${item.place ? "" : ` · ${t("ctNoPlace")}`}`),
           el("div", { class: "pills" }, item.type === 2 && el("button", { class: "b", type: "button", onclick: () => this._trace(item) }, t("drTitle")),
             item.place && el("button", { class: "b", type: "button", onclick: () => map(item).catch(() => {}) }, t("rtShow")),
-            !heard && !item.own && this._ask(t("cdDrop"), () => { this._chosen = new Set([item.key]); return this._remove(status); }, t("cdSure")))));
+            !heard && el("button", { class: "b", type: "button", onclick: async (ev) => { const button = ev.currentTarget; button.disabled = true; try { await this._call("node", { action: "share_contact", key: item.key }); status.textContent = ""; button.textContent = `${t("ctShare")} ✓`; } catch (err) { status.textContent = W.problem(err); button.disabled = false; } } }, t("ctShare")),
+            !heard && !item.own && this._ask(t("cdDrop"), () => { this._chosen = new Set([item.key]); return this._remove(status); }, t("cdSure"))), !heard && this._linkButton(t("ctLink"), item.key)));
     };
     list.replaceChildren(...rows.map(row));
     buttons();
@@ -453,7 +488,7 @@ class Node extends Page {
   }
 }
 
-const PART_SIZE = { basic: 4, forward: 7, advanced: 17 };
+const PART_SIZE = { basic: 5, forward: 7, advanced: 17, device: 7 };
 
 // Czy przekaźnik milczy: kilka pytań bez odpowiedzi albo pilnowanie, i nikt go potem nie słyszał
 const isQuiet = ({ guard, mute, fails }) => (guard?.quiet ? !(guard.heard > (mute || guard.from || 0)) : fails >= 3 && !(guard?.heard > mute));
@@ -466,6 +501,8 @@ class Relays extends Page {
     this._stage.replaceChildren(view === "base" ? this._base : this._own);
     if (this._bar) this._bar.hidden = view === "base";
   }
+
+  disconnectedCallback() { super.disconnectedCallback(); clearInterval(this._ticking); clearTimeout(this._again); }
 
   _start() {
     if (this._stop) return;
@@ -527,7 +564,7 @@ class Relays extends Page {
     const part = (id, name, state = "", kind = "") => { body = el("section", { class: `card parts${busy ? " busy" : ""}` }); items.push([id, name, body]); states.push([id, state, kind]); };
     // Każdy dział czyta tylko swoje. Zapis sprzed tej wersji miał jeden wspólny czas
     const read = (id) => {
-      const seen = relay.parts?.v[id] || settings, missing = relay.parts?.v[id]?.missing || [], all = PART_SIZE[id];
+      const seen = relay.parts?.v[id] || (id === "device" ? null : settings), missing = relay.parts?.v[id]?.missing || [], all = PART_SIZE[id];
       add(el("h3", {}, el("span", {}, items.at(-1)[1], seen && el("span", { class: "muted" }, ` · ${stamp(seen.t)}`)), el("button", { class: "b", type: "button", onclick: () => run("read", { name: id }) }, t(seen ? "refresh" : "readAll2"))),
         !seen && el("p", { class: "muted" }, t("readHelp")),
         missing.length > 0 && el("div", { class: "row missing" }, el("span", {}, el("b", {}, `${t("rdGot")} ${all - missing.length} ${t("ndOf")} ${all}. `), `${t("rdMissing")}: ${missing.map((name) => (name === "radio" ? t("raTitle") : nameOf(name)[0])).join(", ")}.`), el("button", { class: "go", type: "button", onclick: () => run("read", { name: id, value: 1 }) }, t("rdFinish"))));
@@ -569,8 +606,22 @@ class Relays extends Page {
 
     part("near", t("neighbours"), neighbours ? `${t("ndCount")}: ${neighbours.v.length}` : t("notRead"));
     add(title("neighbours", neighbours, "neighbours"));
+    const { search } = relay, now = Date.now() / 1000, looking = search?.state === "waiting", left = el("span", { class: "muted", role: "status" });
+    const tick = () => { left.textContent = looking ? `${t("nbSearching")} ${Math.max(0, Math.round(search.until - Date.now() / 1000))} s` : search?.state === "failed" ? t("nbFailed") : search ? `${t("nbNew")}: ${(neighbours?.v || []).filter((row) => row.new).length}` : ""; };
+    tick();
+    clearInterval(this._ticking);
+    clearTimeout(this._again);
+    if (looking) this._ticking = setInterval(tick, 1000);
+    else if (search && now < search.again) this._again = setTimeout(() => this._draw(), (search.again - now) * 1000 + 300);
+    add(el("div", { class: "pills" }, el("button", { class: "b", type: "button", disabled: looking || (!!search && now < search.again), onclick: () => run("search") }, t("nbGo")), left), el("p", { class: "muted" }, t("nbHelp")));
     if (neighbours?.v.length) add(el("p", { class: "muted" }, `${t("snrRelayHears")} ${relay.name}.`));
-    if (neighbours) add(neighbours.v.length ? el("table", {}, neighbours.v.map((row) => el("tr", {}, el("td", {}, row.name), el("td", {}, typeof row.snr === "number" ? W.snr(row.snr, this._client.state, null, "") : "–"), el("td", { class: "muted" }, ago(row.ago))))) : el("p", { class: "muted" }, t("noNeighbours")));
+    if (neighbours) add(neighbours.v.length ? el("table", { class: "neigh" }, neighbours.v.map((row) => el("tr", {}, el("td", {}, row.name, row.new && el("b", { class: "tag on" }, t("nbFresh"))), el("td", {}, typeof row.snr === "number" ? W.snr(row.snr, this._client.state, null, "") : "–"), el("td", { class: "muted" }, ago(row.ago)),
+      el("td", {}, row.key && this._ask(t("remove"), () => run("forget_neighbour", { name: row.key }), t("sureShort"), "link"))))) : el("p", { class: "muted" }, t("noNeighbours")));
+
+    const device = relay.parts?.v.device, source = device && values["pwrmgt.source"];
+    part("device", t("dvTitle"), !device ? t("notRead") : source ? t(source === "external" ? "dvExternal" : "dvBattery") : values.board || "", device ? "ok" : "");
+    read("device");
+    add(...deviceParts({ relay, values: device ? values : {}, run, set, ask: (...args) => this._ask(...args), stamp }));
 
     const power = values.tx !== undefined && powerBox({ client: this._client, id: relay.key, radio: this._radios[relay.node], tx: Number(values.tx) });
     const intervals = (list, unit) => [[0, t("off")], ...list.map((value) => [value, `${value} ${t(unit)}`])];
@@ -618,7 +669,8 @@ class Relays extends Page {
     add(...[
       has("name") && W.part([t("nodeName"), W.raw("name")], this._text(t("nodeName"), values.name, set("name"), t("relayNameHelp"))),
       has("tx") && W.part(t("sPower"), this._slide(t("tx"), Number(values.tx), "dBm", 1, 22, set("tx"), t("txHelp"), power.update, "tx"), power.box),
-      has("lat") && has("lon") && W.part([t("sPosition"), W.raw("lat, lon")], this._place(values.lat, values.lon, async (value) => { if (await run("set", { name: "lat", value: value.lat })) await run("set", { name: "lon", value: value.lon }); })),
+      has("lat") && has("lon") && W.part([t("sPosition"), W.raw("lat, lon")], this._place(values.lat, values.lon, async (value) => { if (await run("set", { name: "lat", value: value.lat })) await run("set", { name: "lon", value: value.lon }); }),
+        has("advert.loc") && el("div", {}, setLine(t("avLoc"), "advert.loc", t("avLocHelp"), values["advert.loc"], ["prefs", "share", "none"].map((id) => [id, t(`loc_${id}`)]), set("advert.loc")))),
     ].filter(Boolean));
 
     part("forward", t("ndForward"), has("repeat") ? `${t("repeat").toLowerCase()}: ${t(values.repeat === "on" ? "on" : "off")}` : t("notRead"), has("repeat") ? (values.repeat === "on" ? "ok" : "warn") : "");
@@ -642,12 +694,16 @@ class Relays extends Page {
     if (!regions) add(title("relayRegions", regions, "regions"), el("p", { class: "muted" }, t("relayRegionsHelp")));
     else {
       const name = el("input", { class: "field", placeholder: t("regionName"), "aria-label": t("regionName"), maxLength: 30 });
-      const change = (region, value) => run("region", { name: region, value });
+      const parent = el("select", { class: "field", "aria-label": t("rgParent") }, el("option", { value: "" }, t("rgTop")), regions.v.filter((item) => item.name !== "*").map((item) => el("option", { value: item.name }, `${t("rgIn")} ${item.name}`)));
+      const change = (region, value, above) => run("region", { name: region, value, ...(above && { parent: above }) });
       add(title("relayRegions", regions, "regions"), el("p", { class: "muted" }, t("relayRegionsHelp")),
         el("div", { class: "lines" }, regions.v.map((item) => el("div", { class: "row" }, el("span", { style: `padding-left:${Math.min(4, item.level) * 14}px` }, item.name === "*" ? t("unscoped") : item.name),
           el("span", { class: "pills" }, item.name !== "*" && this._ask(t("remove"), () => change(item.name, "remove"), t("sureShort"), "link"), el("input", { type: "checkbox", class: "sw", "aria-label": item.name, checked: item.on, onchange: (ev) => change(item.name, ev.target.checked ? "on" : "off") }))))),
-        el("div", { class: "save" }, name, el("button", { class: "b", type: "button", onclick: () => name.value.trim() && change(name.value.trim().replace(/^#/, "").toLowerCase(), "add") }, t("add"))));
+        el("div", { class: "save rg" }, name, parent, el("button", { class: "b", type: "button", onclick: () => name.value.trim() && change(name.value.trim().replace(/^#/, "").toLowerCase(), "add", parent.value) }, t("add"))), el("p", { class: "muted" }, t("rgHelp")));
     }
+    const { access } = relay;
+    part("access", t("acTitle"), access ? `${t("ndCount")}: ${access.v.length}` : t("notRead"));
+    add(title("acTitle", access, "access"), ...accessParts({ access, run, ask: (...args) => this._ask(...args) }));
     const ownRadio = this._radios[relay.node], { config } = this._client.hass;
     part("advanced", t("ndAdvanced"), relay.trial ? `${t("raTrial").toLowerCase()} ${W.clock(relay.trial.until)}` : has("dutycycle") ? `${t("avDuty").toLowerCase()}: ${values.dutycycle}%` : t("notRead"),
       relay.trial ? "warn" : has("dutycycle") && values.radio && Number(values.dutycycle) > (bandFor(values.radio.split(",").map(Number), config?.country)?.duty ?? 100) ? "warn" : "");
@@ -675,7 +731,7 @@ class Relays extends Page {
       }, true));
     }
     const list = W.parts("relay", items, [el("span", { class: "muted" }, el("b", {}, t("rlDots")), ` ${t("rlDotsHelp")}`)],
-      [[t("gView"), ["state", "measures", "near"]], [t("gSet"), ["basic", "forward", "regions", "clock", "guard", "advanced"]], [t("gCopies"), ["sets", "copy"]]]);
+      [[t("gView"), ["state", "measures", "near", "device"]], [t("gSet"), ["basic", "forward", "regions", "clock", "guard", "access", "advanced"]], [t("gCopies"), ["sets", "copy"]]]);
     for (const state of states) list.status(...state);
     this._parts = list;
     for (const [id, , card] of items) if (!["sets", "measures"].includes(id)) W.boxed(card, { first: true });

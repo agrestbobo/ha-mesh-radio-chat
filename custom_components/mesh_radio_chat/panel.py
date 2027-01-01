@@ -224,7 +224,7 @@ async def _forget(chat: Chat, connection: websocket_api.ActiveConnection, msg: d
     "node",
     {
         vol.Required("action"): vol.In(
-            ("advert", "reboot", "add_channel", "remove_channel", "add_contact", "skip_firmware")
+            ("advert", "reboot", "add_channel", "remove_channel", "add_contact", "share_contact", "skip_firmware")
         ),
         vol.Optional("name"): vol.All(str, vol.Length(max=40)),
         # Bez sprawdzania tutaj: opis błędu z wartością trafiłby do dziennika
@@ -251,6 +251,9 @@ async def _node(chat: Chat, connection: websocket_api.ActiveConnection, msg: dic
         await chat.async_skip_firmware(chat.station(msg.get("node")), "")
     elif action == "add_contact" and "key" in msg:
         await node.async_add_contact(msg["key"])
+    elif action == "share_contact" and "key" in msg:
+        await chat.station(msg.get("node")).manager.async_share(msg["key"])
+        return
     else:
         raise NetworkError("failed")
     chat.async_reset()
@@ -355,6 +358,17 @@ async def _sets(chat: Chat, connection: websocket_api.ActiveConnection, msg: dic
     return await sets.async_listed(key, chat.settings["antennas"].get(place))
 
 
+@_command("contact_link", {vol.Optional("key"): _KEY, **_NODE}, admin=True)
+async def _contact_link(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
+    return await chat.station(msg.get("node")).manager.async_link(msg.get("key"))
+
+
+@_command("nearby", {vol.Optional("start", default=False): bool, **_NODE}, admin=True)
+async def _nearby(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
+    """Kto odpowiada wprost naszemu węzłowi. start = zapytaj, nadaje."""
+    return await chat.station(msg.get("node")).manager.async_nearby(msg["start"], chat.book.name_of)
+
+
 @_command("contacts", _NODE, admin=True)
 async def _contacts(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
     station = chat.station(msg.get("node"))
@@ -422,12 +436,22 @@ async def _relays(chat: Chat, connection: websocket_api.ActiveConnection, msg: d
                 "radio_try",
                 "radio_keep",
                 "skip_firmware",
+                "search",
+                "forget_neighbour",
+                "access",
+                "revoke",
+                "sensors",
+                "battery",
+                "clear_stats",
+                "gps_place",
+                "ota",
                 *CLOCK,
                 *RELAY_ACTIONS,
             )
         ),
         vol.Optional("name"): vol.All(str, vol.Length(max=40)),
         vol.Optional("value"): vol.Any(vol.All(str, vol.Length(max=200)), int, float),
+        vol.Optional("parent", default=""): vol.All(str, vol.Length(max=40)),
         **_NODE,
     },
     admin=True,
@@ -443,11 +467,30 @@ async def _relay(chat: Chat, connection: websocket_api.ActiveConnection, msg: di
     elif action == "read":
         progress = functools.partial(chat.async_relay_changed, connection.user, station)
         await nodes.async_relay_read(key, progress, msg.get("name", ""), bool(msg.get("value")))
-    elif action == "set":
-        result = await nodes.async_relay_set(key, msg.get("name", ""), msg.get("value"))
+    elif action == "search":
+        await nodes.async_relay_search(key, functools.partial(chat.async_relays_changed, station))
+    elif action == "forget_neighbour":
+        await nodes.async_relay_forget_neighbour(key, msg.get("name", ""))
+    elif action == "access":
+        await nodes.async_relay_access(key, chat.own_keys())
+    elif action == "revoke":
+        await nodes.async_relay_revoke(key, msg.get("name", ""), chat.own_keys())
+    elif action == "sensors":
+        await nodes.async_relay_sensors(key)
+    elif action == "clear_stats":
+        await nodes.async_relay_clear(key)
+    elif action == "gps_place":
+        await nodes.async_relay_gps_place(key)
+    elif action == "ota":
+        await nodes.async_relay_ota(key)
+    elif action in ("set", "battery"):
+        if action == "set":
+            result = await nodes.async_relay_set(key, msg.get("name", ""), msg.get("value"))
+        else:
+            result = await nodes.async_relay_battery(key, msg.get("value"))
         return [{**row, "result": result} if row["key"] == key else row for row in chat.relays(station)]
     elif action == "region":
-        await nodes.async_relay_region(key, msg.get("name", ""), str(msg.get("value", "")))
+        await nodes.async_relay_region(key, msg.get("name", ""), str(msg.get("value", "")), msg["parent"])
     elif action == "login":
         await nodes.async_relay_login(key)
     elif action == "forget_way":

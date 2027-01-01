@@ -457,6 +457,10 @@ Ogłasza Twój węzeł w sieci. Wystarczy raz na jakiś czas.
 
 Uruchamia węzeł ponownie. Przez kilkanaście sekund czat jest niepołączony, a wiadomości z tego czasu mogą przepaść.
 
+### Kopiuj link do węzła
+
+Link zaczynający się od `meshcore://`. Kto otworzy go w aplikacji MeshCore, doda Twój węzeł do kontaktów. Gdy podajesz pozycję w advertach, jest też w linku.
+
 ## Kontakty {#node.contacts}
 
 ### Nowy, Schowaj
@@ -479,6 +483,12 @@ Zapisuje usłyszanego w węźle.
 
 Pokazuje klucz i przyciski: „Sprawdź trasę” przy przekaźniku, „Pokaż na mapie”, gdy podaje położenie, i „Usuń kontakt” przy zapisanym.
 
+### Pokaż sąsiadom i Kopiuj link
+
+Dwa sposoby, żeby ktoś dostał zapisany kontakt. **Pokaż sąsiadom** nadaje jego ogłoszenie do tych, którzy słyszą Cię wprost. **Kopiuj link** daje tekst do wklejenia w dowolnej wiadomości, bez radia.
+
+:: Nadaje w radiu: tylko „Pokaż sąsiadom”
+
 ### Porządki: Niesłyszane od i Zaznacz
 
 Rozwija się pod listą zapisanych. Zaznacza przekaźniki i inne urządzenia, których nie słychać od wybranego czasu. Osób nie zaznacza, a przekaźników dodanych w MeshCore nie da się wybrać.
@@ -493,6 +503,7 @@ Kasuje wybrane kontakty z węzła, po potwierdzeniu. Historia rozmów zostaje.
 
 - **Wszystkie:** węzeł zapisuje każdego, kogo usłyszy.
 - **Tylko osoby:** lista nie zapełnia się przekaźnikami, a ich nazwy w trasach dalej widać.
+- **Wybrane rodzaje:** osobno zaznaczasz osoby, przekaźniki, pokoje i czujniki.
 - **Żadnych:** dodajesz ręcznie, a usunięci nie wracają sami.
 
 ## Pomiary {#node.measures relay.measures}
@@ -512,6 +523,14 @@ Wykres SNR najczęściej słyszanych przekaźników z 24 godzin, 3 albo 7 dni, t
 Przerwa w linii znaczy, że nic od tego przekaźnika nie przyszło. Pod wykresem jest wtedy „ostatnio słyszany”.
 
 **Szum tła** pod spodem pokazuje, dlaczego przekaźniki znikają: im niżej, tym ciszej i tym słabsze stacje słychać. Skok w górę to zwykle zakłócenie z bliska: telewizor, zasilacz, lampa LED. Pomaga odsunięcie anteny o 2–3 metry.
+
+## Kto jest w pobliżu {#node.near}
+
+**Zapytaj okolicę:** węzeł pyta, które przekaźniki i serwery pokojów słyszą go wprost, i przez kilkanaście sekund zbiera odpowiedzi. „Słyszymy go” i „słyszy nas” to siła w obie strony. Gdy druga jest dużo słabsza, kłopot jest z nadawaniem, a nie z odbiorem.
+
+Przekaźnik z wyłączonym przekazywaniem nie odpowie, zwykły węzeł też nie. Pytać można raz na minutę.
+
+:: Nadaje w radiu: tak, jedno krótkie pytanie
 
 ## Sprawdź trasę {#node.route}
 
@@ -597,9 +616,11 @@ Włączone: każdy w sieci zobaczy na mapie, gdzie jest węzeł. Wyłączone: po
 
 ## Zaawansowane {#node.advanced}
 
-Ustawienia, które rzadko się zmienia: skrót trasy (`path.hash.mode`), podwójne potwierdzenia (`multi.acks`), telemetria i parametry radia (`radio`). Szara nazwa w nawiasie to oryginalna nazwa z MeshCore, taka jak w poradnikach.
+Ustawienia, które rzadko się zmienia: skrót trasy (`path.hash.mode`), podwójne potwierdzenia (`multi.acks`), domyślny region (`default scope`), telemetria i parametry radia (`radio`). Szara nazwa w nawiasie to oryginalna nazwa z MeshCore, taka jak w poradnikach.
 
 **Telemetria** mówi, kto może przez radio zapytać węzeł o baterię, położenie i czujniki. Położenie zdradza, gdzie jesteś.
+
+**Domyślny region węzła** dostają adverty, wiadomości prywatne i kanały, którym nie ustawisz regionu w „Kanały i regiony”. Gdy go wpiszesz, przekaźniki bez tego regionu ich nie podadzą, więc wpisz taki, którego używa Twoja okolica.
 
 ### Wypróbuj na 10 minut i Wróć teraz
 
@@ -696,6 +717,35 @@ Przekaźniki, którymi zarządzasz. Tylko te, które dodasz w integracji MeshCor
 
 Przekaźniki, które Twój przekaźnik słyszy wprost, i jak mocno. Lista powstaje z ich ogłoszeń, więc po restarcie albo zmianie anteny jest pusta i zapełnia się przez kilka godzin.
 
+**Szukaj sąsiadów** zapełnia ją od razu: przekaźnik pyta, kto go słyszy, przez minutę zbiera odpowiedzi, a czat sam odczytuje listę i zaznacza nowych. Nowe szukanie jest możliwe po dwóch minutach, bo sąsiedzi odpowiadają tylko kilka razy. Potrzebne firmware 1.14 lub nowsze.
+
+**Usuń** przy nazwie kasuje wpis z listy, np. po kimś, kogo już nie ma. Wróci, gdy przekaźnik znów go usłyszy.
+
+:: Nadaje w radiu: tak
+
+### Zasilanie i płytka {#relay.device}
+
+Skąd przekaźnik ma prąd, dlaczego ostatnio się uruchomił, z jakim napięciem, jaka to płytka i wersja bootloadera. „Włączenie prądu” zwykle znaczy, że wcześniej go zabrakło, a „zawiesił się” to nie wina zasilania. Czego płytka nie podaje, tego nie widać.
+
+- **Odczytaj czujniki:** napięcie, temperatura płytki i podłączone czujniki, od razu, bez czekania na integrację MeshCore.
+- **Popraw pomiar:** wpisz napięcie baterii z miernika, a czat przeliczy mnożnik (`adc.multiplier`). Od tego pomiaru zależy też ochrona baterii. **Wróć do fabrycznego** cofa zmianę.
+- **GPS włączony** i **Weź pozycję z GPS:** tylko na płytkach z GPS.
+- **Wyzeruj liczniki:** odebrane, nadane i czas nadawania zaczynają się od zera.
+
+:: Nadaje w radiu: tak
+
+### Włącz tryb aktualizacji
+
+Przekaźnik czeka wtedy na nowe firmware przez Bluetooth albo Wi-Fi, zależnie od płytki. Plik wgrywasz telefonem, stojąc obok. Nie używaj tego z daleka, bo po nieudanym wgraniu trzeba podejść z kablem. Restart przekaźnika wyłącza ten tryb.
+
+:: Cofnięcie: restart przekaźnika
+
+### Kto ma dostęp {#relay.access}
+
+Węzły, które zalogowały się hasłem, i ich prawa: administrator, odczyt i zapis albo tylko odczyt. **Odbierz** usuwa węzeł z listy. Swojego nie usuniesz, bo czat straciłby przekaźnik. Kto zna hasło, zaloguje się znowu, więc zmień też hasło w aplikacji MeshCore i w integracji.
+
+:: Nadaje w radiu: tak
+
 ### Kropki przy działach
 
 Zielona: w porządku. Pomarańczowa: do sprawdzenia, np. przekazywanie jest wyłączone. Czerwona: nie działa. Szara: nie wiadomo, bo dział nie był odczytany albo przekaźnik milczy.
@@ -726,7 +776,7 @@ Pytanie bez odpowiedzi czat powtarza, razem najwyżej trzy razy. Gdy mimo to cze
 
 ### Nazwa, moc i pozycja oraz Przekazywanie i adverty {#relay.basic relay.forward}
 
-Nazwa (`name`), moc (`tx`), pozycja (`lat`, `lon`), przekazywanie (`repeat`), ogłoszenia (`flood.advert.interval`, `advert.interval`), limity hopów (`flood.max`, `flood.max.unscoped`), skrót trasy (`path.hash.mode`) i wykrywanie pętli (`loop.detect`). Po każdej zmianie czat odczytuje wartość z przekaźnika i dopiero wtedy pisze „Potwierdzone”.
+Nazwa (`name`), moc (`tx`), pozycja (`lat`, `lon`), pozycja w advertach (`advert.loc`), przekazywanie (`repeat`), ogłoszenia (`flood.advert.interval`, `advert.interval`), limity hopów (`flood.max`, `flood.max.unscoped`), skrót trasy (`path.hash.mode`) i wykrywanie pętli (`loop.detect`). Po każdej zmianie czat odczytuje wartość z przekaźnika i dopiero wtedy pisze „Potwierdzone”.
 
 - **Adverty:** co ile przekaźnik sam ogłasza się w całej sieci i osobno sąsiadom.
 - **Przekazuj wiadomości do hopów:** pakietów po większej liczbie skoków już nie powtarza. „Bez regionu” to osobny limit dla wiadomości bez regionu.
@@ -759,7 +809,9 @@ Działają jak przy węźle. Przed zapisem czat odczytuje wszystkie działy, a p
 
 ### Regiony {#relay.regions}
 
-Włączone regiony są przekazywane dalej. „Usuń” kasuje region z przekaźnika.
+Włączone regiony są przekazywane dalej. „Usuń” kasuje region z przekaźnika, ale najpierw trzeba usunąć te, które w nim leżą.
+
+Przy dodawaniu wybierz **region nadrzędny**, np. mazowieckie wewnątrz pl. Gdy wpiszesz nazwę, która już jest, region się przeniesie, a włączenie zostanie takie, jak było.
 
 ### Zegar i polecenia {#relay.clock}
 

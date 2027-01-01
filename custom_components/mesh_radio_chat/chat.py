@@ -580,6 +580,7 @@ class Chat:
         station.overheard.add(data, time.time())
         station.network.add(data, time.time())
         station.tracer.add(data)
+        station.manager.on_packet(data)
         station.traffic.add(data, time.time(), (station.node.own or {}).get("radio"))
         if place := channel_of(data):
             self._late_route(station, place[0])
@@ -954,6 +955,10 @@ class Chat:
     def async_relays_changed(self, station: Station) -> None:
         """Czat sam czegoś się o przekaźniku dowiedział."""
         self._send_admins({"type": "relay", "node": station.tag, "relays": self.relays(station)})
+
+    def own_keys(self) -> set[str]:
+        """Klucze naszych węzłów."""
+        return {station.node.key for station in self.stations.values() if station.node.key}
 
     @callback
     def async_reset(self, user_id: str | None = None) -> None:

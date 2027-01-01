@@ -100,7 +100,11 @@ export const nodeAdvanced = (info, save) => {
   const has = (name) => info[name] !== undefined && info[name] !== null, tele = [["0", t("teNo")], ["1", t("teChosen")], ["2", t("teAll")]];
   const rows = [
     has("hash") && info.hash >= 0 && line(t("hash"), "path.hash.mode", t("hashHelp"), info.hash, [["0", `${t("hash1")} (0)`], ["1", `${t("hash2")} (1)`], ["2", `${t("hash3")} (2)`]], (value) => save("hash", Number(value))),
-    has("acks") && line(t("avAcks"), "multi.acks", t("avAcksHelp"), info.acks, [["1", t("on")], ["0", t("off")]], (value) => save("acks", Number(value)))].filter(Boolean);
+    has("acks") && line(t("avAcks"), "multi.acks", t("avAcksHelp"), info.acks, [["1", t("on")], ["0", t("off")]], (value) => save("acks", Number(value))),
+    has("region") && (() => {
+      const field = el("input", { class: "field", value: info.region, maxLength: 30, placeholder: t("none"), "aria-label": t("ndRegion"), autocomplete: "off", spellcheck: false });
+      return el("div", { class: "set" }, el("div", { class: "wide" }, el("b", { class: "nm" }, t("ndRegion")), " ", W.raw("default scope"), el("div", { class: "muted" }, t("ndRegionHelp"))), el("div", { class: "wide save" }, field, el("button", { class: "b", type: "button", onclick: () => save("region", field.value.trim()) }, t("save"))));
+    })()].filter(Boolean);
   const data = ["base", "loc", "env"].filter((part) => has(`telemetry_${part}`)).map((part) => line(t(`te_${part}`), "", t(`te_${part}Help`), info[`telemetry_${part}`], tele, (value) => save(`telemetry_${part}`, Number(value))));
   return [rows.length > 0 && W.part(t("avPass"), el("div", {}, rows)), data.length > 0 && W.part(t("teTitle"), el("p", { class: "muted" }, t("teHelp")), el("div", {}, data))].filter(Boolean);
 };

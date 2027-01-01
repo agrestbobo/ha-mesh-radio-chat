@@ -4,7 +4,7 @@ const W = await import(`./wspolne.js${V}`);
 const { radioText } = await import(`./nastawy.js${V}`);
 const { t, el } = W;
 
-const LABELS = { name: ["nodeName", "name"], tx: ["tx", "tx"], lat: ["lat", "lat"], lon: ["lon", "lon"], position: ["sPosition", ""], share: ["share", ""], auto: ["auto", ""], repeat: ["repeat", "repeat"], "flood.max": ["floodMax", "flood.max"], "flood.max.unscoped": ["floodUnscoped", "flood.max.unscoped"],
+const LABELS = { name: ["nodeName", "name"], tx: ["tx", "tx"], lat: ["lat", "lat"], lon: ["lon", "lon"], position: ["sPosition", ""], share: ["share", ""], auto: ["auto", ""], region: ["ndRegion", "default scope"], "advert.loc": ["avLoc", "advert.loc"], "adc.multiplier": ["dvAdc", "adc.multiplier"], gps: ["dvGps", "gps"], board: ["dvBoard", "board"], "bootloader.ver": ["dvBoot", "bootloader.ver"], "pwrmgt.source": ["dvSource", "pwrmgt.source"], "pwrmgt.bootreason": ["dvReason", "pwrmgt.bootreason"], "pwrmgt.bootmv": ["dvStartV", "pwrmgt.bootmv"], repeat: ["repeat", "repeat"], "flood.max": ["floodMax", "flood.max"], "flood.max.unscoped": ["floodUnscoped", "flood.max.unscoped"],
   "path.hash.mode": ["hash", "path.hash.mode"], hash: ["hash", "path.hash.mode"], "loop.detect": ["loop", "loop.detect"], "flood.advert.interval": ["floodAdvert", "flood.advert.interval"], "advert.interval": ["nearAdvert", "advert.interval"], dutycycle: ["avDuty", "dutycycle"], "radio.rxgain": ["avRxgain", "radio.rxgain"],
   "radio.fem.rxgain": ["avFemRx", "radio.fem.rxgain"], "radio.fem.txgain": ["avFemTx", "radio.fem.txgain"], cad: ["avCad", "cad"], "int.thresh": ["avThresh", "int.thresh"], "agc.reset.interval": ["avAgc", "agc.reset.interval"], "flood.max.advert": ["avAdvert", "flood.max.advert"], txdelay: ["avTx", "txdelay"],
   "direct.txdelay": ["avDirect", "direct.txdelay"], rxdelay: ["avRx", "rxdelay"], "multi.acks": ["avAcks", "multi.acks"], acks: ["avAcks", "multi.acks"], "owner.info": ["avOwner", "owner.info"], powersaving: ["avSave", "powersaving"], "region.home": ["avHome", "region home"], "region.default": ["avDefault", "region default"],
@@ -24,7 +24,8 @@ const valueOf = (name, value) => {
   if (name === "loop.detect") return t(LOOPS[value] || "unknown");
   if (name === "path.hash.mode" || name === "hash") return t(HASHES[value] || "unknown");
   if (name.startsWith("telemetry_")) return t(TELE[value] || "unknown");
-  if (name === "auto") return t(AUTO[value] || "unknown");
+  if (name === "auto") return AUTO[value] ? t(AUTO[value]) : value.split("+").map((kind) => t(`auk_${kind}`)).join(", ");
+  if (name === "advert.loc") return t(`loc_${value}`);
   if (name === "multi.acks" || name === "acks") return t(Number(value) ? "on" : "off");
   if (value === true || value === "on") return t("on");
   if (value === false || value === "off") return t("off");
