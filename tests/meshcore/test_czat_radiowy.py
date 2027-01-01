@@ -302,6 +302,23 @@ async def test_own_node(world):
     assert ("set_advert_loc_policy", 1) in calls
     assert ("set_autoadd_config", 3) in calls
     assert ("set_manual_add_contacts", True) in calls
+    radio.script |= {
+        "get_default_flood_scope": Event(EventType.DEFAULT_FLOOD_SCOPE, {"scope_name": "#pl", "scope_key": "00"}),
+        "export_contact": Event(EventType.CONTACT_URI, {"uri": "meshcore://00ff"}),
+    }
+    for name in ("set_default_flood_scope", "reset_default_flood_scope", "share_contact", "send_node_discover_req"):
+        radio.script[name] = Event(EventType.OK, {})
+    manager = chat.station().manager
+    assert (await manager.async_info())["region"] == "pl"
+    await manager.async_set("region", "wlkp")
+    await manager.async_set("region", "")
+    assert ("set_default_flood_scope", "wlkp") in calls
+    assert ("reset_default_flood_scope",) in calls
+    assert await manager.async_link(None) == "meshcore://00ff"
+    assert await manager.async_link(FRIEND[:12]) == "meshcore://00ff"
+    await manager.async_share(FRIEND[:12])
+    await manager.async_nearby(True, str)
+    assert calls[-1][:3] == ("send_node_discover_req", 12, True)
     assert await chat.station().manager.async_remove([FRIEND[:12]]) == 1
     assert calls[-1][0] == "remove_contact"
 
@@ -329,7 +346,17 @@ async def test_relay(hass, world, hass_admin_user):
     row = chat.station().manager.relays()[0]
     assert row["settings"]["v"] == {"tx": "20"}
     assert row["status"]["v"]["bat"] == 4100
-    assert row["neighbours"]["v"] == [{"name": "Kolega", "snr": 3.5, "ago": 10}]
+    assert row["neighbours"]["v"] == [
+        {"key": FRIEND[:8], "name": "Kolega", "new": False, "snr": 3.5, "ago": 10}
+    ]
+    # Odpowiedzi tych dwóch to listy, a nie słowniki
+    radio.script["req_acl_sync"] = [{"key": FRIEND[:12], "perm": 3}]
+    radio.script["req_telemetry_sync"] = [{"channel": 1, "type": "voltage", "value": 4.12}]
+    await chat.station().manager.async_relay_access(key, set())
+    await chat.station().manager.async_relay_sensors(key)
+    row = chat.station().manager.relays()[0]
+    assert row["access"]["v"] == [{"key": FRIEND[:12], "name": "Kolega", "level": 3, "own": False}]
+    assert row["sensors"]["v"] == [{"channel": 1, "type": "voltage", "value": 4.12}]
     assert chat.async_messages(hass_admin_user, f"mc:d:{key}", None)["messages"] == []
 
 

@@ -208,10 +208,10 @@ Dwa węzły z tym samym kluczem nie mogą działać jednocześnie. Procedura wyn
 
 ## English
 
-**MeshCore chat and bot for Home Assistant: write from your phone or computer, see on a map which way a message came, and control your home over the radio, even without internet.** For a repeater also a neighbour search, power and restart reason, sensors on demand, battery reading correction and a list of who has access.
+**MeshCore chat and bot for Home Assistant: write from your phone or computer, see on a map which way a message came, and control your home over the radio, even without internet.**
 
 - **Chat:** opens at the first unread message, your own “Mine” group, an optional sound, phone notifications you can reply to, delivery state, automatic retries of private messages, separate channels for each household member.
-- **Settings:** node and repeater settings with their original MeshCore names, a 10-minute trial of radio parameters, named setting sets with comparison and restore, and charts of battery, noise and traffic.
+- **Settings:** node and repeater settings with their original MeshCore names, a 10-minute trial of radio parameters, named setting sets with comparison and restore, and charts of battery, noise and traffic. For a repeater also a neighbour search, power and restart reason, sensors on demand, battery reading correction and a list of who has access.
 - **Radio:** message route on a map, roughly where a sender is, a route check with the signal on every leg, a map of all repeaters your node knows with signal colours, distance and range records, signal colour, range test, a watch that tells you when a repeater goes quiet or its clock is wrong, a view of network traffic, node and repeater settings, a reminder when the node backup is out of date.
 - **Bot:** replies to your own phrases with hops, route, distance, SNR or any Home Assistant state. It can also control lights, heating, gates, scenes and scripts, and reports whether the command really worked. Only chosen people or a channel with a secret key can control anything, never public channels. [Rules and safety](docs/bot.en.md).
 - **Built-in help:** every button explained, with search, in English and Polish.
