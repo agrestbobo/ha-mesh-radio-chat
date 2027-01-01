@@ -774,6 +774,22 @@ Ulubionych radio nie zapomina, gdy brakuje mu miejsca.
 
 Radio odrzuca wszystko, co przychodzi z tego węzła.
 
+### Zapytaj o pozycję, Zapytaj o baterię
+
+Wysyła do węzła pytanie. Odpowiedź pojawia się na liście, jeśli węzeł jest w zasięgu i ją podaje.
+
+:: Nadaje w radiu: tak
+
+### Zarządzaj przez radio
+
+Dodaje węzeł jako osobny kafelek. Możesz potem zmieniać jego ustawienia bez podłączania się do niego, na przykład na maszcie. Tamten węzeł musi mieć wpisany klucz Twojego: widać go w dziale Stan nowego kafelka.
+
+### Odczytaj z węzła
+
+Pyta zdalny węzeł o ustawienia jednego działu. Napis „Czytam” pokazuje postęp. Czat nie pyta sam, żeby nie zajmować sieci.
+
+:: Nadaje w radiu: tak
+
 ### Usuń z pamięci radia
 
 Węzeł zniknie z listy i wróci, gdy radio znów go usłyszy.
@@ -848,7 +864,35 @@ Dodatkowe funkcje firmware. Każdy moduł ma własną stronę ze wszystkimi usta
 
 Kolejny wiersz na liście, na przykład pin płytki.
 
+## Sprawdź trasę w Meshtastic {#mt.route}
+
+Wybierz węzeł i naciśnij przycisk. Czat pokaże, kto podaje pakiet dalej, tam i z powrotem, z siłą odbioru każdego odcinka. Najsłabszy odcinek jest na dole. „Ten węzeł nie podał drogi powrotnej” oznacza starsze firmware, a węzeł bez wspólnego klucza widać jako „?”. Napis „Pytam, do minuty…” oznacza czekanie na odpowiedź.
+
+:: Nadaje w radiu: tak
+
+## Próba zasięgu w Meshtastic {#mt.trial}
+
+Działa tak samo jak w MeshCore, ale radio mówi tylko, czy ktoś powtórzył wiadomość, bez nazwy i siły odbioru. Na głównym kanale bez własnego klucza próby nie da się zrobić, bo czytają go wszyscy.
+
+## Zestawy ustawień Meshtastic {#mt.sets}
+
+### Zapisz zestaw
+
+Zapamiętuje obecne ustawienia pod wybraną nazwą. Haseł, kluczy i kanałów w nim nie ma.
+
+### Porównaj, Przywróć
+
+Porównanie pokazuje, co się różni: po lewej teraz, po prawej w zestawie. **Przywróć** przygotowuje zmiany na pasku, a do węzła idą dopiero po „Zapisz w węźle”. Przed każdym zapisem czat sam odkłada poprzedni stan jako „Sprzed ostatniego zapisu”.
+
 ## Obsługa węzła {#mt.service}
+
+### Odczytaj ustawienia ponownie
+
+Przydaje się, gdy ktoś zmienił coś w aplikacji. W radiu nic nie nadaje.
+
+### Przestań zarządzać
+
+Usuwa kafelek zdalnego węzła. W samym węźle nic się nie zmienia.
 
 ### Restart węzła
 

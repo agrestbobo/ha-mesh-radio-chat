@@ -17,7 +17,8 @@ if not PROTO.exists():
     print("Pominięte: brak integracji Meshtastic")
     sys.exit(0)
 
-from test_meshtastic import ALA, OWN, MeshtasticTest as Base, chat_module, mt as meshtastic  # noqa: E402
+import test_chat  # noqa: E402
+from test_meshtastic import ADMIN, ALA, OWN, MeshtasticTest as Base, chat_module, mt as meshtastic  # noqa: E402
 
 sys.path.insert(0, str(PROTO))
 from protobuf import admin_pb2, localonly_pb2  # noqa: E402
@@ -34,6 +35,11 @@ class Inside:
         self.config.security.private_key = b"p" * 32
         self.config.lora.hop_limit = 3
         self._node_database, self.sent, self.fail = nodes, [], None
+        self.away = []
+        # To samo, co w pamięci integracji, dopóki ktoś nie zmieni ustawień w aplikacji
+        self.radio = (localonly_pb2.LocalConfig(), localonly_pb2.LocalModuleConfig())
+        self.mast = (localonly_pb2.LocalConfig(), localonly_pb2.LocalModuleConfig())
+        self.mast[0].lora.hop_limit, self.mast[0].device.role = 5, 2
 
     def connected_node_local_config(self):
         return self.config
@@ -42,15 +48,50 @@ class Inside:
         return self.modules
 
     async def send_admin_message_await_response(self, node, message, expect_response):
-        assert node is None
+        if node is not None:
+            return self.far(node, admin_pb2.AdminMessage.FromString(message.SerializeToString()), expect_response)
         if self.fail:
             raise RuntimeError(self.fail)
         # Radio widzi tylko to, co da się zapisać i odczytać
         got = admin_pb2.AdminMessage.FromString(message.SerializeToString())
         self.sent.append(got)
-        answer = admin_pb2.AdminMessage()
-        if got.get_ringtone_request:
+        answer = self.answer(got, self.radio)
+        return types.SimpleNamespace(app_payload=answer)
+
+    def answer(self, got, configs):
+        answer, kind = admin_pb2.AdminMessage(), got.WhichOneof("payload_variant")
+        if kind == "get_ringtone_request":
             answer.get_ringtone_response = "dzwonek"
+        if kind == "get_config_request":
+            name = admin_pb2.AdminMessage.ConfigType.Name(got.get_config_request).removesuffix("_CONFIG").lower()
+            if name != "sessionkey":
+                getattr(answer.get_config_response, name).CopyFrom(getattr(configs[0], name))
+                getattr(answer.get_config_response, name).SetInParent()
+        if kind == "get_module_config_request":
+            word = admin_pb2.AdminMessage.ModuleConfigType.Name(got.get_module_config_request).removesuffix("_CONFIG")
+            short = {"external_notification": "EXTNOTIF", "canned_message": "CANNEDMSG"}
+            names = {short.get(f.name, f.name.replace("_", "").upper()): f.name for f in configs[1].DESCRIPTOR.fields}
+            getattr(answer.get_module_config_response, names[word]).CopyFrom(getattr(configs[1], names[word]))
+            getattr(answer.get_module_config_response, names[word]).SetInParent()
+        if kind == "get_channel_request":
+            index = got.get_channel_request - 1
+            answer.get_channel_response.index = index
+            answer.get_channel_response.role = (1, 2, 0)[min(index, 2)]
+            answer.get_channel_response.settings.name = ("", "Maszt", "")[min(index, 2)]
+            answer.get_channel_response.settings.psk = b"\x01" if index == 0 else bytes(range(32)) if index == 1 else b""
+        return answer
+
+    def far(self, node, got, expect):
+        """Zdalny węzeł: zmianę przyjmuje tylko z hasłem sesji."""
+        if node != ALA:
+            raise RuntimeError("Routing error: ADMIN_PUBLIC_KEY_UNAUTHORIZED")
+        self.away.append(got)
+        if not expect:
+            if got.session_passkey != b"sesja":
+                raise RuntimeError("Routing error: ADMIN_BAD_SESSION_KEY")
+            return types.SimpleNamespace(app_payload=None)
+        answer = self.answer(got, self.mast)
+        answer.session_passkey = b"sesja"
         return types.SimpleNamespace(app_payload=answer)
 
     async def _node_database_update(self, number, **data):
@@ -246,6 +287,92 @@ class SettingsTest(Base):
         for name, field in (("reboot", "reboot_seconds"), ("forget_nodes", "nodedb_reset"), ("reset", "factory_reset_config")):
             await self.mesh.async_action(name)
             self.assertEqual(self.inside.sent[-1].WhichOneof("payload_variant"), field)
+
+    async def test_reading_again_and_every_section(self):
+        self.inside.radio[0].lora.hop_limit = 6
+        self.inside.radio[1].external_notification.nag_timeout = 9
+        names = list(self.mesh.settings()["fields"])
+        await self.mesh.async_read(names)
+        values = self.mesh.settings()["values"]
+        self.assertEqual((values["lora.hop_limit"], values["external_notification.nag_timeout"]), (6, 9))
+        self.assertEqual(len(self.inside.sent), len(names))
+        await self.refused("bad_value", self.mesh.async_read(["nie_ma"]))
+
+    async def test_far_node(self):
+        far = "0000beef"
+        self.assertEqual(self.mesh.settings(far)["values"], {})
+        # Bez odczytu nie ma czego zmieniać: wysłalibyśmy zera
+        await self.refused("mt_read_first", self.mesh.async_save({"lora.hop_limit": 4}, far))
+        await self.mesh.async_read(["lora"], far)
+        data = self.mesh.settings(far)
+        self.assertEqual((data["values"]["lora.hop_limit"], list(data["read"])), (5, ["lora"]))
+        self.assertNotIn("device.role", data["values"])
+        await self.mesh.async_save({"lora.hop_limit": 4}, far)
+        sent = self.inside.away[-1]
+        self.assertEqual((sent.set_config.lora.hop_limit, sent.session_passkey), (4, b"sesja"))
+        # Własny węzeł zostaje nietknięty
+        self.assertEqual((self.inside.config.lora.hop_limit, self.inside.sent), (3, []))
+        # Hasło sesji wygasa, więc przed zmianą czat prosi o nowe
+        self.mesh._far[far].key_at = -1e9
+        await self.mesh.async_action("reboot", far)
+        kinds = [item.WhichOneof("payload_variant") for item in self.inside.away[-2:]]
+        self.assertEqual(kinds, ["get_config_request", "reboot_seconds"])
+        await self.mesh.async_read(["security"], far)
+        await self.refused("mt_far_key", self.mesh.async_save({"security.serial_enabled": True}, far))
+        await self.refused("mt_refused", self.mesh.async_read(["lora"], "12345678"))
+
+    async def test_far_channels_and_owner(self):
+        far = "0000beef"
+        self.assertEqual(await self.mesh.async_channels(far), [])
+        await self.refused("mt_read_first", self.mesh.async_channel(1, {"up": True}, far))
+        await self.mesh.async_read_channels(far)
+        rows = await self.mesh.async_channels(far)
+        self.assertEqual([(row["used"], row["key"]) for row in rows[:3]], [(True, "default"), (True, "own"), (False, "")])
+        await self.mesh.async_channel(1, {"up": True}, far)
+        channel = self.inside.away[-1].set_channel
+        self.assertEqual((channel.settings.name, channel.settings.psk, channel.role), ("Maszt", bytes(range(32)), 2))
+        self.assertTrue((await self.mesh.async_channels(far))[1]["up"])
+        self.assertEqual(self.node.channels["Dom"], 1)
+        await self.mesh.async_owner("Ala z masztu", "ALA", False, False, far)
+        self.assertEqual(self.client.nodes[ALA]["user"]["longName"], "Ala z masztu")
+        self.assertEqual(self.node.node_name, "Baza")
+
+    async def test_trace(self):
+        async def route(number):
+            return {"route": [0x12345678, 0xFFFFFFFF], "snrTowards": [20, -128, -30], "routeBack": [], "snrBack": [10]}
+
+        self.client.request_traceroute = route
+        got = await self.mesh.async_trace("0000beef")
+        self.assertEqual([(row["name"], row["snr"]) for row in got["there"]], [("Baza", None), ("Czujnik", 5.0), ("?", None), ("Ala", -7.5)])
+        self.assertEqual([(row["name"], row["snr"]) for row in got["back"]], [("Ala", None), ("Baza", 2.5)])
+        await self.refused("trace_wait", self.mesh.async_trace("0000beef"))
+
+    async def test_sets(self):
+        self.inside.config.network.wifi_psk = "hasło do sieci"
+        await self.mesh.async_sets("add", name="  przed   masztem ")
+        await self.mesh.async_save({"lora.hop_limit": 5})
+        rows = await self.mesh.async_sets()
+        # Stan sprzed zapisu odkłada się sam
+        self.assertEqual([(row["name"], row.get("auto")) for row in rows], [("", True), ("przed masztem", None)])
+        self.assertEqual(rows[0]["values"]["lora.hop_limit"], 3)
+        stored = repr(test_chat.saved[self.mesh._store.key])
+        for word in ("hasło do sieci", "private_key", "wifi_psk", "offer_channel.psk"):
+            self.assertNotIn(word, stored)
+        await self.refused("bad_value", self.mesh.async_sets("add"))
+        await self.mesh.async_sets("rename", rows[0]["id"], "po próbie")
+        self.assertEqual([row["name"] for row in await self.mesh.async_sets("remove", rows[1]["id"])], ["po próbie"])
+        # Wartości z zestawu wracają zwykłym zapisem
+        await self.mesh.async_save({"lora.hop_limit": rows[0]["values"]["lora.hop_limit"]})
+        self.assertEqual(self.inside.config.lora.hop_limit, 3)
+
+    async def test_range_trial(self):
+        self.client.result.set()
+        with self.assertRaises(NetworkError) as caught:
+            self.chat.trials.start(ADMIN, "mt:c:LongFast", "", 1, 0, None)
+        self.assertEqual(caught.exception.code, "trial_public")
+        self.chat.trials.start(ADMIN, "mt:c:Dom", "antena", 2, 0, None)
+        await self.chat.trials._task
+        self.assertEqual([(row["sent"], row["heard"], row["state"]) for row in self.chat.trials.listed()], [(2, 2, "done")])
 
     async def test_info(self):
         info = await self.mesh.async_info()

@@ -2311,6 +2311,74 @@ class BrowserTest(unittest.TestCase):
                 page.get_by_text("czat liczy na razie tylko w MeshCore").wait_for()
                 page.close()
 
+    def test_mesh_far_node(self):
+        """Węzeł zarządzany przez radio: nic nie pyta radia samo, a każdy dział czyta się osobno."""
+        for width in (1280, 390):
+            self.mesh(width)
+            page = self.page
+            self.section("Węzły w sieci")
+            page.get_by_role("button", name="Szczegóły: Wieża").click()
+            page.get_by_role("button", name="Zarządzaj przez radio").click()
+            tile = page.locator(".tile", has_text="zdalny, przez Dom")
+            tile.wait_for()
+            self.assertEqual(tile.get_attribute("aria-pressed"), "true")
+            self.section("Stan")
+            page.get_by_text("Klucz dla tamtego węzła").first.wait_for()
+            self.shot(f"mt_zdalny_{width}")
+            far = [call for call in self.calls("mt_settings") if call.get("far")]
+            self.assertFalse(any("read" in call for call in far))
+            self.section("Radio")
+            page.get_by_role("button", name="Odczytaj z węzła").locator("visible=true").click()
+            hops = page.locator(".mt-set", has_text="(hop_limit)").locator("input")
+            hops.fill("2")
+            hops.blur()
+            page.get_by_role("button", name="Zapisz w węźle").locator("visible=true").click()
+            page.wait_for_timeout(150)
+            self.assertEqual(self.calls("mt_settings")[-1], {"changes": {"lora.hop_limit": 2}, "far": "12345678", "node": "dddddd"})
+            # Łączność to trzy pytania, jedno po drugim
+            self.section("Łączność")
+            page.get_by_role("button", name="Odczytaj z węzła").locator("visible=true").click()
+            page.locator(".mt-set", has_text="(wifi_ssid)").wait_for()
+            asked = [call["read"] for call in self.calls("mt_settings") if "read" in call]
+            self.assertEqual(asked, [["lora"], ["network"], ["bluetooth"], ["mqtt"]])
+            self.section("Obsługa węzła")
+            page.get_by_role("button", name="Przestań zarządzać").click()
+            tile.wait_for(state="detached")
+            if width == 1280:
+                page.close()
+
+    def test_mesh_route_and_sets(self):
+        for width in (1280, 390):
+            self.mesh(width)
+            page = self.page
+            self.section("Sprawdź trasę")
+            page.locator(".finder button", has_text="Jan nad jeziorem").click()
+            self.assertEqual(self.calls("mt_trace"), [])
+            page.get_by_role("button", name="Sprawdź trasę", exact=True).locator("visible=true").last.click()
+            page.get_by_text("Najsłabszy odcinek: −7,5 dB").wait_for()
+            self.assertEqual(page.locator(".mt-way li").count(), 5)
+            self.shot(f"mt_trasa_{width}")
+
+            self.section("Zestawy ustawień")
+            page.get_by_role("button", name="Porównaj: Sprzed ostatniego zapisu").click()
+            self.assertEqual(page.locator(".mt-form tr").count(), 2)
+            page.get_by_role("button", name="Przywróć").click()
+            page.get_by_text("Zmiany: 2.").locator("visible=true").wait_for()
+            self.shot(f"mt_zestawy_{width}")
+            page.get_by_role("button", name="Zapisz w węźle").locator("visible=true").click()
+            page.wait_for_timeout(150)
+            self.assertEqual(self.calls("mt_settings")[-1]["changes"], {"device.role": "CLIENT_MUTE", "lora.hop_limit": 5})
+            page.get_by_label("Nazwa zestawu").fill("po zmianie")
+            page.get_by_role("button", name="Zapisz zestaw").click()
+            page.locator(".mt-slot", has_text="po zmianie").wait_for()
+
+            self.section("Próba zasięgu")
+            channels = page.locator("mesh-radio-chat-trial select").locator("option").all_text_contents()
+            self.assertIn("Spacer", channels)
+            self.assertNotIn("#okolica", channels)
+            if width == 1280:
+                page.close()
+
     def test_mesh_every_setting_has_a_name(self):
         """Każde ustawienie z protokołu ma polską nazwę, a angielska nie jest pusta."""
         self.open("sieci")

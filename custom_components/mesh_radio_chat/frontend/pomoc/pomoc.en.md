@@ -774,6 +774,22 @@ The radio does not forget favourites when it runs out of space.
 
 The radio drops everything that comes from this node.
 
+### Ask for position, Ask for battery
+
+Sends a question to the node. The answer appears in the list if the node is in range and shares it.
+
+:: Transmits: yes
+
+### Manage over the radio
+
+Adds the node as a separate tile. You can then change its settings without connecting to it, for example on a mast. That node must have your node’s key entered: you find it in the Status section of the new tile.
+
+### Read from the node
+
+Asks the remote node for the settings of one section. “Reading” shows the progress. The chat does not ask by itself, so as not to occupy the network.
+
+:: Transmits: yes
+
 ### Remove from the radio
 
 The node leaves the list and comes back when the radio hears it again.
@@ -848,7 +864,35 @@ Extra firmware functions. Each module has its own page with all settings. Module
 
 Another row in the list, for example a pin of the board.
 
+## Check the route in Meshtastic {#mt.route}
+
+Choose a node and press the button. The chat shows who passes the packet on, there and back, with the signal of every leg. The weakest leg is at the bottom. “This node did not report the way back” means older firmware, and a node without a shared key is shown as “?”. “Asking, up to a minute…” means waiting for the answer.
+
+:: Transmits: yes
+
+## Range test in Meshtastic {#mt.trial}
+
+Works as in MeshCore, but the radio only says whether someone repeated the message, without a name or signal. It is not possible on the primary channel without its own key, because everyone reads it.
+
+## Meshtastic setting sets {#mt.sets}
+
+### Save the set
+
+Remembers the present settings under a name. It holds no passwords, keys or channels.
+
+### Compare, Restore
+
+The comparison shows what differs: now on the left, in the set on the right. **Restore** prepares the changes on the bar; they go to the node only after “Save to the node”. Before every save the chat keeps the previous state as “Before the last save”.
+
 ## Maintenance {#mt.service}
+
+### Read the settings again
+
+Useful when someone changed something in the app. Transmits nothing over the radio.
+
+### Stop managing
+
+Removes the tile of the remote node. Nothing changes in the node itself.
 
 ### Restart node
 

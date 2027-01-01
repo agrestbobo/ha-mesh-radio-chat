@@ -50,6 +50,9 @@ class Trials:
         station = self._chat.pick(user, conv, wanted)
         if name not in station.node.channels:
             raise NetworkError("no_channel")
+        # Poza MeshCore kanałem wszystkich jest główny, jeśli nie ma własnego klucza
+        if logic.net_of(conv) is not logic.MESHCORE and not station.node.channels[name] and logic.is_open(conv):
+            raise NetworkError("trial_public")
         if not station.node.online:
             raise NetworkError("not_connected")
         row = {
@@ -109,8 +112,9 @@ class Trials:
         found: dict[str, dict[str, Any]] = {}
         heard = 0
         for msg in self._messages(row):
-            by = (msg.get("x") or {}).get("by") or []
-            heard += bool(by)
+            state = msg.get("x") or {}
+            by = state.get("by") or []
+            heard += bool(by or state.get("heard"))
             for name, snr, code in by:
                 item = found.setdefault(code, {"name": name, "count": 0, "all": []})
                 item["count"] += 1

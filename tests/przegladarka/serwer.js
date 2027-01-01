@@ -37,7 +37,7 @@ export const hass = ({ admin = true, empty = false, language = "pl" } = {}) => {
   const listeners = new Set(), calls = [];
   const state = () => JSON.parse(JSON.stringify({
     type: "state", phone: admin, mentions: ["WEZEL", "Przekaźnik 1"], user: { id: me, name: admin ? "Robert" : "Ala", admin }, signature: sign,
-    nodes: [{ tag: "aaaaaa", net: "mc", name: "WEZEL", online: true, sf: 8, mains: settings.mains.includes("aaaaaa"), entities: { battery_percentage: "sensor.b", noise_floor: "sensor.n", last_snr: "sensor.s", nb_recv: "sensor.r" } }, ...(nets ? [{ tag: "dddddd", net: "mt", name: "Dom", online: true, entities: {} }] : []), ...(two ? [{ tag: "bbbbbb", name: "DZIALKA", online: false, entities: { battery_percentage: "sensor.b" } }, ...(three ? [{ tag: "cccccc", name: "AUTO", online: true, entities: {} }] : [])] : [])],
+    nodes: [{ tag: "aaaaaa", net: "mc", name: "WEZEL", online: true, sf: 8, mains: settings.mains.includes("aaaaaa"), entities: { battery_percentage: "sensor.b", noise_floor: "sensor.n", last_snr: "sensor.s", nb_recv: "sensor.r" } }, ...(nets ? [{ tag: "dddddd", net: "mt", name: "Dom", online: true, entities: {}, far: (settings.mt_far?.dddddd || []).map((key) => ({ key, name: mesh.nodes.find((row) => row.key === key)?.name || key })) }] : []), ...(two ? [{ tag: "bbbbbb", name: "DZIALKA", online: false, entities: { battery_percentage: "sensor.b" } }, ...(three ? [{ tag: "cccccc", name: "AUTO", online: true, entities: {} }] : [])] : [])],
     alarm: { channel: settings.alarm, hours: settings.alarm_hours }, prefs, ...(admin ? { settings, backup: { node: copy.due && copy.remind, relays: relay.copy.due && relay.copy.remind }, firmware: { node: update.fresh, relays: relay.firmware.fresh } } : {}),
     convs: empty ? [] : Object.keys(data).filter(allowed).map((conv) => {
       const other = !conv.startsWith("mc:"), common = { nodes: other ? ["dddddd"] : two && conv === "mc:c:Rodzina" ? ["aaaaaa", "bbbbbb"] : ["aaaaaa"], via: prefs.via[conv] || (other ? "dddddd" : "aaaaaa"), id: conv, unread: unread(conv), since: read[conv], mention: about(conv), last: data[conv].findLast((x) => !hid(x)) || null };
@@ -55,6 +55,7 @@ export const hass = ({ admin = true, empty = false, language = "pl" } = {}) => {
   const mesh = {
     data: JSON.parse(JSON.stringify(window.MESHTASTIC)),
     info: { net: "mt", name: "Dom", short: "DOM", key: "a1b2c3d4", model: "HELTEC V4", role: "CLIENT", licensed: false, unmessagable: false, version: "2.7.20", can: { canShutdown: true, hasWifi: true }, link: "tcp", battery: 101, voltage: 4.18, busy: 11.4, air: 0.72, uptime: 200000, nodes: 4, channels: 3, place: [50.06, 19.94], read: now, firmware: null },
+    read: {}, away: {}, sets: [{ id: "auto", auto: true, name: "", at: now - 3600, values: { "lora.hop_limit": 5, "device.role": "CLIENT_MUTE" } }],
     nodes: [peer("0000beef", "Ola", "OLA", { favourite: true, hops: 0, snr: 6.5, heard: now - 60, place: [50.1, 19.9], km: 4.2 }), peer("0000cafe", "Jan nad jeziorem", "JAN"), peer("12345678", "Wieża", "WIEZ", { role: "ROUTER", hops: 1, heard: now - 7200, battery: 101 }), peer("87654321", "Z internetu", "NET", { internet: true, hops: 3, heard: null, secure: false })],
     slots: [slot(0, { used: true, main: true, shown: "LongFast", key: "default", precision: 13 }), slot(1, { used: true, name: "Rodzina", shown: "Rodzina", key: "own", closed: true }), slot(2, { used: true, name: "Spacer", shown: "Spacer", key: "default", up: true }), ...[3, 4, 5, 6, 7].map((index) => slot(index))],
   };
@@ -170,13 +171,19 @@ export const hass = ({ admin = true, empty = false, language = "pl" } = {}) => {
       else row.ignored = action === "ignore";
       return mesh.nodes;
     },
-    mt_channels: ({ index, change }) => {
+    mt_channels: ({ index, change, far, read }) => {
+      if (far) return read ? [slot(0, { used: true, main: true, shown: "LongFast", key: "default" }), slot(1)] : [];
       if (index === undefined) return mesh.slots;
       const old = mesh.slots[index];
       mesh.slots[index] = change ? { ...old, used: true, ...change, shown: change.name || "LongFast", key: change.key || old.key, closed: change.key ? change.key === "own" : old.closed, secret: undefined } : slot(index);
       return mesh.slots;
     },
-    mt_settings: ({ changes }) => {
+    mt_settings: ({ changes, far, read = [] }) => {
+      if (far) {
+        for (const name of read) mesh.read[name] = now;
+        for (const [id, value] of Object.entries(changes || {})) mesh.away[id] = value;
+        return { fields: mesh.data.fields, read: { ...mesh.read }, values: Object.fromEntries(Object.entries({ ...mesh.data.values, ...mesh.away }).filter(([id]) => id.split(".")[0] in mesh.read)) };
+      }
       if (changes?.["device.tzdef"] === "zła") throw { code: "bad_value", message: "device.tzdef" };
       for (const [id, value] of Object.entries(changes || {})) mesh.data.values[id] = typeof mesh.data.values[id] === "boolean" && typeof value !== "boolean" ? !!value : value;
       return mesh.data;
@@ -185,6 +192,16 @@ export const hass = ({ admin = true, empty = false, language = "pl" } = {}) => {
     mt_position: () => null,
     mt_text: ({ name, text }) => (text === undefined ? { canned: "Tak|Nie|Zaraz będę", ringtone: "Nokia:d=4,o=5,b=100:8e6" }[name] : text),
     mt_action: () => null,
+    mt_trace: ({ key }) => {
+      const to = mesh.nodes.find((row) => row.key === key);
+      if (to.internet) throw { code: "mt_no_trace" };
+      return { there: [{ key: "a", name: "Dom", snr: null }, { key: "b", name: "Wieża", snr: 5 }, { key, name: to.name, snr: -7.5 }], back: [{ key, name: to.name, snr: null }, { key: "a", name: "Dom", snr: null }], at: now };
+    },
+    mt_sets: ({ action, name, set_id }) => {
+      if (action === "add") mesh.sets.unshift({ id: `z${++id}`, name, at: now, values: { ...mesh.data.values } });
+      if (action === "remove") mesh.sets = mesh.sets.filter((row) => row.id !== set_id);
+      return mesh.sets;
+    },
     node_set: ({ name, value }) => { if (name === "position") Object.assign(node, value); else if (name === "clock") node.drift = 0; else node[name] = value; return node; },
     contacts: () => (window.newcomer ? [...contacts, { key: "999999999999", name: "SQ0XYZ", type: 1, heard: Date.now() / 1000, first: Date.now() / 1000 - 5, hops: 2, own: false, added: false, place: null, km: null }] : contacts),
     contact_link: ({ key }) => `meshcore://${key || "cccc"}00ff`,

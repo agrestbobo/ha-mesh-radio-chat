@@ -1142,6 +1142,7 @@ class Chat:
                     "sf": station.node.spreading,
                     "mains": tag in self.settings["mains"],
                     "entities": station.node.async_entities(),
+                    "far": self._far(station) if user.is_admin else [],
                 }
                 for tag, station in self.stations.items()
             ],
@@ -1165,6 +1166,13 @@ class Chat:
                 ),
             }
         return state
+
+    def _far(self, station: Station) -> list[dict[str, str]]:
+        """Węzły zarządzane przez radio z tego węzła."""
+        return [
+            {"key": key, "name": str((station.node.contact(key) or {}).get("adv_name") or f"!{key}")}
+            for key in self.settings["mt_far"].get(station.tag, [])
+        ]
 
     def _unread(self, user: User, conv: str) -> int:
         prefs = self.prefs(user)

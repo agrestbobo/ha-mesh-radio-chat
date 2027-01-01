@@ -198,6 +198,7 @@ class Node extends Page {
   _start() {
     if (this._stop) return;
     this._tag = this._client.state.nodes[0].tag;
+    this._far = "";
     const seen = () => JSON.stringify([this._client.state.backup, this._client.state.convs.map((conv) => conv.id)]);
     this._stop = this._client.listen((event) => { if (event.type === "state") { this._choice(); if (this._mesh) { this._back(); return; } this._channels?.refresh(); if (seen() !== this._seen) { this._seen = seen(); this._loadCopy().catch(() => {}); } } });
     this._seen = seen();
@@ -224,11 +225,22 @@ class Node extends Page {
 
   _choice() {
     const { nodes } = this._client.state, { states } = this._client.hass;
-    this._tiles(nodes.map((node, index) => {
+    this._tiles(nodes.flatMap((node, index) => {
       const battery = states?.[node.entities.battery_percentage];
-      return { id: node.tag, name: node.name, net: node.net, on: node.online, lines: [t(node.online ? "online" : "offline"), battery && !node.mains && !isNaN(battery.state) && `${t("battery")}: ${Math.round(battery.state)} %`, !index && t("firstNode")] };
-    }), this._tag, (tag) => { if (tag === this._tag) return; this._tag = tag; this._load(); }, this._adder(t("adNode"), [[t("adNode1"), t("adOpenMesh"), "meshcore"], [t("adNode2"), t("adOpenChat"), "mesh_radio_chat"]]));
-    this._whose(W.nodeName(this._client.state, this._tag));
+      const tile = { id: node.tag, name: node.name, net: node.net, on: node.online, lines: [t(node.online ? "online" : "offline"), battery && !node.mains && !isNaN(battery.state) && `${t("battery")}: ${Math.round(battery.state)} %`, !index && t("firstNode")] };
+      // Węzły zarządzane przez radio stoją zaraz za tym, przez który czat się z nimi łączy
+      return [tile, ...(node.far || []).map((far) => ({ id: `${node.tag}>${far.key}`, name: far.name, net: node.net, lines: [`${t("mtFarTile")} ${node.name}`] }))];
+    }), this._far ? `${this._tag}>${this._far}` : this._tag, (id) => { const [tag, far = ""] = id.split(">"); if (tag === this._tag && far === this._far) return; this._tag = tag; this._far = far; this._load(); }, this._adder(t("adNode"), [[t("adNode1"), t("adOpenMesh"), "meshcore"], [t("adNode2"), t("adOpenChat"), "mesh_radio_chat"]]));
+    const far = nodes.find((node) => node.tag === this._tag)?.far?.find((item) => item.key === this._far);
+    this._whose(far ? far.name : W.nodeName(this._client.state, this._tag));
+  }
+
+  // Dodaj węzeł do zarządzanych przez radio albo go z nich usuń
+  async _manage(tag, key, on) {
+    const all = this._client.state.settings.mt_far || {}, old = all[tag] || [];
+    await this._client.call("settings", { settings: { mt_far: { ...all, [tag]: on ? [...old.filter((item) => item !== key), key] : old.filter((item) => item !== key) } } });
+    this._far = on ? key : "";
+    this._load();
   }
 
   get _net() { return this._client.state.nodes.find((node) => node.tag === this._tag)?.net || "mc"; }
@@ -262,7 +274,7 @@ class Node extends Page {
     this._mesh = null;
     if (this._net === "mt") {
       this._was = this._client.state.nodes.find((node) => node.tag === this._tag)?.online;
-      this._mesh = new MtNode({ client: this._client, tag: this._tag, page: this, call: (name, data) => this._call(name, data) });
+      this._mesh = new MtNode({ client: this._client, tag: this._tag, far: this._far, page: this, call: (name, data) => this._call(name, data) });
       this._list = this._mesh.list;
       if (!this._frame.isConnected) this.shadowRoot.replaceChildren(el("style", {}, CSS), el("main", {}, this._which, this._frame));
       this.show(this._shown || "mine");

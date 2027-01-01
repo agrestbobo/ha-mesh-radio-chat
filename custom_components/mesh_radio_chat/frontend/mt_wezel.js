@@ -4,6 +4,7 @@ const V = new URL(import.meta.url).search;
 const W = await import(`./wspolne.js${V}`);
 const { named, optionName, optionHelp, MODULES } = await import(`./mt_nazwy.js${V}`);
 const { Pomiary } = await import(`./pomiary.js${V}`);
+const { finder } = await import(`./slad.js${V}`);
 const { t, el } = W;
 
 export const MT_CSS = `
@@ -13,7 +14,7 @@ export const MT_CSS = `
 .mt-bar{position:sticky;bottom:8px;z-index:2;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;padding:12px 14px;border:1px solid var(--primary-color);border-radius:12px;background:var(--card-background-color)}.mt-bar.stop{border-color:var(--error-color,#c62828)}.mt-bar>div:first-child{flex:1 1 260px;min-width:0;overflow-wrap:anywhere}
 .mt-mod{display:flex;align-items:center;gap:14px;padding:11px 0;border-top:1px solid var(--divider-color)}.mt-mod>button{flex:1;min-width:0;text-align:left;background:none;border:0;padding:4px 0}.mt-mod .arrow{font-size:20px;color:var(--secondary-text-color)}
 .mt-slot{border-top:1px solid var(--divider-color);padding:10px 0}.mt-slot:first-child{border:0}.mt-slot>.row{align-items:center}.mt-form{display:flex;flex-direction:column;gap:12px;padding:10px 0 4px}
-.mt-pin{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr)) auto;gap:8px;align-items:end;width:100%;padding:8px 0}.mt-pin label{display:flex;flex-direction:column;gap:4px;font-size:13px}
+.mt-way{margin:0;padding-left:22px;display:grid;gap:6px}.mt-pin{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr)) auto;gap:8px;align-items:end;width:100%;padding:8px 0}.mt-pin label{display:flex;flex-direction:column;gap:4px;font-size:13px}
 @media (max-width:560px){.mt-set{grid-template-columns:minmax(0,1fr)}.mt-set>.ctl{justify-content:flex-start}.mt-set.flat{grid-template-columns:minmax(0,1fr) auto}.mt-set .field{max-width:none}}`;
 
 // [dział, [[tytuł części, ustawienia widoczne od razu]], sekcje protokołu]. Reszta jest pod „Pokaż rzadkie”
@@ -48,22 +49,32 @@ const spell = (sec) => { for (const [size, unit] of [[86400, "u_d"], [3600, "u_h
 
 export class MtNode {
   // page = strona „Węzły”: jej mapa i przyciski z pytaniem
-  constructor({ client, tag, page, call }) {
-    Object.assign(this, { client, tag, page, call, changes: {}, rare: new Set(), module: "", info: null, data: null, sort: "heard", find: "", only: "all", slot: null });
+  // far = klucz węzła zarządzanego przez radio, a bez niego własny
+  constructor({ client, tag, page, call, far = "" }) {
+    Object.assign(this, { client, tag, page, call, far, busy: new Set(), ask: (name, data = {}) => call(name, { ...data, ...(far && { far }) }), changes: {}, rare: new Set(), module: "", info: null, data: null, sort: "heard", find: "", only: "all", slot: null });
     const card = () => el("section", { class: "card" }, el("p", { class: "muted" }, t("loading")));
-    this.cards = Object.fromEntries(["state", "nodes", "who", "channels", "radio", "place", "safe", "link", "screen", "modules", "service"].map((id) => [id, card()]));
+    this.cards = Object.fromEntries(["state", "nodes", "who", "channels", "radio", "place", "safe", "link", "screen", "modules", "service", "sets", "route"].map((id) => [id, card()]));
     this.measures = new Pomiary({ client, node: tag, mains: () => W.mains(client.state, tag), told: (text) => this.list?.status("measures", text) });
     const c = this.cards;
-    this.list = W.parts("mt", [["state", t("state"), c.state], ["measures", t("msTitle"), this.measures.root], ["nodes", t("mtNodes"), c.nodes], ["who", t("mtWho"), c.who], ["channels", t("mtChannels"), c.channels], ["radio", t("mtRadio"), c.radio], ["place", t("mtPlace"), c.place], ["safe", t("mtSafe"), c.safe], ["link", t("mtLink"), c.link], ["screen", t("mtScreenPower"), c.screen], ["modules", t("mtModules"), c.modules], ["service", t("mtService"), c.service]], undefined,
-      [[t("gView"), ["state", "measures", "nodes"]], [t("gSet"), ["who", "channels", "radio", "place", "safe", "link", "screen", "modules", "service"]]]);
+    this.trial = document.createElement("mesh-radio-chat-trial");
+    this.trial.setAttribute("flat", "");
+    this.trial.dataset.titled = "";
+    const mine = (...rows) => (far ? [] : rows);
+    this.list = W.parts("mt", [["state", t("state"), c.state], ...mine(["measures", t("msTitle"), this.measures.root], ["nodes", t("mtNodes"), c.nodes], ["route", t("drTitle"), c.route], ["trial", t("trTitle"), this.trial]), ["who", t("mtWho"), c.who], ["channels", t("mtChannels"), c.channels], ["radio", t("mtRadio"), c.radio], ["place", t("mtPlace"), c.place], ["safe", t("mtSafe"), c.safe], ["link", t("mtLink"), c.link], ["screen", t("mtScreenPower"), c.screen], ["modules", t("mtModules"), c.modules], ["service", t("mtService"), c.service], ["sets", t("stTitle"), c.sets]], undefined,
+      [[t("gView"), ["state", "measures", "nodes"]], [t("gSet"), ["who", "channels", "radio", "place", "safe", "link", "screen", "modules", "service"]], ...mine([t("gTests"), ["route", "trial"]]), [t("gCopies"), ["sets"]]]);
     this.root = this.list.root;
   }
 
   load() {
     const { page } = this;
+    if (this.far) { this.loadFar(); return; }
     this.measures.load();
+    this.trial.setup(this.client, this.tag);
+    this.list.status("trial", t("ndTrial"));
+    this.drawRoute();
+    this.loadSets();
     page._part(this.cards.state, t("state"), () => this.loadInfo());
-    page._part(this.cards.nodes, t("mtNodes"), async () => { this.nodes = await this.call("mt_nodes"); this.drawNodes(); });
+    page._part(this.cards.nodes, t("mtNodes"), async () => { this.nodes = await this.call("mt_nodes"); this.drawNodes(); this.drawRoute(); });
     page._part(this.cards.channels, t("mtChannels"), async () => { this.slots = await this.call("mt_channels"); this.drawChannels(); });
     const all = [...Object.keys(DEPTS), "modules"];
     const settings = async () => { const data = await this.call("mt_settings"); this.take(data); };
@@ -72,6 +83,7 @@ export class MtNode {
 
   // Węzeł wrócił po ponownym uruchomieniu: wartości od nowa, a niezapisane zmiany zostają
   refresh() {
+    if (this.far) return;
     this.loadInfo().catch(() => {});
     this.call("mt_settings").then((data) => { this.take(data); this.drawAll(); }).catch(() => {});
     this.call("mt_channels").then((slots) => { this.slots = slots; if (this.slot === null) this.drawChannels(); }).catch(() => {});
@@ -85,6 +97,106 @@ export class MtNode {
     for (const id of Object.keys(DEPTS)) this.draw(id);
     this.drawModules();
     this.drawService();
+    this.drawSets();
+  }
+
+  // ---- węzeł zdalny ----
+
+  // Nic nie pyta radia, dopóki ktoś nie naciśnie „Odczytaj z węzła”
+  async loadFar() {
+    const { page, cards } = this;
+    page._part(cards.state, t("state"), async () => {
+      const [nodes, own] = await Promise.all([this.call("mt_nodes"), this.call("mt_settings")]);
+      const row = nodes.find((item) => item.key === this.far) || { name: `!${this.far}`, short: "", model: "", role: "", heard: null };
+      this.info = { ...row, key: this.far, short: row.short, licensed: false, unmessagable: row.mute, place: row.place, version: "", link: "", can: {} };
+      const now = Date.now() / 1000, facts = [[t("model"), row.model || "–"], [t("mtNumber"), `!${this.far}`], [t("mtRoleNow"), row.role || "–"], [t("battery"), row.battery > 100 ? t("mtPowered") : row.battery === null || row.battery === undefined ? "–" : `${row.battery} %`], [t("heard"), row.heard ? `${spell(now - row.heard) || t("nwJust")} ${now - row.heard < 60 ? "" : t("ago")}`.trim() : "–"], [t("mtHops"), row.hops ?? "–"]];
+      const key = own.values["security.public_key"];
+      cards.state.replaceChildren(el("h2", {}, t("state")), el("p", { class: "muted" }, `${t("mtFarBy")} ${W.nodeName(this.client.state, this.tag)}. ${t("mtFarHelp")}`), el("div", { class: "facts" }, facts.map(([name, value]) => el("span", {}, el("span", { class: "muted" }, name), el("b", {}, value)))),
+        W.part(t("mtFarKey"), el("p", { class: "muted" }, t("mtFarKeyHelp")), el("div", { class: "save" }, el("input", { class: "field", readOnly: true, value: key, "aria-label": t("mtFarKey") }), this.copier(key))));
+      this.list.status("state", row.heard ? `${t("heard")} ${spell(now - row.heard) || t("nwJust")}` : t("neverHeard"), "");
+      this.take(await this.ask("mt_settings"));
+      this.slots = await this.ask("mt_channels");
+      this.drawAll();
+      this.drawChannels();
+      this.loadSets();
+    });
+  }
+
+  copier(text) { return el("button", { class: "b", type: "button", onclick: (ev) => { const button = ev.currentTarget; W.copy(text, button).then(() => setTimeout(() => { button.textContent = t("copyMsg"); }, 2000)); } }, t("copyMsg")); }
+
+  unread(sections) { return this.far ? sections.filter((name) => !(name in this.data.read)) : []; }
+
+  // Działy po kolei, bo każdy to osobne pytanie przez radio
+  async read(sections, again, status, problem) {
+    if (this.busy.size) return;
+    for (const name of sections) this.busy.add(name);
+    try {
+      for (const [index, name] of sections.entries()) {
+        status.textContent = this.far ? `${t("mtReading")} ${index + 1} / ${sections.length}…` : t("loading");
+        this.take(await this.ask("mt_settings", { read: [name] }));
+      }
+      this.busy.clear();
+      this.drawAll();
+    } catch (err) { this.busy.clear(); problem.textContent = W.problem(err); status.textContent = ""; again?.(); }
+  }
+
+  reader(sections, text = "mtReadHelp") {
+    const status = el("span", { class: "muted", role: "status" }), problem = el("p", { class: "error", role: "alert" });
+    const button = el("button", { class: "go", type: "button", onclick: () => { button.disabled = true; this.read(sections, () => { button.disabled = false; }, status, problem).then(() => { button.disabled = false; }); } }, t("mtRead"));
+    return [el("p", { class: "muted" }, t(text)), el("div", { class: "pills" }, button, status), problem];
+  }
+
+  // ---- trasa ----
+
+  drawRoute(target = this.goal) {
+    const card = this.cards.route, nodes = (this.nodes || []).filter((row) => !row.ignored).sort((a, b) => (b.heard || 0) - (a.heard || 0)), now = Date.now() / 1000;
+    this.goal = target;
+    const about = (row) => [row.heard ? `${t("heard")} ${spell(now - row.heard) || t("nwJust")}${now - row.heard < 60 ? "" : ` ${t("ago")}`}` : t("neverHeard"), row.hops !== null && row.hops !== undefined && (row.hops ? W.hopCount(row.hops) : t("direct"))].filter(Boolean).join(" · ");
+    if (!this.finder || !card.contains(this.finder.root)) {
+      this.finder = finder({ label: t("mtRouteTo"), about, pick: (row) => this.drawRoute(row) });
+      this.way = el("div", { class: "stack", style: "gap:12px" });
+      card.replaceChildren(el("h2", {}, t("drTitle")), el("p", { class: "muted" }, t("mtRouteHelp")), el("span", {}, t("mtRouteTo")), this.finder.root, this.way);
+    }
+    this.finder.update({ rows: nodes, chosen: target?.key || "" });
+    this.list.status("route", target ? target.name : t("ndRoute"));
+    if (!target) { this.way.replaceChildren(); return; }
+    const status = el("span", { class: "muted", role: "status" }), problem = el("p", { class: "error", role: "alert" }), result = el("div", { class: "stack", style: "gap:12px" });
+    const line = (title, steps) => W.part(t(title), el("ol", { class: "mt-way" }, steps.map((step, index) => el("li", {}, el("b", {}, step.name), index > 0 && el("span", {}, " ", step.snr === null ? el("span", { class: "muted" }, t("mtNoSignal")) : W.snr(step.snr, this.client.state, this.tag, ""))))));
+    const go = el("button", { class: "go", type: "button", onclick: async () => {
+      go.disabled = true;
+      problem.textContent = "";
+      status.textContent = t("mtTracing");
+      try {
+        const way = await this.call("mt_trace", { key: target.key });
+        const legs = [...way.there, ...(way.back || [])].map((step) => step.snr).filter((snr) => snr !== null);
+        result.replaceChildren(line("mtThere", way.there), way.back ? line("mtBack", way.back) : el("p", { class: "muted" }, t("mtNoBack")), legs.length > 1 && el("p", {}, `${t("mtWeakest")}: ${W.decimal(Math.min(...legs))} dB`) || "");
+      } catch (err) { problem.textContent = W.problem(err); }
+      status.textContent = "";
+      setTimeout(() => { go.disabled = false; }, 30000);
+    } }, t("drTitle"));
+    this.way.replaceChildren(el("div", { class: "pills" }, el("b", {}, target.name), go, status), problem, result);
+  }
+
+  // ---- zestawy ----
+
+  async loadSets() { try { this.sets = await this.ask("mt_sets"); } catch (err) { this.sets = []; } this.drawSets(); }
+
+  drawSets(problem = "") {
+    if (!this.sets || !this.data) return;
+    const card = this.cards.sets, name = el("input", { class: "field", maxLength: 40, placeholder: t("mtSetHint"), "aria-label": t("stName") }), error = el("p", { class: "error", role: "alert" }, problem);
+    const act = async (data) => { try { this.sets = await this.ask("mt_sets", data); this.drawSets(); } catch (err) { error.textContent = W.problem(err); } };
+    const differs = (row) => Object.entries(row.values).filter(([id, value]) => this.fields[id] && id in this.data.values && !same(value, this.data.values[id]));
+    const show = (field, value) => (field.many || field.kind === "flags" ? (Array.isArray(value) ? String(value.length) : String(value)) : field.kind === "bool" ? t(value ? "on" : "off") : value === "" ? "–" : typeof value === "number" ? W.decimal(value) : value);
+    const line = (row) => {
+      const open = this.openSet === row.id, rows = differs(row), title = row.auto ? t("mtSetAuto") : row.name;
+      return el("div", { class: "mt-slot" }, el("div", { class: "row" }, el("span", {}, el("b", {}, title), el("br"), el("span", { class: "muted" }, `${W.when(row.at)}${W.sameDay(row.at, Date.now() / 1000) ? "" : ` ${W.clock(row.at)}`} · ${rows.length ? `${t("mtDiffers")}: ${rows.length}` : t("mtSame")}`)), el("button", { class: "b", type: "button", "aria-expanded": String(open), "aria-label": `${t("mtCompare")}: ${title}`, onclick: () => { this.openSet = open ? "" : row.id; this.drawSets(); } }, t(open ? "close" : "mtCompare"))),
+        open && el("div", { class: "mt-form" }, rows.length > 0 && el("table", {}, rows.map(([id, value]) => el("tr", {}, el("td", {}, named(this.fields[id], W.locale()).name, " ", W.raw(id)), el("td", {}, show(this.fields[id], this.data.values[id])), el("td", {}, el("b", {}, show(this.fields[id], value)))))),
+          el("div", { class: "pills" }, rows.length > 0 && el("button", { class: "b", type: "button", onclick: () => { for (const [id, value] of rows) if (!this.fields[id].fixed) this.changes[id] = value; this.restoring = true; this.drawAll(); card.scrollIntoView({ block: "nearest" }); } }, t("mtSetBack")), this.page._ask(t("remove"), () => act({ action: "remove", set_id: row.id }), t("sure")))));
+    };
+    const every = Object.keys(this.data.fields);
+    card.replaceChildren(...[el("h2", {}, t("stTitle")), el("p", { class: "muted" }, t("mtSetsHelp")), el("div", { class: "save" }, name, el("button", { class: "b", type: "button", onclick: () => act({ action: "add", name: name.value }) }, t("mtSetSave"))), error,
+      el("div", {}, this.sets.map(line)), this.restoring && Object.keys(this.changes).length > 0 && this.bar(every, () => this.drawAll())].filter(Boolean));
+    this.list.status("sets", `${t("mtSetsCount")}: ${this.sets.filter((row) => !row.auto).length}`);
   }
 
   // ---- stan ----
@@ -120,9 +232,10 @@ export class MtNode {
       const open = this.opened === row.key;
       const more = el("button", { class: "more", type: "button", "aria-expanded": String(open), "aria-label": `${t("ctMore")}: ${row.name}`, onclick: () => { const top = list.scrollTop; this.opened = open ? "" : row.key; this.drawNodes(); const fresh = card.querySelector(".people"); if (fresh) fresh.scrollTop = top; } }, open ? "▴" : "▾");
       const drop = this.page._ask(t("mtForget"), () => act(drop, row, "remove"), t("mtForgetSure"));
+      const handled = this.client.state.nodes.find((item) => item.tag === this.tag)?.far?.some((item) => item.key === row.key);
       const facts = [`!${row.key}`, row.model, row.role, row.battery !== null && row.battery !== undefined && `${t("battery")} ${row.battery > 100 ? t("mtPowered") : `${row.battery} %`}`, t(row.secure ? "mtSecure" : "mtNotSecure"), row.mute && t("mtMute")].filter(Boolean).join(" · ");
       return el("div", { class: "person" }, el("div", { class: "line heard" }, el("span", {}, row.favourite && "★ ", row.name, el("br"), el("span", { class: "muted" }, line(row))), row.snr !== null ? W.snr(row.snr, this.client.state, this.tag, "") : el("span"), more),
-        open && el("div", { class: "about" }, el("p", { class: "muted" }, facts), el("div", { class: "pills" }, button(row, row.favourite ? "mtPlain" : "mtFavourite", row.favourite ? "plain" : "favourite"), button(row, row.ignored ? "mtListen" : "mtIgnore", row.ignored ? "listen" : "ignore"), drop)));
+        open && el("div", { class: "about" }, el("p", { class: "muted" }, facts), el("div", { class: "pills" }, button(row, row.favourite ? "mtPlain" : "mtFavourite", row.favourite ? "plain" : "favourite"), button(row, row.ignored ? "mtListen" : "mtIgnore", row.ignored ? "listen" : "ignore"), button(row, "mtAskPlace", "position"), button(row, "mtAskState", "telemetry"), el("button", { class: "b", type: "button", onclick: () => { this.drawRoute(row); this.list.show("route"); } }, t("drTitle")), !handled && el("button", { class: "b", type: "button", onclick: () => this.page._manage(this.tag, row.key, true).catch((err) => { status.textContent = W.problem(err); }) }, t("mtManage")), drop)));
     }));
     const field = el("input", { class: "field", type: "search", value: this.find, placeholder: t("findContact"), "aria-label": t("findContact"), onchange: (ev) => { this.find = ev.target.value.trim(); this.drawNodes(); } });
     const sort = el("label", { class: "sort" }, `${t("ctSort")}:`, el("select", { class: "field", onchange: (ev) => { this.sort = ev.target.value; this.drawNodes(); } }, [["heard", "mtSortHeard"], ["hops", "mtSortHops"], ["near", "mtSortNear"], ["name", "mtSortName"]].map(([id, name]) => el("option", { value: id, selected: id === this.sort }, t(name)))));
@@ -135,6 +248,13 @@ export class MtNode {
   // ---- kanały ----
 
   drawChannels(problem = "", done = "") {
+    if (this.far && !this.slots.length) {
+      const status = el("span", { class: "muted", role: "status" }), wrong = el("p", { class: "error", role: "alert" });
+      const button = el("button", { class: "go", type: "button", onclick: async () => { button.disabled = true; status.textContent = `${t("mtReading")}…`; try { this.slots = await this.ask("mt_channels", { read: true }); this.drawChannels(); } catch (err) { wrong.textContent = W.problem(err); status.textContent = ""; button.disabled = false; } } }, t("mtRead"));
+      this.cards.channels.replaceChildren(el("h2", {}, t("mtChannels")), el("p", { class: "muted" }, t("mtReadHelp")), el("div", { class: "pills" }, button, status), wrong);
+      this.list.status("channels", t("notRead"));
+      return;
+    }
     const { cards: { channels: card }, slots } = this, used = slots.filter((slot) => slot.used), free = slots.find((slot) => !slot.used);
     const kind = (slot) => t(slot.closed ? "mtKeyOwn" : slot.key === "none" ? "mtKeyNone" : "mtKeyKnown");
     const flow = (slot) => [kind(slot), slot.main && t("mtMain"), slot.up && t("mtUp"), slot.down && t("mtDown"), slot.precision > 0 && t("mtPosOn")].filter(Boolean).join(" · ");
@@ -164,7 +284,7 @@ export class MtNode {
     const history = el("input", { type: "checkbox" });
     const send = async (button, data) => {
       button.disabled = true;
-      try { this.slots = await this.call("mt_channels", { index: slot.index, ...data }); this.slot = null; this.drawChannels("", `${t("saved")} ✓`); } catch (err) { this.cards.channels.querySelector("[role=alert]").textContent = W.problem(err); button.disabled = false; }
+      try { this.slots = await this.ask("mt_channels", { index: slot.index, ...data }); this.slot = null; this.drawChannels("", `${t("saved")} ✓`); } catch (err) { this.cards.channels.querySelector("[role=alert]").textContent = W.problem(err); button.disabled = false; }
     };
     const save = el("button", { class: "go", type: "button", onclick: () => send(save, { change: { name: name.value.trim(), up: up.checked, down: down.checked, precision: Number(precision.value), ...(key.value && { key: key.value }), ...(key.value === "own" && { secret: secret.value.trim() }) } }) }, t("mtSaveNode"));
     const drop = slot.used && !slot.main && this.page._ask(t("mtDrop"), () => send(drop, { history: history.checked }), t("mtDropSure"));
@@ -186,7 +306,7 @@ export class MtNode {
     const value = this.now(field.id), { name } = named(field, W.locale()), label = { "aria-label": name };
     const set = (next) => this.set(field.id, next, again);
     if (field.id === "security.private_key") return el("span", { class: "muted" }, t(value ? "mtKeyThere" : "mtKeyGone"));
-    if (field.fixed) return el("div", { class: "save", style: "width:100%" }, el("input", { class: "field", readOnly: true, value: value || "–", ...label }), el("button", { class: "b", type: "button", onclick: (ev) => { const button = ev.currentTarget; W.copy(value, button).then(() => setTimeout(() => { button.textContent = t("copyMsg"); }, 2000)); } }, t("copyMsg")));
+    if (field.fixed) return el("div", { class: "save", style: "width:100%" }, el("input", { class: "field", readOnly: true, value: value || "–", ...label }), this.copier(value));
     if (field.kind === "rows") return this.rows(field, value, set);
     if (field.many) {
       const hex = field.id === "lora.ignore_incoming", shown = value.map((item) => (hex ? `!${item.toString(16).padStart(8, "0")}` : String(item)));
@@ -250,12 +370,14 @@ export class MtNode {
       for (const button of box.querySelectorAll("button")) button.disabled = true;
       try {
         const sent = Object.fromEntries(ids.map((id) => [id, this.changes[id]]));
-        this.take(await this.call("mt_settings", { changes: sent }));
+        this.take(await this.ask("mt_settings", { changes: sent }));
         for (const id of ids) delete this.changes[id];
+        this.restoring = false;
         this.told = sections[0];
         again();
         this.told = "";
-        this.loadInfo().catch(() => {});
+        if (!this.far) this.loadInfo().catch(() => {});
+        this.loadSets();
       } catch (err) {
         const field = err?.code === "bad_value" && this.fields[err.message];
         error.textContent = `${field ? `${named(field, W.locale()).name}: ` : ""}${W.problem(err)}`;
@@ -276,7 +398,12 @@ export class MtNode {
   }
 
   draw(id) {
-    const [groups, sections] = DEPTS[id], again = () => this.draw(id);
+    const [groups, sections] = DEPTS[id], again = () => { this.draw(id); this.drawSets(); }, missing = this.unread(sections);
+    if (missing.length) {
+      this.cards[id].replaceChildren(el("h2", {}, this.title(id)), ...(id === "who" ? [this.owner()] : []), ...this.reader(missing));
+      this.list.status(id, t("notRead"));
+      return;
+    }
     const intro = { radio: "mtRadioHelp", safe: "mtSafeHelp", link: "mtLinkHelp" }[id];
     this.redraw(this.cards[id], () => [el("h2", {}, this.title(id)), intro && el("p", { class: "muted" }, t(intro)), id === "who" && this.owner(), id === "place" && this.spot(), ...this.form(id, groups, sections, again)]);
     const v = (name) => this.data.values[name], changed = this.mine(sections).length;
@@ -292,7 +419,7 @@ export class MtNode {
     const save = el("button", { class: "b", type: "button", onclick: async () => {
       save.disabled = true;
       error.textContent = note.textContent = "";
-      try { this.info = await this.call("mt_owner", { owner: { name: name.value, short: short.value, licensed: ham.checked, unmessagable: mute.checked } }); note.textContent = `${t("saved")} ✓`; this.drawState(); } catch (err) { error.textContent = W.problem(err); }
+      try { const saved = await this.ask("mt_owner", { owner: { name: name.value, short: short.value, licensed: ham.checked, unmessagable: mute.checked } }); if (this.far) Object.assign(this.info, { name: name.value, short: short.value }); else { this.info = saved; this.drawState(); } note.textContent = `${t("saved")} ✓`; } catch (err) { error.textContent = W.problem(err); }
       save.disabled = false;
     } }, t("save"));
     return W.part(t("nodeName"), el("div", { class: "find" }, el("label", { class: "stack" }, t("mtLong"), name), el("label", { class: "stack" }, t("mtShort"), short)),
@@ -303,7 +430,7 @@ export class MtNode {
     const fixed = this.data.values["position.fixed_position"], place = this.info?.place, note = el("p", { class: "muted", role: "status" }), error = el("p", { class: "error", role: "alert" });
     const send = async (value) => {
       error.textContent = "";
-      try { await this.call("mt_position", { place: value }); this.data.values["position.fixed_position"] = !!value; if (this.info && value) this.info.place = [value.lat, value.lon]; this.draw("place"); this.cards.place.querySelector("[role=status]").textContent = `${t("saved")} ✓`; } catch (err) { error.textContent = W.problem(err); }
+      try { await this.ask("mt_position", { place: value }); this.data.values["position.fixed_position"] = !!value; if (this.info && value) this.info.place = [value.lat, value.lon]; this.draw("place"); this.cards.place.querySelector("[role=status]").textContent = `${t("saved")} ✓`; } catch (err) { error.textContent = W.problem(err); }
     };
     return W.part(t("mtFixed"), el("p", { class: "muted" }, t("mtFixedHelp")), note, this.page._place(place?.[0], place?.[1], send), fixed && el("div", { class: "pills" }, this.page._ask(t("mtUnfix"), () => send(null), t("sure"))), error);
   }
@@ -313,17 +440,22 @@ export class MtNode {
   drawModules() {
     const pl = W.locale() === "pl", card = this.cards.modules, again = () => this.drawModules(), found = MODULES.filter(([id]) => this.data.fields[id]);
     const extra = Object.keys(this.data.fields).filter((id) => !MODULES.some(([mine]) => mine === id) && !Object.values(DEPTS).some(([, sections]) => sections.includes(id))).map((id) => [id, id.replaceAll("_", " "), id.replaceAll("_", " "), "", ""]);
-    const all = [...found, ...extra], open = all.find(([id]) => id === this.module), isOn = (id) => this.fields[`${id}.enabled`] && this.now(`${id}.enabled`);
+    const all = [...found, ...extra], open = all.find(([id]) => id === this.module), isOn = (id) => this.fields[`${id}.enabled`] && !!this.now(`${id}.enabled`);
     const changed = this.mine(all.map(([id]) => id)).length, on = all.filter(([id]) => isOn(id));
-    this.list.status("modules", changed ? `${t("mtChanges")}: ${changed}` : on.length ? `${t("mtOn")}: ${on.map((row) => row[pl ? 1 : 2].toLowerCase()).join(", ")}` : t("mtNoneOn"), changed ? "warn" : "");
+    this.list.status("modules", changed ? `${t("mtChanges")}: ${changed}` : this.far && all.every(([id]) => this.unread([id]).length) ? t("notRead") : on.length ? `${t("mtOn")}: ${on.map((row) => row[pl ? 1 : 2].toLowerCase()).join(", ")}` : t("mtNoneOn"), changed ? "warn" : "");
     if (open) {
       const [id, name, english, help, about] = open, fields = this.data.fields[id].map((field) => field.id);
+      const missing = this.unread([id]);
+      if (missing.length) {
+        card.replaceChildren(el("button", { class: "link", type: "button", style: "align-self:flex-start", onclick: () => { this.module = ""; again(); } }, `← ${t("mtModules")}`), el("h2", {}, pl ? name : english), ...this.reader(missing));
+        return;
+      }
       this.redraw(card, () => [el("button", { class: "link", type: "button", style: "align-self:flex-start", onclick: () => { this.module = ""; again(); } }, `← ${t("mtModules")}`), el("h2", {}, pl ? name : english), el("p", { class: "muted" }, pl ? help : about),
         id === "canned_message" && this.text("canned", "mtCanned", "mtCannedHelp"), id === "external_notification" && this.text("ringtone", "mtRing", "mtRingHelp"), ...this.form(id, [["gSet", fields]], [id], again)]);
       return;
     }
     this.redraw(card, () => [el("h2", {}, t("mtModules")), el("p", { class: "muted" }, t("mtModulesHelp")), el("div", {}, all.map(([id, name, english, help, about]) => {
-      const edited = this.mine([id]).length, state = this.fields[`${id}.enabled`] ? t(isOn(id) ? "on" : "off") : "";
+      const edited = this.mine([id]).length, state = this.unread([id]).length ? t("notRead") : this.fields[`${id}.enabled`] ? t(isOn(id) ? "on" : "off") : "";
       return el("div", { class: "mt-mod" }, el("button", { type: "button", onclick: () => { this.module = id; again(); this.list.root.scrollIntoView({ block: "nearest" }); } }, el("b", { class: "nm" }, pl ? name : english), " ", W.raw(id), edited > 0 && el("span", { class: "mt-new" }, `● ${t("mtChanged")}`), el("div", { class: "muted" }, `${pl ? help : about} ${t("mtCount")}: ${this.data.fields[id].length}.`)),
         state && el("span", { class: `tag${isOn(id) ? " on" : ""}` }, state), el("span", { class: "arrow", "aria-hidden": "true" }, "›"));
     }))]);
@@ -336,11 +468,11 @@ export class MtNode {
     const save = el("button", { class: "b", type: "button", disabled: true, onclick: async () => {
       error.textContent = note.textContent = "";
       const text = name === "canned" ? field.value.split("\n").map((line) => line.trim()).filter(Boolean).join("|") : field.value.trim();
-      try { this.texts[name] = await this.call("mt_text", { name, text }); note.textContent = `${t("saved")} ✓`; } catch (err) { error.textContent = W.problem(err); }
+      try { this.texts[name] = await this.ask("mt_text", { name, text }); note.textContent = `${t("saved")} ✓`; } catch (err) { error.textContent = W.problem(err); }
     } }, t("save"));
     this.texts ??= {};
     const fill = (text) => { this.texts[name] = text; field.value = shown(text); field.disabled = save.disabled = false; note.textContent = ""; };
-    if (name in this.texts) fill(this.texts[name]); else this.call("mt_text", { name }).then(fill, (err) => { note.textContent = ""; error.textContent = W.problem(err); });
+    if (name in this.texts) fill(this.texts[name]); else this.ask("mt_text", { name }).then(fill, (err) => { note.textContent = ""; error.textContent = W.problem(err); });
     return W.part(t(title), el("p", { class: "muted" }, t(help)), field, el("div", { class: "pills" }, save, note), error);
   }
 
@@ -348,9 +480,10 @@ export class MtNode {
 
   drawService() {
     const note = el("p", { class: "muted", role: "status" }), error = el("p", { class: "error", role: "alert" });
-    const run = async (action) => { error.textContent = note.textContent = ""; try { await this.call("mt_action", { action }); note.textContent = t("mtDone"); } catch (err) { error.textContent = W.problem(err); } };
+    const run = async (action) => { error.textContent = note.textContent = ""; try { await this.ask("mt_action", { action }); note.textContent = t("mtDone"); } catch (err) { error.textContent = W.problem(err); } };
     const order = (title, help, action, sure) => W.part(t(title), el("p", { class: "muted" }, t(help)), el("div", { class: "pills" }, this.page._ask(t(title), () => run(action), t(sure))));
-    this.cards.service.replaceChildren(...[el("h2", {}, t("mtService")), note, error, order("reboot", "mtRebootHelp", "reboot", "rebootSure"), this.info?.can?.canShutdown !== false && order("mtOff", "mtOffHelp", "shutdown", "mtOffSure"), order("mtForgetAll", "mtForgetAllHelp", "forget_nodes", "mtForgetAllSure"), order("mtReset", "mtResetHelp", "reset", "mtResetSure")].filter(Boolean));
+    this.cards.service.replaceChildren(...[el("h2", {}, t("mtService")), note, error, order("reboot", "mtRebootHelp", "reboot", "rebootSure"), this.info?.can?.canShutdown !== false && order("mtOff", "mtOffHelp", "shutdown", "mtOffSure"), order("mtForgetAll", "mtForgetAllHelp", "forget_nodes", "mtForgetAllSure"), order("mtReset", "mtResetHelp", "reset", "mtResetSure"),
+      this.far ? W.part(t("mtUnmanage"), el("p", { class: "muted" }, t("mtUnmanageHelp")), el("div", { class: "pills" }, el("button", { class: "b", type: "button", onclick: () => this.page._manage(this.tag, this.far, false).catch((err) => { error.textContent = W.problem(err); }) }, t("mtUnmanage")))) : W.part(t("mtAgain"), ...this.reader(Object.keys(this.data.fields), "mtAgainHelp"))].filter(Boolean));
     this.list.status("service", t("mtServiceBrief"));
   }
 }

@@ -56,8 +56,8 @@ class Trial extends HTMLElement {
       this._setup.replaceChildren(el("div", { class: "row" }, this._progress, el("button", { class: "b", type: "button", onclick: () => this._call({ action: "stop" }) }, t("trStop"))));
       return;
     }
-    const form = this._form, node = this._node;
-    const channels = this._client.state.convs.filter((conv) => conv.id.startsWith("mc:c:") && conv.name.toLowerCase() !== "public" && (!conv.nodes || !node || conv.nodes.includes(node)));
+    const form = this._form, node = this._node, net = this._client.state.nodes.find((item) => item.tag === node)?.net || "mc";
+    const channels = this._client.state.convs.filter((conv) => W.isChannel(conv.id) && W.netOf(conv.id) === net && conv.name.toLowerCase() !== "public" && (!conv.nodes || !node || conv.nodes.includes(node)));
     if (!channels.some((conv) => conv.id === form.conv)) form.conv = (channels.find((conv) => conv.name === "#test") || channels[0])?.id || "";
     const slider = (key, min, max, step, text) => {
       const title = el("span", {}, text(form[key]));

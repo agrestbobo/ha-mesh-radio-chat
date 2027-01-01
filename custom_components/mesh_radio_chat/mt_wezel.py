@@ -10,10 +10,15 @@ import asyncio
 import base64
 from collections.abc import Callable
 import logging
+import math
 import time
 from typing import Any
+import uuid
+
+from homeassistant.helpers.storage import Store
 
 from . import mt_opis, odleglosc
+from .const import DOMAIN
 from .meshtastic import Meshtastic, channels_of, is_closed, key_of
 from .podstawa import NetworkError, Plain
 
@@ -26,6 +31,27 @@ _ACTIONS = {  # nazwa w panelu: pole polecenia i wartość
     "forget_nodes": ("nodedb_reset", True),
     "reset": ("factory_reset_config", 1),
 }
+
+
+_KINDS = {  # działy, które w poleceniu odczytu mają inną pisownię
+    "external_notification": "EXTNOTIF",
+    "canned_message": "CANNEDMSG",
+}
+_SESSION = 240  # sekund. Zdalny węzeł unieważnia hasło sesji po 300
+_PAUSE = 30  # sekund między sprawdzeniami trasy
+_KEPT = 10  # zestawów na urządzenie, bez zapisanego samoczynnie
+_UNKNOWN = -128  # tak firmware zapisuje brak pomiaru
+
+
+class Far:
+    """Co czat wie o węźle zarządzanym przez radio. Tylko to, o co zapytał."""
+
+    def __init__(self, configs: dict[str, Any]) -> None:
+        """Puste ustawienia tej samej budowy, co własne."""
+        self.configs = {kind: type(config)() for kind, config in configs.items()}
+        self.read: dict[str, float] = {}
+        self.channels: dict[int, Any] = {}
+        self.key, self.key_at = b"", -math.inf
 
 
 def _reason(err: Exception) -> NetworkError:
@@ -43,7 +69,17 @@ class Mesh(Plain):
         super().__init__(node)
         self._node: Meshtastic = node
         self._lock = asyncio.Lock()
-        self._texts: dict[str, str] = {}
+        self._texts: dict[tuple[str, str], str] = {}
+        self._far: dict[str, Far] = {}
+        self._traced = -math.inf
+        self._store: Store[dict[str, Any]] = Store(
+            node._hass, 1, f"{DOMAIN}.meshtastic_{node.entry_id}", private=True
+        )
+        self._sets: dict[str, list[dict[str, Any]]] = {}
+
+    async def async_start(self) -> None:
+        """Wczytaj zestawy ustawień."""
+        self._sets = (await self._store.async_load() or {}).get("sets", {})
 
     # ---- dostęp do wnętrza integracji ----
 
@@ -57,13 +93,20 @@ class Mesh(Plain):
             raise NetworkError("mt_changed")
         return inside
 
-    def _configs(self) -> dict[str, Any]:
-        """Ustawienia główne i modułów, tak jak trzyma je integracja."""
+    def _configs(self, far: str = "") -> dict[str, Any]:
+        """Ustawienia główne i modułów: własne, tak jak trzyma je integracja, albo odczytane ze zdalnego węzła."""
+        if far:
+            return self._remote(far).configs
         inside = self._inside
         found = {"config": inside.connected_node_local_config(), "modules": inside.connected_node_module_config()}
         if None in found.values():
             raise NetworkError("node_down", self._node.node_name)
         return found
+
+    def _remote(self, far: str) -> Far:
+        if far not in self._far:
+            self._far[far] = Far(self._configs())
+        return self._far[far]
 
     def _admin(self, **fields: Any) -> Any:
         """Puste polecenie administracyjne. Jego klasę zna protokół, z którego są ustawienia."""
@@ -77,10 +120,12 @@ class Mesh(Plain):
             setattr(made, name, value)
         return made
 
-    async def _ask(self, message: Any, answer: bool = False) -> Any:
+    async def _ask(self, message: Any, answer: bool = False, far: str = "") -> Any:
+        if far and not answer:
+            await self._session(far, message)
         try:
             packet = await self._inside.send_admin_message_await_response(
-                node=None, message=message, expect_response=answer
+                node=int(far, 16) if far else None, message=message, expect_response=answer
             )
         except NetworkError:
             raise
@@ -88,7 +133,40 @@ class Mesh(Plain):
             raise _reason(err) from None  # „from err” wpisałoby do dziennika treść polecenia
         if packet is None:
             raise NetworkError("mt_no_answer")
-        return getattr(packet, "app_payload", None)
+        payload = getattr(packet, "app_payload", None)
+        if far and (key := getattr(payload, "session_passkey", b"")):
+            self._remote(far).key, self._remote(far).key_at = key, time.monotonic()
+        return payload
+
+    async def _session(self, far: str, message: Any) -> None:
+        """Zdalny węzeł przyjmuje zmiany tylko z hasłem, które sam podał w ostatniej odpowiedzi."""
+        known = self._remote(far)
+        if time.monotonic() - known.key_at > _SESSION:
+            kind = type(message).DESCRIPTOR.enum_types_by_name["ConfigType"].values_by_name["SESSIONKEY_CONFIG"]
+            await self._ask(self._admin(get_config_request=kind.number), True, far)
+        message.session_passkey = known.key
+
+    async def async_read(self, sections: list[str], far: str = "") -> None:
+        """Odczytaj działy z węzła: po zmianie w aplikacji albo ze zdalnego."""
+        async with self._lock:
+            configs = self._configs(far)
+            for name in sections:
+                kind = next((kind for kind, item in configs.items() if name in item.DESCRIPTOR.fields_by_name), None)
+                if kind is None:
+                    raise NetworkError("bad_value")
+                message = self._admin()
+                enum = type(message).DESCRIPTOR.enum_types_by_name["ConfigType" if kind == "config" else "ModuleConfigType"]
+                word = f"{_KINDS.get(name, name.replace('_', '') if kind == 'modules' else name).upper()}_CONFIG"
+                if (number := enum.values_by_name.get(word)) is None:
+                    raise NetworkError("mt_changed")
+                setattr(message, "get_config_request" if kind == "config" else "get_module_config_request", number.number)
+                answer = await self._ask(message, True, far)
+                got = getattr(answer, "get_config_response" if kind == "config" else "get_module_config_response")
+                if got.WhichOneof("payload_variant") != name:
+                    raise NetworkError("mt_no_answer")
+                getattr(configs[kind], name).CopyFrom(getattr(got, name))
+                if far:
+                    self._remote(far).read[name] = time.time()
 
     # ---- stan ----
 
@@ -186,14 +264,32 @@ class Mesh(Plain):
 
     # ---- kanały ----
 
-    async def _rows(self) -> tuple[list[Any], dict[int, str]]:
+    async def async_read_channels(self, far: str) -> None:
+        """Kanały zdalnego węzła. Pytanie o każdy osobno, aż do pierwszego wolnego miejsca."""
+        from google.protobuf.json_format import MessageToDict
+
+        async with self._lock:
+            found: dict[int, Any] = {}
+            for index in range(8):
+                answer = await self._ask(self._admin(get_channel_request=index + 1), True, far)
+                row = MessageToDict(answer.get_channel_response, always_print_fields_with_no_presence=True)
+                found[index] = {**row, "index": index}
+                if row.get("role") == "DISABLED":
+                    break
+            self._remote(far).channels = found
+
+    async def _rows(self, far: str = "") -> tuple[list[Any], dict[int, str]]:
+        if far:
+            return list(self._remote(far).channels.values()), {}
         if (answer := await self._node.async_slots()) is None:
             raise NetworkError("node_down", self._node.node_name)
         return answer
 
-    async def async_channels(self) -> list[dict[str, Any]]:
-        """Osiem miejsc na kanały. Klucza nie ma, jest tylko jego rodzaj."""
-        rows, names = await self._rows()
+    async def async_channels(self, far: str = "") -> list[dict[str, Any]]:
+        """Osiem miejsc na kanały. Klucza nie ma, jest tylko jego rodzaj. Ze zdalnego tylko odczytane."""
+        rows, names = await self._rows(far)
+        if far and not rows:
+            return []
         shown, closed = channels_of(rows, names)
         by_index = {index: name for name, index in shown.items()}
         found = []
@@ -217,9 +313,11 @@ class Mesh(Plain):
             )
         return found
 
-    async def async_channel(self, index: int, change: dict[str, Any] | None) -> tuple[str, str]:
+    async def async_channel(self, index: int, change: dict[str, Any] | None, far: str = "") -> tuple[str, str]:
         """Zapisz kanał albo, bez zmian, wyłącz miejsce. Zwraca nazwę przed i po."""
-        rows, _ = await self._rows()
+        rows, _ = await self._rows(far)
+        if far and not rows:
+            raise NetworkError("mt_read_first")
         row = next((item for item in rows if item["index"] == index), {})
         old = next((name for name, number in self._node.channels.items() if number == index), "")
         used, setup = row.get("role") in ("PRIMARY", "SECONDARY"), row.get("settings") or {}
@@ -251,6 +349,9 @@ class Mesh(Plain):
                 "down": bool(change.get("down", setup.get("downlinkEnabled"))),
                 "precision": precision,
             }
+        if far:
+            await self._write_far_channel(index, new, far)
+            return "", ""
         if (write := getattr(self._node.client, "async_write_channel", None)) is None:
             raise NetworkError("mt_changed")
         async with self._lock:
@@ -269,25 +370,47 @@ class Mesh(Plain):
         await self._node.async_refresh(True)
         return old, next((name for name, number in self._node.channels.items() if number == index), "")
 
+    async def _write_far_channel(self, index: int, new: dict[str, Any], far: str) -> None:
+        from google.protobuf.json_format import MessageToDict
+
+        message = self._admin()
+        channel = message.set_channel
+        channel.index = index
+        channel.role = type(channel).DESCRIPTOR.fields_by_name["role"].enum_type.values_by_name[new["role"]].number
+        setup = channel.settings
+        setup.name, setup.psk = new["name"], new["psk"]
+        setup.uplink_enabled, setup.downlink_enabled = new["up"], new["down"]
+        setup.module_settings.position_precision = new["precision"]
+        async with self._lock:
+            await self._ask(message, far=far)
+        row = MessageToDict(channel, always_print_fields_with_no_presence=True)
+        self._remote(far).channels[index] = {**row, "index": index}
+
     # ---- ustawienia ----
 
-    def settings(self) -> dict[str, Any]:
-        """Opis i obecne wartości wszystkich ustawień."""
-        configs = self._configs()
+    def settings(self, far: str = "") -> dict[str, Any]:
+        """Opis i obecne wartości wszystkich ustawień, a ze zdalnego węzła odczytanych działów."""
+        configs = self._configs(far)
         fields: dict[str, Any] = {}
         values: dict[str, Any] = {}
         for part in configs.values():
             fields |= mt_opis.describe(part)
             values |= mt_opis.values(part)
-        return {"fields": fields, "values": values}
+        if not far:
+            return {"fields": fields, "values": values}
+        read = self._remote(far).read
+        known = {name: value for name, value in values.items() if name.split(".")[0] in read}
+        return {"fields": fields, "values": known, "read": read}
 
-    async def async_save(self, changes: dict[str, Any]) -> dict[str, Any]:
+    async def async_save(self, changes: dict[str, Any], far: str = "") -> dict[str, Any]:
         """Wyślij zmienione działy. Kilka naraz idzie w jednej paczce, więc węzeł uruchamia się najwyżej raz."""
         async with self._lock:
-            configs = self._configs()
+            configs = self._configs(far)
             sections = {field.name for config in configs.values() for field in config.DESCRIPTOR.fields}
             if not changes or any(name.split(".")[0] not in sections for name in changes):
                 raise NetworkError("bad_value")
+            if far and any(name.split(".")[0] not in self._remote(far).read for name in changes):
+                raise NetworkError("mt_read_first")  # wysłalibyśmy puste pola zamiast jego ustawień
             jobs = []
             for kind, config in configs.items():
                 names = {field.name for field in config.DESCRIPTOR.fields}
@@ -305,20 +428,22 @@ class Mesh(Plain):
                     getattr(holder, section).SetInParent()
                     if section == "security" and not copy.security.private_key:
                         # Radio wzięłoby pusty klucz za prośbę o nowy, a znajomi przestaliby nas rozpoznawać
-                        raise NetworkError("mt_no_key")
+                        raise NetworkError("mt_far_key" if far else "mt_no_key")
                     jobs.append((config, section, getattr(copy, section), message))
+            self._keep(far)
             if len(jobs) > 1:
-                await self._ask(self._admin(begin_edit_settings=True))
+                await self._ask(self._admin(begin_edit_settings=True), far=far)
             for config, section, made, message in jobs:
-                await self._ask(message)
+                await self._ask(message, far=far)
                 # Radio nie ogłasza zmian temu, kto je zrobił. Integracja bierze stąd na przykład liczbę hopów
                 getattr(config, section).CopyFrom(made)
             if len(jobs) > 1:
-                await self._ask(self._admin(commit_edit_settings=True))
+                await self._ask(self._admin(commit_edit_settings=True), far=far)
+        await self._store.async_save({"sets": self._sets})
         await self._node.async_refresh(True)
-        return self.settings()
+        return self.settings(far)
 
-    async def async_owner(self, name: str, short: str, licensed: bool, unmessagable: bool) -> None:
+    async def async_owner(self, name: str, short: str, licensed: bool, unmessagable: bool, far: str = "") -> None:
         """Nazwa długa i krótka."""
         name, short = name.strip(), short.strip()
         if not name or len(name.encode()) > NAME_MAX:
@@ -331,20 +456,22 @@ class Mesh(Plain):
         if hasattr(owner, "is_unmessagable"):
             owner.is_unmessagable = unmessagable
         async with self._lock:
-            await self._ask(message)
-        await self._remember(longName=name, shortName=short, isLicensed=licensed, isUnmessagable=unmessagable)
+            await self._ask(message, far=far)
+        await self._remember(
+            far or self._node.key, longName=name, shortName=short, isLicensed=licensed, isUnmessagable=unmessagable
+        )
 
-    async def _remember(self, **user: Any) -> None:
+    async def _remember(self, key: str, **user: Any) -> None:
         """Nazwa w pamięci integracji, bo radio nie ogłasza jej temu, kto ją zmienił."""
         update = getattr(self._inside, "_node_database_update", None)
-        me = dict((self._node.client.get_own_node() or {}).get("user") or {})
+        me = dict(((await self._node.async_nodes()).get(int(key, 16)) or {}).get("user") or {})
         if update is not None:
             try:
-                await update(int(self._node.key, 16), user=me | user)
+                await update(int(key, 16), user=me | user)
             except Exception as err:  # noqa: BLE001 - węzeł nazwę już ma, więc to nie błąd zapisu
                 _LOGGER.debug("Nazwa w pamięci integracji: %s", err)
 
-    async def async_position(self, place: dict[str, Any] | None) -> None:
+    async def async_position(self, place: dict[str, Any] | None, far: str = "") -> None:
         """Stała pozycja węzła albo, bez niej, powrót do GPS."""
         if place is None:
             message = self._admin(remove_fixed_position=True)
@@ -360,29 +487,124 @@ class Mesh(Plain):
             spot.latitude_i, spot.longitude_i, spot.altitude = round(lat * 1e7), round(lon * 1e7), alt
             spot.time = int(time.time())
         async with self._lock:
-            await self._ask(message)
-            self._configs()["config"].position.fixed_position = place is not None
+            await self._ask(message, far=far)
+            self._configs(far)["config"].position.fixed_position = place is not None
 
-    async def async_text(self, name: str, text: str | None = None) -> str:
+    async def async_text(self, name: str, text: str | None = None, far: str = "") -> str:
         """Gotowe odpowiedzi albo dzwonek. Bez treści tylko odczyt."""
         field, limit = _TEXTS[name]
         async with self._lock:
             if text is None:
-                if name not in self._texts:
-                    answer = await self._ask(self._admin(**{f"get_{field}_request": True}), True)
-                    self._texts[name] = str(getattr(answer, f"get_{field}_response", ""))
-                return self._texts[name]
+                if (far, name) not in self._texts:
+                    answer = await self._ask(self._admin(**{f"get_{field}_request": True}), True, far)
+                    self._texts[far, name] = str(getattr(answer, f"get_{field}_response", ""))
+                return self._texts[far, name]
             if len(text.encode()) > limit:
                 raise NetworkError("bad_value", name)
-            await self._ask(self._admin(**{f"set_{field}" if name == "canned" else "set_ringtone_message": text}))
-            self._texts[name] = text
+            await self._ask(self._admin(**{f"set_{field}" if name == "canned" else "set_ringtone_message": text}), far=far)
+            self._texts[far, name] = text
             return text
 
-    async def async_action(self, name: str) -> None:
+    async def async_action(self, name: str, far: str = "") -> None:
         """Ponowne uruchomienie, wyłączenie albo porządki."""
         field, value = _ACTIONS[name]
         async with self._lock:
-            await self._ask(self._admin(**{field: value}))
+            await self._ask(self._admin(**{field: value}), far=far)
+            if far and name == "reset":
+                self._far.pop(far, None)
+
+    # ---- trasa i pytania przez radio ----
+
+    async def async_trace(self, key: str) -> dict[str, Any]:
+        """Przez kogo idzie pakiet do węzła i z powrotem, z siłą odbioru każdego odcinka."""
+        client, now = self._node.client, time.monotonic()
+        if client is None or not self._node.online:
+            raise NetworkError("node_down", self._node.node_name)
+        if now - self._traced < _PAUSE:
+            raise NetworkError("trace_wait")
+        self._traced = now
+        try:
+            got = await client.request_traceroute(int(key, 16))
+        except Exception as err:
+            raise NetworkError("mt_no_trace", str(err)) from err
+
+        def way(nums: Any, signals: Any, start: str, end: str) -> list[dict[str, Any]]:
+            keys = [key_of(num) for num in nums or []]
+            values = [*(signals or []), *([_UNKNOWN] * 9)]
+            return [{"key": start, "name": self._name(start), "snr": None}] + [
+                {"key": item, "name": self._name(item), "snr": None if snr == _UNKNOWN else snr / 4}
+                for item, snr in zip([*keys, end], values, strict=False)
+            ]
+
+        me, back = self._node.key, got.get("snrBack") or got.get("routeBack")
+        return {
+            "there": way(got.get("route"), got.get("snrTowards"), me, key),
+            # Firmware sprzed 2.5 nie podaje drogi powrotnej
+            "back": way(got.get("routeBack"), got.get("snrBack"), key, me) if back else None,
+            "at": time.time(),
+        }
+
+    def _name(self, key: str) -> str:
+        if key == self._node.key:
+            return self._node.node_name
+        return str((self._node.contact(key) or {}).get("adv_name") or ("?" if key == "ffffffff" else f"!{key}"))
+
+    async def async_ask(self, key: str, what: str) -> None:
+        """Poproś węzeł o pozycję albo stan. Odpowiedź integracja zapisuje sama."""
+        client = self._node.client
+        if client is None or not self._node.online:
+            raise NetworkError("node_down", self._node.node_name)
+        try:
+            if what == "position":
+                await client.request_position(int(key, 16))
+            else:
+                await client.request_telemetry(int(key, 16), "device_metrics")
+        except Exception as err:
+            raise NetworkError("mt_no_answer", str(err)) from err
+        await self._node.async_refresh(True)
+
+    # ---- zestawy ustawień ----
+
+    def _keep(self, far: str) -> None:
+        """Stan sprzed ostatniego zapisu, żeby było do czego wrócić."""
+        rows = [row for row in self._sets.get(far, []) if not row.get("auto")]
+        self._sets[far] = [self._snapshot("", far) | {"auto": True}, *rows]
+
+    def _snapshot(self, name: str, far: str) -> dict[str, Any]:
+        """Wartości bez haseł i kluczy."""
+        data = self.settings(far)
+        skip = {row["id"] for rows in data["fields"].values() for row in rows if row.get("secret") or row.get("fixed")}
+        values = {key: value for key, value in data["values"].items() if key not in skip}
+        for rows in data["fields"].values():
+            for row in rows:
+                # Lista z hasłem w środku też nie trafia do pliku
+                if any(item.get("secret") for item in row.get("fields", [])):
+                    values.pop(row["id"], None)
+        return {"id": uuid.uuid4().hex[:8], "name": name, "at": time.time(), "values": values}
+
+    async def async_sets(self, action: str = "list", ident: str = "", name: str = "", far: str = "") -> list[dict[str, Any]]:
+        """Zestawy: lista, zapis obecnych ustawień, zmiana nazwy i usunięcie. Porównuje i przywraca przeglądarka."""
+        rows = self._sets.setdefault(far, [])
+        name = " ".join(name.split())[:40]
+        if action == "add":
+            if len([row for row in rows if not row.get("auto")]) >= _KEPT:
+                raise NetworkError("set_full")
+            if not name:
+                raise NetworkError("bad_value", "name")
+            new = self._snapshot(name, far)
+            if not new["values"]:
+                raise NetworkError("mt_read_first")
+            rows.insert(0, new)
+        elif action == "remove":
+            self._sets[far] = [row for row in rows if row["id"] != ident]
+        elif action == "rename" and name:
+            for row in rows:
+                if row["id"] == ident:
+                    row["name"] = name
+                    row.pop("auto", None)
+        if action != "list":
+            await self._store.async_save({"sets": self._sets})
+        return self._sets[far]
 
     def backup_due(self, mine: Callable[[str], bool] | None = None) -> dict[str, bool]:
         """Kopia ustawień dopiero powstanie."""

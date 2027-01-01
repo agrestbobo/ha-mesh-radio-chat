@@ -272,6 +272,7 @@ async def _node_info(chat: Chat, connection: websocket_api.ActiveConnection, msg
 
 
 _NUMBER = vol.All(str, vol.Match(r"^[0-9a-f]{8}$"))
+_FAR = {vol.Optional("far", default=""): vol.Any("", _NUMBER), **_NODE}  # węzeł zarządzany przez radio
 
 
 def _mesh(chat: Chat, msg: dict[str, Any]) -> Any:
@@ -291,14 +292,15 @@ async def _mt_nodes(chat: Chat, connection: websocket_api.ActiveConnection, msg:
     "mt_node",
     {
         vol.Required("key"): _NUMBER,
-        vol.Required("action"): vol.In(("favourite", "plain", "ignore", "listen", "remove")),
+        vol.Required("action"): vol.In(("favourite", "plain", "ignore", "listen", "remove", "position", "telemetry")),
         **_NODE,
     },
     admin=True,
 )
 async def _mt_node(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
     manager = _mesh(chat, msg)
-    await manager.async_node(msg["key"], msg["action"])
+    run = manager.async_ask if msg["action"] in ("position", "telemetry") else manager.async_node
+    await run(msg["key"], msg["action"])
     return await manager.async_nodes()
 
 
@@ -309,52 +311,65 @@ async def _mt_node(chat: Chat, connection: websocket_api.ActiveConnection, msg: 
         vol.Optional("index"): vol.All(int, vol.Range(min=0, max=7)),
         vol.Optional("change"): object,
         vol.Optional("history", default=False): bool,
-        **_NODE,
+        vol.Optional("read", default=False): bool,
+        **_FAR,
     },
     admin=True,
 )
 async def _mt_channels(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
     """Kanały węzła. Z numerem: zapis miejsca, a bez „change” wyłączenie go."""
-    manager, station = _mesh(chat, msg), chat.station(msg.get("node"))
+    manager, station, far = _mesh(chat, msg), chat.station(msg.get("node")), msg["far"]
+    if msg["read"] and far:
+        await manager.async_read_channels(far)
     if (index := msg.get("index")) is not None:
         change = msg.get("change")
         if change is not None and not isinstance(change, dict):
             raise NetworkError("bad_value")
-        old, new = await manager.async_channel(index, change)
+        old, new = await manager.async_channel(index, change, far)
         if old and new and old != new:
             await chat.async_renamed(station, old, new)
         elif old and not new:
             await chat.async_channel_gone(station, old, msg["history"])
         chat.async_reset()
-    return await manager.async_channels()
+    return await manager.async_channels(far)
 
 
-@_command("mt_settings", {vol.Optional("changes"): object, **_NODE}, admin=True)
+@_command(
+    "mt_settings",
+    {
+        vol.Optional("changes"): object,
+        vol.Optional("read"): vol.All([vol.All(str, vol.Length(max=40))], vol.Length(max=30)),
+        **_FAR,
+    },
+    admin=True,
+)
 async def _mt_settings(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
-    """Opis i wartości ustawień, a z „changes” najpierw zapis."""
-    manager = _mesh(chat, msg)
+    """Opis i wartości ustawień. Z „changes” najpierw zapis, a z „read” odczyt tych działów z węzła."""
+    manager, far = _mesh(chat, msg), msg["far"]
+    if "read" in msg:
+        await manager.async_read(msg["read"], far)
     if "changes" not in msg:
-        return manager.settings()
+        return manager.settings(far)
     if not isinstance(msg["changes"], dict):
         raise NetworkError("bad_value")
     try:
-        return await manager.async_save(msg["changes"])
+        return await manager.async_save(msg["changes"], far)
     finally:
         chat.async_reset()
 
 
-@_command("mt_owner", {vol.Required("owner"): dict, **_NODE}, admin=True)
+@_command("mt_owner", {vol.Required("owner"): dict, **_FAR}, admin=True)
 async def _mt_owner(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
     manager, owner = _mesh(chat, msg), msg["owner"]
     flags = (bool(owner.get("licensed")), bool(owner.get("unmessagable")))
-    await manager.async_owner(str(owner.get("name") or ""), str(owner.get("short") or ""), *flags)
+    await manager.async_owner(str(owner.get("name") or ""), str(owner.get("short") or ""), *flags, msg["far"])
     chat.async_reset()
     return await manager.async_info()
 
 
-@_command("mt_position", {vol.Required("place"): vol.Any(None, dict), **_NODE}, admin=True)
+@_command("mt_position", {vol.Required("place"): vol.Any(None, dict), **_FAR}, admin=True)
 async def _mt_position(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
-    await _mesh(chat, msg).async_position(msg["place"])
+    await _mesh(chat, msg).async_position(msg["place"], msg["far"])
 
 
 @_command(
@@ -362,19 +377,39 @@ async def _mt_position(chat: Chat, connection: websocket_api.ActiveConnection, m
     {
         vol.Required("name"): vol.In(("canned", "ringtone")),
         vol.Optional("text"): vol.All(str, vol.Length(max=300)),
-        **_NODE,
+        **_FAR,
     },
     admin=True,
 )
 async def _mt_text(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
-    return await _mesh(chat, msg).async_text(msg["name"], msg.get("text"))
+    return await _mesh(chat, msg).async_text(msg["name"], msg.get("text"), msg["far"])
 
 
 @_command(
-    "mt_action", {vol.Required("action"): vol.In(("reboot", "shutdown", "forget_nodes", "reset")), **_NODE}, admin=True
+    "mt_action", {vol.Required("action"): vol.In(("reboot", "shutdown", "forget_nodes", "reset")), **_FAR}, admin=True
 )
 async def _mt_action(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
-    await _mesh(chat, msg).async_action(msg["action"])
+    await _mesh(chat, msg).async_action(msg["action"], msg["far"])
+
+
+@_command("mt_trace", {vol.Required("key"): _NUMBER, **_NODE}, admin=True)
+async def _mt_trace(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
+    """Sprawdź trasę. Nadaje."""
+    return await _mesh(chat, msg).async_trace(msg["key"])
+
+
+@_command(
+    "mt_sets",
+    {
+        vol.Optional("action", default="list"): vol.In(("list", "add", "rename", "remove")),
+        vol.Optional("set_id", default=""): vol.All(str, vol.Length(max=20)),
+        vol.Optional("name", default=""): vol.All(str, vol.Length(max=60)),
+        **_FAR,
+    },
+    admin=True,
+)
+async def _mt_sets(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
+    return await _mesh(chat, msg).async_sets(msg["action"], msg["set_id"], msg["name"], msg["far"])
 
 
 @_command(
