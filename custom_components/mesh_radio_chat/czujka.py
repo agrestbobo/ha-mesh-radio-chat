@@ -183,6 +183,9 @@ class Guard:
                 self._chat.async_relay_news(station, key, "boot", len(row["boots"]))
             if self._chat.clocks.async_boot(station, key, started):
                 self._chat.clocks.async_follow(station, key)
+        if key in self._chat.settings.get("mains", []):
+            row.pop("low", None)  # bez baterii to napięcie zasilania
+            return
         volts, limit = (status.get("bat") or 0) / 1000, relay_news(self._chat.settings, key)["battery"]
         if volts and limit:
             if volts < limit and not row.get("low"):

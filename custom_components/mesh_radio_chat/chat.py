@@ -985,6 +985,7 @@ class Chat:
                     "name": station.node.node_name,
                     "online": station.node.online,
                     "sf": station.node.spreading,
+                    "mains": tag in self.settings["mains"],
                     "entities": station.node.async_entities(),
                 }
                 for tag, station in self.stations.items()

@@ -1324,6 +1324,32 @@ class BrowserTest(unittest.TestCase):
         page.locator("text=Tryb aktualizacji włączony o").wait_for()
         self.shot("plytka_ota")
 
+    def test_without_battery(self):
+        """Bez baterii jest napięcie zasilania, bez procentów i bez ostrzeżeń. W radiu nic nie idzie."""
+        self.tab_relays("nieznane")
+        page = self.page
+        page.locator(".in.on h3").get_by_role("button").first.click()
+        page.locator(".tile", has_text="Bateria: 4,12 V").wait_for()
+        self.section("Zasilanie i płytka")
+        page.locator(".in.on h3").get_by_role("button").first.click()
+        page.locator(".facts", has_text="RAK 4631").wait_for()
+        self.assertEqual(page.locator("text=Not available").count(), 0)
+        self.assertEqual(page.get_by_label("Wynik z miernika (V)").count(), 1)
+        before = len(self.calls("relay"))
+        page.locator(".row", has_text="Przekaźnik ma baterię").locator("input").uncheck()
+        page.locator(".tile", has_text="Napięcie zasilania: 4,12 V").wait_for()
+        self.assertEqual(self.calls("settings")[-1]["settings"], {"mains": ["000000000000"]})
+        self.assertEqual((len(self.calls("relay")), page.get_by_label("Wynik z miernika (V)").count()), (before, 0))
+        self.shot("bez_baterii")
+        self.section("Pomiary")
+        page.locator(".measure", has_text="Napięcie zasilania").wait_for()
+        self.assertEqual(page.locator(".measure", has_text="Naładowanie").count(), 0)
+        page.get_by_role("tab", name="Węzły").click()
+        page.locator(".row", has_text="Węzeł ma baterię").locator("input").uncheck()
+        page.wait_for_timeout(150)
+        self.assertEqual(self.calls("settings")[-1]["settings"], {"mains": ["000000000000", "aaaaaa"]})
+        self.assertEqual(page.locator(".tile", has_text="Bateria").count(), 0)
+
     def test_relay_access(self):
         self.tab_relays()
         page = self.page

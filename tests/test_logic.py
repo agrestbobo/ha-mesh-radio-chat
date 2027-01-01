@@ -176,6 +176,11 @@ class LogicTest(unittest.TestCase):
         self.assertEqual(len(logic.trim("mc:c:#test", messages, settings, now)), 2)
         self.assertEqual(len(logic.trim("mc:d:abc", messages, settings, now)), 4)
 
+    def test_mains(self):
+        new = logic.clean_settings(logic.DEFAULT_SETTINGS, {"mains": ["aaaaaa", "000000000000", "zly", "aaaaaa"]})
+        self.assertEqual(new["mains"], ["aaaaaa", "000000000000"])
+        self.assertEqual(logic.load_settings({"months": 3})["mains"], [])
+
     def test_settings_are_checked(self):
         new = logic.clean_settings(
             logic.DEFAULT_SETTINGS,

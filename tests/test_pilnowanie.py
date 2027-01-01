@@ -553,6 +553,13 @@ class GuardTest(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(await self.tick(210), [])
             self.assertEqual((self.guard.shown(KEY)["fails"], self.guard.shown(KEY)["quiet"]), (0, False))
 
+    async def test_no_battery(self):
+        """Przekaźnik bez baterii podaje napięcie zasilania, więc nie ma o czym ostrzegać."""
+        self.guard._chat.settings["mains"] = [KEY]
+        self.state = {"bat": 3400}
+        await self.tick(0)
+        self.assertEqual(self.news, [])
+
     async def test_news(self):
         """Restart, bateria i przekazywanie. Każde raz, a restart na polecenie wcale."""
         self.state = {"bat": 3400}

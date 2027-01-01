@@ -225,7 +225,7 @@ class Node extends Page {
     const { nodes } = this._client.state, { states } = this._client.hass;
     this._tiles(nodes.map((node, index) => {
       const battery = states?.[node.entities.battery_percentage];
-      return { id: node.tag, name: node.name, on: node.online, lines: [t(node.online ? "online" : "offline"), battery && !isNaN(battery.state) && `${t("battery")}: ${Math.round(battery.state)} %`, !index && t("firstNode")] };
+      return { id: node.tag, name: node.name, on: node.online, lines: [t(node.online ? "online" : "offline"), battery && !node.mains && !isNaN(battery.state) && `${t("battery")}: ${Math.round(battery.state)} %`, !index && t("firstNode")] };
     }), this._tag, (tag) => { if (tag === this._tag) return; this._tag = tag; this._load(); }, this._adder(t("adNode"), [[t("adNode1"), t("adOpenMesh"), "meshcore"], [t("adNode2"), t("adOpenChat"), "mesh_radio_chat"]]));
     this._whose(W.nodeName(this._client.state, this._tag));
   }
@@ -257,7 +257,7 @@ class Node extends Page {
     const { settings } = this._client.state, tag = this._tag;
     this._sets = new Zestawy({ call: (data) => this._client.call("sets", { ...data, node: tag }), relay: false, told: (...told) => this._list.status("sets", ...told),
       after: async () => { this._info = await this._call("node_info"); this._drawMine(); } });
-    this._measures = new Pomiary({ client: this._client, node: tag, told: (text) => this._list.status("measures", text) });
+    this._measures = new Pomiary({ client: this._client, node: tag, mains: () => W.mains(this._client.state, tag), told: (text) => this._list.status("measures", text) });
     let told = "";
     this._channels = new Kanaly({ client: this._client, tag, told: (text) => { told = text; this._list?.status("channels", text); } });
     this._list = W.parts("node", [["state", t("ndState"), this._mine], ["contacts", t("contacts"), this._contactCard, this._auto], ["measures", t("msTitle"), this._measures.root], ["signal", t("signal"), this._signal],
@@ -318,6 +318,7 @@ class Node extends Page {
       W.part(t("sClock"), el("div", { class: "row" }, el("span", {}, `${t("clock")}: ${clock}`), el("button", { class: "b", type: "button", onclick: () => save(mine, "clock") }, t("setClock"))),
       el("div", { class: "pills" }, W.advertButton(this._client, (text) => { mine.querySelector(".fail").textContent = text; }, this._tag), this._ask(t("reboot"), () => send(mine, () => this._call("node", { action: "reboot" })), t("rebootSure"))),
       el("p", { class: "muted" }, t("advertHelp"))),
+      settings && W.part(t("msg_power"), W.mainsRow(this._client, this._tag, "pwNode", (wrong) => { mine.querySelector(".fail").textContent = wrong || ""; this._choice(); this._measures.redraw(); })),
       W.part(t("ctMine"), el("p", { class: "muted" }, t("ctMineHelp")), this._linkButton(t("ctMineLink"))),
       );
     list.status("state", node?.online === false ? t("offline") : `${info.name}${info.drift === null ? "" : `, ${t("clock").toLowerCase()}: ${clock}`}`, node?.online === false ? "bad" : info.drift !== null && offBy >= 60 ? "warn" : "ok");
@@ -546,10 +547,10 @@ class Relays extends Page {
     if (this.shadowRoot.activeElement?.matches("input:not([type=checkbox]):not([type=range])")) return;
     const relay = this._relays.find((item) => item.id === this._relay) || this._relays[0];
     this._relay = relay.id;
-    const nodeName = (tag) => W.nodeName(this._client.state, tag);
+    const nodeName = (tag) => W.nodeName(this._client.state, tag), mains = (item) => W.mains(this._client.state, item.key), volted = (item) => t(mains(item) ? "ms_supply" : "battery");
     this._whose(relay.name);
     this._tiles(this._relays.map((item) => ({ id: item.id, name: item.name, on: item.status ? !isQuiet(item) : undefined, lines: [
-      item.status ? `${t("battery")}: ${num(item.status.v.bat && Math.round(item.status.v.bat / 10) / 100, "V")} · ${stamp(item.status.t)}` : t("notRead"),
+      item.status ? `${volted(item)}: ${num(item.status.v.bat && Math.round(item.status.v.bat / 10) / 100, "V")} · ${stamp(item.status.t)}` : t("notRead"),
       nodes.length > 1 && `${t("viaNode")} ${nodeName(item.node)}`] })), relay.id, (id) => { if (this._busy) return; this._relay = id; this._problem = this._done = ""; this._draw(); }, this._adder(t("adRelay"), how));
     const busy = !!this._busy;
     const run = (action, data = {}) => this._run(relay, action, data);
@@ -587,7 +588,7 @@ class Relays extends Page {
     if (!status) add(el("p", { class: "muted" }, `${t("notRead")}.`));
     if (status) {
       const s = status.v;
-      add(el("div", { class: `facts${silent ? " old" : ""}` }, [[t("battery"), num(s.bat && Math.round(s.bat / 10) / 100, "V")], [t(silent ? "rlUptime" : "uptime"), s.uptime ? span(s.uptime) : "–"], [t("noise"), num(s.noise_floor, "dBm")], [t("snrRelay"), num(s.last_snr, "dB")], [t("received"), num(s.nb_recv)], [t("sentCount"), num(s.nb_sent)], [t("airtime"), s.uptime ? `${W.decimal(Math.round((s.airtime / s.uptime) * 1000) / 10)} %` : "–"]].map(([name, value]) => el("span", {}, el("span", { class: "muted" }, name), el("b", {}, value)))));
+      add(el("div", { class: `facts${silent ? " old" : ""}` }, [[volted(relay), num(s.bat && Math.round(s.bat / 10) / 100, "V")], [t(silent ? "rlUptime" : "uptime"), s.uptime ? span(s.uptime) : "–"], [t("noise"), num(s.noise_floor, "dBm")], [t("snrRelay"), num(s.last_snr, "dB")], [t("received"), num(s.nb_recv)], [t("sentCount"), num(s.nb_sent)], [t("airtime"), s.uptime ? `${W.decimal(Math.round((s.airtime / s.uptime) * 1000) / 10)} %` : "–"]].map(([name, value]) => el("span", {}, el("span", { class: "muted" }, name), el("b", {}, value)))));
     }
     const way = relay.way ?? (relay.hops === null || relay.hops === undefined ? null : []);
     add(el("h3", {}, t("rlWay")), el("div", { class: "way" }, el("span", {}, el("b", {}, way ? (way.length ? way.join(" → ") : t("rlStraight")) : t("rlNoWay")), way && el("span", { class: "muted" }, el("br"), t("rlSaved"))), way && el("button", { class: silent || deaf ? "go" : "b", type: "button", onclick: () => run("forget_way") }, t("rlForget"))), way && el("p", { class: "muted" }, t("rlForgetHelp")),
@@ -598,7 +599,7 @@ class Relays extends Page {
     if (this._measuresFor !== relay.id) {
       this._measuresFor = relay.id;
       this._measuresState = "";
-      this._measures = new Pomiary({ client: this._client, node: relay.node, key: relay.key, told: (text) => { this._measuresState = text; this._parts?.status("measures", text); } });
+      this._measures = new Pomiary({ client: this._client, node: relay.node, key: relay.key, mains: () => W.mains(this._client.state, relay.key), told: (text) => { this._measuresState = text; this._parts?.status("measures", text); } });
       this._measures.load();
     }
     part("measures", t("msTitle"), this._measuresState);
@@ -621,7 +622,7 @@ class Relays extends Page {
     const device = relay.parts?.v.device, source = device && values["pwrmgt.source"];
     part("device", t("dvTitle"), !device ? t("notRead") : source ? t(source === "external" ? "dvExternal" : "dvBattery") : values.board || "", device ? "ok" : "");
     read("device");
-    add(...deviceParts({ relay, values: device ? values : {}, run, set, ask: (...args) => this._ask(...args), stamp }));
+    add(...deviceParts({ relay, values: device ? values : {}, run, set, ask: (...args) => this._ask(...args), stamp, mains: mains(relay), power: this._client.state.settings && W.part(t("msg_power"), W.mainsRow(this._client, relay.key, "pwRelay", (wrong) => { this._problem = wrong || ""; this._measures.redraw(); this._draw(); })) }));
 
     const power = values.tx !== undefined && powerBox({ client: this._client, id: relay.key, radio: this._radios[relay.node], tx: Number(values.tx) });
     const intervals = (list, unit) => [[0, t("off")], ...list.map((value) => [value, `${value} ${t(unit)}`])];
@@ -658,8 +659,8 @@ class Relays extends Page {
         };
         const line = (id, name, help, checked = news[id], change = (value) => ({ [id]: value })) => el("label", { class: "row" }, el("span", {}, el("b", { class: "nm" }, name), help && el("span", { class: "muted" }, el("br"), help)), el("input", { type: "checkbox", class: "sw", checked, onchange: (ev) => tell(change(ev.target.checked)) }));
         const volts = (value) => `${t("nwBattery")} ${W.decimal(value.toFixed(1))} V`, low = line("battery", volts(news.battery || 3.5), "", news.battery > 0, (value) => ({ battery: value ? 3.5 : 0 }));
-        add(W.part(t("nwTitle"), line("quiet", t("nwQuiet"), t("nwQuietHelp")), line("clock", t("nwClock"), t("nwClockHelp")), line("boot", t("nwBoot"), t("nwBootHelp")), low,
-          news.battery > 0 && el("input", { type: "range", min: 3, max: 4, step: 0.1, value: news.battery, "aria-label": t("nwBattery"), oninput: (ev) => { low.querySelector(".nm").textContent = volts(Number(ev.target.value)); }, onchange: (ev) => tell({ battery: Number(ev.target.value) }) }),
+        add(W.part(t("nwTitle"), line("quiet", t("nwQuiet"), t("nwQuietHelp")), line("clock", t("nwClock"), t("nwClockHelp")), line("boot", t("nwBoot"), t("nwBootHelp")), !mains(relay) && low,
+          !mains(relay) && news.battery > 0 && el("input", { type: "range", min: 3, max: 4, step: 0.1, value: news.battery, "aria-label": t("nwBattery"), oninput: (ev) => { low.querySelector(".nm").textContent = volts(Number(ev.target.value)); }, onchange: (ev) => tell({ battery: Number(ev.target.value) }) }),
           line("repeat", t("nwRepeat"), t("nwRepeatHelp")), el("p", { class: "muted" }, t("nwNight"))));
       }
     }

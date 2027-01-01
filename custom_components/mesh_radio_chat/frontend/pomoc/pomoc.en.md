@@ -457,6 +457,12 @@ Announces your node. Once in a while is enough.
 
 Restarts the node. For a dozen seconds the chat is disconnected and messages from that time may be lost.
 
+### The node has a battery
+
+The same for a node connected to Home Assistant. Turn it off when it runs only from a power supply: the battery percentage disappears from the tile, the dashboard card and the measurements.
+
+:: Transmits: no
+
 ### Copy the node link
 
 A link that starts with `meshcore://`. Whoever opens it in the MeshCore app adds your node to contacts. If you share your position in adverts, it is in the link too.
@@ -733,6 +739,12 @@ Where the repeater gets its power, why it last started, at what voltage, which b
 - **Reset counters:** received, sent and time on air start from zero.
 
 :: Transmits: yes
+
+### The repeater has a battery
+
+On by default. Turn it off when the repeater runs only from a power supply, for example on a wired mast. You will see “Supply voltage” instead of “Battery”, the percentage and the reading correction disappear, and the chat will not notify about a low battery. The chat cannot detect this itself, because the repeater gives only the voltage, and a charger without a battery shows about 4.2 V. Set separately for each repeater.
+
+:: Transmits: no
 
 ### Turn on update mode
 

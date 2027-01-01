@@ -457,6 +457,12 @@ Ogłasza Twój węzeł w sieci. Wystarczy raz na jakiś czas.
 
 Uruchamia węzeł ponownie. Przez kilkanaście sekund czat jest niepołączony, a wiadomości z tego czasu mogą przepaść.
 
+### Węzeł ma baterię
+
+To samo dla węzła podłączonego do Home Assistanta. Wyłącz, gdy działa tylko z zasilacza: z kafelka, z karty na dashboardzie i z pomiarów znikną procenty baterii.
+
+:: Nadaje w radiu: nie
+
 ### Kopiuj link do węzła
 
 Link zaczynający się od `meshcore://`. Kto otworzy go w aplikacji MeshCore, doda Twój węzeł do kontaktów. Gdy podajesz pozycję w advertach, jest też w linku.
@@ -733,6 +739,12 @@ Skąd przekaźnik ma prąd, dlaczego ostatnio się uruchomił, z jakim napięcie
 - **Wyzeruj liczniki:** odebrane, nadane i czas nadawania zaczynają się od zera.
 
 :: Nadaje w radiu: tak
+
+### Przekaźnik ma baterię
+
+Domyślnie włączone. Wyłącz, gdy przekaźnik działa tylko z zasilacza, np. na maszcie z przewodem. Zamiast „Bateria” zobaczysz „Napięcie zasilania”, znikną procenty i poprawianie pomiaru, a czat nie powiadomi o słabej baterii. Czat nie wykryje tego sam, bo przekaźnik podaje tylko napięcie, a ładowarka bez baterii daje około 4,2 V. Ustawiasz to osobno dla każdego przekaźnika.
+
+:: Nadaje w radiu: nie
 
 ### Włącz tryb aktualizacji
 

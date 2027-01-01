@@ -317,7 +317,7 @@ mesh-radio-chat-conversation{flex:1;margin:0 -16px -14px}`;
       const { state } = this._client;
       const { el } = W;
       if (!state) { this._trouble(); return; }
-      const values = VALUES.filter(([key]) => config.show.includes(key) && this._hass.states[this._node.entities[key]]).map(([key, label]) => {
+      const values = VALUES.filter(([key]) => config.show.includes(key) && !(key === "battery_percentage" && this._node.mains) && this._hass.states[this._node.entities[key]]).map(([key, label]) => {
         const entity = this._hass.states[this._node.entities[key]];
         return el("button", { type: "button", onclick: () => this.dispatchEvent(new CustomEvent("hass-more-info", { bubbles: true, composed: true, detail: { entityId: entity.entity_id } })) },
           el("span", { class: "muted" }, W.t(label)), el("b", {}, this._hass.formatEntityState?.(entity) ?? entity.state));

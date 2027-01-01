@@ -35,8 +35,8 @@ const spark = (points) => {
 };
 
 export class Pomiary {
-  constructor({ client, node, key, told }) {
-    Object.assign(this, { client, node, key, told, open: "", hours: 24 });
+  constructor({ client, node, key, told, mains }) {
+    Object.assign(this, { client, node, key, told, mains, open: "", hours: 24 });
     this.root = el("section", { class: "card" }, el("p", { class: "muted" }, t("loading")));
   }
 
@@ -52,6 +52,11 @@ export class Pomiary {
   }
 
   rows() { return this.data.groups.flatMap((group) => group.rows); }
+
+  // Bez baterii napięcie to zasilanie, a procenty nic nie znaczą
+  name(row) { return row.id === "voltage" && this.mains?.() ? "supply" : row.id; }
+
+  redraw() { if (this.day) this.draw(); }
 
   // Gotowe do narysowania punkty wszystkich pomiarów z ostatnich godzin
   async fetch(hours) {
@@ -90,13 +95,13 @@ export class Pomiary {
   }
 
   draw() {
-    const shown = this.data.groups.map((group) => [group, group.rows.map((row) => [row, this.now(row)]).filter(([row, value]) => value !== null || this.day.found[row.id].length)]).filter(([, rows]) => rows.length);
+    const shown = this.data.groups.map((group) => [group, group.rows.filter((row) => row.id !== "level" || !this.mains?.()).map((row) => [row, this.now(row)]).filter(([row, value]) => value !== null || this.day.found[row.id].length)]).filter(([, rows]) => rows.length);
     const noise = this.rows().find((row) => row.id === "noise"), value = noise && this.now(noise);
     this.told?.(value !== null && value !== undefined ? `${t("noise").toLowerCase()} ${this.text(noise, value)}` : "");
     this.root.replaceChildren(...[el("h2", {}, t("msTitle")), el("p", { class: "muted" }, t(this.key ? "msHelpRelay" : "msHelp")),
       ...(shown.length ? shown.map(([group, rows]) => W.part(t(`msg_${group.id}`), el("div", { class: "tilegrid" }, rows.map(([row, current]) => {
         const points = this.day.found[row.id], on = this.open === row.id;
-        const tile = el("button", { class: "measure", type: "button", "aria-expanded": String(on), onclick: () => { this.open = on ? "" : row.id; this.hours = 24; this.draw(); } }, el("span", { class: "muted" }, t(`ms_${row.id}`)), el("b", {}, current === null ? "–" : this.text(row, current)), points.length > 3 && row.id !== "uptime" && spark(points));
+        const tile = el("button", { class: "measure", type: "button", "aria-expanded": String(on), onclick: () => { this.open = on ? "" : row.id; this.hours = 24; this.draw(); } }, el("span", { class: "muted" }, t(`ms_${this.name(row)}`)), el("b", {}, current === null ? "–" : this.text(row, current)), points.length > 3 && row.id !== "uptime" && spark(points));
         return tile;
       }), rows.filter(([row]) => row.id === this.open).map(([row]) => {
         const box = el("div", { class: "big" });
@@ -108,7 +113,7 @@ export class Pomiary {
   async chart(box, row) {
     const pick = el("div", { class: "pills" }, RANGES.map(([hours, name]) => el("button", { class: "chip", type: "button", "aria-pressed": String(hours === this.hours), onclick: () => { this.hours = hours; box.replaceChildren(); this.chart(box, row); } }, t(name))));
     const place = el("div", {}, el("p", { class: "muted" }, t("loading"))), { hours } = this;
-    box.replaceChildren(el("b", { class: "nm" }, `${t(`ms_${row.id}`)}${row.kind === "count" ? `, ${t("msPerHour")}` : UNITS[row.id] && `, ${UNITS[row.id]}`}`), pick, place, el("p", { class: "muted" }, t(`msh_${row.id}`)));
+    box.replaceChildren(el("b", { class: "nm" }, `${t(`ms_${this.name(row)}`)}${row.kind === "count" ? `, ${t("msPerHour")}` : UNITS[row.id] && `, ${UNITS[row.id]}`}`), pick, place, el("p", { class: "muted" }, t(`msh_${this.name(row)}`)));
     let data;
     try { data = hours === 24 ? this.day : await this.fetch(hours); } catch (err) { place.replaceChildren(el("p", { class: "error" }, W.problem(err))); return; }
     if (hours !== this.hours || this.open !== row.id) return;
@@ -116,7 +121,7 @@ export class Pomiary {
     if (points.length < 2) { place.replaceChildren(el("p", { class: "muted" }, t("msFew"))); return; }
     const values = points.map(([, value]) => value), unit = row.id === "uptime" ? t("u_d") : row.kind === "count" ? `/${t("perHour")}` : UNITS[row.id], digits = row.id === "uptime" ? 1 : DIGITS[row.id] ?? 1;
     const say = (value) => (row.id === "uptime" ? span(value * 1440) : this.text(row, value)), low = Math.min(...values), high = Math.max(...values);
-    place.replaceChildren(plot({ panels: [{ height: 210, unit, digits, ticks: scale(low, high), series: [{ name: t(`ms_${row.id}`), color: COLOR, points }] }], from: data.from, to: data.to, marks: data.marks, label: t(`ms_${row.id}`) }),
+    place.replaceChildren(plot({ panels: [{ height: 210, unit, digits, ticks: scale(low, high), series: [{ name: t(`ms_${this.name(row)}`), color: COLOR, points }] }], from: data.from, to: data.to, marks: data.marks, label: t(`ms_${this.name(row)}`) }),
       el("div", { class: "sums" }, [["msLow", low], ["average", values.reduce((sum, value) => sum + value, 0) / values.length], ["msHigh", high]].map(([name, value]) => el("span", {}, el("span", { class: "muted" }, `${t(name)} `), el("b", {}, say(value))))),
       data.marks.length > 0 && el("p", { class: "muted" }, `${t("msRestart")}: ${data.marks.map((at) => W.clock(at)).join(", ")}.`) || "");
   }
