@@ -333,7 +333,7 @@ class BrowserTest(unittest.TestCase):
         self.page.get_by_role("button", name="Przywróć kolory z motywu").click()
         self.section("Rozmowy")
         row = self.page.locator(".talks").get_by_role("group", name="Rodzina")
-        row.get_by_role("checkbox").uncheck()
+        row.get_by_role("checkbox", name="Powiadomienia na telefon").uncheck()
         self.page.wait_for_timeout(100)
         self.assertEqual(self.calls("prefs")[-1]["prefs"]["notify"]["convs"], {"mc:c:Rodzina": False})
         row.get_by_role("button", name="Ukryta").click()
