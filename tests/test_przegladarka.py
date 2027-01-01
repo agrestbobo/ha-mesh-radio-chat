@@ -5,6 +5,7 @@ from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path
+import re
 import sys
 import threading
 import unittest
@@ -2378,6 +2379,8 @@ class BrowserTest(unittest.TestCase):
             page.wait_for_timeout(100)
             self.assertNotIn("Robert, czeka", live.text_content())
 
+            top = lambda role, name: page.get_by_role(role, name=name, exact=True).bounding_box()["y"]
+            self.assertLess(top("group", "MeshCore"), top("button", "Wyżej: Bot"))
             page.get_by_role("button", name="Wyżej: Bot").click()
             page.wait_for_timeout(100)
             saved = self.calls("settings")[-1]["settings"]["queue"]
@@ -2400,6 +2403,7 @@ class BrowserTest(unittest.TestCase):
 
             nodes = page.get_by_role("group", name="MeshCore", exact=True)
             self.assertIn("nie działa", nodes.text_content())
+            self.assertEqual(nodes.locator(".net.mc").text_content(), "MeshCore")
             nodes.get_by_role("button", name="Wyżej: DZIALKA").click()
             page.wait_for_timeout(100)
             self.assertEqual(self.calls("settings")[-1]["settings"]["queue"]["nodes"], {"mc": ["bbbbbb", "aaaaaa"]})
@@ -2409,7 +2413,9 @@ class BrowserTest(unittest.TestCase):
             self.shot(f"kolejka_{width}")
 
             recent = page.locator(".qr")
-            self.assertIn("Ala, węzeł WEZEL", recent.text_content())
+            self.assertIn("Ala, przez WEZEL", recent.text_content())
+            self.assertEqual(recent.locator(".net.mc").count(), 8)
+            self.assertEqual(live.locator("b .net").all_text_contents(), ["MeshCore", "Meshtastic"])
             self.assertIn("powtórzyły: Komin, Las, Wieża", recent.text_content())
             for text in ("dostarczona", "powtórzona 3×", "nikt nie powtórzył", "bez potwierdzenia", "Ten kanał czyta każdy"):
                 self.assertIn(text, recent.text_content())
@@ -2699,6 +2705,21 @@ class BrowserTest(unittest.TestCase):
         line.dblclick()
         self.assertEqual(side(), 340)
         self.assertIsNone(page.evaluate("localStorage.getItem('mesh-radio-chat-podzial')"))
+
+    def test_conversation_through_node(self):
+        """Dopisek z węzłem tylko przy rozmowie, której nie mają wszystkie węzły tej sieci."""
+        for query, width in (("sieci&dwa", 1280), ("dwa", 390)):
+            self.open(query, width=width)
+            page = self.page
+            item = lambda name: page.locator("button.item").filter(has=page.locator("b", has_text=re.compile(f"^{name}$")))
+            self.assertIn("WEZEL · Kolega:", item("Kolega").first.text_content())
+            self.assertNotIn("WEZEL", item("Rodzina").first.text_content())
+            self.shot(f"przez_{width}")
+            item("Kolega").first.click()
+            page.get_by_text("Rozmowa prywatna · MeshCore · WEZEL" if "sieci" in query else "Rozmowa prywatna · WEZEL", exact=True).wait_for()
+        # Jeden węzeł w sieci: niczego nie trzeba odróżniać
+        self.open("sieci")
+        self.assertEqual(self.page.locator(".preview", has_text="WEZEL · ").count(), 0)
 
     def test_settings_look_the_same(self):
         """Każdy dział Ustawień: ramki z tytułem na pasku, a „?” stoi na pasku pierwszej ramki."""

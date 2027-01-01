@@ -41,7 +41,7 @@ To wygoda, a nie zabezpieczenie przed domownikami: konto w Home Assistancie ma t
 1. Dodaj kolejny węzeł w integracji MeshCore. To łączy go z Home Assistantem, ale czat jeszcze go nie używa.
 2. Otwórz **Ustawienia → Urządzenia oraz usługi → Mesh Radio Chat + Bot → menu z trzema kropkami → Zmień konfigurację** i zaznacz węzły, z których czat ma korzystać. Skrót do obu miejsc jest w [Węzły → + Dodaj węzeł](#node).
 
-Rozmowy z obu węzłów są na jednej liście, a wiadomość usłyszana przez oba pokazuje się raz. Przy pisaniu wybierasz, z którego węzła wysłać. Każdy nadaje niezależnie, więc gdy jeden straci zasilanie, drugi działa dalej. Historia, ustawienia i reguły bota zostają.
+Rozmowy z obu węzłów są na jednej liście, a wiadomość usłyszana przez oba pokazuje się raz. Przy pisaniu wybierasz, z którego węzła wysłać. Gdy kanał albo osobę ma tylko część węzłów, na liście i w nagłówku rozmowy jest nazwa tego węzła. Dwa Twoje węzły piszące do siebie to dwie rozmowy prywatne, po jednej z każdej strony. Każdy nadaje niezależnie, więc gdy jeden straci zasilanie, drugi działa dalej. Historia, ustawienia i reguły bota zostają.
 
 Żeby odłączyć węzeł, odznacz go w tym samym miejscu, a dopiero potem usuń go z MeshCore. Czat nigdy sam nie przekazuje wiadomości z jednego węzła na drugi.
 
@@ -1229,11 +1229,19 @@ Poza kolejką idą adverty, polecenia do przekaźników i sprawdzanie trasy.
 
 ### Teraz
 
-Co każdy węzeł nadaje i co czeka: rodzaj, dokąd, kto wysłał i od ilu sekund. Zwykle jest pusto, bo wolny węzeł nadaje od razu. „Czekają na węzeł” pokazuje wiadomości integracji, dla których żaden węzeł teraz nie działa.
+Co każdy węzeł nadaje i co czeka: rodzaj, dokąd, kto wysłał i od ilu sekund. Przy kilku sieciach obok nazwy węzła jest znaczek jego sieci. Zwykle jest pusto, bo wolny węzeł nadaje od razu. „Czekają na węzeł” pokazuje wiadomości integracji, dla których żaden węzeł teraz nie działa.
 
 ### Wycofaj
 
 Usuwa wiadomość, która jeszcze czeka. Nadawanej nie da się cofnąć. Przy ponowieniu wiadomości prywatnej kończy następne próby.
+
+### Którym węzłem
+
+Widać to, gdy w jednej sieci masz co najmniej dwa węzły. Wiadomości integracji, automatyzacji i przekazywane nadaje pierwszy z góry, który działa i ma ten kanał. Jedna wiadomość wychodzi z jednego węzła, więc nikt nie dostaje jej dwa razy. Gdy piszesz w czacie, węzeł wybierasz tam.
+
+### Nadają na zmianę, nigdy naraz
+
+Węzły jednej sieci używają tej samej częstotliwości, więc stojąc blisko siebie, zagłuszałyby się. Czekają więc na siebie i robią 3 sekundy przerwy. Zawieszony węzeł wstrzymuje drugi najwyżej na kilka sekund. Wyłącz, gdy stoją daleko od siebie.
 
 ### Kto pierwszy
 
@@ -1257,14 +1265,6 @@ Opis dla autorów integracji i automatyzacji jest w repozytorium, w pliku `docs/
 ### Usuń z kolejki
 
 Od tej chwili ta integracja niczego nie nada przez czat. Możesz ją dodać ponownie.
-
-### Którym węzłem
-
-Widać to, gdy w jednej sieci masz co najmniej dwa węzły. Wiadomości integracji, automatyzacji i przekazywane nadaje pierwszy z góry, który działa i ma ten kanał. Jedna wiadomość wychodzi z jednego węzła, więc nikt nie dostaje jej dwa razy. Gdy piszesz w czacie, węzeł wybierasz tam.
-
-### Nadają na zmianę, nigdy naraz
-
-Węzły jednej sieci używają tej samej częstotliwości, więc stojąc blisko siebie, zagłuszałyby się. Czekają więc na siebie i robią 3 sekundy przerwy. Zawieszony węzeł wstrzymuje drugi najwyżej na kilka sekund. Wyłącz, gdy stoją daleko od siebie.
 
 ### Ostatnio wyszły
 

@@ -5,7 +5,7 @@ const { t, el } = W;
 
 export const QUEUE_CSS = `
 .qu{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:4px 12px;align-items:center;padding:10px 0;border-top:1px solid var(--divider-color)}.qu:first-child{border:0}.qu>.no{color:var(--secondary-text-color);text-align:right}.qu .b{min-width:44px;padding:0 12px}.qu .acts{display:flex;gap:6px}.qu>.more{grid-column:2/-1;display:flex;flex-direction:column;gap:12px;padding:4px 0 8px}
-.qn{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:12px}.qn>div{border:1px solid var(--divider-color);border-radius:10px;padding:12px}.qn .row,.qr .row{align-items:center;gap:10px}.qn .row>:first-child,.qr .row>:first-child{min-width:0;overflow-wrap:anywhere}
+.qn .net,.qr .net{margin-left:6px}.qo{margin-top:14px;border:1px solid var(--divider-color);border-radius:10px;padding:12px}.qo p{margin:2px 0 8px}.qn{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:12px}.qn>div{border:1px solid var(--divider-color);border-radius:10px;padding:12px}.qn .row,.qr .row{align-items:center;gap:10px}.qn .row>:first-child,.qr .row>:first-child{min-width:0;overflow-wrap:anywhere}
 .qs{flex:none;max-width:45%;text-align:right;font-size:14px}.qs{color:var(--secondary-text-color)}.qs.ok{color:var(--primary-text-color);font-weight:500}.qs.bad{color:var(--error-color)}
 @media (max-width:480px){.qu{grid-template-columns:20px minmax(0,1fr) auto;gap:4px 8px}.qu .b{min-width:40px;padding:0 8px}}`;
 
@@ -84,12 +84,12 @@ export class Kolejka {
       const since = el("span", {}), say = { sending: "quSending", next: "quSoon", waiting: "quWaitsFor", node: "quNoNode" }[row.state];
       if (row.state !== "sending") this.clocks.push([since, row.at]);
       const name = this.one(row.kind), place = this.client.state.convs.find((item) => item.id === row.conv)?.name || this.place(row.conv);
-      return el("div", { class: "row" }, el("div", {}, `${name} → ${place}`, el("div", { class: "muted" }, [row.who, row.again && t("quAgain"), t(say)].filter(Boolean).join(", "), since)),
+      return el("div", { class: "row" }, el("div", {}, `${name} → ${place}`, row.state === "node" && W.netMark(state, row.conv), el("div", { class: "muted" }, [row.who, row.again && t("quAgain"), t(say)].filter(Boolean).join(", "), since)),
         ["waiting", "node"].includes(row.state) && el("button", { class: "b", type: "button", "aria-label": `${t("quCancel")}: ${name} → ${place}`, onclick: () => this.withdraw(row.id) }, t("quCancel")));
     };
-    const box = (title, rows) => el("div", {}, el("b", {}, title), el("div", { class: "lines" }, rows.length ? rows.map(line) : el("p", { class: "muted" }, t("quIdle"))));
+    const box = (title, rows) => el("div", {}, el("b", {}, ...[title].flat().filter(Boolean)), el("div", { class: "lines" }, rows.length ? rows.map(line) : el("p", { class: "muted" }, t("quIdle"))));
     this.live.replaceChildren(W.part(t("quWaiting"), nodes.length > 1 && el("p", { class: "muted" }, t("quNow")) || "", this.wrong = el("p", { class: "error", role: "alert", hidden: true }),
-      el("div", { class: "qn" }, nodes.map(({ node, rows }) => box(W.nodeLabel(state, node), rows.filter((row) => row.conv))), held.length > 0 && box(t("quHeld"), held))));
+      el("div", { class: "qn" }, nodes.map(({ node, rows }) => box(W.nodeTitle(state, node), rows.filter((row) => row.conv))), held.length > 0 && box(t("quHeld"), held))));
     this.tick();
     const first = this.queue.order.find((kind) => !(this.data.gone || []).includes(kind));
     const waiting = nodes.reduce((sum, { rows }) => sum + rows.filter((row) => row.state === "waiting").length, held.length);
@@ -124,15 +124,16 @@ export class Kolejka {
     };
     const fresh = [...Object.keys(kinds), "automation"].filter((kind, index, all) => !rows[kind] && !hidden.includes(kind) && all.indexOf(kind) === index);
     const nets = Object.entries(W.NETS).map(([code, name]) => [code, name, this.nodes(code)]).filter(([, , list]) => list.length > 1);
-    const nodes = ([code, net, list]) => el("div", { role: "group", "aria-label": net }, el("b", {}, net), el("div", {}, list.map((node, index) => el("div", { class: "qu" }, el("span", { class: "no" }, `${index + 1}.`), el("div", {}, el("b", { class: "nm" }, node.name), el("div", { class: "muted" }, t(node.online ? "quWorks" : "quDead"))),
+    const nodes = ([code, net, list]) => el("div", { role: "group", "aria-label": net }, el("span", { class: `net ${code}` }, net), el("div", {}, list.map((node, index) => el("div", { class: "qu" }, el("span", { class: "no" }, `${index + 1}.`), el("div", {}, el("b", { class: "nm" }, node.name), el("div", { class: "muted" }, t(node.online ? "quWorks" : "quDead"))),
       el("div", { class: "acts" }, arrows(node.name, index, list.length, (at, by) => this.store({ nodes: { ...this.queue.nodes, [code]: shift(list.map((item) => item.tag), at, by) } })))))),
       this.toggle(t("quTurns"), t("quTurnsHelp"), !this.queue.apart.includes(code), (on) => this.store({ apart: on ? this.queue.apart.filter((item) => item !== code) : [...this.queue.apart, code] }), net));
-    this.rules.replaceChildren(...[W.part(t("quOrder"), el("p", { class: "muted" }, t("quHelp")), el("div", {}, order.map(line))),
-      nets.length > 0 && W.part(t("quNodes"), el("p", { class: "muted" }, t("quNodesHelp")), nets.map(nodes)),
-      W.part(t("quOthers"), el("p", { class: "muted" }, t("quOthersHelp")), el("div", { class: "lines" }, fresh.map((kind) => {
-        const [name] = this.name(kind);
-        return el("div", { class: "row" }, el("span", {}, name), el("button", { class: "b", type: "button", "aria-label": `${t("quAdd")}: ${name}`, onclick: async () => { this.open = kind; try { this.data = await this.client.call("queue", { add: kind }); } catch (err) { this.open = ""; } this.drawRules(); } }, t("quAdd")));
-      }))),
+    this.rules.replaceChildren(...[nets.length > 0 && W.part(t("quNodes"), el("p", { class: "muted" }, t("quNodesHelp")), nets.map(nodes)),
+      W.part(t("quOrder"), ...[el("p", { class: "muted" }, t("quHelp")), el("div", {}, order.map(line)),
+        // Zgoda dokłada wiersz do listy wyżej, więc stoi w tej samej ramce
+        fresh.length > 0 && el("div", { class: "qo", role: "group", "aria-label": t("quOthers") }, el("b", {}, t("quOthers")), el("p", { class: "muted" }, t("quOthersHelp")), el("div", { class: "lines" }, fresh.map((kind) => {
+          const [name] = this.name(kind);
+          return el("div", { class: "row" }, el("span", {}, name), el("button", { class: "b", type: "button", "aria-label": `${t("quAdd")}: ${name}`, onclick: async () => { this.open = kind; try { this.data = await this.client.call("queue", { add: kind }); } catch (err) { this.open = ""; } this.drawRules(); } }, t("quAdd")));
+        })))].filter(Boolean)),
     ].filter(Boolean));
   }
 
@@ -166,8 +167,8 @@ export class Kolejka {
     };
     const line = (row) => {
       const [tone, text] = result(row), why = row.reason && (t(`qr_${row.reason}`) === `qr_${row.reason}` ? W.problem({ code: row.reason }) : t(`qr_${row.reason}`));
-      const where = row.conv ? this.place(row.conv) : row.to;
-      return el("div", { class: "row" }, el("div", {}, `${this.one(row.kind)}${where ? ` → ${where}` : ""}`, el("div", { class: "muted" }, [W.when(row.t), row.who, row.node && this.client.state.nodes.length > 1 && `${t("quNode")} ${W.nodeName(this.client.state, row.node)}`, row.wait > 0 && `${t("quWaited")} ${row.wait}\u00a0s`].filter(Boolean).join(", ")), row.by?.length > 0 && el("div", { class: "muted" }, `${t("quBy")}: ${row.by.join(", ")}`), why && el("div", { class: "muted" }, why)), el("span", { class: `qs ${tone}` }, text));
+      const { state } = this.client, where = row.conv ? state.convs.find((item) => item.id === row.conv)?.name || row.conv.slice(5) : row.to;
+      return el("div", { class: "row" }, el("div", {}, `${this.one(row.kind)}${where ? ` → ${where}` : ""}`, row.conv && W.netMark(state, row.conv), el("div", { class: "muted" }, [W.when(row.t), row.who, row.node && state.nodes.length > 1 && `${t("through")} ${W.nodeName(state, row.node)}`, row.wait > 0 && `${t("quWaited")} ${row.wait}\u00a0s`].filter(Boolean).join(", ")), row.by?.length > 0 && el("div", { class: "muted" }, `${t("quBy")}: ${row.by.join(", ")}`), why && el("div", { class: "muted" }, why)), el("span", { class: `qs ${tone}` }, text));
     };
     this.recent.replaceChildren(W.part(t("quRecent"), ...[ el("p", { class: "muted" }, t("quRecentHelp")), el("div", { class: "lines" }, shown.length ? shown.map(line) : el("p", { class: "muted" }, t("quNone"))),
       recent.length > shown.length && el("button", { class: "b", type: "button", style: "margin-top:10px", onclick: () => { this.all = true; this.drawRecent(); } }, `${t("quMore")} (${recent.length - shown.length})`)].filter(Boolean)));

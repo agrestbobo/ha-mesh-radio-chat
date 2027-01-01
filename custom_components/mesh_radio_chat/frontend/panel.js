@@ -393,7 +393,7 @@ class Panel extends HTMLElement {
       const changed = this._embed && this._options.writable !== writable;
       if (this._embed) this._options.writable = writable;
       this._name.textContent = conv.name;
-      this._kind.textContent = `${t(W.kindOf(conv, this._client.state))}${W.many(this._client.state) ? ` · ${W.NETS[W.netOf(id)]}` : ""}`;
+      this._kind.textContent = [t(W.kindOf(conv, this._client.state)), W.many(this._client.state) && W.NETS[W.netOf(id)], W.onlyBy(this._client.state, conv)].filter(Boolean).join(" · ");
       if (this._talk._id !== id || !this._narrow || changed || target) this._talk.open(id, target);
     }
     this._fixed?.place({ left: conv ? id : null });
@@ -478,9 +478,10 @@ class Panel extends HTMLElement {
     const { state } = this._client;
     const muted = W.modeOf(state.prefs, conv) === "muted", alarm = W.alarmFresh(state, conv);
     const preview = conv.last && !muted && (conv.unread || alarm || !state.prefs.collapse);
+    const by = W.onlyBy(state, conv);
     return el("button", { class: `item${conv.unread && !muted ? " unread" : ""}${alarm ? " alarm" : ""}`, type: "button", "aria-current": String(conv.id === this._shown), onclick: () => this._go(conv.id) },
       el("span", { class: "top" }, W.kindSign(conv, state), el("b", {}, conv.name), W.netMark(state, conv.id), this._fixed?.holds(conv.id) && el("span", { role: "img", title: t("pnTitle"), "aria-label": t("pnTitle") }, "📌"), muted && el("span", { class: "muted" }, t("muted")), el("time", {}, conv.last ? W.when(conv.last.t) : ""), conv.mention && conv.unread > 0 && el("span", { class: "badge at", role: "img", title: t("abBadge"), "aria-label": t("abBadge") }, "@"), conv.unread > 0 && el("span", { class: `badge${muted ? " quiet" : ""}`, "aria-label": W.newCount(conv.unread) }, String(conv.unread))),
-      preview && el("span", { class: "preview" }, `${W.author(conv.last, state.user.id)}: ${W.body(conv.last)}`));
+      (by || preview) && el("span", { class: "preview" }, [by, preview && `${W.author(conv.last, state.user.id)}: ${W.body(conv.last)}`].filter(Boolean).join(" · ")));
   }
 
   // Dni wybrane w wyszukiwaniu, w czasie tej przeglądarki. „Do” razem z całym tym dniem

@@ -41,7 +41,7 @@ This is convenience, not protection from people at home: a Home Assistant accoun
 1. Add the next node to the MeshCore integration. This connects it to Home Assistant, but the chat does not use it yet.
 2. Open **Settings → Devices & services → Mesh Radio Chat + Bot → three-dot menu → Reconfigure** and select the nodes the chat should use. Shortcuts to both places are in [Nodes → + Add a node](#node).
 
-Conversations from both nodes are on one list, and a message heard by both is shown once. When writing you choose which node sends. Each one sends on its own, so when one loses power, the other keeps working. History, settings and bot rules stay.
+Conversations from both nodes are on one list, and a message heard by both is shown once. When writing you choose which node sends. When only some nodes have a channel or a person, the list and the conversation header show the name of that node. Two of your nodes writing to each other are two private conversations, one from each side. Each one sends on its own, so when one loses power, the other keeps working. History, settings and bot rules stay.
 
 To disconnect a node, clear it in the same place first and only then remove it from MeshCore. The chat never passes messages from one node to the other by itself.
 
@@ -1229,11 +1229,19 @@ Adverts, commands to repeaters and route checks do not go through the queue.
 
 ### Now
 
-What every node is sending and what is waiting: the kind, where to, who sent it and for how many seconds. It is usually empty, because a free node sends at once. “Waiting for a node” shows messages from integrations for which no node works now.
+What every node is sending and what is waiting: the kind, where to, who sent it and for how many seconds. With several networks, the node name carries a mark of its network. It is usually empty, because a free node sends at once. “Waiting for a node” shows messages from integrations for which no node works now.
 
 ### Withdraw
 
 Removes a message that is still waiting. One that is being sent cannot be taken back. For a retry of a private message it ends the remaining attempts.
+
+### Which node
+
+Shown when you have at least two nodes in one network. Messages from integrations and automations and forwarded ones go out through the first node from the top that works and has the channel. One message leaves from one node, so nobody gets it twice. When you write in the chat, you choose the node there.
+
+### Take turns, never transmit together
+
+Nodes of one network use the same frequency, so close to each other they would jam one another. They wait for each other and leave a 3 second pause. A frozen node holds the other for a few seconds at most. Turn it off when they are far apart.
 
 ### Who goes first
 
@@ -1257,14 +1265,6 @@ The description for authors of integrations and automations is in the repository
 ### Remove from the queue
 
 From now on this integration transmits nothing through the chat. You can add it again.
-
-### Which node
-
-Shown when you have at least two nodes in one network. Messages from integrations and automations and forwarded ones go out through the first node from the top that works and has the channel. One message leaves from one node, so nobody gets it twice. When you write in the chat, you choose the node there.
-
-### Take turns, never transmit together
-
-Nodes of one network use the same frequency, so close to each other they would jam one another. They wait for each other and leave a 3 second pause. A frozen node holds the other for a few seconds at most. Turn it off when they are far apart.
 
 ### Recently sent
 
