@@ -20,7 +20,7 @@ from typing import TYPE_CHECKING, Any
 from homeassistant.core import callback
 
 from .logic import relay_news
-from .meshcore import NetworkError
+from .podstawa import NetworkError
 
 if TYPE_CHECKING:
     from .chat import Chat, Station

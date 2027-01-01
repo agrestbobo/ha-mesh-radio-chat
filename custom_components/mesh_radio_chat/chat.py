@@ -29,8 +29,8 @@ from .const import DOMAIN, VERSION
 from .czujka import Guard, Watch
 from .doreczanie import Deliveries
 from .kopie import Copies
-from .meshcore import MeshCore, NetworkError
 from .nasluch import Overheard, channel_of
+from .podstawa import NetworkError, Plain, RadioNode
 from .powiadomienia import Notifier
 from .proba import Trials
 from .przekazniki import Book
@@ -41,6 +41,7 @@ from .sieci import net_of
 from .stan import METER
 from .trasa import Tracer
 from .wezel import Nodes
+from .wysylka import Gate, kind_of
 from .wzmianka import plain
 from .zasieg import Ranges
 from .zegar import Clocks
@@ -74,7 +75,7 @@ _BACKLOG = 60  # sekund po połączeniu, w których węzeł oddaje zaległe wiad
 class Station:
     """Jeden węzeł razem z jego pomiarami i zarządzaniem."""
 
-    def __init__(self, hass: HomeAssistant, node: MeshCore) -> None:
+    def __init__(self, hass: HomeAssistant, node: RadioNode) -> None:
         """Połącz to, co dotyczy jednego węzła."""
         self.tag = node.tag
         self.node = node
@@ -83,21 +84,23 @@ class Station:
         self.network = Network()
         self.traffic = Traffic()
         self.tracer = Tracer(node)
-        self.manager = Nodes(hass, node)
+        self.manager = Nodes(hass, node) if node.net.tools else Plain(node)
         self.linked = time.time()
-        # Każdy węzeł nadaje po kolei, ale niezależnie od innych. Z tego miejsca wyrośnie kolejka z priorytetami
-        self.sending = asyncio.Lock()
+        # Każdy węzeł nadaje po kolei, ale niezależnie od innych
+        self.gate = Gate()
         self.pending: dict[str, Any] | None = None
 
 
 class Chat:
     """Czat wspólny dla wszystkich węzłów i kont."""
 
-    def __init__(self, hass: HomeAssistant, nodes: list[MeshCore]) -> None:
+    def __init__(self, hass: HomeAssistant, nodes: list[RadioNode]) -> None:
         """Przygotuj pamięć."""
         self.hass = hass
         self.stations = {station.tag: station for station in (Station(hass, node) for node in nodes)}
-        self._first = next(iter(self.stations.values()))
+        # Domyślny jest węzeł MeshCore, bo starsze wiadomości bez znacznika i narzędzia dotyczą tej sieci
+        every = list(self.stations.values())
+        self._first = next((station for station in every if station.node.net.tools), every[0])
         self._heard: dict[str, set[str]] = {}
         self.packets = 0  # odebrane z radia od uruchomienia
         self.bot = Bot(hass, self)
@@ -137,6 +140,17 @@ class Chat:
         if tag not in self.stations:
             raise NetworkError("no_node")
         return self.stations[tag]
+
+    def tools(self, tag: str | None = None) -> Station:
+        """Węzeł, który ma trasy, przekaźniki, regiony i ruch w sieci."""
+        station = self.station(tag)
+        if not station.node.net.tools:
+            raise NetworkError("not_here")
+        return station
+
+    @property
+    def _tooled(self) -> dict[str, Station]:
+        return {tag: station for tag, station in self.stations.items() if station.node.net.tools}
 
     @property
     def names(self) -> tuple[str, ...]:
@@ -378,6 +392,8 @@ class Chat:
         sent = heard[0].get("timestamp") if heard and isinstance(heard[0], dict) else None
         if direct:
             sent = station.overheard.sent(key, msg["m"])
+        if isinstance(data.get("sent_at"), int | float):
+            sent = data["sent_at"]
         self.bot.async_message(station, conv, msg, bool(heard), sent)
 
     def _overheard(self, station: Station, conv: str, msg: dict[str, Any]) -> list[str]:
@@ -854,11 +870,12 @@ class Chat:
 
     def _sweep(self, now: float) -> None:
         """Podsumuj pakiety, których powtórki już nie przyjdą. Najpierw wszystkie węzły, bo się porównują."""
-        done = {tag: station.traffic.finished(now) for tag, station in self.stations.items()}
-        for tag, station in self.stations.items():
-            others = {other: item.traffic for other, item in self.stations.items() if other != tag}
+        stations = self._tooled
+        done = {tag: station.traffic.finished(now) for tag, station in stations.items()}
+        for tag, station in stations.items():
+            others = {other: item.traffic for other, item in stations.items() if other != tag}
             station.traffic.close(done[tag], others)
-        for tag, station in self.stations.items():
+        for tag, station in stations.items():
             station.traffic.forget(done[tag])
             station.traffic.trim(now)
 
@@ -870,7 +887,7 @@ class Chat:
             self._traffic.async_delay_save(self._traffic_data, 2 * _HOURLY)
 
     def _traffic_data(self) -> dict[str, Any]:
-        nodes = {tag: item.traffic.data() for tag, item in self.stations.items()}
+        nodes = {tag: item.traffic.data() for tag, item in self._tooled.items()}
         return {"nodes": nodes, "clocks": self.clocks.data(), "guard": self.guard.rows, "firmware": self._told}
 
     def _tracking(self, key: str) -> list[Station]:
@@ -942,10 +959,10 @@ class Chat:
 
     def _ways(self, key: str) -> list[dict[str, Any]]:
         """Wszystkie węzły i droga z każdego. Przy jednym nie ma czego wybierać."""
-        if len(self.stations) < 2:
+        if len(stations := self._tooled.values()) < 2:
             return []
         rows = []
-        for station in self.stations.values():
+        for station in stations:
             hops = (station.node.contact(key) or {}).get("out_path_len")
             rows.append(
                 {
@@ -963,11 +980,11 @@ class Chat:
     def _history_data(self) -> dict[str, Any]:
         return {
             "messages": self._messages,
-            "radios": {tag: item.radio.data for tag, item in self.stations.items()},
+            "radios": {tag: item.radio.data for tag, item in self._tooled.items()},
             "radios_fine": {
-                tag: {"fine": item.radio.fine, "last": item.radio.last} for tag, item in self.stations.items()
+                tag: {"fine": item.radio.fine, "last": item.radio.last} for tag, item in self._tooled.items()
             },
-            "network": {tag: item.network.data() for tag, item in self.stations.items()},
+            "network": {tag: item.network.data() for tag, item in self._tooled.items()},
             "records": self.ranges.saved(),
             "watch": self.watch.data,
             "trials": self.trials.rows,
@@ -1406,7 +1423,7 @@ class Chat:
             return
 
         # Po kolei, żeby stan jednej wiadomości nie trafił do drugiej
-        async with station.sending:
+        async with station.gate.turn(kind_of(author)):
             done = self.hass.loop.create_future()
             station.pending = {"conv": conv, "text": content, "author": author, "done": done}
             station.pending["target"] = ("channel", node.channels[name])

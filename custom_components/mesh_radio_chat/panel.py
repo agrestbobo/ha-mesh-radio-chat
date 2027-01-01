@@ -18,7 +18,7 @@ from homeassistant.core import HomeAssistant, callback
 from . import logic
 from .chat import Chat
 from .const import DOMAIN, PANEL_URL, VERSION
-from .meshcore import NetworkError
+from .podstawa import NetworkError
 from .pomiary import async_measures
 from .powiadomienia import phones
 from .stan import METER, async_usage
@@ -178,7 +178,7 @@ async def _prefs(chat: Chat, connection: websocket_api.ActiveConnection, msg: di
 
 @_command("radio", {vol.Optional("hours", default=24): vol.In((24, 72, 168)), **_NODE})
 async def _radio(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
-    station = chat.station(msg.get("node"))
+    station = chat.tools(msg.get("node"))
     return station.radio.top(chat.book.name_of, time.time(), msg["hours"])
 
 
@@ -253,7 +253,7 @@ async def _node(chat: Chat, connection: websocket_api.ActiveConnection, msg: dic
     elif action == "add_contact" and "key" in msg:
         await node.async_add_contact(msg["key"])
     elif action == "share_contact" and "key" in msg:
-        await chat.station(msg.get("node")).manager.async_share(msg["key"])
+        await chat.tools(msg.get("node")).manager.async_share(msg["key"])
         return
     else:
         raise NetworkError("failed")
@@ -272,10 +272,10 @@ async def _node_info(chat: Chat, connection: websocket_api.ActiveConnection, msg
     admin=True,
 )
 async def _node_set(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
-    manager = chat.station(msg.get("node")).manager
+    manager = chat.tools(msg.get("node")).manager
     await manager.async_set(msg["name"], msg.get("value"))
     try:
-        return {**await manager.async_info(), "firmware": chat.station(msg.get("node")).node.firmware()}
+        return {**await manager.async_info(), "firmware": chat.tools(msg.get("node")).node.firmware()}
     finally:
         chat.async_reset()  # już z nowymi ustawieniami, bo od nich zależy, czy kopia jest aktualna
 
@@ -292,11 +292,11 @@ async def _node_set(chat: Chat, connection: websocket_api.ActiveConnection, msg:
 )
 async def _backup(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
     """Kopia węzła, a z kluczem: klucz prywatny przekaźnika."""
-    manager, key = chat.station(msg.get("node")).manager, msg.get("key")
+    manager, key = chat.tools(msg.get("node")).manager, msg.get("key")
     if msg["action"] != "show":
         await manager.async_backup(msg["action"], msg["value"], key)
         chat.async_reset()
-    return manager.backups.shown() if key is None else chat.relays(chat.station(msg.get("node")))
+    return manager.backups.shown() if key is None else chat.relays(chat.tools(msg.get("node")))
 
 
 @_command(
@@ -310,7 +310,7 @@ async def _backup(chat: Chat, connection: websocket_api.ActiveConnection, msg: d
 )
 async def _node_radio(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
     """Parametry radia węzła. Na próbę albo na stałe."""
-    station = chat.station(msg.get("node"))
+    station = chat.tools(msg.get("node"))
     await station.manager.async_radio(msg["action"], msg.get("value"))
     chat.async_reset()
     return {**await station.manager.async_info(), "firmware": station.node.firmware()}
@@ -332,7 +332,7 @@ async def _node_radio(chat: Chat, connection: websocket_api.ActiveConnection, ms
 )
 async def _sets(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
     """Zestawy ustawień węzła, a z kluczem przekaźnika."""
-    station, key, action = chat.station(msg.get("node")), msg["key"], msg["action"]
+    station, key, action = chat.tools(msg.get("node")), msg["key"], msg["action"]
     sets, place = station.manager.sets, key or station.tag
     if key and key not in station.manager.tracked():
         raise NetworkError("no_relay")
@@ -361,25 +361,25 @@ async def _sets(chat: Chat, connection: websocket_api.ActiveConnection, msg: dic
 
 @_command("contact_link", {vol.Optional("key"): _KEY, **_NODE}, admin=True)
 async def _contact_link(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
-    return await chat.station(msg.get("node")).manager.async_link(msg.get("key"))
+    return await chat.tools(msg.get("node")).manager.async_link(msg.get("key"))
 
 
 @_command("nearby", {vol.Optional("start", default=False): bool, **_NODE}, admin=True)
 async def _nearby(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
     """Kto odpowiada wprost naszemu węzłowi. start = zapytaj, nadaje."""
-    return await chat.station(msg.get("node")).manager.async_nearby(msg["start"], chat.book.name_of)
+    return await chat.tools(msg.get("node")).manager.async_nearby(msg["start"], chat.book.name_of)
 
 
 @_command("contacts", _NODE, admin=True)
 async def _contacts(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
-    station = chat.station(msg.get("node"))
+    station = chat.tools(msg.get("node"))
     await station.node.async_refresh(True)
     return station.manager.contacts(station.network.heard(chat.book))
 
 
 @_command("contacts_remove", {vol.Required("keys"): vol.All([_KEY], vol.Length(min=1, max=20)), **_NODE}, admin=True)
 async def _contacts_remove(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
-    done = await chat.station(msg.get("node")).manager.async_remove(msg["keys"])
+    done = await chat.tools(msg.get("node")).manager.async_remove(msg["keys"])
     chat.async_reset()
     return done
 
@@ -396,7 +396,7 @@ async def _contacts_remove(chat: Chat, connection: websocket_api.ActiveConnectio
 )
 async def _trace(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
     """Sprawdź trasę do przekaźnika. Nadaje."""
-    station = chat.station(msg.get("node"))
+    station = chat.tools(msg.get("node"))
     await station.node.async_place()
     return await station.tracer.async_run(
         msg["key"],
@@ -411,13 +411,13 @@ async def _trace(chat: Chat, connection: websocket_api.ActiveConnection, msg: di
 @_command("trace_way", {vol.Required("key"): _KEY, **_NODE}, admin=True)
 async def _trace_way(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
     """Droga, której użyje „Automatycznie”. Bez nadawania."""
-    station = chat.station(msg.get("node"))
+    station = chat.tools(msg.get("node"))
     return station.tracer.known(msg["key"], chat.book, station.network, msg["key"] in station.manager.tracked())
 
 
 @_command("relays", _NODE, admin=True)
 async def _relays(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
-    return chat.relays(chat.station(msg.get("node")))
+    return chat.relays(chat.tools(msg.get("node")))
 
 
 @_command(
@@ -458,7 +458,7 @@ async def _relays(chat: Chat, connection: websocket_api.ActiveConnection, msg: d
     admin=True,
 )
 async def _relay(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
-    station = chat.station(msg.get("node"))
+    station = chat.tools(msg.get("node"))
     nodes, key, action = station.manager, msg["key"], msg["action"]
     if action == "status":
         await nodes.async_relay_status(key)
@@ -566,35 +566,35 @@ async def _route(chat: Chat, connection: websocket_api.ActiveConnection, msg: di
 @_command("traffic", _NODE, admin=True)
 async def _traffic(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
     """Zajętość eteru, rankingi i to, co warto sprawdzić."""
-    station = chat.station(msg.get("node"))
+    station = chat.tools(msg.get("node"))
     return station.traffic.shown(chat, station, time.time())
 
 
 @_command("traffic_live", {**_NODE, vol.Optional("after", default=0): vol.All(int, vol.Range(min=0))}, admin=True)
 async def _traffic_live(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
     """Ostatnie pakiety."""
-    station = chat.station(msg.get("node"))
+    station = chat.tools(msg.get("node"))
     return station.traffic.latest(chat, station, msg["after"])
 
 
 @_command("traffic_relay", {**_NODE, vol.Required("key"): _KEY}, admin=True)
 async def _traffic_relay(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
     """Ruch przez jeden przekaźnik."""
-    station = chat.station(msg.get("node"))
+    station = chat.tools(msg.get("node"))
     return station.traffic.relay(chat, station, msg["key"], time.time())
 
 
 @_command("traffic_replay", {**_NODE, vol.Required("start"): vol.Coerce(float), vol.Optional("key"): _KEY}, admin=True)
 async def _traffic_replay(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
     """Trasy z jednej godziny do odtworzenia na mapie."""
-    station = chat.station(msg.get("node"))
+    station = chat.tools(msg.get("node"))
     return station.traffic.replay(chat, station, msg["start"], msg.get("key", ""))
 
 
 @_command("network", _NODE, admin=True)
 async def _network(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
     """Mapa przekaźników, które zna węzeł."""
-    station = chat.station(msg.get("node"))
+    station = chat.tools(msg.get("node"))
     return station.network.shown(chat, station, time.time())
 
 
@@ -631,7 +631,7 @@ async def _trials(chat: Chat, connection: websocket_api.ActiveConnection, msg: d
 @_command("records", {**_NODE, vol.Optional("clear", default=False): bool}, admin=True)
 async def _records(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
     """Najdłuższe drogi do jednego węzła."""
-    station = chat.station(msg.get("node"))
+    station = chat.tools(msg.get("node"))
     if msg["clear"]:
         chat.async_clear_records(station)
     return chat.ranges.listed(station.tag)

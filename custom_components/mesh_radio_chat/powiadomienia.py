@@ -16,7 +16,7 @@ from homeassistant.util import slugify
 
 from . import logic
 from .const import PANEL_URL
-from .meshcore import MeshCore, NetworkError
+from .podstawa import NetworkError, RadioNode
 from .stan import METER
 
 if TYPE_CHECKING:
@@ -394,7 +394,7 @@ class Notifier:
     # ---- węzeł ----
 
     @callback
-    def async_link(self, node: MeshCore) -> None:
+    def async_link(self, node: RadioNode) -> None:
         """Węzeł połączył się albo zniknął. Krótkie przerwy pomijamy."""
         tag = node.tag
         if cancel := self._timers.pop(tag, None):

@@ -16,8 +16,9 @@ from typing import TYPE_CHECKING, Any
 
 from homeassistant.core import HomeAssistant, callback
 
-from .meshcore import NetworkError
+from .podstawa import NetworkError
 from .stan import METER
+from .wysylka import kind_of
 
 if TYPE_CHECKING:
     from .chat import Chat, Station
@@ -54,7 +55,8 @@ class Deliveries:
         """Pierwsza próba od razu, następne w tle."""
         # Ta sama godzina w każdej próbie: po niej program odbiorcy może poznać powtórkę
         stamp = int(time.time())
-        answer = await station.node.async_send_direct(conv[5:], text, stamp)
+        async with station.gate.turn(kind_of(author), alone=False):
+            answer = await station.node.async_send_direct(conv[5:], text, stamp)
         flood, tries = answer.get("type") == 1, self._chat.settings["tries"]
         state = {"n": 1, "of": min(tries, 2) if flood else tries}
         receiver = str((self._chat.contact(conv) or {}).get("adv_name") or "")
@@ -82,7 +84,8 @@ class Deliveries:
                     if not self._chat.async_exists(conv, ident) or self._waiting[ident].is_set():
                         return
                     self._change(conv, msg, {"n": number, "of": last, **({"all": True} if flood else {})})
-                    answer = await station.node.async_send_direct(conv[5:], msg["m"], stamp, number - 1)
+                    async with station.gate.turn("retry", alone=False):
+                        answer = await station.node.async_send_direct(conv[5:], msg["m"], stamp, number - 1)
                     self._expect(conv, msg, answer, number)
                 if not answer.get("expected_ack"):
                     break  # bez kodu nie da się poznać potwierdzenia

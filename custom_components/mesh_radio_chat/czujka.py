@@ -11,7 +11,7 @@ import time
 from typing import TYPE_CHECKING, Any
 
 from .logic import WATCH_HOURS, relay_news
-from .meshcore import NetworkError
+from .podstawa import NetworkError
 
 if TYPE_CHECKING:
     from .chat import Chat, Station

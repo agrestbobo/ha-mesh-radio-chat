@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Any
 import uuid
 
 from . import logic
-from .meshcore import NetworkError
+from .podstawa import NetworkError
 
 if TYPE_CHECKING:
     from homeassistant.auth.models import User

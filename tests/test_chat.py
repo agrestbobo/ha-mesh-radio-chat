@@ -1672,6 +1672,15 @@ class ChatTest(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(meshcore.NetworkError) as caught:
                 await chat.async_transmit(chat.stations[station], conv, "hej", {})
             self.assertEqual(caught.exception.code, "no_channel")
+        # Narzędzia MeshCore: druga sieć ich nie ma i nic się przez to nie psuje
+        plain = chat.stations["cccccc"]
+        self.assertEqual((plain.manager.relays(), chat.relays(plain)), ([], []))
+        with self.assertRaises(meshcore.NetworkError) as caught:
+            chat.tools("cccccc")
+        self.assertEqual((caught.exception.code, chat.tools().tag), ("not_here", "aaaaaa"))
+        await chat._async_tick(None)
+        self.assertEqual(list(chat._history_data()["radios"]), ["aaaaaa"])
+        self.assertEqual(list(chat._traffic_data()["nodes"]), ["aaaaaa"])
         # Osoba z tym samym kluczem w dwóch sieciach to dwie osoby
         person = {"key": KEY, "name": "Kolega", "added": True, "heard": None}
         first.people = other.people = lambda: [dict(person)]
@@ -1689,6 +1698,31 @@ class ChatTest(unittest.IsolatedAsyncioTestCase):
         await chat.async_remove_channel(chat.stations["cccccc"], "Rodzina", True)
         self.assertEqual((chat.settings["accounts"]["ala"]["channels"], chat.settings["alarm"]), ([], ""))
         self.assertTrue({"mc:c:Rodzina"} <= ids(ADMIN) and "mt:c:Rodzina" not in ids(ADMIN))
+
+    async def test_default_node_is_meshcore(self):
+        """Starsze wiadomości nie mają znacznika węzła, więc domyślny musi być z MeshCore, bez względu na kolejność."""
+        nodes = [Node("cccccc", "INNY", sieci.MESHTASTIC), Node()]
+        self.assertEqual(chat_module.Chat(self.hass, nodes).station().tag, "aaaaaa")
+        # Sama nowa sieć też wystarczy do uruchomienia
+        alone = chat_module.Chat(self.hass, nodes[:1])
+        await alone.async_start()
+        self.assertEqual({item["id"][:2] for item in alone.async_state(ADMIN)["convs"]}, {"mt"})
+        await alone._async_tick(None)
+        await alone.async_stop()
+
+    async def test_every_message_goes_through_the_gate(self):
+        """Kanał, prywatna, bot i ponowienie mają zapisane, skąd są. Tu stanie kolejka."""
+        gate, seen = self.chat.station().gate, []
+        turn = gate.turn
+        gate.turn = lambda kind, alone=True: (seen.append((kind, alone)), turn(kind, alone))[1]
+        await self.chat.async_send(ADMIN, "mc:c:Rodzina", "hej")
+        await self.chat.async_send(ADMIN, f"mc:d:{KEY}", "hej")
+        await self.chat.async_transmit(self.chat.station(), "mc:c:Rodzina", "bot", {"n": "Bot", "b": True})
+        self.assertEqual(seen[:3], [("person", True), ("person", False), ("bot", True)])
+        self.assertEqual(gate.now, [])
+        with self.assertRaises(ValueError):
+            async with turn("obcy"):
+                pass
 
     async def test_no_control_from_a_new_network(self):
         """Nowa sieć nie steruje domem, nawet gdy reguła słucha prywatnie osoby z tym samym kluczem."""

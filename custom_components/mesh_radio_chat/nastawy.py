@@ -8,7 +8,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from .meshcore import NetworkError
+from .podstawa import NetworkError
 
 NAME_MAX = 31  # bajtów, tyle mieści się w advercie bez pozycji
 _OWNER_MAX = 100  # bajtów, dłuższy opis razem z poleceniem nie zmieściłby się w pakiecie

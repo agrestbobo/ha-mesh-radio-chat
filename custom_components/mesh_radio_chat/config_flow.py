@@ -13,7 +13,8 @@ from homeassistant.helpers.selector import (
     SelectSelectorConfig,
 )
 
-from .const import CONF_NODE, CONF_NODES, DOMAIN, NETWORK_MESHCORE
+from .const import CONF_NODE, CONF_NODES, DOMAIN
+from .wezly import nodes_of
 
 
 class MeshRadioChatConfigFlow(ConfigFlow, domain=DOMAIN):
@@ -22,11 +23,7 @@ class MeshRadioChatConfigFlow(ConfigFlow, domain=DOMAIN):
     VERSION = 1
 
     def _nodes(self) -> dict[str, str]:
-        return {
-            entry.entry_id: entry.title
-            for entry in self.hass.config_entries.async_entries(NETWORK_MESHCORE)
-            if entry.disabled_by is None
-        }
+        return nodes_of(self.hass)
 
     def _form(self, step: str, nodes: dict[str, str], chosen: list[str], errors: dict[str, str]) -> ConfigFlowResult:
         options = [SelectOptionDict(value=key, label=title) for key, title in nodes.items()]
@@ -35,7 +32,7 @@ class MeshRadioChatConfigFlow(ConfigFlow, domain=DOMAIN):
         return self.async_show_form(step_id=step, data_schema=schema, errors=errors)
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        """Wybierz węzły z integracji MeshCore."""
+        """Wybierz węzły z integracji sieci radiowych."""
         nodes = self._nodes()
         if not nodes:
             return self.async_abort(reason="no_meshcore")

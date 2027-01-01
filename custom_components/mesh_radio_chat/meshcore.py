@@ -13,11 +13,12 @@ import time
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntryState
-from homeassistant.core import CALLBACK_TYPE, Context, Event, HomeAssistant, callback
+from homeassistant.core import Context, Event, HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
 
 from . import odleglosc
 from .const import NETWORK_MESHCORE
+from .podstawa import NetworkError, RadioNode
 from .sieci import MESHCORE
 
 _LOGGER = logging.getLogger(__name__)
@@ -42,40 +43,21 @@ _PROBE = 8  # sekund na odpowiedź, to pytanie nie idzie w radio
 _PUBLIC_KEY = bytes.fromhex("8b3387e9c5cdea6ac9e5edbaa115cd72")  # wspólny i jawny, taki sam w każdym węźle
 
 
-class NetworkError(Exception):
-    """Nie udało się. code trafia do przeglądarki i tam dostaje tłumaczenie."""
-
-    def __init__(self, code: str, detail: str = "") -> None:
-        """Zapamiętaj kod i szczegóły."""
-        super().__init__(detail or code)
-        self.code = code
-        self.detail = detail
-
-
-class MeshCore:
+class MeshCore(RadioNode):
     """Jeden węzeł MeshCore."""
 
     net = MESHCORE
 
     def __init__(self, hass: HomeAssistant, entry_id: str) -> None:
         """Przygotuj pamięć podręczną."""
-        self._hass = hass
-        self.entry_id = entry_id
-        self.channels: dict[str, int] = {}
-        self.contacts: dict[str, dict[str, Any]] = {}
-        self.relays: dict[str, str] = {}
-        self.seen: dict[str, float] = {}  # kiedy ostatnio słyszany
+        super().__init__(hass, entry_id)
         self._read_at = 0.0
         self._name = ""
-        self.own: dict[str, Any] = {}  # nazwa, moc i radio, dla przypomnienia o kopii
-        self.spreading: int | None = None  # SF, od niego zależy najsłabszy możliwy odbiór
         self._place: tuple[float, odleglosc.Place | None] | None = None
-        self.silent = False  # nie odpowiada, choć integracja MeshCore widzi go jako połączony
         self._sign = time.monotonic()  # ostatni znak życia
         self._missed = 0
         self.first: dict[str, float] = {}  # od kiedy czat widzi osobę, 0 = była już przy starcie
         self._answers = self._asked = False  # czy umie odpowiedzieć na pytanie kontrolne i czy już je dostał
-        self._unsubs: list[CALLBACK_TYPE] = []
 
     @callback
     def async_listen(self, handlers: dict[str, Callable[[dict[str, Any]], None]]) -> None:
@@ -88,12 +70,6 @@ class MeshCore:
                     handler(dict(event.data))
 
             self._unsubs.append(self._hass.bus.async_listen(f"{NETWORK_MESHCORE}_{name}", forward))
-
-    @callback
-    def async_close(self) -> None:
-        """Odłącz zdarzenia."""
-        while self._unsubs:
-            self._unsubs.pop()()
 
     @property
     def key(self) -> str:
@@ -237,11 +213,6 @@ class MeshCore:
                 if isinstance(moment := contacts[key].get("lastmod") or contacts[key].get("last_advert"), int | float)
             }
         return self.channels != before
-
-    def contact(self, key: str) -> dict[str, Any] | None:
-        """Kontakt po początku klucza."""
-        key = key.lower()
-        return next((item for full, item in self.contacts.items() if key and full.startswith(key)), None)
 
     def people(self) -> list[dict[str, Any]]:
         """Osoby, do których można napisać, i te do dodania."""
