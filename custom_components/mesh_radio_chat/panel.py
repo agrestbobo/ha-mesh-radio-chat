@@ -19,9 +19,9 @@ from . import logic
 from .chat import Chat
 from .const import DOMAIN, PANEL_URL, VERSION
 from .podstawa import NetworkError
-from .pomiary import async_measures, async_mesh_measures
+from .pomiary import async_ham_measures, async_measures, async_mesh_measures
 from .powiadomienia import phones
-from .sieci import MESHTASTIC
+from .sieci import MESHCOM, MESHTASTIC
 from .stan import METER, async_usage
 from .trasa import HOPS
 from .wezel import RELAY_ACTIONS, new_channel
@@ -191,6 +191,8 @@ async def _measures(chat: Chat, connection: websocket_api.ActiveConnection, msg:
     station = chat.station(msg.get("node"))
     if station.node.net is MESHTASTIC:
         return async_mesh_measures(chat.hass, station.node.entry_id, int(station.node.key or "0", 16))
+    if station.node.net is MESHCOM:
+        return async_ham_measures(chat.hass, station.node.entry_id)
     return async_measures(chat.hass, station.node.entry_id, station.tag, msg.get("key", ""))
 
 
@@ -282,13 +284,14 @@ async def _queue(chat: Chat, connection: websocket_api.ActiveConnection, msg: di
 
 
 _NUMBER = vol.All(str, vol.Match(r"^[0-9a-f]{8}$"))
-_FAR = {vol.Optional("far", default=""): vol.Any("", _NUMBER), **_NODE}  # węzeł zarządzany przez radio
+_CALL = vol.All(str, vol.Match(r"^[a-z0-9]{3,7}(-[0-9]{1,2})?$"))  # znak węzła MeshCom
+_FAR = {vol.Optional("far", default=""): vol.Any("", _NUMBER, _CALL), **_NODE}  # węzeł zarządzany przez radio
 
 
-def _mesh(chat: Chat, msg: dict[str, Any]) -> Any:
-    """Zarządzanie węzłem Meshtastic."""
+def _mesh(chat: Chat, msg: dict[str, Any], need: str = "async_save") -> Any:
+    """Zarządzanie węzłem w sieci bez narzędzi MeshCore. Czego ta sieć nie ma, tego nie ma też jej zarządca."""
     station = chat.station(msg.get("node"))
-    if station.node.net is not MESHTASTIC:
+    if station.node.net.tools or not hasattr(station.manager, need):
         raise NetworkError("not_here")
     return station.manager
 
@@ -328,7 +331,7 @@ async def _mt_node(chat: Chat, connection: websocket_api.ActiveConnection, msg: 
 )
 async def _mt_channels(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
     """Kanały węzła. Z numerem: zapis miejsca, a bez „change” wyłączenie go."""
-    manager, station, far = _mesh(chat, msg), chat.station(msg.get("node")), msg["far"]
+    manager, station, far = _mesh(chat, msg, "async_channel"), chat.station(msg.get("node")), msg["far"]
     if msg["read"] and far:
         await manager.async_read_channels(far)
     if (index := msg.get("index")) is not None:
@@ -364,7 +367,7 @@ async def _mt_settings(chat: Chat, connection: websocket_api.ActiveConnection, m
     if "read" in msg:
         await manager.async_read(msg["read"], far)
     if "changes" not in msg:
-        return manager.settings(far)
+        return await manager.async_settings(far)
     if not isinstance(msg["changes"], dict):
         raise NetworkError("bad_value")
     try:
@@ -375,7 +378,7 @@ async def _mt_settings(chat: Chat, connection: websocket_api.ActiveConnection, m
 
 @_command("mt_owner", {vol.Required("owner"): dict, **_FAR}, admin=True)
 async def _mt_owner(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
-    manager, owner = _mesh(chat, msg), msg["owner"]
+    manager, owner = _mesh(chat, msg, "async_owner"), msg["owner"]
     flags = (bool(owner.get("licensed")), bool(owner.get("unmessagable")))
     old = await manager.async_owner_name(msg["far"])
     await manager.async_owner(str(owner.get("name") or ""), str(owner.get("short") or ""), *flags, msg["far"])
@@ -403,7 +406,7 @@ async def _mt_position(chat: Chat, connection: websocket_api.ActiveConnection, m
     admin=True,
 )
 async def _mt_text(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
-    manager, name, text, far = _mesh(chat, msg), msg["name"], msg.get("text"), msg["far"]
+    manager, name, text, far = _mesh(chat, msg, "async_text"), msg["name"], msg.get("text"), msg["far"]
     if text is None:
         return await manager.async_text(name, None, far)
     old = await manager.async_text(name, None, far)
@@ -413,7 +416,7 @@ async def _mt_text(chat: Chat, connection: websocket_api.ActiveConnection, msg: 
 
 
 @_command(
-    "mt_action", {vol.Required("action"): vol.In(("reboot", "shutdown", "forget_nodes", "reset")), **_FAR}, admin=True
+    "mt_action", {vol.Required("action"): vol.In(("reboot", "shutdown", "forget_nodes", "reset", "sendpos")), **_FAR}, admin=True
 )
 async def _mt_action(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
     await _mesh(chat, msg).async_action(msg["action"], msg["far"])
@@ -422,7 +425,7 @@ async def _mt_action(chat: Chat, connection: websocket_api.ActiveConnection, msg
 @_command("mt_trace", {vol.Required("key"): _NUMBER, **_NODE}, admin=True)
 async def _mt_trace(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
     """Sprawdź trasę. Nadaje."""
-    return await _mesh(chat, msg).async_trace(msg["key"])
+    return await _mesh(chat, msg, "async_trace").async_trace(msg["key"])
 
 
 @_command(

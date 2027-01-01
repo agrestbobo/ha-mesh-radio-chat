@@ -1,9 +1,10 @@
+import { settings as hams } from "./meshcom.js";
 import "./meshtastic.js";
 // Serwer na niby: zmyślone rozmowy, nic nie wychodzi w radio.
 export const hass = ({ admin = true, empty = false, language = "pl" } = {}) => {
   const now = Date.now() / 1000, me = admin ? "robert" : "ala";
   let id = 0;
-  const nets = location.search.includes("sieci"), two = location.search.includes("dwa"), three = location.search.includes("trzy");
+  const nets = location.search.includes("sieci"), ham = location.search.includes("meshcom"), two = location.search.includes("dwa"), three = location.search.includes("trzy");
   const m = (ago, s, text, more = {}) => ({ i: `m${++id}`, t: now - ago * 60, s, m: text, ...more });
   const data = {
     "mc:c:Rodzina": [m(1500, "WEZEL", "Jadę po chleb, coś jeszcze?", { o: true, u: "robert", n: "Robert", x: { by: [["Wieża Północ", 7.5], ["Komin", 3]], end: true } }), m(47, "WEZEL", "Ala: Masło i mleko", { o: true, u: "ala", n: "Ala", g: "Ala:", x: { by: [], end: true } }), m(5, "WEZEL", "Kuchnia: Śniadanie za 10 minut!", { o: true, u: "tablet", n: "Tablet", g: "Kuchnia:", x: { by: [["Komin", 2]], end: true } })],
@@ -37,7 +38,7 @@ export const hass = ({ admin = true, empty = false, language = "pl" } = {}) => {
   const listeners = new Set(), calls = [];
   const state = () => JSON.parse(JSON.stringify({
     type: "state", phone: admin, mentions: ["WEZEL", "Przekaźnik 1"], user: { id: me, name: admin ? "Robert" : "Ala", admin }, signature: sign,
-    nodes: [{ tag: "aaaaaa", net: "mc", name: "WEZEL", online: true, sf: 8, mains: settings.mains.includes("aaaaaa"), entities: { battery_percentage: "sensor.b", noise_floor: "sensor.n", last_snr: "sensor.s", nb_recv: "sensor.r" } }, ...(nets ? [{ tag: "dddddd", net: "mt", name: "Dom", online: true, entities: {}, far: (settings.mt_far?.dddddd || []).map((key) => ({ key, name: mesh.nodes.find((row) => row.key === key)?.name || key })) }] : []), ...(two ? [{ tag: "bbbbbb", name: "DZIALKA", online: false, entities: { battery_percentage: "sensor.b" } }, ...(three ? [{ tag: "cccccc", name: "AUTO", online: true, entities: {} }] : [])] : [])],
+    nodes: [{ tag: "aaaaaa", net: "mc", name: "WEZEL", online: true, sf: 8, mains: settings.mains.includes("aaaaaa"), entities: { battery_percentage: "sensor.b", noise_floor: "sensor.n", last_snr: "sensor.s", nb_recv: "sensor.r" } }, ...(nets ? [{ tag: "dddddd", net: "mt", name: "Dom", online: true, entities: {}, far: (settings.mt_far?.dddddd || []).map((key) => ({ key, name: mesh.nodes.find((row) => row.key === key)?.name || key })) }] : []), ...(ham ? [{ tag: "sq3i-1", net: "cm", name: "SQ3I-1", online: true, entities: {}, far: [{ key: "sq3i-99", name: "SQ3I-99" }] }] : []), ...(two ? [{ tag: "bbbbbb", name: "DZIALKA", online: false, entities: { battery_percentage: "sensor.b" } }, ...(three ? [{ tag: "cccccc", name: "AUTO", online: true, entities: {} }] : [])] : [])],
     alarm: { channel: settings.alarm, hours: settings.alarm_hours }, prefs, ...(admin ? { settings, backup: { node: copy.due && copy.remind, relays: relay.copy.due && relay.copy.remind }, firmware: { node: update.fresh, relays: relay.firmware.fresh } } : {}),
     convs: empty ? [] : Object.keys(data).filter(allowed).map((conv) => {
       const other = !conv.startsWith("mc:"), common = { nodes: other ? ["dddddd"] : two && conv === "mc:c:Rodzina" ? ["aaaaaa", "bbbbbb"] : ["aaaaaa"], via: prefs.via[conv] || (other ? "dddddd" : "aaaaaa"), id: conv, unread: unread(conv), since: read[conv], mention: about(conv), last: data[conv].findLast((x) => !hid(x)) || null };
@@ -53,6 +54,11 @@ export const hass = ({ admin = true, empty = false, language = "pl" } = {}) => {
   const line = { kinds: { "poland_alerts:p1": { source: "Ostrzeżenia dla Polski", name: "Alarm P1" } }, waiting: [{ id: "q1", kind: "poland_alerts:p1", at: now - 60, state: "waiting", text: "Burza z gradem w okolicy" }], turns: {} };
   const slot = (index, more) => ({ index, used: false, main: false, name: "", shown: "", key: "", closed: false, up: false, down: false, precision: 0, ...more });
   const peer = (key, name, short, more) => ({ key, name, short, model: "HELTEC V3", role: "CLIENT", heard: now - 600, hops: 2, snr: null, internet: false, battery: 80, favourite: false, ignored: false, mute: false, secure: true, place: null, km: null, ...more });
+  // Węzeł MeshCom i jeden zdalny, dodany w jego integracji
+  const com = { data: hams, away: { "radio.txpower": 20, "radio.mesh": true, "place.gps": false }, asked: false,
+    info: { net: "cm", name: "SQ3I-1", short: "", key: "sq3i-1", model: "HELTEC V3", version: "4.42a", link: "udp", web: true, sending: true, battery: 90, voltage: 4.1, busy: 12, air: 1, heard: now - 20, uptime: 90000, server: "connected", frequency: 433.175, expiry: "expiring", days_left: 12, place: [52.3, 18] },
+    nodes: [{ key: "sp3abc-12", name: "SP3ABC-12", short: "", model: "T-Beam", version: "4.42", heard: now - 300, hops: 0, way: [], snr: 7, gate: true, battery: 80, place: [52.2, 18.1], km: 12.4, favourite: false }, { key: "sq3i-99", name: "SQ3I-99", short: "", model: "", version: "", heard: now - 4000, hops: 2, way: ["SP3ABC-12", "SP3XYZ-1"], snr: null, gate: false, battery: null, place: null, km: null, favourite: true }],
+    sets: [{ id: "c1", auto: true, by: "Agnieszka", name: "", at: now - 900, changes: [{ name: "radio.txpower", before: 14, after: 22 }, { name: "groups.setgrc", before: [260], after: [260, 26012] }, { name: "link.setpwd", before: null, after: null }], values: { "radio.txpower": 14 } }] };
   const mesh = {
     data: JSON.parse(JSON.stringify(window.MESHTASTIC)),
     info: { net: "mt", name: "Dom", short: "DOM", key: "a1b2c3d4", model: "HELTEC V4", role: "CLIENT", licensed: false, unmessagable: false, version: "2.7.20", can: { canShutdown: true, hasWifi: true }, link: "tcp", battery: 101, voltage: 4.18, busy: 11.4, air: 0.72, uptime: 200000, nodes: 4, channels: 3, place: [50.06, 19.94], read: now, firmware: null },
@@ -164,8 +170,8 @@ export const hass = ({ admin = true, empty = false, language = "pl" } = {}) => {
     bot_try: async ({ rule }) => { await new Promise((done) => setTimeout(done, 30)); if (!rule.action.entity) throw { code: "bot_action" }; return "włączone"; },
     bot_preview: ({ rule }) => { const text = rule.answer.replace(/\{(\w+)[^}]*\}/g, (_, x) => ({ nadawca: "Wędrowiec", godzina: "12:01", hopy: "3 hopy", trasa: "przez Komin … Wieża Północ", snr: "SNR 5,5 dB", odleglosc: "ok. 86 km trasą", wynik: rule.check ? "potwierdzone: otwarte" : "włączone" })[x] || "21,5 °C"); return { text, size: new TextEncoder().encode(text).length, limit: rule.limits.length, touches: !rule.action ? {} : /^(lock|cover)/.test(rule.action.entity) ? { level: "risk", found: [], clear: true } : rule.action.entity.startsWith("script.") ? { level: "risk", found: ["Drzwi wejściowe"], clear: true } : rule.action.entity.startsWith("automation.") ? { level: "", found: [], clear: true, does: ["disarm", "unlock"], hidden: true } : rule.action.entity.startsWith("switch.") ? { level: "notice", found: [], clear: true } : { level: "", found: [], clear: true }, problem: rule.answer.includes("lock.") ? "secret" : !rule.chats.length && !rule.direct ? "no_chats" : null }; },
     queue: ({ cancel }) => { if (cancel) line.waiting = []; return line; },
-    node_info: ({ node: tag }) => (tag === "dddddd" ? { ...mesh.info } : { ...node, firmware: update }),
-    mt_nodes: () => mesh.nodes,
+    node_info: ({ node: tag }) => (tag === "sq3i-1" ? { ...com.info } : tag === "dddddd" ? { ...mesh.info } : { ...node, firmware: update }),
+    mt_nodes: ({ node: tag }) => (tag === "sq3i-1" ? com : mesh).nodes,
     mt_node: ({ key, action }) => {
       const row = mesh.nodes.find((item) => item.key === key);
       if (action === "remove") mesh.nodes = mesh.nodes.filter((item) => item !== row);
@@ -180,7 +186,20 @@ export const hass = ({ admin = true, empty = false, language = "pl" } = {}) => {
       mesh.slots[index] = change ? { ...old, used: true, ...change, shown: change.name || "LongFast", key: change.key || old.key, closed: change.key ? change.key === "own" : old.closed, secret: undefined } : slot(index);
       return mesh.slots;
     },
-    mt_settings: ({ changes, far, read = [] }) => {
+    mt_settings: ({ changes, far, read = [], node: tag }) => {
+      if (tag === "sq3i-1" && far) {
+        if (read.length) com.asked = true;
+        Object.assign(com.away, changes);
+        const ids = Object.keys(com.away);
+        return { fields: Object.fromEntries(Object.entries(com.data.fields).map(([name, rows]) => [name, rows.filter((row) => ids.includes(row.id))]).filter(([, rows]) => rows.length)), values: com.asked ? { ...com.away } : {}, read: com.asked ? { radio: now, place: now } : {} };
+      }
+      if (tag === "sq3i-1") {
+        const { "radio.txpower": power, ...rest } = changes || {};
+        Object.assign(com.data.values, rest);
+        if (power > 22) throw { code: "cm_refused", message: "radio.txpower" };
+        if (power) com.data.values["radio.txpower"] = power;
+        return com.data;
+      }
       if (far) {
         for (const name of read) mesh.read[name] = now;
         for (const [id, value] of Object.entries(changes || {})) mesh.away[id] = value;
@@ -199,7 +218,8 @@ export const hass = ({ admin = true, empty = false, language = "pl" } = {}) => {
       if (to.internet) throw { code: "mt_no_trace" };
       return { there: [{ key: "a", name: "Dom", snr: null }, { key: "b", name: "Wieża", snr: 5 }, { key, name: to.name, snr: -7.5 }], back: [{ key, name: to.name, snr: null }, { key: "a", name: "Dom", snr: null }], at: now };
     },
-    mt_sets: ({ action, name, set_id }) => {
+    mt_sets: ({ action, name, set_id, node: tag, far }) => {
+      if (tag === "sq3i-1") return far ? [] : com.sets;
       if (action === "add") mesh.sets.unshift({ id: `z${++id}`, name, at: now, values: { ...mesh.data.values } });
       if (action === "remove") mesh.sets = mesh.sets.filter((row) => row.id !== set_id);
       return mesh.sets;

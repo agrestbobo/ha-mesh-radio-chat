@@ -38,7 +38,7 @@ from .przekazniki import Book
 from .radio import Radio
 from .ruch import Traffic
 from .siec import Network
-from .sieci import NETS, net_of
+from .sieci import MESHCOM, NETS, net_of
 from .stan import METER
 from .trasa import Tracer
 from .wezel import Nodes
@@ -1188,6 +1188,8 @@ class Chat:
 
     def _far(self, station: Station) -> list[dict[str, str]]:
         """Węzły zarządzane przez radio z tego węzła."""
+        if (found := getattr(station.manager, "far", None)) is not None:
+            return found()  # sieć, w której zdalne węzły dodaje się w jej integracji
         return [
             {"key": key, "name": str((station.node.contact(key) or {}).get("adv_name") or f"!{key}")}
             for key in self.settings["mt_far"].get(station.tag, [])
@@ -1232,16 +1234,26 @@ class Chat:
             return data | {
                 "name": str((contact or {}).get("adv_name") or old or conv[5:]),
                 "private": True,
+                "open": net_of(conv) is MESHCOM,  # sieć bez szyfrowania: prywatna tylko z nazwy
                 "writable": bool(able),
             }
         return data | {
-            "name": name,
+            "name": self._titled(conv, name),
             "ref": logic.channel_ref(conv),
             "public": logic.is_open(conv),
             "region": (logic.region_for(self.settings, name, station.tag) or "")[1:],
             "small": logic.channel_ref(conv) in self.settings["small"],
             "writable": bool(able),
         }
+
+    def _titled(self, conv: str, name: str) -> str:
+        """W MeshCom kanały to numery grup i gwiazdka, więc dostają czytelną nazwę."""
+        if net_of(conv) is not MESHCOM:
+            return name
+        polish = self.hass.config.language == "pl"
+        if name == "*":
+            return "Wszyscy" if polish else "Everyone"
+        return f"{'Grupa' if polish else 'Group'} {name}"
 
     @callback
     def async_messages(

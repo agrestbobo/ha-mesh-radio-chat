@@ -554,7 +554,7 @@ Deletes the chosen contacts from the node, after confirmation. Conversation hist
 - **Chosen kinds:** you tick people, repeaters, rooms and sensors separately.
 - **None:** you add them yourself, and removed ones do not return.
 
-## Readings {#node.measures relay.measures mt.measures}
+## Readings {#node.measures relay.measures mt.measures cm.measures}
 
 Tiles in groups: power, radio, traffic, operation, and with a sensor connected also surroundings. A touch opens a chart for a day, 7 days, 30 days or a year. A vertical line is a restart.
 
@@ -915,6 +915,74 @@ The node list in the radio starts again. Conversations in the chat stay.
 ### Factory settings
 
 Erases settings, channels and channel keys. It cannot be undone.
+
+# MeshCom node {#cm} {admin}
+
+You see it in the **Nodes** tab when you add a node from the MeshCom integration. This is an amateur radio network: you need a licence and your own callsign. Nothing is encrypted, not even direct messages.
+
+The MeshCom integration controls transmitting: it has a switch, a list of accounts that may transmit and a limit of one message every 30 seconds. The chat waits for its turn and does not bypass these rules.
+
+## MeshCom state {#cm.state}
+
+Board, firmware, battery and whether the node is connected to the server. MeshCom firmware has an expiry date: the section warns when it is near.
+
+## Stations {#cm.nodes}
+
+Whom the node has heard, how strongly and through whom. To write a direct message, use **+** on the conversation list.
+
+## Name and APRS text {#cm.who}
+
+The name, comment and symbol others see on the map. Change the callsign itself on the node's page.
+
+## Groups {#cm.groups}
+
+The node listens to at most six groups. Each is a separate conversation in the chat, and a new one appears right after saving. “Everyone” is always there too.
+
+## MeshCom radio {#cm.radio}
+
+Country and band must be the same as in the rest of the network. Only the board knows the maximum power, so the node refuses too much, and what it refused stays on the bar.
+
+## Gateway {#cm.gate}
+
+Passes messages between the radio and the MeshCom server. The node then also transmits messages from the internet, under your callsign.
+
+## MeshCom position {#cm.place}
+
+Everyone can read the position, also on the map on the internet. **Precision of the sent position** rounds it.
+
+## MeshCom connectivity {#cm.link}
+
+Wi-Fi, addresses and how the node connects to Home Assistant. A wrong change cuts it off, so the chat warns you. The chat does not read the Wi-Fi name and password: enter them only when you want to change them.
+
+## MeshCom security {#cm.safe}
+
+Permission to manage the node from another node, over the radio and with a password. Set the passwords on the node's page, then enter them in the MeshCom integration.
+
+## MeshCom display and power {#cm.screen}
+
+Display, LEDs, button, time zone and power saving.
+
+## MeshCom modules {#cm.modules}
+
+Sensors, anemometer, analogue input, beeper, message store, own telemetry, APRS-IS weather and planned updates. You only see what this node can do.
+
+## MeshCom maintenance {#cm.service}
+
+### Send the position
+
+Transmits the position once, right away.
+
+:: Transmits: yes
+
+## MeshCom sets and log {#cm.sets}
+
+They work as for a Meshtastic node.
+
+## Remote MeshCom node {#cm.far}
+
+Nodes you add for management in the MeshCom integration get a “remote” tile: **Settings → Devices & services → MeshCom**. The chat asks nothing by itself. One “Read from the node” gives all settings, and every change is a separate command, at least 10 seconds. When the node does not answer, the change may have worked, so read it again.
+
+:: Transmits: yes
 
 # Repeaters {#relays} {admin}
 > managing, base and map

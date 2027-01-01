@@ -64,6 +64,9 @@ sys.modules["homeassistant.core"].callback = lambda function: function
 sys.modules["homeassistant.core"].Context = lambda user_id: user_id
 sys.modules["homeassistant.helpers.storage"].Store = FakeStore
 sys.modules["homeassistant.exceptions"].HomeAssistantError = type("HomeAssistantError", (Exception,), {})
+for name in ("ServiceValidationError", "Unauthorized"):
+    base = sys.modules["homeassistant.exceptions"].HomeAssistantError
+    setattr(sys.modules["homeassistant.exceptions"], name, type(name, (base,), {}))
 sys.modules["homeassistant.util"].dt = types.SimpleNamespace(
     parse_datetime=datetime.fromisoformat,
     now=datetime.now,

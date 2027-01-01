@@ -4,12 +4,13 @@ from __future__ import annotations
 
 from homeassistant.core import HomeAssistant
 
+from .meshcom import Meshcom
 from .meshcore import MeshCore
 from .meshtastic import Meshtastic
 from .podstawa import RadioNode
 
 # Nowa sieć to jeden wiersz tutaj i jej własny moduł
-ADAPTERS: dict[str, type[RadioNode]] = {kind.net.domain: kind for kind in (MeshCore, Meshtastic)}
+ADAPTERS: dict[str, type[RadioNode]] = {kind.net.domain: kind for kind in (MeshCore, Meshtastic, Meshcom)}
 
 
 def nodes_of(hass: HomeAssistant) -> dict[str, str]:

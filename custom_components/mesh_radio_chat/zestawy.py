@@ -7,8 +7,9 @@ import secrets
 import time
 from typing import TYPE_CHECKING, Any
 
+from .dziennik import LOGGED, changes, empty, joins, note
 from .nastawy import RELAY_SETTINGS, same_value
-from .podstawa import LOGGED, NetworkError, changes, empty, joins, note
+from .podstawa import NetworkError
 
 if TYPE_CHECKING:
     from .wezel import Nodes

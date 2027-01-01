@@ -3,21 +3,21 @@
     "step": {
       "user": {
         "title": "Węzły radiowe",
-        "description": "Czat korzysta z węzłów z integracji MeshCore. Domyślnie nadaje pierwszy. Projekt nieoficjalny.",
+        "description": "Czat korzysta z węzłów z integracji MeshCore, Meshtastic i MeshCom. Domyślnie nadaje pierwszy. Projekt nieoficjalny.",
         "data": {
           "nodes": "Węzły"
         }
       },
       "reconfigure": {
         "title": "Węzły radiowe",
-        "description": "Czat korzysta z węzłów z integracji MeshCore. Domyślnie nadaje pierwszy. Projekt nieoficjalny.",
+        "description": "Czat korzysta z węzłów z integracji MeshCore, Meshtastic i MeshCom. Domyślnie nadaje pierwszy. Projekt nieoficjalny.",
         "data": {
           "nodes": "Węzły"
         }
       }
     },
     "abort": {
-      "no_meshcore": "Najpierw dodaj integrację MeshCore albo Meshtastic i połącz węzeł.",
+      "no_meshcore": "Najpierw dodaj integrację MeshCore, Meshtastic albo MeshCom i połącz węzeł.",
       "reconfigure_successful": "Zapisano. Historia zostaje."
     },
     "error": {

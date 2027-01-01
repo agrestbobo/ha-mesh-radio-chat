@@ -13,14 +13,11 @@ import logging
 import math
 import time
 from typing import Any
-import uuid
-
-from homeassistant.helpers.storage import Store
 
 from . import mt_opis, odleglosc
-from .const import DOMAIN
 from .meshtastic import Meshtastic, channels_of, is_closed, key_of
-from .podstawa import LOGGED, NetworkError, Plain, changes, empty, joins, note
+from .dziennik import Diary
+from .podstawa import NetworkError
 
 _LOGGER = logging.getLogger(__name__)
 NAME_MAX, SHORT_MAX, CHANNEL_MAX = 39, 4, 11  # bajtów
@@ -39,7 +36,6 @@ _KINDS = {  # działy, które w poleceniu odczytu mają inną pisownię
 }
 _SESSION = 240  # sekund. Zdalny węzeł unieważnia hasło sesji po 300
 _PAUSE = 30  # sekund między sprawdzeniami trasy
-_KEPT = 10  # zestawów na urządzenie, bez zapisanego samoczynnie
 _UNKNOWN = -128  # tak firmware zapisuje brak pomiaru
 
 
@@ -61,7 +57,7 @@ def _reason(err: Exception) -> NetworkError:
     return NetworkError("mt_no_answer", text)
 
 
-class Mesh(Plain):
+class Mesh(Diary):
     """Jeden własny węzeł Meshtastic."""
 
     def __init__(self, node: Meshtastic) -> None:
@@ -72,14 +68,6 @@ class Mesh(Plain):
         self._texts: dict[tuple[str, str], str] = {}
         self._far: dict[str, Far] = {}
         self._traced = -math.inf
-        self._store: Store[dict[str, Any]] = Store(
-            node._hass, 1, f"{DOMAIN}.meshtastic_{node.entry_id}", private=True
-        )
-        self._sets: dict[str, list[dict[str, Any]]] = {}
-
-    async def async_start(self) -> None:
-        """Wczytaj zestawy ustawień."""
-        self._sets = (await self._store.async_load() or {}).get("sets", {})
 
     # ---- dostęp do wnętrza integracji ----
 
@@ -402,6 +390,10 @@ class Mesh(Plain):
         known = {name: value for name, value in values.items() if name.split(".")[0] in read}
         return {"fields": fields, "values": known, "read": read}
 
+    async def async_settings(self, far: str = "") -> dict[str, Any]:
+        """Integracja ma ustawienia w pamięci, więc nie ma na co czekać."""
+        return self.settings(far)
+
     async def async_save(self, changes: dict[str, Any], far: str = "", who: str = "") -> dict[str, Any]:
         """Wyślij zmienione działy. Kilka naraz idzie w jednej paczce, więc węzeł uruchamia się najwyżej raz."""
         async with self._lock:
@@ -569,70 +561,16 @@ class Mesh(Plain):
             raise NetworkError("mt_no_answer", str(err)) from err
         await self._node.async_refresh(True)
 
-    # ---- zestawy ustawień ----
-
-    def _keep(self, far: str, who: str, what: list[str], known: dict[str, list[Any]] | None = None) -> None:
-        """Dziennik zmian: stan sprzed zapisu, kto i co zmienił."""
-        old = self._sets.get(far, [])
-        if joins(next((row for row in old if row.get("auto")), None), who, what, known):
-            return
-        row = self._snapshot("", far) | {"auto": True, "by": who}
-        note(row, what, known)
-        gone = [item["id"] for item in old if item.get("auto")][LOGGED - 1 :]
-        self._sets[far] = [row, *(item for item in old if item["id"] not in gone)]
-
-    async def async_note(self, who: str, name: str, before: Any, after: Any, far: str = "") -> None:
-        """Dopisz do dziennika udaną zmianę spoza zwykłych ustawień: nazwę, pozycję albo kanał."""
-        if before == after is not None:
-            return
-        self._keep(far, who, [], {name: [before, after]})
-        await self._store.async_save({"sets": self._sets})
-
-    def _snapshot(self, name: str, far: str) -> dict[str, Any]:
-        """Wartości bez haseł i kluczy."""
+    def kept_values(self, far: str = "") -> dict[str, Any]:
+        """Ustawienia do zestawów i dziennika. Lista z hasłem w środku też nie trafia do pliku."""
         data = self.settings(far)
-        skip = {row["id"] for rows in data["fields"].values() for row in rows if row.get("secret") or row.get("fixed")}
-        values = {key: value for key, value in data["values"].items() if key not in skip}
-        for rows in data["fields"].values():
-            for row in rows:
-                # Lista z hasłem w środku też nie trafia do pliku
-                if any(item.get("secret") for item in row.get("fields", [])):
-                    values.pop(row["id"], None)
-        return {"id": uuid.uuid4().hex[:8], "name": name, "at": time.time(), "values": values}
-
-    async def async_sets(self, action: str = "list", ident: str = "", name: str = "", far: str = "") -> list[dict[str, Any]]:
-        """Zestawy: lista, zapis obecnych ustawień, zmiana nazwy i usunięcie. Porównuje i przywraca przeglądarka."""
-        rows = self._sets.setdefault(far, [])
-        name = " ".join(name.split())[:40]
-        if action == "add":
-            if len([row for row in rows if not row.get("auto")]) >= _KEPT:
-                raise NetworkError("set_full")
-            if not name:
-                raise NetworkError("bad_value", "name")
-            new = self._snapshot(name, far)
-            if not new["values"]:
-                raise NetworkError("mt_read_first")
-            rows.insert(0, new)
-        elif action == "remove":
-            self._sets[far] = [row for row in rows if row["id"] != ident]
-        elif action == "rename" and name:
-            for row in rows:
-                if row["id"] == ident:
-                    row["name"] = name
-                    for key in ("auto", "by", "what", "last", "known"):
-                        row.pop(key, None)
-        if action != "list":
-            await self._store.async_save({"sets": self._sets})
-        rows = self._sets[far]
-        later = [self._snapshot("", far)["values"], *(row["values"] for row in rows)]
-        return [
-            {
-                **{key: value for key, value in row.items() if key not in ("what", "last", "known")},
-                "changes": changes(row, after) if row.get("auto") else [],
-            }
-            for row, after in zip(rows, later, strict=False)
-            if not empty(row, after)
-        ]
+        skip = {
+            row["id"]
+            for rows in data["fields"].values()
+            for row in rows
+            if row.get("secret") or row.get("fixed") or any(item.get("secret") for item in row.get("fields", []))
+        }
+        return {key: value for key, value in data["values"].items() if key not in skip}
 
     def backup_due(self, mine: Callable[[str], bool] | None = None) -> dict[str, bool]:
         """Kopia ustawień dopiero powstanie."""

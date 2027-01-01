@@ -554,7 +554,7 @@ Kasuje wybrane kontakty z węzła, po potwierdzeniu. Historia rozmów zostaje.
 - **Wybrane rodzaje:** osobno zaznaczasz osoby, przekaźniki, pokoje i czujniki.
 - **Żadnych:** dodajesz ręcznie, a usunięci nie wracają sami.
 
-## Pomiary {#node.measures relay.measures mt.measures}
+## Pomiary {#node.measures relay.measures mt.measures cm.measures}
 
 Płytki w grupach: zasilanie, radio, ruch, praca, a przy podłączonym czujniku także otoczenie. Dotknięcie otwiera wykres z doby, 7 dni, 30 dni albo roku. Pionowa kreska to ponowne uruchomienie.
 
@@ -915,6 +915,74 @@ Lista węzłów w radiu zaczyna się od nowa. Rozmowy w czacie zostają.
 ### Ustawienia fabryczne
 
 Kasuje ustawienia, kanały i klucze kanałów. Nie da się tego cofnąć.
+
+# Węzeł MeshCom {#cm} {admin}
+
+Widać go w zakładce **Węzły**, gdy dodasz węzeł z integracji MeshCom. To sieć krótkofalarska: potrzebna jest licencja i własny znak. Nic nie jest szyfrowane, także wiadomości prywatne.
+
+Nadawaniem kieruje integracja MeshCom: ma wyłącznik, listę kont, które mogą nadawać, i limit jednej wiadomości na 30 sekund. Czat czeka na swoją kolej i nie omija tych zasad.
+
+## Stan MeshCom {#cm.state}
+
+Płytka, firmware, bateria i to, czy węzeł łączy się z serwerem. Firmware MeshCom ma termin ważności: gdy zbliża się koniec, dział ostrzega.
+
+## Stacje {#cm.nodes}
+
+Kogo słyszał węzeł, z jaką siłą i przez kogo szła droga. Żeby napisać prywatnie, użyj **+** na liście rozmów.
+
+## Nazwa i opis w APRS {#cm.who}
+
+Imię, opis i symbol, które inni widzą na mapie. Sam znak zmienisz na stronie węzła.
+
+## Grupy {#cm.groups}
+
+Węzeł słucha najwyżej sześciu grup. Każda to osobna rozmowa w czacie, a nowa pojawia się zaraz po zapisie. Obok zawsze jest rozmowa „Wszyscy”.
+
+## Radio MeshCom {#cm.radio}
+
+Kraj i pasmo muszą być takie same jak w reszcie sieci. Największą moc zna tylko płytka, więc za dużą węzeł odrzuci, a na pasku zostanie to, czego nie przyjął.
+
+## Bramka {#cm.gate}
+
+Przekazuje wiadomości między radiem a serwerem MeshCom. Węzeł nadaje wtedy także wiadomości z internetu, pod Twoim znakiem.
+
+## Pozycja MeshCom {#cm.place}
+
+Pozycję czyta każdy, także na mapie w internecie. **Dokładność wysyłanej pozycji** ją zaokrągla.
+
+## Łączność MeshCom {#cm.link}
+
+Wi-Fi, adresy i to, czym węzeł łączy się z Home Assistantem. Zła zmiana go odetnie, dlatego czat ostrzega. Nazwy sieci i hasła Wi-Fi czat nie odczytuje: wpisz je tylko wtedy, gdy chcesz je zmienić.
+
+## Bezpieczeństwo MeshCom {#cm.safe}
+
+Zgoda na zarządzanie węzłem z innego węzła, przez radio i z hasłem. Hasła ustawisz na stronie węzła, a potem wpisz je w integracji MeshCom.
+
+## Ekran i zasilanie MeshCom {#cm.screen}
+
+Ekran, diody, przycisk, strefa czasowa i oszczędzanie energii.
+
+## Moduły MeshCom {#cm.modules}
+
+Czujniki, wiatromierz, wejście analogowe, brzęczyk, skrzynka na wiadomości, własna telemetria, pogoda w APRS-IS i planowana aktualizacja. Widać tylko to, co ten węzeł potrafi.
+
+## Obsługa węzła MeshCom {#cm.service}
+
+### Wyślij pozycję
+
+Nadaje pozycję raz, od razu.
+
+:: Nadaje w radiu: tak
+
+## Zestawy i dziennik MeshCom {#cm.sets}
+
+Działają jak przy węźle Meshtastic.
+
+## Zdalny węzeł MeshCom {#cm.far}
+
+Kafelek „zdalny” mają węzły, które dodasz do zarządzania w integracji MeshCom: **Ustawienia → Urządzenia oraz usługi → MeshCom**. Czat nic nie pyta sam. Jedno „Odczytaj z węzła” daje wszystkie ustawienia, a każda zmiana to osobne polecenie, co najmniej 10 sekund. Gdy węzeł nie odpowie, zmiana mogła się udać, więc odczytaj go jeszcze raz.
+
+:: Nadaje w radiu: tak
 
 # Przekaźniki {#relays} {admin}
 > zarządzanie, baza i mapa

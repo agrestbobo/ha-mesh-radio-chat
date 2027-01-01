@@ -42,6 +42,22 @@ _MESHTASTIC = (
     ("work", "uptime", "device_uptime", "gauge"),
     ("work", "nodes", "stats_nodes_online", "gauge"),
 )
+# I w integracji MeshCom, według końcówki numeru encji
+_MESHCOM = (
+    ("power", "voltage", "battery_voltage", "gauge"),
+    ("power", "level", "battery", "gauge"),
+    ("radio", "snr", "last_snr", "gauge"),
+    ("radio", "rssi", "last_rssi", "gauge"),
+    ("radio", "busy", "channel_rx", "gauge"),
+    ("radio", "air", "channel_tx", "gauge"),
+    ("traffic", "received", "messages_received", "count"),
+    ("traffic", "sent", "messages_sent", "count"),
+    ("traffic", "queue", "tx_queue", "gauge"),
+    ("env", "temperature", "temperature_1", "gauge"),
+    ("env", "humidity", "humidity", "gauge"),
+    ("env", "pressure", "pressure_qnh", "gauge"),
+    ("work", "nodes", "stations_heard", "gauge"),
+)
 _ORDER = ("power", "radio", "traffic", "env", "work")
 # Czujniki podłączone do płytki przychodzą jako telemetria: kanał i rodzaj według Cayenne LPP
 _SENSORS = {
@@ -63,14 +79,26 @@ def async_mesh_measures(hass: HomeAssistant, entry_id: str, number: int) -> dict
         for entity in er.async_entries_for_config_entry(er.async_get(hass), entry_id)
         if entity.domain == "sensor" and not entity.disabled_by and hass.states.get(entity.entity_id) is not None
     }
+    return {"groups": _grouped(_MESHTASTIC, known), "uptime": known.get("device_uptime")}
+
+
+@callback
+def async_ham_measures(hass: HomeAssistant, entry_id: str) -> dict[str, Any]:
+    """Encje własnego węzła MeshCom. Encje stacji i węzłów zdalnych mają w numerze znak, więc odpadają."""
+    known = {}
+    for entity in er.async_entries_for_config_entry(er.async_get(hass), entry_id):
+        found = re.fullmatch(r"[0-9a-f]{6}_([a-z0-9_]+)", entity.unique_id)
+        if found and entity.domain == "sensor" and not entity.disabled_by and hass.states.get(entity.entity_id):
+            known[found[1]] = entity.entity_id
+    return {"groups": _grouped(_MESHCOM, known), "uptime": None}
+
+
+def _grouped(rows: tuple[tuple[str, str, str, str], ...], known: dict[str, str]) -> list[dict[str, Any]]:
     groups: dict[str, list[dict[str, Any]]] = {}
-    for group, ident, name, kind in _MESHTASTIC:
+    for group, ident, name, kind in rows:
         if name in known:
             groups.setdefault(group, []).append({"id": ident, "entity": known[name], "kind": kind})
-    return {
-        "groups": [{"id": group, "rows": groups[group]} for group in _ORDER if group in groups],
-        "uptime": known.get("device_uptime"),
-    }
+    return [{"id": group, "rows": groups[group]} for group in _ORDER if group in groups]
 
 
 @callback

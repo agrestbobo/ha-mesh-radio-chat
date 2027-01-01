@@ -1,4 +1,4 @@
-name: Zgodność z MeshCore i Meshtastic
+name: Zgodność z MeshCore, Meshtastic i MeshCom
 
 # Co tydzień: czat z najnowszą wersją integracji MeshCore i udawanym radiem
 on:
@@ -59,3 +59,29 @@ jobs:
           git clone -q --depth 1 --branch "$ref" "$url" "$RUNNER_TEMP/meshtastic"
       - run: pip install protobuf
       - run: MESHTASTIC="$RUNNER_TEMP/meshtastic" python tests/test_mt_ustawienia.py
+
+  meshcom:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        wersja: [wydanie, main]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          path: czat
+      - name: Pobierz MeshCom
+        run: |
+          url=https://github.com/netscout2001/meshcom-ha
+          if [ "${{ matrix.wersja }}" = main ]; then ref=main
+          else ref=$(git ls-remote --tags --refs --sort=-v:refname "$url" | sed 's#.*/##' | grep -E '^v?[0-9.]+$' | head -1); fi
+          echo "MeshCom: $ref" | tee -a "$GITHUB_STEP_SUMMARY"
+          git clone -q --depth 1 --branch "$ref" "$url" meshcom
+          cp -r czat/custom_components/mesh_radio_chat meshcom/custom_components/
+          cp czat/tests/meshcom/test_czat_radiowy.py meshcom/tests/integration/
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - run: pip install -q pytest-homeassistant-custom-component hypothesis
+      - run: pytest -q tests/integration/test_czat_radiowy.py -o addopts="" -o asyncio_mode=auto
+        working-directory: meshcom

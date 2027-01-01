@@ -16,6 +16,7 @@ const { TraceCard, SLAD_CSS, finder } = await import(`./slad.js${V}`);
 const { HELPER_CSS } = await import(`./podrecznik.js${V}`);
 const { relayRows, noiseOf } = await import(`./ustawienia.js${V}`);
 const { MtNode, MT_CSS } = await import(`./mt_wezel.js${V}`);
+const { CmNode } = await import(`./cm_wezel.js${V}`);
 const { t, el } = W;
 
 // Kafelki urządzeń i ramka, w którą przechodzi wybrany kafelek. Rząd jest jeden i przesuwa się w bok,
@@ -272,9 +273,9 @@ class Node extends Page {
     this._which ??= el("div", { class: "tiles", role: "group" });
     this._frame ??= el("div", { class: "frame" });
     this._mesh = null;
-    if (this._net === "mt") {
+    if (this._net !== "mc") {
       this._was = this._client.state.nodes.find((node) => node.tag === this._tag)?.online;
-      this._mesh = new MtNode({ client: this._client, tag: this._tag, far: this._far, page: this, call: (name, data) => this._call(name, data) });
+      this._mesh = new (this._net === "cm" ? CmNode : MtNode)({ client: this._client, tag: this._tag, far: this._far, page: this, call: (name, data) => this._call(name, data) });
       this._list = this._mesh.list;
       if (!this._frame.isConnected) this.shadowRoot.replaceChildren(el("style", {}, CSS), el("main", {}, this._which, this._frame));
       this.show(this._shown || "mine");

@@ -45,7 +45,7 @@ const PRECISION = [[0, "mtPosNo"], [10, "23 km"], [11, "12 km"], [12, "6 km"], [
 const same = (one, two) => JSON.stringify(one) === JSON.stringify(two);
 const older = (own, need) => { const parts = (text) => String(text).split(".").slice(0, 3).map((part) => parseInt(part, 10) || 0), a = parts(own), b = parts(need); return own && need && (a[0] - b[0] || a[1] - b[1] || a[2] - b[2]) < 0; };
 const randomKey = () => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))));
-const spell = (sec) => { for (const [size, unit] of [[86400, "u_d"], [3600, "u_h"], [60, "u_min"]]) if (sec >= size) return `${W.decimal(Math.round((sec / size) * 10) / 10)} ${t(unit)}`; return ""; };
+export const spell = (sec) => { for (const [size, unit] of [[86400, "u_d"], [3600, "u_h"], [60, "u_min"]]) if (sec >= size) return `${W.decimal(Math.round((sec / size) * 10) / 10)} ${t(unit)}`; return ""; };
 
 export class MtNode {
   // page = strona „Węzły”: jej mapa i przyciski z pytaniem
@@ -60,9 +60,20 @@ export class MtNode {
     this.trial.setAttribute("flat", "");
     this.trial.dataset.titled = "";
     const mine = (...rows) => (far ? [] : rows);
-    this.list = W.parts("mt", [["state", t("state"), c.state], ...mine(["measures", t("msTitle"), this.measures.root], ["nodes", t("mtNodes"), c.nodes], ["route", t("drTitle"), c.route], ["trial", t("trTitle"), this.trial]), ["who", t("mtWho"), c.who], ["channels", t("mtChannels"), c.channels], ["radio", t("mtRadio"), c.radio], ["place", t("mtPlace"), c.place], ["safe", t("mtSafe"), c.safe], ["link", t("mtLink"), c.link], ["screen", t("mtScreenPower"), c.screen], ["modules", t("mtModules"), c.modules], ["service", t("mtService"), c.service], ["sets", t("stTitle"), c.sets]], undefined,
-      [[t("gView"), ["state", "measures", "nodes"]], [t("gSet"), ["who", "channels", "radio", "place", "safe", "link", "screen", "modules", "service"]], ...mine([t("gTests"), ["route", "trial"]]), [t("gCopies"), ["sets"]]]);
+    this.list = this.parts(c, mine);
     this.root = this.list.root;
+  }
+
+  // Czym różnią się sieci: działy, ostrzeżenia, moduły i to, co jest w środku. Inna sieć podmienia te miejsca
+  get depts() { return DEPTS; }
+  get risks() { return RISKS; }
+  get modules() { return MODULES; }
+  switchOf(id) { return `${id}.enabled`; }
+  intro(id) { return { radio: "mtRadioHelp", safe: "mtSafeHelp", link: "mtLinkHelp" }[id]; }
+  extra(id) { return id === "who" ? this.owner() : id === "place" ? this.spot() : null; }
+  parts(c, mine) {
+    return W.parts("mt", [["state", t("state"), c.state], ...mine(["measures", t("msTitle"), this.measures.root], ["nodes", t("mtNodes"), c.nodes], ["route", t("drTitle"), c.route], ["trial", t("trTitle"), this.trial]), ["who", t("mtWho"), c.who], ["channels", t("mtChannels"), c.channels], ["radio", t("mtRadio"), c.radio], ["place", t("mtPlace"), c.place], ["safe", t("mtSafe"), c.safe], ["link", t("mtLink"), c.link], ["screen", t("mtScreenPower"), c.screen], ["modules", t("mtModules"), c.modules], ["service", t("mtService"), c.service], ["sets", t("stTitle"), c.sets]], undefined,
+      [[t("gView"), ["state", "measures", "nodes"]], [t("gSet"), ["who", "channels", "radio", "place", "safe", "link", "screen", "modules", "service"]], ...mine([t("gTests"), ["route", "trial"]]), [t("gCopies"), ["sets"]]]);
   }
 
   load() {
@@ -76,7 +87,11 @@ export class MtNode {
     page._part(this.cards.state, t("state"), () => this.loadInfo());
     page._part(this.cards.nodes, t("mtNodes"), async () => { this.nodes = await this.call("mt_nodes"); this.drawNodes(); this.drawRoute(); });
     page._part(this.cards.channels, t("mtChannels"), async () => { this.slots = await this.call("mt_channels"); this.drawChannels(); });
-    const all = [...Object.keys(DEPTS), "modules"];
+    this.loadSettings();
+  }
+
+  loadSettings() {
+    const { page } = this, all = [...Object.keys(this.depts), "modules"];
     const settings = async () => { const data = await this.call("mt_settings"); this.take(data); };
     settings().then(() => this.drawAll(), (err) => { for (const id of [...all, "service"]) page._part(this.cards[id], this.title(id), async () => { if (!this.data) { if (err) { const wrong = err; err = null; throw wrong; } await settings(); } this.drawAll(); }); });
   }
@@ -94,7 +109,7 @@ export class MtNode {
   now(id) { return id in this.changes ? this.changes[id] : this.data.values[id]; }
 
   drawAll() {
-    for (const id of Object.keys(DEPTS)) this.draw(id);
+    for (const id of Object.keys(this.depts)) this.draw(id);
     this.drawModules();
     this.drawService();
     this.drawSets();
@@ -186,7 +201,7 @@ export class MtNode {
     const card = this.cards.sets, name = el("input", { class: "field", maxLength: 40, placeholder: t("mtSetHint"), "aria-label": t("stName") }), error = el("p", { class: "error", role: "alert" }, problem);
     const act = async (data) => { try { this.sets = await this.ask("mt_sets", data); this.drawSets(); } catch (err) { error.textContent = W.problem(err); } };
     const differs = (row) => Object.entries(row.values).filter(([id, value]) => this.fields[id] && id in this.data.values && !same(value, this.data.values[id]));
-    const show = (field, value) => (field.many || field.kind === "flags" ? (Array.isArray(value) ? String(value.length) : String(value)) : field.kind === "bool" ? t(value ? "on" : "off") : value === "" ? "–" : typeof value === "number" ? W.decimal(value) : value);
+    const show = (field, value) => (field.many && field.kind === "int" && Array.isArray(value) && value.length < 7 ? value.join(", ") || "–" : field.many || field.kind === "flags" ? (Array.isArray(value) ? String(value.length) : String(value)) : field.kind === "bool" ? t(value ? "on" : "off") : value === "" ? "–" : typeof value === "number" ? W.decimal(value) : value);
     const label = (id) => {
       if (this.fields[id]) return named(this.fields[id], W.locale()).name;
       if (id.startsWith("channel:")) return `${t("lgSlot")} ${Number(id.slice(8)) + 1}`;
@@ -321,7 +336,7 @@ export class MtNode {
     }
     if (field.secret) {
       const typed = typeof value !== "boolean";
-      return el("div", { class: "save", style: "width:100%" }, el("input", { class: "field", type: "password", autocomplete: "new-password", value: typed ? String(value) : "", placeholder: t(value === true ? "mtSecretSet" : "mtSecretNone"), ...label, onchange: (ev) => { const next = field.kind === "int" ? Number(ev.target.value) : ev.target.value; if (ev.target.value) set(next); else { delete this.changes[field.id]; again(); } } }),
+      return el("div", { class: "save", style: "width:100%" }, el("input", { class: "field", type: "password", autocomplete: "new-password", value: typed ? String(value) : "", placeholder: t(field.texts ? "cmSecret" : value === true ? "mtSecretSet" : "mtSecretNone"), ...label, onchange: (ev) => { const next = field.kind === "int" ? Number(ev.target.value) : ev.target.value; if (ev.target.value) set(next); else { delete this.changes[field.id]; again(); } } }),
         value === true && field.kind === "text" && el("button", { class: "b", type: "button", onclick: () => set("") }, t("mtSecretDrop")));
     }
     if (field.kind === "bool") return el("input", { type: "checkbox", class: "sw", checked: !!value, ...label, onchange: (ev) => set(ev.target.checked) });
@@ -367,10 +382,10 @@ export class MtNode {
   bar(sections, again) {
     const ids = this.mine(sections);
     if (!ids.length) return el("p", { class: "muted", role: "status" }, this.told === sections[0] ? `${t("saved")} ✓` : "");
-    const risks = RISKS.filter(([, test]) => ids.some((id) => test(id, this.changes[id], this.info?.link))).map(([text]) => t(text));
+    const risks = this.risks.filter(([, test]) => ids.some((id) => test(id, this.changes[id], this.info?.link))).map(([text]) => t(text));
     const brief = (id, value) => { const field = this.fields[id]; return field.secret || field.many ? "…" : field.kind === "bool" ? t(value ? "on" : "off") : value === "" ? "–" : field.kind === "flags" ? "…" : typeof value === "number" ? W.decimal(value) : value; };
     const list = ids.map((id) => `${named(this.fields[id], W.locale()).name}: ${brief(id, this.data.values[id])} → ${brief(id, this.changes[id])}`).join("; ");
-    const error = el("div", { class: "error", role: "alert" });
+    const error = el("div", { class: "error", role: "alert" }, this.wrong || "");
     const run = async () => {
       const box = save.closest(".mt-bar");
       box.classList.add("busy");
@@ -386,14 +401,20 @@ export class MtNode {
         if (!this.far) this.loadInfo().catch(() => {});
         this.loadSets();
       } catch (err) {
-        const field = err?.code === "bad_value" && this.fields[err.message];
-        error.textContent = `${field ? `${named(field, W.locale()).name}: ` : ""}${W.problem(err)}`;
+        const names = ["bad_value", "cm_refused"].includes(err?.code) ? String(err.message).split(", ").filter((id) => this.fields[id]).map((id) => named(this.fields[id], W.locale()).name).join(", ") : "";
+        error.textContent = `${names && `${names}: `}${W.problem(err)}`;
+        if (err?.code === "cm_refused") {
+          // Pozostałe zmiany węzeł przyjął, więc na pasku zostają tylko odrzucone
+          this.wrong = error.textContent;
+          const data = await this.ask("mt_settings").catch(() => null);
+          if (data) { this.take(data); for (const id of ids) if (same(this.changes[id], data.values[id])) delete this.changes[id]; again(); this.loadSets(); this.wrong = ""; return; }
+        }
         box.classList.remove("busy");
         for (const button of box.querySelectorAll("button")) button.disabled = false;
       }
     };
     const save = this.page._ask(t("mtSaveNode"), run, risks.length ? t("mtSaveSure") : undefined, "go");
-    return el("div", { class: `mt-bar${risks.length ? " stop" : ""}` }, el("div", {}, el("b", {}, `${t("mtChanges")}: ${ids.length}.`), ` ${list}.`, risks.map((text) => el("div", { class: "danger" }, text)), el("div", { class: "muted" }, t("mtRestart")), error),
+    return el("div", { class: `mt-bar${risks.length ? " stop" : ""}` }, el("div", {}, el("b", {}, `${t("mtChanges")}: ${ids.length}.`), ` ${list}.`, risks.map((text) => el("div", { class: "danger" }, text)), el("div", { class: "muted" }, t(this.saving || "mtRestart")), error),
       el("div", { class: "pills" }, el("button", { class: "b", type: "button", onclick: () => { for (const id of ids) delete this.changes[id]; again(); } }, t("mtUndo")), save));
   }
 
@@ -405,17 +426,20 @@ export class MtNode {
   }
 
   draw(id) {
-    const [groups, sections] = DEPTS[id], again = () => { this.draw(id); this.drawSets(); }, missing = this.unread(sections);
+    const [groups, sections] = this.depts[id], again = () => { this.draw(id); this.drawSets(); }, missing = this.unread(sections);
     if (missing.length) {
-      this.cards[id].replaceChildren(el("h2", {}, this.title(id)), ...(id === "who" ? [this.owner()] : []), ...this.reader(missing));
+      this.cards[id].replaceChildren(el("h2", {}, this.title(id)), id === "who" && this.extra(id) || "", ...this.reader(missing));
       this.list.status(id, t("notRead"));
       return;
     }
-    const intro = { radio: "mtRadioHelp", safe: "mtSafeHelp", link: "mtLinkHelp" }[id];
-    this.redraw(this.cards[id], () => [el("h2", {}, this.title(id)), intro && el("p", { class: "muted" }, t(intro)), id === "who" && this.owner(), id === "place" && this.spot(), ...this.form(id, groups, sections, again)]);
-    const v = (name) => this.data.values[name], changed = this.mine(sections).length;
-    const brief = { who: () => `${this.info?.name || ""}${this.info?.short ? ` (${this.info.short})` : ""}, ${v("device.role")}`, radio: () => `${v("lora.region")}, ${v("lora.use_preset") ? v("lora.modem_preset") : `SF${v("lora.spread_factor")}`}, ${W.hopCount(v("lora.hop_limit"))}`, place: () => t(v("position.fixed_position") ? "mtPlaceFixed" : v("position.gps_mode") === "ENABLED" ? "mtPlaceGps" : "ndNoPlace"), safe: () => `${t("mtAdmins")}: ${v("security.admin_key").length}`, link: () => `Wi-Fi: ${t(v("network.wifi_enabled") ? "on" : "off")}, MQTT: ${t(v("mqtt.enabled") ? "on" : "off")}`, screen: () => t(v("power.is_power_saving") ? "mtSaving" : "mtNoSaving") }[id];
-    this.list.status(id, changed ? `${t("mtChanges")}: ${changed}` : brief(), changed ? "warn" : "");
+    const intro = this.intro(id);
+    this.redraw(this.cards[id], () => [el("h2", {}, this.title(id)), intro && el("p", { class: "muted" }, t(intro)), this.extra(id), ...this.form(id, groups, sections, again)]);
+    const changed = this.mine(sections).length;
+    this.list.status(id, changed ? `${t("mtChanges")}: ${changed}` : this.brief(id, (name) => this.data.values[name]) || "", changed ? "warn" : "");
+  }
+
+  brief(id, v) {
+    return { who: () => `${this.info?.name || ""}${this.info?.short ? ` (${this.info.short})` : ""}, ${v("device.role")}`, radio: () => `${v("lora.region")}, ${v("lora.use_preset") ? v("lora.modem_preset") : `SF${v("lora.spread_factor")}`}, ${W.hopCount(v("lora.hop_limit"))}`, place: () => t(v("position.fixed_position") ? "mtPlaceFixed" : v("position.gps_mode") === "ENABLED" ? "mtPlaceGps" : "ndNoPlace"), safe: () => `${t("mtAdmins")}: ${v("security.admin_key").length}`, link: () => `Wi-Fi: ${t(v("network.wifi_enabled") ? "on" : "off")}, MQTT: ${t(v("mqtt.enabled") ? "on" : "off")}`, screen: () => t(v("power.is_power_saving") ? "mtSaving" : "mtNoSaving") }[id]();
   }
 
   owner() {
@@ -445,9 +469,9 @@ export class MtNode {
   // ---- moduły ----
 
   drawModules() {
-    const pl = W.locale() === "pl", card = this.cards.modules, again = () => this.drawModules(), found = MODULES.filter(([id]) => this.data.fields[id]);
-    const extra = Object.keys(this.data.fields).filter((id) => !MODULES.some(([mine]) => mine === id) && !Object.values(DEPTS).some(([, sections]) => sections.includes(id))).map((id) => [id, id.replaceAll("_", " "), id.replaceAll("_", " "), "", ""]);
-    const all = [...found, ...extra], open = all.find(([id]) => id === this.module), isOn = (id) => this.fields[`${id}.enabled`] && !!this.now(`${id}.enabled`);
+    const pl = W.locale() === "pl", card = this.cards.modules, again = () => this.drawModules(), found = this.modules.filter(([id]) => this.data.fields[id]);
+    const extra = Object.keys(this.data.fields).filter((id) => !this.modules.some(([mine]) => mine === id) && !Object.values(this.depts).some(([, sections]) => sections.includes(id))).map((id) => [id, id.replaceAll("_", " "), id.replaceAll("_", " "), "", ""]);
+    const all = [...found, ...extra], open = all.find(([id]) => id === this.module), isOn = (id) => this.fields[this.switchOf(id)] && !["", false, "off"].includes(this.now(this.switchOf(id)));
     const changed = this.mine(all.map(([id]) => id)).length, on = all.filter(([id]) => isOn(id));
     this.list.status("modules", changed ? `${t("mtChanges")}: ${changed}` : this.far && all.every(([id]) => this.unread([id]).length) ? t("notRead") : on.length ? `${t("mtOn")}: ${on.map((row) => row[pl ? 1 : 2].toLowerCase()).join(", ")}` : t("mtNoneOn"), changed ? "warn" : "");
     if (open) {
@@ -462,7 +486,7 @@ export class MtNode {
       return;
     }
     this.redraw(card, () => [el("h2", {}, t("mtModules")), el("p", { class: "muted" }, t("mtModulesHelp")), el("div", {}, all.map(([id, name, english, help, about]) => {
-      const edited = this.mine([id]).length, state = this.unread([id]).length ? t("notRead") : this.fields[`${id}.enabled`] ? t(isOn(id) ? "on" : "off") : "";
+      const edited = this.mine([id]).length, state = this.unread([id]).length ? t("notRead") : this.fields[this.switchOf(id)] ? t(isOn(id) ? "on" : "off") : "";
       return el("div", { class: "mt-mod" }, el("button", { type: "button", onclick: () => { this.module = id; again(); this.list.root.scrollIntoView({ block: "nearest" }); } }, el("b", { class: "nm" }, pl ? name : english), " ", W.raw(id), edited > 0 && el("span", { class: "mt-new" }, `● ${t("mtChanged")}`), el("div", { class: "muted" }, `${pl ? help : about} ${t("mtCount")}: ${this.data.fields[id].length}.`)),
         state && el("span", { class: `tag${isOn(id) ? " on" : ""}` }, state), el("span", { class: "arrow", "aria-hidden": "true" }, "›"));
     }))]);

@@ -577,7 +577,7 @@ class Conversation extends HTMLElement {
     this._warn.classList.toggle("public", open);
     this._text.classList.toggle("public", open);
     this._warn.textContent = !conv.writable ? t(conv.private ? "noContact" : "noChannel")
-      : this._down ? `${t("node1")} ${node.name} ${t("nodeDown")}` : conv.public ? t("publicWarn") : "";
+      : this._down ? `${t("node1")} ${node.name} ${t("nodeDown")}` : conv.open ? t("cmOpen") : conv.public ? t("publicWarn") : "";
     this._warn.hidden = !this._warn.textContent;
     if (open) this._warn.prepend(W.horn());
     this._info.replaceChildren(...[

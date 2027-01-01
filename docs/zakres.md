@@ -51,5 +51,4 @@ Trzy tryby do wyboru przy pierwszym otwarciu bota, trzy poziomy ryzyka i zasady,
 
 ## Na później
 
-- karta bota,
-- sieci Meshtastic i MeshCom (MeshCom to jawny tekst, więc bez danych prywatnych i bez sterowania).
+- karta bota.

@@ -659,3 +659,29 @@ async def test_every_command_is_registered(hass, chat, hass_ws_client):
     assert len([name for name in known if name.startswith("mesh_radio_chat/")]) == len(panel._COMMANDS) + 2
     admin = await hass_ws_client(hass)
     assert (await ask(admin, "traffic_relay", key="aa1100000000"))["success"]
+
+
+async def test_queue_for_others(hass, chat, radio, hass_ws_client):
+    """Inna integracja nadaje dopiero po zgodzie administratora, a stan dostaje zdarzeniem."""
+    admin, states = await hass_ws_client(hass), []
+    hass.bus.async_listen("mesh_radio_chat_delivery", lambda event: states.append(event.data["state"]))
+
+    async def action(name, **data):
+        return await hass.services.async_call("mesh_radio_chat", name, data, blocking=True, return_response=True)
+
+    await action("register_messages", source="poland_alerts", name="Ostrzeżenia", kinds={"p1": "Alarm P1"})
+    refused = await action("send_message", source="poland_alerts", kind="p1", message="Burza")
+    assert (refused["state"], refused["reason"], radio[1]) == ("failed", "not_allowed", [])
+    shown = (await ask(admin, "queue"))["result"]
+    assert shown["kinds"]["poland_alerts:p1"] == {"source": "Ostrzeżenia", "name": "Alarm P1"}
+
+    rows = {"poland_alerts:p1": {"convs": ["mc:c:Rodzina"], "mode": "all", "limit": 5}}
+    assert (await ask(admin, "settings", settings={"queue": {"order": ["direct"], "rows": rows}}))["success"]
+    taken = await action("send_message", source="poland_alerts", kind="p1", message="Burza", ref="1")
+    assert taken["state"] == "waiting"
+    for _ in range(20):
+        await asyncio.sleep(0.01)
+    assert [row["message"] for row in radio[1]] == ["Burza"]
+    assert "sent" in states
+    found = (await ask(admin, "messages", conv="mc:c:Rodzina"))["result"]["messages"]
+    assert found[-1]["m"] == "Burza"

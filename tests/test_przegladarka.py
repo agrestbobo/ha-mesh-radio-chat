@@ -2353,6 +2353,62 @@ class BrowserTest(unittest.TestCase):
             if width == 1280:
                 page.close()
 
+    def test_meshcom_node(self):
+        """Węzeł MeshCom: te same formularze i dziennik, odrzucona wartość zostaje na pasku, a zdalny milczy bez prośby."""
+        for width in (1280, 390):
+            self.open("sieci&meshcom", width=width)
+            page = self.page
+            page.get_by_role("tab", name="Węzły").click()
+            page.locator(".tile", has_text="SQ3I-1").first.click()
+            self.section("Stan")
+            page.get_by_text("Firmware wygasa za 12 dni").wait_for()
+            self.shot(f"cm_stan_{width}")
+            self.section("Stacje")
+            page.get_by_text("przez SP3ABC-12 → SP3XYZ-1").wait_for()
+            self.section("Grupy")
+            field = page.get_by_label("Grupy, których słucha węzeł", exact=True)
+            self.assertEqual(field.input_value(), "260\n26012")
+            field.fill("260\n262")
+            field.blur()
+            page.get_by_role("button", name="Zapisz w węźle").locator("visible=true").click()
+            page.wait_for_timeout(150)
+            self.assertEqual(self.calls("mt_settings")[-1], {"changes": {"groups.setgrc": [260, 262]}, "node": "sq3i-1"})
+            self.section("Radio")
+            self.assertEqual(page.get_by_label("Kraj i pasmo", exact=True).input_value(), "15")
+            power, hops = page.get_by_label("Moc nadawania", exact=True), page.get_by_label("Liczba powtórzeń", exact=True)
+            power.fill("27")
+            power.blur()
+            hops.fill("3")
+            hops.blur()
+            self.shot(f"cm_radio_{width}")
+            page.get_by_role("button", name="Zapisz w węźle").locator("visible=true").click()
+            page.get_by_text("Moc nadawania: Węzeł nie przyjął tej wartości.").locator("visible=true").wait_for()
+            bar = page.locator(".mt-bar").locator("visible=true").text_content()
+            self.assertIn("Zmiany: 1.", bar)
+            self.assertNotIn("Liczba powtórzeń", bar)
+            page.get_by_role("button", name="Cofnij").locator("visible=true").click()
+            self.section("Łączność")
+            page.get_by_label("Hasło Wi-Fi", exact=True).fill("nowe")
+            page.get_by_label("Hasło Wi-Fi", exact=True).blur()
+            page.get_by_text("Węzeł może zniknąć z Home Assistanta.").locator("visible=true").wait_for()
+            self.assertNotIn("nowe", page.locator(".mt-bar").locator("visible=true").text_content())
+            page.get_by_role("button", name="Cofnij").locator("visible=true").click()
+            self.section("Zestawy ustawień")
+            log = page.locator(".log").text_content()
+            for part in ("Moc nadawania: 14 → 22", "Hasło Wi-Fi: zmieniono, bez podglądu"):
+                self.assertIn(part, log)
+            self.shot(f"cm_dziennik_{width}")
+            # Zdalny
+            page.locator(".tile", has_text="SQ3I-99").click()
+            self.section("Radio")
+            read = page.get_by_role("button", name="Odczytaj z węzła").locator("visible=true")
+            read.wait_for()
+            self.assertFalse(any("read" in call for call in self.calls("mt_settings")))
+            read.click()
+            self.assertEqual(page.get_by_label("Moc nadawania", exact=True).input_value(), "20")
+            if width == 1280:
+                page.close()
+
     def test_mesh_far_node(self):
         """Węzeł zarządzany przez radio: nic nie pyta radia samo, a każdy dział czyta się osobno."""
         for width in (1280, 390):

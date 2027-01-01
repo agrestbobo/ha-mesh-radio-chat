@@ -303,12 +303,15 @@ const words = (id) => { const text = id.split(".").at(-1).replaceAll("_", " "); 
 
 // Nazwa i opis ustawienia w języku strony
 export const named = (field, locale) => {
+  // MeshCom przysyła obie nazwy razem z polem
+  if (field.texts) return { name: field.texts[locale === "pl" ? "pl" : "en"][0], help: field.texts[locale === "pl" ? "pl" : "en"][1] };
   const mine = (locale === "pl" ? PL : EN)[field.id];
   if (mine) return { name: mine[0], help: mine[1] || "" };
   return { name: field.label || (EN[field.id]?.[0] ?? words(field.id)), help: field.help || "" };
 };
 
 export const optionName = (field, option, locale) => {
+  if (option.texts) return option.texts[locale === "pl" ? "pl" : "en"];
   const mine = locale === "pl" && PL_OPTIONS[field.id]?.[option.id];
   if (mine) return field.kind === "flags" ? mine[0] : `${option.id}: ${mine[0]}`;
   return option.label && option.label !== option.id ? (locale === "pl" && field.kind === "enum" ? option.id : option.label) : option.id;

@@ -41,10 +41,6 @@
 
 <a href="https://raw.githubusercontent.com/agrestbobo/ha-mesh-radio-chat/main/docs/obrazki/bot.png"><img src="https://raw.githubusercontent.com/agrestbobo/ha-mesh-radio-chat/main/docs/obrazki/bot.png" width="600" alt="Bot: lista reguł i jedna reguła otwarta"></a>
 
-### 🔭 W planach
-
-MeshCom w tym samym czacie.
-
 **Co działa bez internetu:** rozmowy i sterowanie przez radio, dopóki działają Home Assistant i węzeł. Powiadomienia na telefon poza domem i podkład mapy potrzebują internetu.
 
 ## Wszystkie funkcje
@@ -64,6 +60,10 @@ MeshCom w tym samym czacie.
 - **Ponawianie prywatnych:** bez potwierdzenia czat wysyła jeszcze raz, a ostatnią próbę wszystkimi drogami, i pokazuje, która to próba. Ta sama wiadomość przysłana kilka razy jest jedna, z liczbą powtórzeń.
 - **Meshtastic w tym samym czacie** (przez [oficjalną integrację Meshtastic](https://github.com/meshtastic/home-assistant)): kanały i rozmowy prywatne, odpowiedzi z cytatem, reakcje innych osób, potwierdzenia i powód, gdy wiadomość nie doszła. Przy kilku sieciach nad listą wybierasz jedną albo każdą. Bot odpowiada, ale z Meshtastic nie steruje domem.
 - **Węzeł Meshtastic** (tylko administrator, Węzły): stan, pomiary, lista węzłów z ulubionymi, kanały i wszystkie ustawienia firmware, po polsku, z nazwą z aplikacji. Zmiany zapisujesz razem jednym przyciskiem, a przed taką, która może odciąć węzeł, czat ostrzega. Haseł i klucza prywatnego nie pokazuje. Do tego sprawdzanie trasy tam i z powrotem, próba zasięgu, zestawy ustawień do porównania i przywrócenia oraz zarządzanie węzłem, który stoi daleko, przez radio (kluczem administratora).
+- **MeshCom w tym samym czacie** (przez [integrację MeshCom](https://github.com/netscout2001/meshcom-ha)): wiadomości do wszystkich, grupy i prywatne. To sieć krótkofalarska: potrzebna jest licencja i własny znak, a wiadomości nie są szyfrowane, także prywatne. Bot odpowiada, ale z MeshCom nie steruje domem.
+- **Węzeł MeshCom** (tylko administrator, Węzły): stan, stacje, grupy, radio, bramka, pozycja, łączność, ekran, czujniki, brzęczyk i pozostałe ustawienia ze strony węzła, z opisem. Haseł nie odczytuje. Węzły dodane do zarządzania przez radio w integracji MeshCom mają własny kafelek.
+- **Dziennik zmian** (tylko administrator): kto, kiedy i co zmienił w węźle albo przekaźniku, z wartością przed i po, i powrót do poprzedniego stanu. Tak samo w każdej sieci.
+- **Kolejka nadawania** (tylko administrator, Ustawienia): co ma pierwszeństwo, gdy na węzeł czeka kilka wiadomości. Przez czat mogą też nadawać automatyzacje i inne integracje, ale dopiero po Twojej zgodzie i tylko na wybrane kanały. [Opis dla autorów](docs/kolejka.md).
 - **Kanały i regiony osobno dla każdego węzła** (tylko administrator, Węzły → Kanały i regiony): dodawanie publicznych z `#` i prywatnych z kluczem oraz usuwanie. Klucz idzie prosto do węzła: czat go nie zapisuje, nie pokazuje i nie zostawia w zdarzeniach Home Assistanta.
 - **Region** każdego kanału w każdym węźle.
 - **Mój czat:** każdy ustawia sobie wielkość tekstu, kolory, kolejność i wyciszanie kanałów. Dział „Rozmowy” to tabela wszystkich rozmów: zwykła, wyciszona albo ukryta, i przełącznik powiadomień przy każdej.
@@ -129,7 +129,7 @@ Zakres i kolejność prac: [docs/zakres.md](docs/zakres.md).
 ## Wymagania
 
 - Home Assistant 2025.8 lub nowszy
-- integracja [MeshCore](https://github.com/meshcore-dev/meshcore-ha) 3.0 lub nowsza, z podłączonym węzłem, albo [Meshtastic](https://github.com/meshtastic/home-assistant) (wersję Home Assistanta podaje jej opis)
+- integracja [MeshCore](https://github.com/meshcore-dev/meshcore-ha) 3.0 lub nowsza, z podłączonym węzłem, albo [Meshtastic](https://github.com/meshtastic/home-assistant) albo [MeshCom](https://github.com/netscout2001/meshcom-ha) (wersję Home Assistanta podaje ich opis)
 
 ## Instalacja
 
@@ -220,9 +220,11 @@ Dwa węzły z tym samym kluczem nie mogą działać jednocześnie. Procedura wyn
 - **Bot:** replies to your own phrases with hops, route, distance, SNR or any Home Assistant state. It can also control lights, heating, gates, scenes and scripts, and reports whether the command really worked. Only chosen people or a channel with a secret key can control anything, never public channels. [Rules and safety](docs/bot.en.md).
 - **Built-in help:** every button explained, with search, in English and Polish.
 - **Meshtastic in the same chat** (through the [official Meshtastic integration](https://github.com/meshtastic/home-assistant)): channels and private messages, replies with a quote, reactions of others, delivery state with a reason, and a node page with channels, known nodes and every firmware setting. The bot answers there but does not control your home from Meshtastic.
-- **Planned:** MeshCom in the same chat.
+- **MeshCom in the same chat** (through the [MeshCom integration](https://github.com/netscout2001/meshcom-ha)): messages to all, groups and direct messages, and a node page with the settings of the node's own web page. This is an amateur radio network: you need a licence and a callsign, and nothing is encrypted, not even direct messages.
+- **Change log:** who changed what in a node or repeater and when, with the value before and after, and a way back. The same in every network.
+- **Sending queue:** you decide what goes first. Automations and other integrations can transmit through the chat too, only with your consent and only to chosen channels. [For authors](docs/kolejka.md).
 
-**Installation.** Home Assistant 2026.11 or newer: Settings → Marketplace → add from a link, paste `https://github.com/agrestbobo/ha-mesh-radio-chat`. Older versions (from 2025.8): HACS → ⋮ → Custom repositories, the same link, type: integration. Then restart Home Assistant, add **Mesh Radio Chat + Bot** in Settings → Devices & services and choose your node. It needs the [MeshCore](https://github.com/meshcore-dev/meshcore-ha) integration 3.0 or newer, or the [Meshtastic](https://github.com/meshtastic/home-assistant) integration, with a connected node.
+**Installation.** Home Assistant 2026.11 or newer: Settings → Marketplace → add from a link, paste `https://github.com/agrestbobo/ha-mesh-radio-chat`. Older versions (from 2025.8): HACS → ⋮ → Custom repositories, the same link, type: integration. Then restart Home Assistant, add **Mesh Radio Chat + Bot** in Settings → Devices & services and choose your node. It needs the [MeshCore](https://github.com/meshcore-dev/meshcore-ha) integration 3.0 or newer, or the [Meshtastic](https://github.com/meshtastic/home-assistant) or [MeshCom](https://github.com/netscout2001/meshcom-ha) integration, with a connected node.
 
 **Still being tested,** unofficial. After installation the bot is off and the chat transmits nothing by itself. Repeater management has been tested on one real repeater (RAK4631) so far. The interface is in Polish and English.
 
