@@ -3,7 +3,7 @@ name: Zgodność z MeshCore
 # Co tydzień: czat z najnowszą wersją integracji MeshCore i udawanym radiem
 on:
   push:
-    branches: [dalej] # main dostaje ten sam, już sprawdzony kod
+    branches: [dalej, main] # na main nie czekamy, to ten sam kod
   schedule:
     - cron: "23 5 * * 1"
   workflow_dispatch:
