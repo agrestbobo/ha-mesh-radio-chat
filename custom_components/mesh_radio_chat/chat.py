@@ -1174,6 +1174,11 @@ class Chat:
         """Klucze naszych węzłów."""
         return {station.node.key for station in self.stations.values() if station.node.key}
 
+    def _with_itself(self, conv: str) -> bool:
+        """Czy to rozmowa z własnym węzłem, a w jego sieci nie ma już drugiego, z którego się ją prowadziło."""
+        near = self._within(conv) if logic.channel_name(conv) is None else []
+        return len(near) == 1 and bool(key := near[0].node.key) and conv == logic.direct_id(key, near[0].node.net.code)
+
     @callback
     def async_reset(self, user_id: str | None = None) -> None:
         """Wyślij pełny stan, gdy zmieniło się coś więcej niż jedna wiadomość."""
@@ -1213,7 +1218,7 @@ class Chat:
             "prefs": self.prefs(user),
             "mentions": [*self.names, *self.own_relays],
             "phone": bool((self.settings["accounts"].get(user.id) or {}).get("phone")),
-            "convs": [self._conv(user, conv) for conv in convs if self.allowed(user, conv)],
+            "convs": [self._conv(user, conv) for conv in convs if self.allowed(user, conv) and not self._with_itself(conv)],
         }
         if user.is_admin:
             state["settings"] = self.settings
@@ -1336,7 +1341,7 @@ class Chat:
         found = [
             {"conv": conv, "msg": msg}
             for conv, messages in self._messages.items()
-            if self.allowed(user, conv)
+            if self.allowed(user, conv) and not self._with_itself(conv)
             for msg in messages
             if since <= msg["t"] < until
             and not logic.is_hidden(prefs, conv, msg)

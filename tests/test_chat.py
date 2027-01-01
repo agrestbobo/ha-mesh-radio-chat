@@ -1710,6 +1710,35 @@ class ChatTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((chat.settings["accounts"]["ala"]["channels"], chat.settings["alarm"]), ([], ""))
         self.assertTrue({"mc:c:Rodzina"} <= ids(ADMIN) and "mt:c:Rodzina" not in ids(ADMIN))
 
+    async def test_conversation_with_the_only_node(self):
+        """Rozmowa między własnymi węzłami znika z listy, gdy drugiego już nie ma. Historia zostaje i wraca z węzłem."""
+        keys = {"aaaaaa": "aaaaaa" + "1" * 58, "bbbbbb": "bbbbbb" + "2" * 58, "cccccc": "aaaaaa111111"}
+        itself, other = "mc:d:aaaaaa111111", "mc:d:bbbbbb222222"
+
+        async def start(*tags):
+            nodes = [Node(tag, tag.upper(), sieci.MESHTASTIC if tag == "cccccc" else sieci.MESHCORE) for tag in tags]
+            for node in nodes:
+                node.key = keys[node.tag]
+            chat = chat_module.Chat(self.hass, nodes)
+            await chat.async_start()
+            return chat
+
+        chat = await start("aaaaaa", "bbbbbb")
+        for conv, tag in ((itself, "bbbbbb"), (other, "aaaaaa")):
+            chat._add(conv, {"s": "Robert", "m": "test łącza", "o": True}, tag)
+        listed = lambda: {item["id"] for item in chat.async_state(ADMIN)["convs"]} & {itself, other}  # noqa: E731
+        found = lambda: {item["conv"] for item in chat.async_search(ADMIN, "test łącza")}  # noqa: E731
+        self.assertEqual((listed(), found()), ({itself, other}, {itself, other}))
+        await chat.async_stop()
+        # Węzeł innej sieci tu nie pomaga, nawet gdy jego numer wygląda tak samo
+        for tags in (("aaaaaa",), ("aaaaaa", "cccccc")):
+            chat = await start(*tags)
+            self.assertEqual((listed(), found()), ({other}, {other}))
+            await chat.async_stop()
+        chat = await start("aaaaaa", "bbbbbb")
+        self.assertEqual((listed(), found()), ({itself, other}, {itself, other}))
+        await chat.async_stop()
+
     async def test_default_node_is_meshcore(self):
         """Starsze wiadomości nie mają znacznika węzła, więc domyślny musi być z MeshCore, bez względu na kolejność."""
         nodes = [Node("cccccc", "INNY", sieci.MESHTASTIC), Node()]

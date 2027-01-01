@@ -52,7 +52,7 @@
 - **Menu osoby:** kliknij nazwę nad wiadomością, żeby dodać kontakt, wysłać swój advert, napisać prywatnie, zobaczyć ją na mapie, przejrzeć jej wiadomości, ukryć ją albo usunąć z kontaktów. Całą rozmowę prywatną administrator usunie w „Mój czat”.
 - **Ukrywanie osoby:** jej wiadomości znikają na kanałach, bez liczników i powiadomień, tylko u Ciebie. Nic się nie kasuje, a „Pokaż” pod rozmową na chwilę je przywraca.
 - **Wyszukiwanie:** po słowach, osobie i dniach. Kliknięcie wyniku otwiera rozmowę dokładnie na tej wiadomości.
-- **Kilka węzłów** w jednym czacie, bez powtórzonych wiadomości. Administrator może przypisać kontu konkretny węzeł.
+- **Kilka węzłów** w jednym czacie, bez powtórzonych wiadomości. Administrator może przypisać kontu konkretny węzeł. Po odłączeniu węzła historia zostaje, a rozmowa między własnymi węzłami znika z listy.
 - **Jeden węzeł, cała rodzina:** każdy pisze ze swojego konta, a pozostali widzą to jako nową wiadomość, nawet gdy nadajecie z tego samego węzła.
 - **Osobny czat dla każdego konta Home Assistanta:** administrator wybiera, które kanały widzi dana osoba, i ustawia jej podpis. Przy kilku sieciach jednym przełącznikiem ukrywa całą sieć. Nowy kanał widzi najpierw tylko administrator. To wygoda, a nie zabezpieczenie przed domownikami: konto w Home Assistancie ma też inne drogi do MeshCore, np. jego akcje i dziennik.
 - **Pisanie:** ikonki, licznik znaków z podpisem i blokada za długiej wiadomości. „Kopiuj” przy każdej wiadomości, a na komputerze może wysyłać Enter (do włączenia w „Mój czat”).

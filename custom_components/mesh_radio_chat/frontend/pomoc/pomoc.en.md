@@ -43,7 +43,7 @@ This is convenience, not protection from people at home: a Home Assistant accoun
 
 Conversations from both nodes are on one list, and a message heard by both is shown once. When writing you choose which node sends. When only some nodes have a channel or a person, the list and the conversation header show the name of that node. Two of your nodes writing to each other are two private conversations, one from each side. Each one sends on its own, so when one loses power, the other keeps working. History, settings and bot rules stay.
 
-To disconnect a node, clear it in the same place first and only then remove it from MeshCore. The chat never passes messages from one node to the other by itself.
+To disconnect a node, clear it in the same place first and only then remove it from MeshCore. The history stays. A conversation between your own nodes, held from the disconnected one, leaves the list and the search when one node is left in the network. It returns when you add that node again. The chat never passes messages from one node to the other by itself.
 
 ## Where messages are kept and what uses the internet
 

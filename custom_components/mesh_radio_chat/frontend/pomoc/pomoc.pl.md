@@ -43,7 +43,7 @@ To wygoda, a nie zabezpieczenie przed domownikami: konto w Home Assistancie ma t
 
 Rozmowy z obu węzłów są na jednej liście, a wiadomość usłyszana przez oba pokazuje się raz. Przy pisaniu wybierasz, z którego węzła wysłać. Gdy kanał albo osobę ma tylko część węzłów, na liście i w nagłówku rozmowy jest nazwa tego węzła. Dwa Twoje węzły piszące do siebie to dwie rozmowy prywatne, po jednej z każdej strony. Każdy nadaje niezależnie, więc gdy jeden straci zasilanie, drugi działa dalej. Historia, ustawienia i reguły bota zostają.
 
-Żeby odłączyć węzeł, odznacz go w tym samym miejscu, a dopiero potem usuń go z MeshCore. Czat nigdy sam nie przekazuje wiadomości z jednego węzła na drugi.
+Żeby odłączyć węzeł, odznacz go w tym samym miejscu, a dopiero potem usuń go z MeshCore. Historia zostaje. Rozmowa między Twoimi węzłami, prowadzona z odłączonego, znika z listy i wyszukiwania, gdy w sieci zostaje jeden węzeł. Wraca, gdy go znów dodasz. Czat nigdy sam nie przekazuje wiadomości z jednego węzła na drugi.
 
 ## Gdzie są wiadomości i co łączy się z internetem
 
