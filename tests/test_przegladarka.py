@@ -1621,6 +1621,8 @@ class BrowserTest(unittest.TestCase):
         self.assertEqual(self.calls("node")[-1]["action"], "skip_firmware")
         page.locator(".tile.new", has_text="Dodaj węzeł").click()
         page.get_by_role("button", name="Otwórz MeshCore").wait_for()
+        for name in ("Meshtastic", "MeshCom"):
+            page.get_by_role("button", name=f"Otwórz {name}").wait_for()
         page.keyboard.press("Escape")
         page.get_by_role("tab", name="Przekaźniki").click()
         page.get_by_role("button", name="Pomiń tę wersję").click()

@@ -15,6 +15,7 @@ export const NASTAWY_CSS = `
 .raw{color:var(--secondary-text-color);font-size:13px;font-weight:400;font-family:var(--ha-font-family-code,monospace);overflow-wrap:anywhere}
 .four{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px}.end{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}
 .set{display:grid;grid-template-columns:minmax(0,1fr) minmax(120px,190px);gap:4px 12px;align-items:center;padding:10px 0}.set+.set{border-top:1px solid var(--divider-color)}
+@media (max-width:480px){.set{grid-template-columns:minmax(0,1fr)}}
 .set .field{min-height:40px}.set .wide{grid-column:1/-1}.b.stop{border-color:var(--error-color,#c62828);color:var(--st-bad)}
 .warned{border:1px solid #fb8c00;border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;gap:10px}.warned.last{border-color:var(--error-color,#c62828)}`;
 

@@ -22,7 +22,7 @@ class Trial extends HTMLElement {
     this._error = el("p", { class: "error", role: "alert" });
     this._setup = el("div", { class: "stack", style: "gap:12px" });
     this._list = el("div");
-    this.shadowRoot.replaceChildren(el("style", {}, CSS), el("section", { class: "card" }, el("h2", {}, t("trTitle")), el("p", { class: "muted" }, t("trHelp")), this._setup, this._error, this._list));
+    this.shadowRoot.replaceChildren(el("style", {}, CSS), el("section", { class: "card" }, el("h2", {}, t("trTitle")), el("p", { class: "muted" }, t(this._net() === "mc" ? "trHelp" : "mtTrialHelp")), this._setup, this._error, this._list));
     this._call({});
   }
 
@@ -32,8 +32,11 @@ class Trial extends HTMLElement {
     this._drawRows();
   }
 
+  _net() { return this._client.state.nodes.find((item) => item.tag === this._node)?.net || "mc"; }
+
   _drawRows() {
-    const rows = this._rows || [], running = rows.find((row) => row.state === "running");
+    // Wyniki tylko z sieci tego węzła. Trwająca próba blokuje następną w każdej
+    const all = this._rows || [], rows = all.filter((row) => W.netOf(row.conv) === this._net()), running = all.find((row) => row.state === "running");
     // Formularz zostaje, dopóki próba nie ruszy, żeby nie zgubić wpisanej nazwy
     if (!!running !== this._busy) { this._busy = !!running; this._drawSetup(running); }
     if (running) this._progress.textContent = `${t("trSent")}: ${running.sent} / ${running.count}`;
@@ -56,7 +59,7 @@ class Trial extends HTMLElement {
       this._setup.replaceChildren(el("div", { class: "row" }, this._progress, el("button", { class: "b", type: "button", onclick: () => this._call({ action: "stop" }) }, t("trStop"))));
       return;
     }
-    const form = this._form, node = this._node, net = this._client.state.nodes.find((item) => item.tag === node)?.net || "mc";
+    const form = this._form, node = this._node, net = this._net();
     const channels = this._client.state.convs.filter((conv) => W.isChannel(conv.id) && W.netOf(conv.id) === net && conv.name.toLowerCase() !== "public" && (!conv.nodes || !node || conv.nodes.includes(node)));
     if (!channels.some((conv) => conv.id === form.conv)) form.conv = (channels.find((conv) => conv.name === "#test") || channels[0])?.id || "";
     const slider = (key, min, max, step, text) => {

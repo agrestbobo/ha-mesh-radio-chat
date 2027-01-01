@@ -15,7 +15,8 @@ export const MT_CSS = `
 .mt-mod{display:flex;align-items:center;gap:14px;padding:11px 0;border-top:1px solid var(--divider-color)}.mt-mod>button{flex:1;min-width:0;text-align:left;background:none;border:0;padding:4px 0}.mt-mod .arrow{font-size:20px;color:var(--secondary-text-color)}
 .mt-slot{border-top:1px solid var(--divider-color);padding:10px 0}.mt-slot:first-child{border:0}.mt-slot>.row{align-items:center}.mt-form{display:flex;flex-direction:column;gap:12px;padding:10px 0 4px}
 .mt-way{margin:0;padding-left:22px;display:grid;gap:6px}.mt-pin{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr)) auto;gap:8px;align-items:end;width:100%;padding:8px 0}.mt-pin label{display:flex;flex-direction:column;gap:4px;font-size:13px}
-@media (max-width:560px){.mt-set{grid-template-columns:minmax(0,1fr)}.mt-set>.ctl{justify-content:flex-start}.mt-set.flat{grid-template-columns:minmax(0,1fr) auto}.mt-set .field{max-width:none}}`;
+@media (max-width:560px){.mt-set{grid-template-columns:minmax(0,1fr)}.mt-set>.ctl{justify-content:flex-start}.mt-set.flat{grid-template-columns:minmax(0,1fr) auto}.mt-set .field{max-width:none}}
+@media (max-width:480px){.mt-log>.row{display:block}.mt-log>.row>:not(:first-child){margin-top:8px}}`;
 
 // [dział, [[tytuł części, ustawienia widoczne od razu]], sekcje protokołu]. Reszta jest pod „Pokaż rzadkie”
 const DEPTS = {
@@ -45,7 +46,7 @@ const PRECISION = [[0, "mtPosNo"], [10, "23 km"], [11, "12 km"], [12, "6 km"], [
 const same = (one, two) => JSON.stringify(one) === JSON.stringify(two);
 const older = (own, need) => { const parts = (text) => String(text).split(".").slice(0, 3).map((part) => parseInt(part, 10) || 0), a = parts(own), b = parts(need); return own && need && (a[0] - b[0] || a[1] - b[1] || a[2] - b[2]) < 0; };
 const randomKey = () => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))));
-export const spell = (sec) => { for (const [size, unit] of [[86400, "u_d"], [3600, "u_h"], [60, "u_min"]]) if (sec >= size) return `${W.decimal(Math.round((sec / size) * 10) / 10)} ${t(unit)}`; return ""; };
+export const spell = (sec) => { for (const [size, unit] of [[86400, "u_d"], [3600, "u_h"], [60, "u_min"]]) if (sec >= (size === 86400 ? 2 * size : size)) return `${W.decimal(Math.round((sec / size) * 10) / 10)} ${t(unit)}`; return ""; };
 
 export class MtNode {
   // page = strona „Węzły”: jej mapa i przyciski z pytaniem
@@ -81,7 +82,7 @@ export class MtNode {
     if (this.far) { this.loadFar(); return; }
     this.measures.load();
     this.trial.setup(this.client, this.tag);
-    this.list.status("trial", t("ndTrial"));
+    this.list.status("trial", t("mtTrialPick"));
     this.drawRoute();
     this.loadSets();
     page._part(this.cards.state, t("state"), () => this.loadInfo());
@@ -128,7 +129,7 @@ export class MtNode {
       const key = own.values["security.public_key"];
       cards.state.replaceChildren(el("h2", {}, t("state")), el("p", { class: "muted" }, `${t("mtFarBy")} ${W.nodeName(this.client.state, this.tag)}. ${t("mtFarHelp")}`), el("div", { class: "facts" }, facts.map(([name, value]) => el("span", {}, el("span", { class: "muted" }, name), el("b", {}, value)))),
         W.part(t("mtFarKey"), el("p", { class: "muted" }, t("mtFarKeyHelp")), el("div", { class: "save" }, el("input", { class: "field", readOnly: true, value: key, "aria-label": t("mtFarKey") }), this.copier(key))));
-      this.list.status("state", row.heard ? `${t("heard")} ${spell(now - row.heard) || t("nwJust")}` : t("neverHeard"), "");
+      this.list.status("state", row.heard ? `${t("heard")} ${now - row.heard < 60 ? t("nwJust") : `${spell(now - row.heard)} ${t("ago")}`}` : t("neverHeard"), "");
       this.take(await this.ask("mt_settings"));
       this.slots = await this.ask("mt_channels");
       this.drawAll();
@@ -173,7 +174,7 @@ export class MtNode {
       card.replaceChildren(el("h2", {}, t("drTitle")), el("p", { class: "muted" }, t("mtRouteHelp")), el("span", {}, t("mtRouteTo")), this.finder.root, this.way);
     }
     this.finder.update({ rows: nodes, chosen: target?.key || "" });
-    this.list.status("route", target ? target.name : t("ndRoute"));
+    this.list.status("route", target ? target.name : t("mtRoutePick"));
     if (!target) { this.way.replaceChildren(); return; }
     const status = el("span", { class: "muted", role: "status" }), problem = el("p", { class: "error", role: "alert" }), result = el("div", { class: "stack", style: "gap:12px" });
     const line = (title, steps) => W.part(t(title), el("ol", { class: "mt-way" }, steps.map((step, index) => el("li", {}, el("b", {}, step.name), index > 0 && el("span", {}, " ", step.snr === null ? el("span", { class: "muted" }, t("mtNoSignal")) : W.snr(step.snr, this.client.state, this.tag, ""))))));
@@ -211,7 +212,7 @@ export class MtNode {
     const before = ({ changes = [] }) => W.before(changes.map(({ name: id }) => label(id)));
     const line = (row) => {
       const open = this.openSet === row.id, rows = differs(row), title = row.auto ? before(row) : row.name;
-      return el("div", { class: "mt-slot" }, el("div", { class: "row" }, el("span", {}, el("b", {}, title), el("br"), el("span", { class: "muted" }, `${row.by ? `${row.by}, ` : ""}${W.when(row.at)}${W.sameDay(row.at, Date.now() / 1000) ? "" : ` ${W.clock(row.at)}`} · ${rows.length ? `${t("mtDiffers")}: ${rows.length}` : t("mtSame")}`), row.auto && W.changed(row.changes, label, value)), el("button", { class: "b", type: "button", "aria-expanded": String(open), "aria-label": `${t("mtCompare")}: ${title}`, onclick: () => { this.openSet = open ? "" : row.id; this.drawSets(); } }, t(open ? "close" : "mtCompare"))),
+      return el("div", { class: "mt-slot mt-log" }, el("div", { class: "row" }, el("span", {}, el("b", {}, title), el("br"), el("span", { class: "muted" }, `${row.by ? `${row.by}, ` : ""}${W.when(row.at)}${W.sameDay(row.at, Date.now() / 1000) ? "" : ` ${W.clock(row.at)}`} · ${rows.length ? `${t("mtDiffers")}: ${rows.length}` : t("mtSame")}`), row.auto && W.changed(row.changes, label, value)), el("button", { class: "b", type: "button", "aria-expanded": String(open), "aria-label": `${t("mtCompare")}: ${title}`, onclick: () => { this.openSet = open ? "" : row.id; this.drawSets(); } }, t(open ? "close" : "mtCompare"))),
         open && el("div", { class: "mt-form" }, rows.length > 0 && el("table", {}, rows.map(([id, value]) => el("tr", {}, el("td", {}, named(this.fields[id], W.locale()).name, " ", W.raw(id)), el("td", {}, show(this.fields[id], this.data.values[id])), el("td", {}, el("b", {}, show(this.fields[id], value)))))),
           el("div", { class: "pills" }, rows.length > 0 && el("button", { class: "b", type: "button", onclick: () => { for (const [id, value] of rows) if (!this.fields[id].fixed) this.changes[id] = value; this.restoring = true; this.drawAll(); card.scrollIntoView({ block: "nearest" }); } }, t("mtSetBack")), this.page._ask(t("remove"), () => act({ action: "remove", set_id: row.id }), t("sure")))));
     };
@@ -463,7 +464,7 @@ export class MtNode {
       error.textContent = "";
       try { await this.ask("mt_position", { place: value }); this.data.values["position.fixed_position"] = !!value; if (this.info && value) this.info.place = [value.lat, value.lon]; this.draw("place"); this.cards.place.querySelector("[role=status]").textContent = `${t("saved")} ✓`; } catch (err) { error.textContent = W.problem(err); }
     };
-    return W.part(t("mtFixed"), el("p", { class: "muted" }, t("mtFixedHelp")), note, this.page._place(place?.[0], place?.[1], send), fixed && el("div", { class: "pills" }, this.page._ask(t("mtUnfix"), () => send(null), t("sure"))), error);
+    return W.part(t("mtFixed"), el("p", { class: "muted" }, t(this.fixedHelp || "mtFixedHelp")), note, this.page._place(place?.[0], place?.[1], send), fixed && el("div", { class: "pills" }, this.page._ask(t("mtUnfix"), () => send(null), t("sure"))), error);
   }
 
   // ---- moduły ----

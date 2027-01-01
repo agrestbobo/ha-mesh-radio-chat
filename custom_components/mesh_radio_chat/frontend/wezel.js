@@ -27,7 +27,7 @@ export const FRAME_CSS = `
 .tile[aria-pressed=true],.tile.lit{margin-bottom:0;padding-bottom:22px;border-color:var(--primary-color);border-bottom:0;border-radius:12px 12px 0 0}.tile b{display:flex;align-items:center;gap:8px;font-weight:500}.tile .muted{font-size:13px}
 .tile.new{min-width:0;flex-direction:row;align-items:center;gap:10px;border-style:dashed;border-color:color-mix(in srgb,var(--primary-text-color) 35%,transparent);background:none;font-weight:500}.tile.new span{font-size:24px;line-height:1;color:color-mix(in srgb,var(--primary-color) 75%,var(--primary-text-color))}
 .frame{border:2px solid var(--primary-color);border-radius:0 12px 12px 12px;background:var(--ha-card-background,var(--card-background-color));--secs-edge:0;--secs-face:none;--secs-round:0;--secs-drop:22px}.frame.free{border-radius:12px}.frame>.card{border:0;background:none}
-.steps{display:grid;gap:16px;margin:0;padding:6px 20px 22px;list-style:none;counter-reset:step}.steps li{counter-increment:step;display:grid;grid-template-columns:30px minmax(0,1fr);gap:4px 14px;line-height:1.45}.steps li::before{content:counter(step);display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--primary-color);color:var(--mrc-on-primary,var(--text-primary-color,#fff));font-weight:700}.steps .b{grid-column:2;justify-self:start;margin-top:6px}`;
+.steps{display:grid;gap:16px;margin:0;padding:6px 20px 22px;list-style:none;counter-reset:step}.steps li{counter-increment:step;display:grid;grid-template-columns:30px minmax(0,1fr);gap:4px 14px;line-height:1.45}.steps li::before{content:counter(step);display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--primary-color);color:var(--mrc-on-primary,var(--text-primary-color,#fff));font-weight:700}.steps .pills{grid-column:2;margin-top:6px}`;
 
 const CSS = `${W.CSS}${W.PAGE}${W.PARTS_CSS}${FRAME_CSS}${HELPER_CSS}${SLAD_CSS}${NASTAWY_CSS}${ZESTAWY_CSS}${KANALY_CSS}${POMIARY_CSS}${PLYTKA_CSS}${MT_CSS}
 .pair{display:grid;grid-template-columns:1fr 1fr;gap:8px}.save{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
@@ -83,12 +83,12 @@ export class Page extends HTMLElement {
     if (this._seenTile !== chosen) { this._seenTile = chosen; requestAnimationFrame(() => { const tile = this._which.querySelector("[aria-pressed=true]"); if (tile) this._which.scrollLeft = tile.offsetLeft - 40; }); }
   }
 
-  // Dodawanie jest poza czatem, więc okienko mówi, co i gdzie kliknąć. steps: [[opis, przycisk, integracja]]
+  // Dodawanie jest poza czatem, więc okienko mówi, co i gdzie kliknąć. steps: [[opis, [[przycisk, integracja]]]]
   _adder(name, steps) {
     return el("button", { class: "tile new", type: "button", onclick: () => {
       const box = el("dialog", { class: "asked", "aria-label": name, onclose: () => box.remove(), onclick: (ev) => { if (ev.target === box) box.close(); } },
         el("header", {}, el("b", {}, name), el("button", { class: "x", type: "button", title: t("close"), "aria-label": t("close"), onclick: () => box.close() }, "✕")),
-        el("ol", { class: "steps" }, steps.map(([text, button, to]) => el("li", {}, el("span", {}, text), button && el("button", { class: "b", type: "button", onclick: () => { box.close(); W.goTo(`/config/integrations/integration/${to}`); } }, button)))));
+        el("ol", { class: "steps" }, steps.map(([text, buttons = []]) => el("li", {}, el("span", {}, text), buttons.length > 0 && el("span", { class: "pills" }, buttons.map(([button, to]) => el("button", { class: "b", type: "button", onclick: () => { box.close(); W.goTo(`/config/integrations/integration/${to}`); } }, button)))))));
       this.shadowRoot.append(box);
       box.showModal();
     } }, el("span", { "aria-hidden": "true" }, "+"), name);
@@ -231,7 +231,7 @@ class Node extends Page {
       const tile = { id: node.tag, name: node.name, net: node.net, on: node.online, lines: [t(node.online ? "online" : "offline"), battery && !node.mains && !isNaN(battery.state) && `${t("battery")}: ${Math.round(battery.state)} %`, !index && t("firstNode")] };
       // Węzły zarządzane przez radio stoją zaraz za tym, przez który czat się z nimi łączy
       return [tile, ...(node.far || []).map((far) => ({ id: `${node.tag}>${far.key}`, name: far.name, net: node.net, lines: [`${t("mtFarTile")} ${node.name}`] }))];
-    }), this._far ? `${this._tag}>${this._far}` : this._tag, (id) => { const [tag, far = ""] = id.split(">"); if (tag === this._tag && far === this._far) return; this._tag = tag; this._far = far; this._load(); }, this._adder(t("adNode"), [[t("adNode1"), t("adOpenMesh"), "meshcore"], [t("adNode2"), t("adOpenChat"), "mesh_radio_chat"]]));
+    }), this._far ? `${this._tag}>${this._far}` : this._tag, (id) => { const [tag, far = ""] = id.split(">"); if (tag === this._tag && far === this._far) return; this._tag = tag; this._far = far; this._load(); }, this._adder(t("adNode"), [[t("adNode1"), Object.values(W.NETS).map((net) => [`${t("adOpen")} ${net}`, net.toLowerCase()])], [t("adNode2"), [[t("adOpenChat"), "mesh_radio_chat"]]]]));
     const far = nodes.find((node) => node.tag === this._tag)?.far?.find((item) => item.key === this._far);
     this._whose(far ? far.name : W.nodeName(this._client.state, this._tag));
   }
@@ -552,7 +552,7 @@ class Relays extends Page {
     this.shadowRoot.replaceChildren(el("style", {}, CSS), this._stage);
     this.show(this._shown || "mine");
     this._part(this._card, t("relays"), async () => {
-      const { nodes } = this._client.state;
+      const nodes = W.coreNodes(this._client.state);
       const lists = await Promise.all(nodes.map((node) => this._client.call("relays", { node: node.tag })));
       nodes.forEach((node, index) => this._merge(node.tag, lists[index]));
       // Przekaźnik pracuje na tej samej częstotliwości co węzeł, który się z nim łączy
@@ -576,7 +576,7 @@ class Relays extends Page {
     this._problem = this._done = "";
     try {
       await this._client.call("relay_through", { key: relay.key, node });
-      const { nodes } = this._client.state, lists = await Promise.all(nodes.map((item) => this._client.call("relays", { node: item.tag })));
+      const nodes = W.coreNodes(this._client.state), lists = await Promise.all(nodes.map((item) => this._client.call("relays", { node: item.tag })));
       nodes.forEach((item, index) => this._merge(item.tag, lists[index]));
       this._done = `${t("saved")} ✓`;
     } catch (err) { this._problem = W.problem(err); }
@@ -586,7 +586,7 @@ class Relays extends Page {
   // ---- przekaźniki ----
 
   _draw() {
-    const { nodes } = this._client.state, how = [[t("adRelay1"), t("adOpenMesh"), "meshcore"], [t("adRelay2")]];
+    const nodes = W.coreNodes(this._client.state), how = [[t("adRelay1"), [[`${t("adOpen")} MeshCore`, "meshcore"]]], [t("adRelay2")]];
     if (!this._relays.length) {
       this._which.replaceChildren(this._adder(t("adRelay"), how));
       this._frame.classList.add("free");

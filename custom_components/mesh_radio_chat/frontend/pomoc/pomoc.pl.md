@@ -477,7 +477,7 @@ Co bot zrobił, a czego nie i dlaczego. Filtrujesz według reguły i wyniku, a �
 
 Kafelek pokazuje, na którym węźle jesteś. Wszystko w ramce pod nim dotyczy tego węzła, także w podzakładce **Ruch w sieci**.
 
-**+ Dodaj węzeł** pokazuje dwa kroki z przyciskami: **Otwórz MeshCore**, gdzie dodajesz węzeł do Home Assistanta, i **Otwórz integrację czatu**, gdzie zaznaczasz go w „Zmień konfigurację”.
+**+ Dodaj węzeł** pokazuje dwa kroki z przyciskami: **Otwórz MeshCore**, **Otwórz Meshtastic** albo **Otwórz MeshCom**, gdzie dodajesz węzeł do Home Assistanta, i **Otwórz integrację czatu**, gdzie zaznaczasz go w „Zmień konfigurację”.
 
 ## Stan i zegar {#node.state}
 
@@ -930,7 +930,7 @@ Płytka, firmware, bateria i to, czy węzeł łączy się z serwerem. Firmware M
 
 Kogo słyszał węzeł, z jaką siłą i przez kogo szła droga. Żeby napisać prywatnie, użyj **+** na liście rozmów.
 
-## Nazwa i opis w APRS {#cm.who}
+## Znak i opis {#cm.who}
 
 Imię, opis i symbol, które inni widzą na mapie. Sam znak zmienisz na stronie węzła.
 

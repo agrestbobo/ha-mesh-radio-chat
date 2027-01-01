@@ -38,11 +38,12 @@ export class CmNode extends MtNode {
   get depts() { return this.far ? Object.fromEntries(["radio", "gate", "place", "screen"].map((id) => [id, DEPTS[id]])) : DEPTS; }
   get risks() { return RISKS; }
   get modules() { return this.far ? [] : MODULES; }
+  get fixedHelp() { return "cmFixedHelp"; }
   get saving() { return this.far ? "cmSavingFar" : "cmSaving"; }
   switchOf(id) { return SWITCH[id] || ""; }
   intro(id) { return { groups: "cmGroupsHelp", radio: "cmRadioHelp", link: "cmLinkHelp", safe: "cmSafeHelp" }[id]; }
   extra(id) { return id === "who" ? W.part(t("cmCall"), el("p", {}, el("b", {}, this.info?.name || "–")), el("p", { class: "muted" }, t("cmCallHelp"))) : id === "place" && !this.far ? this.spot() : null; }
-  title(id) { return t({ groups: "cmGroups", gate: "cmGate" }[id] || "") || super.title(id); }
+  title(id) { return t({ who: "cmWho", groups: "cmGroups", gate: "cmGate" }[id] || "") || super.title(id); }
 
   parts(c, mine) {
     for (const id of ["groups", "gate"]) c[id] = el("section", { class: "card" }, el("p", { class: "muted" }, t("loading")));
@@ -123,7 +124,7 @@ export class CmNode extends MtNode {
       this.info = { ...row, place: row.place, link: "" };
       const facts = [[t("cmCall"), row.name], [t("heard"), row.heard ? `${spell(now - row.heard) || t("nwJust")} ${now - row.heard < 60 ? "" : t("ago")}`.trim() : "–"], [t("mtHops"), row.hops ?? "–"], [t("battery"), row.battery === null || row.battery === undefined ? "–" : `${row.battery} %`]];
       cards.state.replaceChildren(el("h2", {}, t("state")), el("p", { class: "muted" }, `${t("mtFarBy")} ${W.nodeName(this.client.state, this.tag)}. ${t("cmFarHelp")}`), el("div", { class: "facts" }, facts.map(([name, value]) => el("span", {}, el("span", { class: "muted" }, name), el("b", {}, value)))));
-      this.list.status("state", row.heard ? `${t("heard")} ${spell(now - row.heard) || t("nwJust")}` : t("neverHeard"), "");
+      this.list.status("state", row.heard ? `${t("heard")} ${now - row.heard < 60 ? t("nwJust") : `${spell(now - row.heard)} ${t("ago")}`}` : t("neverHeard"), "");
       this.take(await this.ask("mt_settings"));
       this.drawAll();
       this.loadSets();

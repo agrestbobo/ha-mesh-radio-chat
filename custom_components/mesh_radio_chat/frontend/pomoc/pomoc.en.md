@@ -477,7 +477,7 @@ What the bot did or did not do, and why. Filter by rule and result, or click “
 
 The tile shows which node you are on. Everything in the frame below is about that node, also under **Network traffic**.
 
-**+ Add a node** shows two steps with buttons: **Open MeshCore**, where you add the node to Home Assistant, and **Open the chat integration**, where you select it under Reconfigure.
+**+ Add a node** shows two steps with buttons: **Open MeshCore**, **Open Meshtastic** or **Open MeshCom**, where you add the node to Home Assistant, and **Open the chat integration**, where you select it under Reconfigure.
 
 ## State and clock {#node.state}
 
@@ -930,7 +930,7 @@ Board, firmware, battery and whether the node is connected to the server. MeshCo
 
 Whom the node has heard, how strongly and through whom. To write a direct message, use **+** on the conversation list.
 
-## Name and APRS text {#cm.who}
+## Callsign and text {#cm.who}
 
 The name, comment and symbol others see on the map. Change the callsign itself on the node's page.
 

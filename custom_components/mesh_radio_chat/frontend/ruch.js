@@ -456,7 +456,7 @@ class Traffic extends HTMLElement {
   // ---- dwa węzły ----
 
   _drawPair() {
-    const { nodes } = this._client.state, { both, all } = this._data.ranks.week, others = nodes.filter((node) => node.tag !== this._data.node);
+    const nodes = W.coreNodes(this._client.state), { both, all } = this._data.ranks.week, others = nodes.filter((node) => node.tag !== this._data.node);
     this._parts.hide("pair", !others.length || !!this._relay);
     if (!others.length) return;
     const me = W.nodeName(this._client.state, this._data.node);
