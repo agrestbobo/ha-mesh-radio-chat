@@ -2152,7 +2152,7 @@ class BrowserTest(unittest.TestCase):
     def test_wide_screen(self):
         """Na szerokim ekranie rozmowa jest w kolumnie przy liście, a „Mój czat” obok niej."""
         self.open(width=1940, height=960)
-        page, talk = self.page, self.page.locator("section.talk mesh-radio-chat-conversation")
+        page, talk = self.page, self.page.locator("section.talk>mesh-radio-chat-conversation")
         self.item("#okolica").click()
         box = talk.bounding_box()
         self.assertEqual((box["x"], box["width"]), (340, 900))
@@ -2178,6 +2178,99 @@ class BrowserTest(unittest.TestCase):
         page.set_viewport_size({"width": 1280, "height": 900})
         page.wait_for_timeout(100)
         self.assertEqual(talk.bounding_box()["width"], 940)
+
+    def test_fixed_panel(self):
+        """Przypięta rozmowa: nie czyta sama, nie dubluje się i chowa się, gdy brak miejsca."""
+        self.open(width=1940, height=960)
+        page, fixed, talk = self.page, self.page.locator(".fixed"), self.page.locator("section.talk>mesh-radio-chat-conversation")
+        self.assertFalse(fixed.is_visible())
+        pin = page.get_by_role("button", name="Pokazuj stale z prawej")
+        self.item("Rodzina").click()
+        pin.click()
+        fixed.wait_for()
+        self.assertEqual(fixed.bounding_box()["x"], 1240)
+        self.assertEqual(fixed.locator("h2").text_content(), "📌 Rodzina")
+        # Z lewej jest już inna rozmowa
+        self.assertNotEqual(page.locator(".head h2").first.text_content(), "Rodzina")
+        self.item("#okolica").click()
+        self.assertEqual(fixed.locator("textarea").get_attribute("placeholder"), "Napisz: Rodzina")
+        self.assertEqual(talk.locator("textarea").get_attribute("placeholder"), "Napisz: #okolica")
+        self.assertEqual(page.locator("textarea.public:visible").count(), 1)
+        # Nowa wiadomość jest w panelu widoczna, ale czeka na kliknięcie
+        page.wait_for_timeout(200)
+        before = [c for c in self.calls("read") if "Rodzina" in json.dumps(c)]
+        page.evaluate("hass.add('mc:c:Rodzina', hass.message(0, 'Ktoś', 'Nowa z prawej'))")
+        fixed.locator(".bubble", has_text="Nowa z prawej").wait_for()
+        page.wait_for_timeout(300)
+        self.assertEqual([c for c in self.calls("read") if "Rodzina" in json.dumps(c)], before)
+        self.shot("stala_rozmowa")
+        fixed.locator(".bubble", has_text="Nowa z prawej").click()
+        page.wait_for_timeout(300)
+        self.assertEqual(len([c for c in self.calls("read") if "Rodzina" in json.dumps(c)]), len(before) + 1)
+        # Kliknięcie na liście przenosi kursor do panelu, a z lewej nic się nie zmienia
+        self.item("Rodzina").click()
+        self.assertEqual(page.locator(".head h2").first.text_content(), "#okolica")
+        page.keyboard.type("z panelu")
+        self.assertEqual(fixed.locator("textarea").input_value(), "z panelu")
+        self.assertEqual(talk.locator("textarea").input_value(), "")
+        # „Mój czat” na chwilę zasłania panel
+        page.get_by_role("button", name="Mój czat").click()
+        self.assertEqual(page.locator(".prefs").bounding_box()["x"], 1240)
+        page.get_by_role("button", name="Mój czat").click()
+        # Za wąsko: panel znika, a rozmowę otwiera się zwykle. Po poszerzeniu nie ma jej po obu stronach
+        page.set_viewport_size({"width": 1500, "height": 900})
+        page.wait_for_timeout(150)
+        self.assertFalse(fixed.is_visible())
+        self.item("Rodzina").click()
+        self.assertEqual(page.locator(".head h2").first.text_content(), "Rodzina")
+        page.set_viewport_size({"width": 1940, "height": 960})
+        page.get_by_text("Ta rozmowa jest teraz otwarta obok.").wait_for()
+        self.assertEqual(page.locator("textarea:visible").count(), 1)
+        self.item("#okolica").click()
+        fixed.locator(".bubble", has_text="Nowa z prawej").wait_for()
+        # Wybór pamięta urządzenie
+        page.reload()
+        fixed.locator("textarea").wait_for()
+        fixed.get_by_role("button", name="Zamknij panel z prawej").click()
+        self.assertFalse(fixed.is_visible())
+        self.assertIsNone(page.evaluate("localStorage.getItem('mesh-radio-chat-stala')"))
+
+    def test_fixed_view(self):
+        """Zamiast rozmowy widok z Home Assistanta, bez górnego paska i tylko z tego, co widzi to konto."""
+        self.open(width=1940, height=960)
+        page, fixed = self.page, self.page.locator(".fixed")
+        page.route(
+            "**/dom/kamery",
+            lambda route: route.fulfill(
+                content_type="text/html",
+                body="""<home-assistant></home-assistant><script>
+                const deep = (node, name) => { const root = node.attachShadow({ mode: "open" }); root.innerHTML = `<${name}></${name}>`; return root.firstChild; };
+                let node = document.querySelector("home-assistant");
+                for (const name of ["home-assistant-main", "ha-panel-lovelace", "hui-root"]) node = deep(node, name);
+                node.attachShadow({ mode: "open" }).innerHTML = '<div class="header">Pasek</div><div id="view">Kamera na dachu</div>';
+                </script>""",
+            ),
+        )
+        page.get_by_role("button", name="Pokazuj stale z prawej").click()
+        fixed.get_by_role("button", name="Zmień, co tu widać").click()
+        fixed.get_by_role("button", name="Widok z Home Assistanta").click()
+        pick = fixed.get_by_label("Który widok")
+        pick.locator("option", has_text="Kamery").wait_for(state="attached")
+        self.assertEqual(pick.locator("option").all_text_contents(), ["Wybierz…", "Dom: Kamery", "Dom: Pogoda", "Przegląd"])
+        self.shot("staly_widok_wybor")
+        pick.select_option("Dom: Kamery")
+        inside = fixed.frame_locator("iframe")
+        inside.get_by_text("Kamera na dachu").wait_for()
+        inside.get_by_text("Pasek").wait_for(state="hidden")
+        self.assertEqual(fixed.locator("h2").text_content(), "📌 Dom: Kamery")
+        self.assertEqual(page.locator("textarea:visible").count(), 1)
+        self.shot("staly_widok")
+        # Cudzy adres w pamięci przeglądarki jest pomijany
+        for bad in ("https://example.org/", "//example.org/x", "javascript:alert(1)"):
+            page.evaluate("v => localStorage.setItem('mesh-radio-chat-stala', JSON.stringify({ view: v }))", bad)
+            page.reload()
+            page.locator("aside .item").first.wait_for()
+            self.assertFalse(fixed.is_visible())
 
     def test_frame_fades(self):
         """Ramka nowej wiadomości gaśnie po przeczytaniu, a niższe czekają."""

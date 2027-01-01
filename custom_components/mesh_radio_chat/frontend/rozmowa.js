@@ -194,7 +194,12 @@ class Conversation extends HTMLElement {
   _saveDraft() { if (this._id) this._client.drafts.set(this._id, this._text.value); }
   _reset() { this._rows.clear(); this._list.replaceChildren(el("div", { class: "muted day" }, t("loading"))); }
 
-  _markRead() {
+  // Stały panel: przeczytane dopiero po dotknięciu albo pisaniu
+  touch() { this._markRead(true); }
+  focusText() { if (!this._form.hidden) this._text.focus(); }
+
+  _markRead(touched = false) {
+    if (this._options.passive && !touched) return;
     const { conv } = this, cached = this._client.cache.get(this._id);
     if (!this.isConnected || !conv?.unread || document.visibilityState !== "visible" || !cached) return;
     if (this._options.count || this._atBottom()) {

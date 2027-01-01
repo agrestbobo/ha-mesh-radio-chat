@@ -102,6 +102,18 @@ Someone you already talk to shows up once you type the name, with **Open convers
 
 On a wide screen, drag the line between the list and the conversation. A double click restores the default width. Each device remembers its own. On a very wide screen the conversation is a column next to the list, and **My chat** opens beside it.
 
+### Always show on the right (📌)
+
+On a very wide screen the pin in the conversation header opens the **Fixed panel on the right** with that conversation, while you browse the rest on the left. You can read and write in the panel. The field always shows who you are writing to.
+
+- **Change what is shown here (⇄):** another **conversation** or a **Home Assistant view**, for example cameras or weather. You choose the view from your dashboards and arrange it as usual.
+- **Close the panel on the right (✕):** back to one conversation.
+- A message in the panel counts as new until you click the panel or start writing.
+- The same conversation does not open on both sides: clicking it on the list moves the cursor to the panel.
+- **My chat** opens over the panel for a moment. When the window is too narrow, the panel hides and returns once there is room.
+
+The choice is remembered by this device, not by the account.
+
 ### The @ badge
 
 Among the unread messages is one with the name of your node, your repeater or your own word (“someone writes about you”). In the conversation it has a frame, and the word is highlighted. Add words in **My chat → Phone notifications**.

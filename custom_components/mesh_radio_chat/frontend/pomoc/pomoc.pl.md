@@ -102,6 +102,18 @@ Ktoś, z kim rozmowa już jest, pojawi się po wpisaniu nazwy, z przyciskiem **O
 
 Na szerokim ekranie przeciągnij kreskę między listą a rozmową. Dwuklik przywraca początkową szerokość. Każde urządzenie pamięta swoją. Na bardzo szerokim ekranie rozmowa jest w kolumnie przy liście, a **Mój czat** otwiera się obok niej.
 
+### Pokazuj stale z prawej (📌)
+
+Na bardzo szerokim ekranie pinezka w nagłówku rozmowy otwiera **Stały panel z prawej** z tą rozmową, a po lewej przeglądasz resztę. W panelu możesz czytać i pisać. Nad polem do pisania zawsze jest widać, do kogo piszesz.
+
+- **Zmień, co tu widać (⇄):** inna **rozmowa** albo **widok z Home Assistanta**, np. kamery lub pogoda. Widok wybierasz z listy swoich dashboardów, a układasz go tak jak zwykle.
+- **Zamknij panel z prawej (✕):** znów jest tylko jedna rozmowa.
+- Wiadomość w panelu liczy się jako nowa, dopóki go nie klikniesz albo nie zaczniesz pisać.
+- Ta sama rozmowa nie otwiera się po obu stronach: kliknięcie jej na liście przenosi kursor do panelu.
+- **Mój czat** otwiera się na chwilę nad panelem. Gdy okno jest za wąskie, panel się chowa i wraca po poszerzeniu.
+
+Wybór pamięta to urządzenie, a nie konto.
+
 ### Znaczek @
 
 Wśród nieprzeczytanych jest wiadomość z nazwą Waszego węzła, przekaźnika albo z Twoim słowem („ktoś o Tobie pisze”). W rozmowie ma ona ramkę, a znalezione słowo jest podświetlone. Słowa dodasz w **Mój czat → Powiadomienia na telefon**.

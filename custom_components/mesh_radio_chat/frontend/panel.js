@@ -7,6 +7,7 @@ await import(`./wezel.js${V}`);
 await import(`./bot.js${V}`);
 const S = await import(`./dzwiek.js${V}`);
 const { Seek, SZUKAJ_CSS } = await import(`./szukaj.js${V}`);
+const { Fixed, STALA_CSS } = await import(`./stala.js${V}`);
 const { onAgain } = await import(`./adres.js${V}`);
 const { t, el } = W;
 const TOUCH = ["pointerdown", "keydown", "input"];
@@ -44,7 +45,7 @@ input[type=color]{width:52px;height:36px;padding:3px;border:1px solid var(--divi
 .menu{display:none}.narrow .menu{display:block}.narrow aside{width:100%;max-width:none;border:0}.narrow .talk{display:none}.narrow.open aside{display:none}.narrow.open .talk{display:flex}.back{display:none}.narrow .back{display:block}
 .narrow nav{order:9;flex:0 0 100%}.narrow nav{overflow-x:auto}.narrow nav button{flex:1 0 auto;padding:0 10px}.narrow h1{flex:1}.narrow.open header{display:none}
 .own{border:2px solid var(--primary-color);flex:none}.own[aria-pressed=true]{background:var(--primary-color);color:var(--mrc-on-primary,var(--text-primary-color,#fff))}.named{display:flex;flex:1;flex-direction:column;min-width:0;padding:6px 0}.narrow .named h1{flex:none;margin:0;line-height:1.2}.narrow .named .node{font-size:13px}.scroll:has(.man){padding:0}
-${W.TIP_CSS}${SZUKAJ_CSS}
+${W.TIP_CSS}${SZUKAJ_CSS}${STALA_CSS}
 /* Tło dokładnie takie, jakie motyw daje na dashboardach */
 .body.backdrop{background:var(--lovelace-background)}.backdrop .head{background:color-mix(in srgb,var(--primary-background-color) 85%,transparent)}
 /* Tabela rozmów: na szerokim trzy kolumny, na wąskim trzy wiersze */
@@ -179,7 +180,7 @@ class Panel extends HTMLElement {
     if (!state) return;
     W.applyColors(this, state.prefs);
     if (!this._built || this._admin !== state.user.admin) this._build();
-    if (event.type === "state" || event.type === "prefs") { this._header(); this._backdrop(); }
+    if (event.type === "state" || event.type === "prefs") { this._header(); this._backdrop(); this._fixed?.draw(); }
     this._items();
     // Kolejność mogła się zmienić przeciąganiem na liście obok
     if (event.type === "prefs" && !this._prefs.hidden && W.isOpen("mine", "order")) { this._lift = null; this._drawPrefs(); }
@@ -215,13 +216,15 @@ class Panel extends HTMLElement {
     this._pick = el("div", { class: "center muted" });
     this._seeker = new Seek({ client: this._client, talk: this._talk, told: () => this._lens.setAttribute("aria-pressed", String(this._seeker.on)), everywhere: (text) => { this._searchField.value = text; if (this._narrow) this._go(null); this._typing(); } });
     this._lens = el("button", { class: "lens", type: "button", "aria-pressed": "false", title: t("skHere"), "aria-label": t("skHere"), onclick: () => (this._seeker.on ? this._seeker.close() : this._seeker.open()) }, icon("M11 4a7 7 0 1 0 0 14a7 7 0 0 0 0-14M16 16l5 5"));
-    this._head = el("div", { class: "head" }, el("button", { class: "menu back", type: "button", "aria-label": t("back"), onclick: () => this._go(null) }, icon("M19 12H5M11 6l-6 6 6 6")), el("div", {}, this._name, this._kind), this._lens, !this._embed && this._mine);
+    this._fixed?.stop();
+    this._fixed = this._embed ? null : new Fixed({ client: this._client, options: { onWrite: (person) => this._writeTo(person), onMessages: (name) => this._showMessagesOf(name) }, changed: () => this._pinned() });
+    this._head = el("div", { class: "head" }, el("button", { class: "menu back", type: "button", "aria-label": t("back"), onclick: () => this._go(null) }, icon("M19 12H5M11 6l-6 6 6 6")), el("div", {}, this._name, this._kind), this._lens, this._fixed?.button(() => this._shown), !this._embed && this._mine);
     this._body = el("div", { class: "body" });
     this._chat = [
       el("aside", {}, this._filters, this._seek, this._dates, this._list, ...(this._embed ? [] : [
         el("button", { class: "b", type: "button", onclick: () => this._client.call("read").catch(() => {}) }, t("readAll"))])),
       this._splitter(),
-      el("section", { class: "talk" }, this._head, this._seeker.root, this._prefs, this._pick, this._talk),
+      el("section", { class: "talk" }, this._head, this._seeker.root, this._prefs, this._pick, this._talk, this._fixed?.root),
     ];
     this._room?.disconnect();
     this._room = new ResizeObserver(([entry]) => {
@@ -229,6 +232,8 @@ class Panel extends HTMLElement {
       if (!width) return;
       entry.target.classList.toggle("column", width >= 1040);
       entry.target.classList.toggle("wide", width >= 900 + SIDE_MIN);
+      this._fixed?.place({ wide: width >= 900 + SIDE_MIN });
+      this._items();
     });
     this._room.observe(this._chat.at(-1));
     this._subs = el("div", { class: "subs", role: "group" });
@@ -256,6 +261,7 @@ class Panel extends HTMLElement {
     const on = !this._embed && this._tab === "chat" && this._client.state?.prefs.backdrop !== false && this._hasBackdrop();
     this._body?.classList.toggle("backdrop", on);
     this._talk?.toggleAttribute("backdrop", on);
+    this._fixed?.backdrop(on);
   }
 
   _header() {
@@ -345,7 +351,14 @@ class Panel extends HTMLElement {
   }
 
   // Adres pamięta rozmowę: działa „wstecz” na telefonie i wejście prosto z karty
+  // Ta sama rozmowa nie może być po obu stronach naraz, więc z lewej otwiera się inna
+  _pinned() {
+    if (this._fixed.chosen?.talk && this._fixed.chosen.talk === this._shown) { history.replaceState(history.state, "", location.pathname); this._show(null); }
+    this._items();
+  }
+
   _go(id, target) {
+    if (this._fixed?.holds(id)) { this._fixed.show(target); return; }
     if (this._embed) { this._show(id, target); return; }
     const address = id ? `#${encodeURIComponent(id)}` : location.pathname;
     if (id && this._current) history.replaceState(history.state, "", address);
@@ -379,6 +392,7 @@ class Panel extends HTMLElement {
       this._kind.textContent = t(W.kindOf(conv, this._client.state));
       if (this._talk._id !== id || !this._narrow || changed || target) this._talk.open(id, target);
     }
+    this._fixed?.place({ left: conv ? id : null });
     if (!this._prefs.hidden) this._drawPrefs();
     this._layout();
     this._items();
@@ -387,7 +401,9 @@ class Panel extends HTMLElement {
   // Na komputerze od razu widać pierwszą rozmowę prywatną, publicznej nie otwieramy sami
   _first() {
     const { state } = this._client;
-    return W.sortConvs(state, W.filterConvs(state, "private"))[0] || W.sortConvs(state, W.filterConvs(state, "all"))[0];
+    const fixed = this._chat?.at(-1).clientWidth >= 900 + SIDE_MIN ? this._fixed?.chosen?.talk : null;
+    const find = (filter) => W.sortConvs(state, W.filterConvs(state, filter)).find((conv) => conv.id !== fixed);
+    return find("private") || find("all") || this._client.conv(fixed);
   }
 
   _items() {
@@ -455,7 +471,7 @@ class Panel extends HTMLElement {
     const muted = W.modeOf(state.prefs, conv) === "muted", alarm = W.alarmFresh(state, conv);
     const preview = conv.last && !muted && (conv.unread || alarm || !state.prefs.collapse);
     return el("button", { class: `item${conv.unread && !muted ? " unread" : ""}${alarm ? " alarm" : ""}`, type: "button", "aria-current": String(conv.id === this._shown), onclick: () => this._go(conv.id) },
-      el("span", { class: "top" }, W.kindSign(conv, state), el("b", {}, conv.name), muted && el("span", { class: "muted" }, t("muted")), el("time", {}, conv.last ? W.when(conv.last.t) : ""), conv.mention && conv.unread > 0 && el("span", { class: "badge at", role: "img", title: t("abBadge"), "aria-label": t("abBadge") }, "@"), conv.unread > 0 && el("span", { class: `badge${muted ? " quiet" : ""}`, "aria-label": W.newCount(conv.unread) }, String(conv.unread))),
+      el("span", { class: "top" }, W.kindSign(conv, state), el("b", {}, conv.name), this._fixed?.holds(conv.id) && el("span", { role: "img", title: t("pnTitle"), "aria-label": t("pnTitle") }, "📌"), muted && el("span", { class: "muted" }, t("muted")), el("time", {}, conv.last ? W.when(conv.last.t) : ""), conv.mention && conv.unread > 0 && el("span", { class: "badge at", role: "img", title: t("abBadge"), "aria-label": t("abBadge") }, "@"), conv.unread > 0 && el("span", { class: `badge${muted ? " quiet" : ""}`, "aria-label": W.newCount(conv.unread) }, String(conv.unread))),
       preview && el("span", { class: "preview" }, `${W.author(conv.last, state.user.id)}: ${W.body(conv.last)}`));
   }
 
