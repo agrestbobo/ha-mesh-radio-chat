@@ -20,6 +20,11 @@ jobs:
       - run: python tests/test_logic.py
       - run: python tests/test_chat.py
       - run: python tests/test_meshtastic.py
+      # Ustawienia sprawdzamy na prawdziwym protokole z oficjalnej integracji
+      - run: |
+          pip install protobuf
+          git clone -q --depth 1 https://github.com/meshtastic/home-assistant "$RUNNER_TEMP/meshtastic"
+          MESHTASTIC="$RUNNER_TEMP/meshtastic" python tests/test_mt_ustawienia.py
       - run: python tests/test_zegar.py
       - run: python tests/test_pilnowanie.py
       - run: python tests/test_reguly.py

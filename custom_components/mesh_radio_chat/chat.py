@@ -30,7 +30,7 @@ from .czujka import Guard, Watch
 from .doreczanie import Deliveries
 from .kopie import Copies
 from .nasluch import Overheard, channel_of
-from .podstawa import NetworkError, Plain, RadioNode
+from .podstawa import NetworkError, RadioNode
 from .powiadomienia import Notifier
 from .proba import Trials
 from .przekazniki import Book
@@ -84,7 +84,7 @@ class Station:
         self.network = Network()
         self.traffic = Traffic()
         self.tracer = Tracer(node)
-        self.manager = Nodes(hass, node) if node.net.tools else Plain(node)
+        self.manager = Nodes(hass, node) if node.net.tools else node.manager()
         self.linked = time.time()
         # Każdy węzeł nadaje po kolei, ale niezależnie od innych
         self.gate = Gate()
@@ -1344,8 +1344,12 @@ class Chat:
         self.async_reset()
 
     async def async_remove_channel(self, station: Station, name: str, history: bool) -> None:
-        """Usuń kanał z węzła. Dostęp i ustawienia znikają, gdy nie ma go już w żadnym."""
+        """Usuń kanał z węzła."""
         await station.node.async_remove_channel(name)
+        await self.async_channel_gone(station, name, history)
+
+    async def async_channel_gone(self, station: Station, name: str, history: bool) -> None:
+        """Dostęp i ustawienia kanału znikają, gdy nie ma go już w żadnym węźle."""
         mine = logic.regions_of(self.settings, station.tag)
         if name in mine["channels"]:
             left = {key: value for key, value in mine["channels"].items() if key != name}
@@ -1368,6 +1372,32 @@ class Chat:
             change["alarm"] = ""
         if history and self._messages.pop(conv, None):
             self._save()
+        await self.async_set_settings(change)
+
+    async def async_renamed(self, station: Station, old: str, new: str) -> None:
+        """Kanał ma nową nazwę: historia, dostęp i ustawienia idą za nim, chyba że starą ma jeszcze inny węzeł."""
+        net = station.node.net.code
+        before, after = logic.channel_id(old, net), logic.channel_id(new, net)
+        if before == after or any(self.has(item, before) for item in self.stations.values()):
+            return
+        if before in self._messages:
+            self._messages[after] = sorted([*self._messages.pop(before), *self._messages.get(after, [])], key=lambda m: m["t"])
+            self._save()
+        for data in self._users.values():
+            if before in data["read"]:
+                data["read"][after] = max(data["read"].pop(before), data["read"].get(after, 0))
+        was, now = logic.channel_ref(before), logic.channel_ref(after)
+        swap = lambda names: list(dict.fromkeys(now if item == was else item for item in names))  # noqa: E731
+        change: dict[str, Any] = {
+            "accounts": {
+                user: {**account, "channels": swap(account.get("channels", []))}
+                for user, account in self.settings["accounts"].items()
+            },
+            "small": swap(self.settings["small"]),
+        }
+        if self.settings["alarm"] == was:
+            change["alarm"] = now
+        self._learn()
         await self.async_set_settings(change)
 
     async def async_accounts(self) -> list[dict[str, Any]]:

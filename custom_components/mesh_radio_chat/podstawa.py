@@ -98,6 +98,10 @@ class RadioNode(ABC):
 
     # ---- wspólne ----
 
+    def manager(self) -> Plain:
+        """Zarządzanie węzłem w sieci bez narzędzi MeshCore."""
+        return Plain(self)
+
     @property
     def tag(self) -> str:
         """Krótki, stały znacznik węzła w historii."""

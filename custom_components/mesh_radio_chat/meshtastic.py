@@ -112,6 +112,12 @@ class Meshtastic(RadioNode):
         self._tasks: set[asyncio.Task[None]] = set()
         self._told = False
 
+    def manager(self) -> Any:
+        """Stan, kanały i ustawienia. Wczytane tutaj, bo tamten moduł potrzebuje tego."""
+        from .mt_wezel import Mesh
+
+        return Mesh(self)
+
     # ---- kim jest i czy działa ----
 
     @property

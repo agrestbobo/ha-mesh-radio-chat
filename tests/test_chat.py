@@ -105,6 +105,9 @@ class Node:
         self.first = {}
         self.own = {"name": name, "tx": 16, "radio": [869.6, 62.5, 8, 8]}
 
+    def manager(self):
+        return sys.modules["mrc.podstawa"].Plain(self)
+
     def async_listen(self, handlers):
         self.on = handlers
 
