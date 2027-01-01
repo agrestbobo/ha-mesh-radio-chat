@@ -153,7 +153,7 @@ Draws the message’s way through repeaters with a known position. A dotted line
 
 ### Reply
 
-Puts that person’s name at the start of the text field. Sends nothing.
+Puts that person’s name at the start of the text field. Sends nothing. In Meshtastic a reply points to a particular message: you see it above the field, and ✕ (Do not reply to this message) removes it. The recipient sees it as a quote, and clicking a quote scrolls to the original.
 
 ### Copy
 
@@ -161,7 +161,7 @@ Copies just the text of the message.
 
 ### Repeated by, delivered, no confirmation
 
-The state of your message. On a channel you see which repeaters repeated it. “Nobody repeated it” does not mean nobody received it: someone nearby may have heard it directly. In a private conversation “delivered” is a confirmation from the other device.
+The state of your message. On a channel you see which repeaters repeated it. “Nobody repeated it” does not mean nobody received it: someone nearby may have heard it directly. In a private conversation “delivered” is a confirmation from the other device. On a channel Meshtastic only says “someone repeated it”, without a name, and the chat gives the reason when delivery fails. Icons under a bubble are reactions of others.
 
 ### Send again
 
@@ -554,7 +554,7 @@ Deletes the chosen contacts from the node, after confirmation. Conversation hist
 - **Chosen kinds:** you tick people, repeaters, rooms and sensors separately.
 - **None:** you add them yourself, and removed ones do not return.
 
-## Readings {#node.measures relay.measures}
+## Readings {#node.measures relay.measures mt.measures}
 
 Tiles in groups: power, radio, traffic, operation, and with a sensor connected also surroundings. A touch opens a chart for a day, 7 days, 30 days or a year. A vertical line is a restart.
 
@@ -749,6 +749,122 @@ Replays on a map how packets travelled in the chosen hour, up to a day back.
 ### Range records {#traffic.best}
 
 The five longest ways of a message: today, this month and ever. Each sender has one place on the list, with their best result. Each node has its own records; the switches and the choice of channels are shared. **Clear records** starts this node over and cannot be undone.
+
+# Meshtastic node {#mt} {admin}
+
+It appears in the **Nodes** tab when you add a node from the Meshtastic integration.
+
+## Save to the node and Undo
+
+Changed settings gather on a bar at the bottom of the section and are marked “changed”. They go to the node only after **Save to the node**. The node may restart then, so it is better to change several things at once. **Undo** drops the unsaved changes of this section. **Saved** means the node confirmed.
+
+## Status {#mt.state}
+
+Board, firmware version, battery and how busy the channel is. The radio serves one connection at a time, so the phone app and Home Assistant can get in each other’s way. “TCP proxy” in the Meshtastic integration options helps: the app then connects to Home Assistant instead of the node.
+
+## Nodes in the network {#mt.nodes}
+
+All nodes the radio remembers. In Meshtastic you do not have to add anyone to write to them.
+
+### Add to favourites, Remove from favourites
+
+The radio does not forget favourites when it runs out of space.
+
+### Ignore, Stop ignoring
+
+The radio drops everything that comes from this node.
+
+### Remove from the radio
+
+The node leaves the list and comes back when the radio hears it again.
+
+## Name and role {#mt.who}
+
+The long name is shown next to messages, the short one, up to 4 characters, on the screens of other nodes. The role decides how eagerly the node repeats messages of others. At home CLIENT is best.
+
+### Licensed operator
+
+Only for people with a radio licence. The name is then a call sign and messages are sent without encryption.
+
+## Channels {#mt.channels}
+
+A channel is a name and a key. To talk, both nodes need both to be the same. There are eight slots; the first channel is the primary one and cannot be removed.
+
+### Change, Add a channel
+
+After a rename the conversation, access and notifications move to the new name. When all slots are taken, remove a channel first.
+
+### Generate a new one
+
+Makes a key nobody else knows. Copy it before saving and enter it on the other node, because the chat does not show it later.
+
+### Position on this channel
+
+Says how precisely others on this channel see your node. On a channel known to everyone choose “do not share” or a few kilometres.
+
+### Remove the channel
+
+Frees the slot together with the key. The conversation stays in the chat unless you tick its deletion.
+
+## Radio {#mt.radio}
+
+The region, preset and frequency slot must be the same as for others, otherwise the nodes do not hear each other. The hop limit says how many times a message may be passed on: 3 is almost always enough and more clogs the network.
+
+### I know, save
+
+It appears when a change may cut the node off from the network or from Home Assistant. The reason is on the bar, in red.
+
+## Position and GPS {#mt.place}
+
+A fixed place is for a node without GPS or one that does not move. How precisely others see it is set separately in each channel.
+
+### Back to GPS
+
+Removes the fixed place from the node.
+
+## Security {#mt.safe}
+
+You can show the public key to anyone: others use it to write to you privately. The chat neither shows nor changes the private key. Back it up in the Meshtastic app.
+
+An admin key is the public key of another node that may change the settings of this one over the radio.
+
+## Connections {#mt.link}
+
+Wi-Fi, cable, Bluetooth and MQTT. Take care with the connection the node uses to reach Home Assistant: once it is off, only the app or a USB cable is left.
+
+### Clear
+
+Removes the saved password from the node. A saved password is not visible; you can only type a new one.
+
+## Screen and power {#mt.screen}
+
+How long the screen stays on and whether the node saves power. A node that saves power sleeps and disappears from Home Assistant.
+
+## Modules {#mt.modules}
+
+Extra firmware functions. Each module has its own page with all settings. Modules missing from the node’s firmware will not turn on.
+
+### Add an item
+
+Another row in the list, for example a pin of the board.
+
+## Maintenance {#mt.service}
+
+### Restart node
+
+The node disappears for some seconds. Nothing is erased.
+
+### Shut the node down
+
+You can turn it on again only with the button on the board or by cutting power.
+
+### Forget known nodes
+
+The node list in the radio starts again. Conversations in the chat stay.
+
+### Factory settings
+
+Erases settings, channels and channel keys. It cannot be undone.
 
 # Repeaters {#relays} {admin}
 > managing, base and map

@@ -1,9 +1,9 @@
-name: Zgodność z MeshCore
+name: Zgodność z MeshCore i Meshtastic
 
 # Co tydzień: czat z najnowszą wersją integracji MeshCore i udawanym radiem
 on:
   push:
-    branches: [dalej, main] # na main nie czekamy, to ten sam kod
+    branches: [dalej, sieci, main] # na main nie czekamy, to ten sam kod
   schedule:
     - cron: "23 5 * * 1"
   workflow_dispatch:
@@ -38,3 +38,24 @@ jobs:
       - run: pip install -q -r meshcore/requirements-test-integration-current.txt
       - run: pytest -q tests_integration/test_czat_radiowy.py
         working-directory: meshcore
+
+  meshtastic:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        wersja: [wydanie, main]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - name: Pobierz Meshtastic
+        run: |
+          url=https://github.com/meshtastic/home-assistant
+          if [ "${{ matrix.wersja }}" = main ]; then ref=main
+          else ref=$(git ls-remote --tags --refs --sort=-v:refname "$url" | sed 's#.*/##' | grep -E '^v?[0-9.]+$' | head -1); fi
+          echo "Meshtastic: $ref" | tee -a "$GITHUB_STEP_SUMMARY"
+          git clone -q --depth 1 --branch "$ref" "$url" "$RUNNER_TEMP/meshtastic"
+      - run: pip install protobuf
+      - run: MESHTASTIC="$RUNNER_TEMP/meshtastic" python tests/test_mt_ustawienia.py

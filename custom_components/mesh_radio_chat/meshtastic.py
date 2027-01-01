@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import base64
 from collections.abc import Callable, Mapping
+import inspect
 import logging
 from typing import Any
 
@@ -21,7 +22,16 @@ from .sieci import MESHTASTIC
 
 _LOGGER = logging.getLogger(__name__)
 _API = "meshtastic_api_"
-_NEEDED = ("get_channels", "get_own_node", "get_nodes_view", "get_node_view", "new_packet_id", "send_text")
+_NEEDED = (
+    "async_get_channels",
+    "async_get_channel_ids",
+    "async_get_all_nodes",
+    "get_own_node",
+    "new_packet_id",
+    "send_text",
+    "send_text_with_ack",
+)
+_READY = 5  # sekund na odpowiedź z pamięci integracji, gdy radio właśnie się łączy
 _HANDOVER = 45  # sekund, w których radio musi przyjąć wiadomość. Integracja sama czeka 30
 _MODEMS = {  # SF, od niego zależy najsłabszy możliwy odbiór
     "VERY_LONG_SLOW": 12,
@@ -93,6 +103,10 @@ def failure(err: BaseException) -> str:
         return "RELAYED"
     word = text.partition("Routing error: ")[2].split(" ")[0]
     return word if word.replace("_", "").isalnum() else "TIMEOUT"
+
+
+class _Refused(Exception):
+    """Wysłana, ale bez potwierdzenia od tego, od kogo trzeba."""
 
 
 class Meshtastic(RadioNode):
@@ -225,14 +239,20 @@ class Meshtastic(RadioNode):
         return next((name for name, number in self.channels.items() if number == index), None)
 
     @callback
-    def _on_text(self, event: Mapping[str, Any]) -> None:
+    def _on_text(self, event: Mapping[str, Any], again: bool = False) -> None:
         data = event.get("data") or {}
         where, sender = data.get("to") or {}, data.get("from")
         # Prywatną do kogoś innego radio też potrafi podać, a to nie nasza rozmowa
         if sender is None or (where.get("channel") is None and key_of(where.get("node")) != self.key):
             return
-        if where.get("channel") is not None and self._channel(where["channel"]) is None:
-            self._read_channels()
+        if where.get("channel") is not None and self._channel(where["channel"]) is None and not again:
+            # Kanał dodany przed chwilą w aplikacji: najpierw wczytaj listę
+            async def later() -> None:
+                await self._read_channels()
+                self._on_text(event, True)
+
+            self._run(later(), "kanały")
+            return
         key = key_of(sender)
         name = data.get("from_long_name") or data.get("from_short_name") or (self.contact(key) or {}).get("adv_name")
         message: dict[str, Any] = {
@@ -279,30 +299,54 @@ class Meshtastic(RadioNode):
 
     @callback
     def _on_node(self, event: Mapping[str, Any]) -> None:
-        number, client = event.get("node"), self.client
-        if client is not None and isinstance(number, int) and (info := client.get_node_view(number)):
-            self.contacts[key_of(number)] = contact_of(info)
+        number, info = event.get("node"), event.get("data") or {}
+        if isinstance(number, int) and info.get("user"):
+            self.contacts[key_of(number)] = contact_of({**info, "num": number})
 
     # ---- kanały i osoby ----
 
-    def _read_channels(self) -> bool:
-        """Kanały z pamięci integracji, bez pytania radia."""
+    async def async_slots(self) -> tuple[list[Mapping[str, Any]], dict[int, str]] | None:
+        """Kanały i ich nazwy z pamięci integracji, bez pytania radia. None, gdy radio nie jest gotowe."""
         client = self.client
-        if client is None or not (answer := client.get_channels()):
-            return False  # w trakcie łączenia zostają poprzednie
+        if client is None or not self.online:
+            return None
+        try:
+            async with asyncio.timeout(_READY):
+                return await client.async_get_channels(), await client.async_get_channel_ids()
+        except Exception as err:  # noqa: BLE001 - w trakcie łączenia zostają poprzednie kanały
+            _LOGGER.debug("Kanały: %s", err)
+            return None
+
+    async def _read_channels(self) -> bool:
+        if (answer := await self.async_slots()) is None:
+            return False
         before = (self.channels, self.closed)
         self.channels, self.closed = channels_of(*answer)
         return before != (self.channels, self.closed)
+
+    async def async_nodes(self) -> Mapping[int, Mapping[str, Any]]:
+        """Węzły, które zna radio. Nowsza integracja daje podgląd bez kopiowania całej listy."""
+        client = self.client
+        if client is None or not self.online:
+            return {}
+        if hasattr(client, "get_nodes_view"):
+            return client.get_nodes_view()
+        try:
+            async with asyncio.timeout(_READY):
+                return await client.async_get_all_nodes()
+        except Exception as err:  # noqa: BLE001
+            _LOGGER.debug("Węzły: %s", err)
+            return {}
 
     async def async_refresh(self, force: bool = False) -> bool:
         """Wczytaj kanały i osoby. Wszystko jest już w Home Assistancie, więc za każdym razem."""
         self._attach()
         if (client := self.client) is None:
             return False
-        if nodes := client.get_nodes_view():
+        if nodes := await self.async_nodes():
             self.contacts = {key_of(number): contact_of(info) for number, info in nodes.items()}
         await self._read_radio(client)
-        return self._read_channels()
+        return await self._read_channels()
 
     async def _read_radio(self, client: Any) -> None:
         if not self.online or not hasattr(client, "async_get_node_local_config"):
@@ -364,10 +408,11 @@ class Meshtastic(RadioNode):
             raise NetworkError("node_down", self.node_name)
         number = client.new_packet_id()
         taken = self._mine[number] = self._hass.loop.create_future()
-        job = client.send_text(text, want_ack=True, packet_id=number, reply_id=reply, **where)
-        task = self._hass.async_create_background_task(self._confirm(job, number, kind, taken), "mesh_radio_chat meshtastic")
-        self._tasks.add(task)
-        task.add_done_callback(self._tasks.discard)
+        if "accept_repeat" in inspect.signature(client.send_text).parameters:
+            job = client.send_text(text, want_ack=True, packet_id=number, reply_id=reply, **where)
+        else:
+            job = self._send_older(client, text, number, reply, taken, where)
+        task = self._run(self._confirm(job, number, kind, taken), "potwierdzenie")
         try:
             async with asyncio.timeout(_HANDOVER):
                 await taken
@@ -377,6 +422,30 @@ class Meshtastic(RadioNode):
         finally:
             self._mine.pop(number, None)
         return number
+
+    def _run(self, job: Any, name: str) -> asyncio.Task[None]:
+        task = self._hass.async_create_background_task(job, f"mesh_radio_chat meshtastic {name}")
+        self._tasks.add(task)
+        task.add_done_callback(self._tasks.discard)
+        return task
+
+    async def _send_older(
+        self, client: Any, text: str, number: int, reply: int | None, taken: asyncio.Future[None], where: dict[str, Any]
+    ) -> bool:
+        """Integracja do 0.10 zwraca, kto potwierdził, a nie sprawdza, czy to był odbiorca."""
+        where.pop("accept_repeat", None)
+        who, error = await client.send_text_with_ack(
+            text,
+            packet_id=number,
+            reply_id=reply,
+            on_sent=lambda: None if taken.done() else taken.set_result(None),
+            **where,
+        )
+        if error not in (None, "NONE"):
+            raise _Refused(f"Routing error: {error}")
+        if error and "destination_id" in where and who != where["destination_id"]:
+            raise _Refused(_REPEATED)
+        return error == "NONE"
 
     async def _confirm(self, job: Any, number: int, kind: str, taken: asyncio.Future[None]) -> None:
         got, why = False, ""

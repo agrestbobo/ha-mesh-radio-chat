@@ -26,6 +26,22 @@ _ROWS = (
     ("work", "uptime", ("uptime",), "gauge"),
     ("work", "contacts", ("node_count",), "gauge"),
 )
+# Te same pomiary w integracji Meshtastic. Nazwa encji kończy się numerem węzła i jednym z tych słów
+_MESHTASTIC = (
+    ("power", "voltage", "device_voltage", "gauge"),
+    ("power", "level", "device_battery_level", "gauge"),
+    ("radio", "busy", "device_channel_utilization", "gauge"),
+    ("radio", "air", "device_airtime", "gauge"),
+    ("radio", "noise", "stats_noise_floor", "gauge"),
+    ("traffic", "received", "stats_packets_rx", "count"),
+    ("traffic", "sent", "stats_packets_tx", "count"),
+    ("traffic", "bad", "stats_packets_rx_bad", "count"),
+    ("env", "temperature", "environment_temperature", "gauge"),
+    ("env", "humidity", "environment_relative_humidity", "gauge"),
+    ("env", "pressure", "environment_barometric_pressure", "gauge"),
+    ("work", "uptime", "device_uptime", "gauge"),
+    ("work", "nodes", "stats_nodes_online", "gauge"),
+)
 _ORDER = ("power", "radio", "traffic", "env", "work")
 # Czujniki podłączone do płytki przychodzą jako telemetria: kanał i rodzaj według Cayenne LPP
 _SENSORS = {
@@ -37,6 +53,24 @@ _SENSORS = {
     "pressure": "pressure",
     "gas_resistance": "gas",
 }
+
+
+@callback
+def async_mesh_measures(hass: HomeAssistant, entry_id: str, number: int) -> dict[str, Any]:
+    """Encje własnego węzła Meshtastic w działach."""
+    known = {
+        entity.unique_id.partition(f"_{number}_")[2]: entity.entity_id
+        for entity in er.async_entries_for_config_entry(er.async_get(hass), entry_id)
+        if entity.domain == "sensor" and not entity.disabled_by and hass.states.get(entity.entity_id) is not None
+    }
+    groups: dict[str, list[dict[str, Any]]] = {}
+    for group, ident, name, kind in _MESHTASTIC:
+        if name in known:
+            groups.setdefault(group, []).append({"id": ident, "entity": known[name], "kind": kind})
+    return {
+        "groups": [{"id": group, "rows": groups[group]} for group in _ORDER if group in groups],
+        "uptime": known.get("device_uptime"),
+    }
 
 
 @callback

@@ -153,7 +153,7 @@ Rysuje drogę wiadomości przez przekaźniki o znanym położeniu. Kropkowana li
 
 ### Odpowiedz
 
-Wstawia nazwę tej osoby na początek pola do pisania. Niczego nie wysyła.
+Wstawia nazwę tej osoby na początek pola do pisania. Niczego nie wysyła. W Meshtastic odpowiedź wskazuje konkretną wiadomość: widać ją nad polem, a ✕ (Nie odpowiadaj na tę wiadomość) ją usuwa. U odbiorcy pojawi się jako cytat, a kliknięcie cytatu przewija do oryginału.
 
 ### Kopiuj
 
@@ -161,7 +161,7 @@ Kopiuje samą treść wiadomości do schowka.
 
 ### Powtórzyły przekaźniki, dostarczono, brak potwierdzenia
 
-Stan Twojej wiadomości. Na kanale widać, które przekaźniki ją powtórzyły. „Nikt nie powtórzył” nie znaczy, że nikt nie odebrał: ktoś w pobliżu mógł usłyszeć ją wprost. W rozmowie prywatnej „dostarczono” to potwierdzenie od urządzenia odbiorcy.
+Stan Twojej wiadomości. Na kanale widać, które przekaźniki ją powtórzyły. „Nikt nie powtórzył” nie znaczy, że nikt nie odebrał: ktoś w pobliżu mógł usłyszeć ją wprost. W rozmowie prywatnej „dostarczono” to potwierdzenie od urządzenia odbiorcy. Meshtastic mówi na kanale tylko, że „ktoś powtórzył”, bez nazwy, a przy niepowodzeniu czat podaje powód. Ikonki pod dymkiem to reakcje innych osób.
 
 ### Wyślij ponownie
 
@@ -554,7 +554,7 @@ Kasuje wybrane kontakty z węzła, po potwierdzeniu. Historia rozmów zostaje.
 - **Wybrane rodzaje:** osobno zaznaczasz osoby, przekaźniki, pokoje i czujniki.
 - **Żadnych:** dodajesz ręcznie, a usunięci nie wracają sami.
 
-## Pomiary {#node.measures relay.measures}
+## Pomiary {#node.measures relay.measures mt.measures}
 
 Płytki w grupach: zasilanie, radio, ruch, praca, a przy podłączonym czujniku także otoczenie. Dotknięcie otwiera wykres z doby, 7 dni, 30 dni albo roku. Pionowa kreska to ponowne uruchomienie.
 
@@ -749,6 +749,122 @@ Rysuje na mapie, jak pakiety wędrowały w wybranej godzinie, do doby wstecz. **
 ### Rekordy zasięgu {#traffic.best}
 
 Pięć najdłuższych dróg wiadomości: dziś, w tym miesiącu i w ogóle. Każdy nadawca ma na liście jedno miejsce, ze swoim najlepszym wynikiem. Każdy węzeł ma własne rekordy, a przełączniki i wybór kanałów są wspólne. **Wyczyść rekordy** zaczyna liczenie tego węzła od nowa i nie da się tego cofnąć.
+
+# Węzeł Meshtastic {#mt} {admin}
+
+Widać go w zakładce **Węzły**, gdy dodasz węzeł z integracji Meshtastic.
+
+## Zapisz w węźle i Cofnij
+
+Zmienione ustawienia zbierają się na pasku u dołu działu i są oznaczone jako „zmienione”. Do węzła idą dopiero po **Zapisz w węźle**. Węzeł może się po tym uruchomić ponownie, więc lepiej zmienić kilka rzeczy naraz. **Cofnij** porzuca niezapisane zmiany tego działu. **Zapisano** znaczy, że węzeł potwierdził.
+
+## Stan {#mt.state}
+
+Płytka, wersja firmware, bateria i to, jak bardzo zajęty jest kanał. Radio obsługuje jedno połączenie naraz, dlatego aplikacja w telefonie i Home Assistant mogą sobie przeszkadzać. Pomaga „TCP proxy” w opcjach integracji Meshtastic: aplikacja łączy się wtedy z Home Assistantem, a nie z węzłem.
+
+## Węzły w sieci {#mt.nodes}
+
+Wszystkie węzły, które radio zapamiętało. W Meshtastic nikogo nie trzeba dodawać, żeby napisać.
+
+### Dodaj do ulubionych, Usuń z ulubionych
+
+Ulubionych radio nie zapomina, gdy brakuje mu miejsca.
+
+### Ignoruj, Przestań ignorować
+
+Radio odrzuca wszystko, co przychodzi z tego węzła.
+
+### Usuń z pamięci radia
+
+Węzeł zniknie z listy i wróci, gdy radio znów go usłyszy.
+
+## Nazwa i rola {#mt.who}
+
+Nazwa długa jest przy wiadomościach, a krótka, do 4 znaków, na ekranach innych węzłów. Polska litera zajmuje w krótkiej nazwie dwa miejsca. Rola decyduje, jak chętnie węzeł powtarza cudze wiadomości. W domu najlepsza jest CLIENT.
+
+### Tryb krótkofalarski
+
+Tylko dla osób z pozwoleniem radiowym. Nazwa jest wtedy znakiem wywoławczym, a wiadomości idą bez szyfrowania.
+
+## Kanały {#mt.channels}
+
+Kanał to nazwa i klucz. Żeby rozmawiać, oba węzły muszą mieć jedno i drugie takie samo. Miejsc jest osiem, a pierwszy kanał jest główny i nie da się go usunąć.
+
+### Zmień, Dodaj kanał
+
+Po zmianie nazwy rozmowa, dostęp i powiadomienia przechodzą na nową nazwę. Gdy wszystkie miejsca są zajęte, najpierw usuń któryś kanał.
+
+### Losuj nowy
+
+Robi klucz, którego nikt inny nie zna. Skopiuj go przed zapisaniem i wpisz w drugim węźle, bo potem czat go nie pokaże.
+
+### Pozycja na tym kanale
+
+Mówi, jak dokładnie inni na tym kanale widzą Twój węzeł. Na kanale znanym wszystkim wybierz „nie podawaj” albo kilka kilometrów.
+
+### Usuń kanał
+
+Zwalnia miejsce razem z kluczem. Rozmowa zostaje w czacie, chyba że zaznaczysz jej skasowanie.
+
+## Radio {#mt.radio}
+
+Region, ustawienie radia i miejsce częstotliwości muszą być takie same jak u innych, inaczej węzły się nie słyszą. Liczba hopów mówi, ile razy wiadomość może być podana dalej: 3 wystarcza prawie zawsze, a więcej zapycha sieć.
+
+### Wiem, zapisz
+
+Pojawia się, gdy zmiana może odciąć węzeł od sieci albo od Home Assistanta. Powód jest na pasku, na czerwono.
+
+## Pozycja i GPS {#mt.place}
+
+Stałe miejsce jest dla węzła bez GPS albo takiego, który się nie rusza. To, jak dokładnie widzą je inni, ustawiasz osobno w każdym kanale.
+
+### Wróć do GPS
+
+Kasuje stałe miejsce z węzła.
+
+## Bezpieczeństwo {#mt.safe}
+
+Klucz publiczny możesz pokazać każdemu: dzięki niemu inni piszą do Ciebie prywatnie. Klucza prywatnego czat nie pokazuje ani nie zmienia. Jego kopię zrobisz w aplikacji Meshtastic.
+
+Klucz administratora to klucz publiczny innego węzła, który może zmieniać ustawienia tego przez radio.
+
+## Łączność {#mt.link}
+
+Wi-Fi, kabel, Bluetooth i MQTT. Uważaj na połączenie, którym węzeł łączy się z Home Assistantem: po jego wyłączeniu zostaje aplikacja albo kabel USB.
+
+### Skasuj
+
+Usuwa zapisane hasło z węzła. Zapisanego hasła nie widać, można tylko wpisać nowe.
+
+## Ekran i zasilanie {#mt.screen}
+
+Jak długo świeci ekran i czy węzeł oszczędza prąd. Oszczędzający usypia i znika z Home Assistanta.
+
+## Moduły {#mt.modules}
+
+Dodatkowe funkcje firmware. Każdy moduł ma własną stronę ze wszystkimi ustawieniami. Których nie ma w firmware węzła, te się nie włączą.
+
+### Dodaj pozycję
+
+Kolejny wiersz na liście, na przykład pin płytki.
+
+## Obsługa węzła {#mt.service}
+
+### Restart węzła
+
+Węzeł znika na kilkanaście sekund. Niczego nie kasuje.
+
+### Wyłącz węzeł
+
+Włączysz go tylko przyciskiem na płytce albo odłączając zasilanie.
+
+### Zapomnij znane węzły
+
+Lista węzłów w radiu zaczyna się od nowa. Rozmowy w czacie zostają.
+
+### Ustawienia fabryczne
+
+Kasuje ustawienia, kanały i klucze kanałów. Nie da się tego cofnąć.
 
 # Przekaźniki {#relays} {admin}
 > zarządzanie, baza i mapa

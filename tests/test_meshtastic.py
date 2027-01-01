@@ -48,17 +48,17 @@ class Client:
             OLEK: {"num": OLEK, "user": {"longName": "Czujnik", "isUnmessagable": True}},
         }
 
-    def get_channels(self):
-        return self.rows, {0: "LongFast", 1: "Dom", 2: "Goly"}
+    async def async_get_channels(self):
+        return self.rows
+
+    async def async_get_channel_ids(self):
+        return {0: "LongFast", 1: "Dom", 2: "Goly"}
+
+    async def async_get_all_nodes(self):
+        return self.nodes
 
     def get_own_node(self):
         return self.nodes[ME]
-
-    def get_nodes_view(self):
-        return self.nodes
-
-    def get_node_view(self, number):
-        return self.nodes.get(number, {})
 
     async def async_get_node_local_config(self):
         return {"lora": {"usePreset": True, "modemPreset": "MEDIUM_FAST"}}
@@ -71,16 +71,33 @@ class Client:
         self.number += 1
         return self.number
 
-    async def send_text(self, text, destination_id="^all", *, packet_id, channel_index=None, **more):
+    async def send_text(self, text, destination_id="^all", *, packet_id, channel_index=None, accept_repeat=None, **more):
         if not self.takes:
             return False
-        self.sent.append({"text": text, "to": destination_id, "channel": channel_index, **more})
+        self.sent.append({"text": text, "to": destination_id, "channel": channel_index, "accept_repeat": accept_repeat, **more})
         where = {"node": None, "channel": channel_index} if channel_index is not None else {"node": destination_id}
         self.bus.fire("text_message_out", {"from": ME, "to": where, "message": text}, packet_id)
         await self.result.wait()
         if self.error:
             raise NoAck(self.error)
         return True
+
+    async def send_text_with_ack(self, text, destination_id="^all", **more):
+        raise AssertionError("nowsza integracja ma send_text z potwierdzeniem")
+
+
+class Older(Client):
+    """Integracja 0.10: potwierdzenie zwraca tylko send_text_with_ack."""
+
+    answer = (ALA, "NONE")
+
+    async def send_text(self, text, destination_id="^all", *, want_ack=False, channel_index=None, packet_id=None):
+        raise AssertionError("ta nie czeka na potwierdzenie")
+
+    async def send_text_with_ack(self, text, destination_id=None, *, packet_id, channel_index=None, reply_id=None, on_sent):
+        self.sent.append({"text": text, "to": destination_id, "channel": channel_index, "reply_id": reply_id})
+        on_sent()
+        return self.answer
 
 
 class Bus:
@@ -174,8 +191,10 @@ class MeshtasticTest(unittest.IsolatedAsyncioTestCase):
     async def test_new_channel_and_unknown_sender(self):
         self.client.rows[3] = {"index": 3, "role": "SECONDARY", "settings": {"name": "Nowy", "psk": OWN}}
         self.receive("hej", sender=0xCAFE, channel=3, from_long_name=None, from_short_name=None)
+        await self.settle()
         self.assertEqual([msg["s"] for msg in self.messages("mt:c:Nowy")], ["!0000cafe"])
         self.receive("hej", channel=6)
+        await self.settle()
         self.assertEqual(len(self.chat._messages), 1)
 
     async def test_replies_and_reactions(self):
@@ -220,7 +239,7 @@ class MeshtasticTest(unittest.IsolatedAsyncioTestCase):
         await self.settle()
         msg = self.messages("mt:d:0000beef")[0]
         self.assertEqual((msg["to"], msg["x"]), ("Ala", {"ack": True, "end": True}))
-        self.assertEqual((self.client.sent[0]["to"], "accept_repeat" in self.client.sent[0]), (ALA, False))
+        self.assertEqual((self.client.sent[0]["to"], bool(self.client.sent[0]["accept_repeat"])), (ALA, False))
         for error, why in (
             ("another node repeated it, but the recipient did not confirm it", "RELAYED"),
             ("nothing arrived within 60 seconds", "TIMEOUT"),
@@ -232,6 +251,24 @@ class MeshtasticTest(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(self.messages("mt:d:0000beef")[-1]["x"], {"ack": False, "end": True, "why": why})
         # Radio ponawia samo, czat nie nadaje drugi raz
         self.assertEqual(len(self.client.sent), 4)
+
+    async def test_older_integration(self):
+        """Ten sam wynik z wydaną integracją 0.10, która ma inne funkcje."""
+        client = self.entry.runtime_data.client = Older(self.bus)
+        for answer, state in (
+            ((ALA, "NONE"), {"ack": True, "end": True}),
+            ((ME, "NONE"), {"ack": False, "end": True, "why": "RELAYED"}),
+            ((ME, "NO_CHANNEL"), {"ack": False, "end": True, "why": "NO_CHANNEL"}),
+            ((None, None), {"ack": False, "end": True}),
+        ):
+            client.answer = answer
+            await self.chat.async_send(ADMIN, "mt:d:0000beef", "hej")
+            await self.settle()
+            self.assertEqual(self.messages("mt:d:0000beef")[-1]["x"], state)
+        client.answer = (ME, "NONE")
+        await self.chat.async_send(ADMIN, "mt:c:Dom", "hej")
+        await self.settle()
+        self.assertEqual(self.messages("mt:c:Dom")[-1]["x"], {"heard": True, "end": True})
 
     async def test_radio_did_not_take_it(self):
         self.client.takes = False

@@ -2180,6 +2180,153 @@ class BrowserTest(unittest.TestCase):
                 self.assertEqual(saved, ["Rodzina", "mt:c:Rodzina"])
                 page.close()
 
+    def mesh(self, width=1280, query="sieci", height=860):
+        """Zakładka Węzły z wybranym węzłem Meshtastic."""
+        self.open(query, width=width, height=height)
+        self.page.get_by_role("tab", name="Nodes" if "jezyk=en" in query else "Węzły").click()
+        self.page.locator(".tile", has_text="Meshtastic").click()
+
+    def test_mesh_node(self):
+        """Węzeł Meshtastic: wszystkie działy, zmiany zbierane i zapisywane razem, ostrzeżenia i hasła."""
+        for width in (1280, 390):
+            self.mesh(width)
+            page = self.page
+            self.section("Stan")
+            page.get_by_text("HELTEC V4", exact=True).wait_for()
+            self.shot(f"mt_stan_{width}")
+
+            self.section("Radio")
+            row = page.locator(".mt-set", has_text="hop_limit")
+            row.locator("input").fill("4")
+            row.locator("input").press("Enter")
+            row.locator("input").blur()
+            page.get_by_text("Liczba hopów: 3 → 4").wait_for()
+            self.assertTrue(row.get_by_text("zmienione").is_visible())
+            self.shot(f"mt_radio_{width}")
+            self.assertEqual(len([call for call in self.calls("mt_settings") if "changes" in call]), 0)
+            page.get_by_role("button", name="Zapisz w węźle").click()
+            page.get_by_text("Zapisano ✓").first.wait_for()
+            self.assertEqual(self.calls("mt_settings")[-1]["changes"], {"lora.hop_limit": 4})
+            # Własne SF i pasmo pokazują się dopiero po wyłączeniu gotowego ustawienia
+            self.assertEqual(page.locator(".mt-set", has_text="(spread_factor)").count(), 0)
+            page.locator(".mt-set", has_text="(use_preset)").locator("input").click()
+            page.locator(".mt-set", has_text="(spread_factor)").wait_for()
+            # Zmiana sieci pyta drugi raz i mówi dlaczego
+            self.assertTrue(page.get_by_text("Jeśli inne węzły mają inaczej").is_visible())
+            before = len(self.calls("mt_settings"))
+            page.get_by_role("button", name="Zapisz w węźle").click()
+            page.get_by_role("button", name="Wiem, zapisz").wait_for()
+            self.assertEqual(len(self.calls("mt_settings")), before)
+            page.get_by_role("button", name="Cofnij").click()
+            self.assertEqual(page.locator(".mt-bar").count(), 0)
+            page.get_by_role("button", name="Pokaż rzadkie").click()
+            page.locator(".mt-set", has_text="(override_frequency)").wait_for()
+
+            self.section("Łączność")
+            secret = page.locator(".mt-set", has_text="(wifi_psk)").locator("input")
+            self.assertEqual((secret.input_value(), secret.get_attribute("type")), ("", "password"))
+            page.locator(".mt-set", has_text="(wifi_enabled)").locator("input").click()
+            page.get_by_text("Tym połączeniem węzeł łączy się z Home Assistantem").wait_for()
+            page.get_by_role("button", name="Cofnij").click()
+
+            self.section("Nazwa i rola")
+            page.get_by_label("Nazwa długa").fill("Strych")
+            page.get_by_role("button", name="Zapisz", exact=True).click()
+            page.wait_for_timeout(100)
+            self.assertEqual(self.calls("mt_owner")[-1]["owner"]["name"], "Strych")
+            page.locator(".mt-set", has_text="(role)").locator("select").select_option("ROUTER")
+            page.get_by_text("W domu pogarsza działanie całej sieci").wait_for()
+            page.get_by_role("button", name="Cofnij").click()
+            zone = page.locator(".mt-set", has_text="(tzdef)").locator("input")
+            zone.fill("zła")
+            zone.blur()
+            page.get_by_role("button", name="Zapisz w węźle").click()
+            page.get_by_text("Strefa czasowa: Ta wartość jest niedozwolona.").wait_for()
+            self.shot(f"mt_rola_{width}")
+
+            self.section("Moduły")
+            page.locator(".mt-mod", has_text="Gotowe odpowiedzi").get_by_role("button").click()
+            texts = page.get_by_label("Teksty odpowiedzi")
+            page.wait_for_timeout(100)
+            self.assertEqual(texts.input_value(), "Tak\nNie\nZaraz będę")
+            page.get_by_role("button", name="← Moduły").click()
+            page.locator(".mt-mod", has_text="Zdalne piny").get_by_role("button").click()
+            page.get_by_role("button", name="Dodaj pozycję").click()
+            page.locator(".mt-pin input").first.fill("7")
+            page.locator(".mt-pin input").first.blur()
+            page.get_by_role("button", name="Zapisz w węźle").click()
+            page.wait_for_timeout(150)
+            sent = self.calls("mt_settings")[-1]["changes"]["remote_hardware.available_pins"]
+            self.assertEqual(sent[0]["gpio_pin"], 7)
+            page.get_by_role("button", name="← Moduły").click()
+            self.shot(f"mt_moduly_{width}")
+            if width == 1280:
+                page.close()
+
+    def test_mesh_channels_and_nodes(self):
+        for width in (1280, 390):
+            self.mesh(width)
+            page = self.page
+            self.section("Kanały")
+            page.get_by_text("własny klucz").wait_for()
+            page.get_by_role("button", name="Dodaj kanał").click()
+            key = page.get_by_label("Klucz w zapisie base64")
+            first = key.input_value()
+            self.assertEqual(len(first), 44)
+            page.get_by_role("button", name="Losuj nowy").click()
+            self.assertNotEqual(key.input_value(), first)
+            page.get_by_label("Nazwa kanału").fill("Dom")
+            self.shot(f"mt_kanaly_{width}")
+            page.get_by_role("button", name="Zapisz w węźle").click()
+            page.locator(".mt-slot", has_text="Dom").wait_for()
+            sent = self.calls("mt_channels")[-1]
+            self.assertEqual((sent["index"], sent["change"]["name"], sent["change"]["key"]), (3, "Dom", "own"))
+            # Zmiana istniejącego nie wysyła klucza, więc zostaje stary
+            page.get_by_role("button", name="Zmień: Rodzina").click()
+            page.get_by_role("button", name="Zapisz w węźle").click()
+            page.wait_for_timeout(100)
+            self.assertNotIn("key", self.calls("mt_channels")[-1]["change"])
+            page.get_by_role("button", name="Zmień: Spacer").click()
+            page.get_by_role("button", name="Usuń kanał").click()
+            page.get_by_role("button", name="Na pewno usunąć?").click()
+            page.wait_for_timeout(100)
+            self.assertEqual(self.calls("mt_channels")[-1], {"index": 2, "history": False, "node": "dddddd"})
+            page.get_by_role("button", name="Zmień: LongFast").click()
+            self.assertEqual(page.get_by_role("button", name="Usuń kanał").count(), 0)
+
+            self.section("Węzły w sieci")
+            people = page.locator(".people .person")
+            self.assertIn("★ Ola", people.first.text_content())
+            page.get_by_role("button", name="Szczegóły: Wieża").click()
+            page.get_by_role("button", name="Dodaj do ulubionych").click()
+            page.wait_for_timeout(100)
+            self.assertEqual(self.calls("mt_node")[-1]["action"], "favourite")
+            page.get_by_role("button", name="Słyszane wprost 1").click()
+            self.assertEqual(people.count(), 1)
+            page.get_by_role("button", name="Wszystkie 4").click()
+            self.shot(f"mt_wezly_{width}")
+            if width == 1280:
+                # Ruch w sieci liczymy tylko w MeshCore
+                page.locator(".subs button", has_text="Ruch w sieci").click()
+                page.get_by_text("czat liczy na razie tylko w MeshCore").wait_for()
+                page.close()
+
+    def test_mesh_every_setting_has_a_name(self):
+        """Każde ustawienie z protokołu ma polską nazwę, a angielska nie jest pusta."""
+        self.open("sieci")
+        missing = self.page.evaluate("""async () => {
+          const { named, known, MODULES } = await import("/custom_components/mesh_radio_chat/frontend/mt_nazwy.js");
+          const { fields } = window.MESHTASTIC, all = Object.values(fields).flat().flatMap((field) => [field, ...(field.fields || [])]), pl = known("pl");
+          return { none: all.filter((field) => !pl.includes(field.id)).map((field) => field.id), old: pl.filter((id) => !all.some((field) => field.id === id)), raw: all.filter((field) => !field.label && !known("en").includes(field.id)).map((field) => field.id),
+            modules: Object.keys(fields).slice(8).filter((id) => id !== "mqtt" && !MODULES.some(([mine]) => mine === id)) };
+        }""")
+        self.assertEqual(missing, {"none": [], "old": [], "raw": [], "modules": []})
+        self.page.close()
+        self.mesh(query="sieci&jezyk=en")
+        self.section("Radio")
+        self.page.get_by_text("Hop Limit").wait_for()
+        self.assertEqual(self.page.get_by_text("Ustawienie radia").count(), 0)
+
     def test_replies_reactions_and_reasons(self):
         """Sieć z numerami wiadomości: cytat, reakcje, powody niedostarczenia i odpowiedź bez nazwy w treści."""
         for width in (1280, 390):

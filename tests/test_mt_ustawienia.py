@@ -3,7 +3,7 @@
 Ścieżka do integracji: zmienna MESHTASTIC. Bez niej test się pomija, a na GitHubie jest zawsze.
 """
 
-import asyncio
+import ast
 import base64
 import os
 from pathlib import Path
@@ -17,7 +17,7 @@ if not PROTO.exists():
     print("Pominięte: brak integracji Meshtastic")
     sys.exit(0)
 
-from test_meshtastic import ALA, OWN, MeshtasticTest as Base, chat_module  # noqa: E402
+from test_meshtastic import ALA, OWN, MeshtasticTest as Base, chat_module, mt as meshtastic  # noqa: E402
 
 sys.path.insert(0, str(PROTO))
 from protobuf import admin_pb2, localonly_pb2  # noqa: E402
@@ -178,7 +178,7 @@ class SettingsTest(Base):
         await self.refused("bad_value", self.mesh.async_save({"remote_hardware.available_pins": [{"obce": 1}]}))
 
     async def test_channels(self):
-        rows = self.mesh.channels()
+        rows = await self.mesh.async_channels()
         self.assertEqual([row["key"] for row in rows[:4]], ["default", "own", "main", ""])
         self.assertEqual(([row["closed"] for row in rows[:3]], rows[0]["shown"]), ([False, True, False], "LongFast"))
         self.assertNotIn(OWN, repr(rows))
@@ -211,7 +211,7 @@ class SettingsTest(Base):
         self.assertEqual(len(self.messages("mt:c:Rodzina")), 1)
 
     async def test_nodes(self):
-        rows = {row["name"]: row for row in self.mesh.nodes()}
+        rows = {row["name"]: row for row in await self.mesh.async_nodes()}
         self.assertEqual((sorted(rows), rows["Czujnik"]["mute"]), (["Ala", "Czujnik"], True))
         calls = []
 
@@ -221,10 +221,10 @@ class SettingsTest(Base):
         self.client.async_set_favorite = favourite
         await self.mesh.async_node("0000beef", "favourite")
         self.assertEqual(calls, [(ALA, True)])
-        await self.refused("mt_changed", self.mesh.async_node("0000beef", "ignore"))
+        await self.refused("mt_newer", self.mesh.async_node("0000beef", "ignore"))
         await self.mesh.async_node("0000beef", "remove")
         self.assertEqual(self.inside.sent[-1].remove_by_nodenum, ALA)
-        self.assertEqual([row["name"] for row in self.mesh.nodes()], ["Czujnik"])
+        self.assertEqual([row["name"] for row in await self.mesh.async_nodes()], ["Czujnik"])
 
     async def test_owner_position_and_orders(self):
         await self.mesh.async_owner("SQ3I Dom", "S3I", True, False)
@@ -251,6 +251,41 @@ class SettingsTest(Base):
         info = await self.mesh.async_info()
         self.assertEqual((info["name"], info["key"], info["version"], info["net"]), ("Baza", "a1b2c3d4", "2.7.20", "mt"))
         self.assertEqual((info["nodes"], info["channels"], info["can"]["hasWifi"]), (2, 3, True))
+
+
+class IntegrationTest(unittest.TestCase):
+    """Czy integracja ma nadal wszystko, z czego korzysta czat. Inaczej dowiemy się tu, a nie od użytkownika."""
+
+    def functions(self, name, kind):
+        tree = ast.parse((ROOT / "custom_components/meshtastic" / name).read_text())
+        found = next(node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == kind)
+        return {
+            node.name: {arg.arg for arg in [*node.args.args, *node.args.kwonlyargs]}
+            for node in found.body
+            if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef)
+        }
+
+    def test_functions_and_events(self):
+        client = self.functions("api.py", "MeshtasticApiClient")
+        for name in (*meshtastic._NEEDED, "metadata", "connection_state", "add_connection_state_listener"):
+            self.assertIn(name, client)
+        send = {"text", "destination_id", "channel_index", "packet_id", "reply_id"}
+        self.assertLessEqual(send | {"want_ack"}, client["send_text"])
+        self.assertLessEqual(send | {"on_sent"}, client["send_text_with_ack"])
+        channel = {"index", "role", "name", "psk", "uplink_enabled", "downlink_enabled", "position_precision"}
+        self.assertLessEqual(channel, client["async_write_channel"])
+        self.assertIn("favorite", client["async_set_favorite"])
+        # Ignorowania nie ma jeszcze w wydanej wersji. Bez niego czat mówi, że ta integracja tego nie potrafi
+        self.assertIn("ignored", client.get("async_set_ignored", {"ignored"}))
+        inside = self.functions("aiomeshtastic/interface.py", "MeshInterface")
+        self.assertLessEqual({"node", "message", "expect_response"}, inside["send_admin_message_await_response"])
+        for name in ("connected_node_local_config", "connected_node_module_config", "_node_database_update"):
+            self.assertIn(name, inside)
+        source = (ROOT / "custom_components/meshtastic/api.py").read_text()
+        for word in ("_text_message", "_text_message_out", "_node_updated", '"reply_id"', '"is_reaction"', '"via_mqtt"', '"hops_away"', '"rx_rssi"'):
+            self.assertTrue(word in source, word)
+        if "accept_repeat" in client["send_text"]:
+            self.assertTrue(meshtastic._REPEATED in source and '"store_forward"' in source)
 
 
 del Base

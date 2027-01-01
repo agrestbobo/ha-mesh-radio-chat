@@ -125,12 +125,12 @@ class Mesh(Plain):
 
     # ---- węzły w sieci ----
 
-    def nodes(self) -> list[dict[str, Any]]:
+    async def async_nodes(self) -> list[dict[str, Any]]:
         """Wszystkie węzły, które radio zna."""
-        if (client := self._node.client) is None:
+        if not self._node.online:
             raise NetworkError("node_down", self._node.node_name)
         rows, me = [], self._node.place
-        for number, info in client.get_nodes_view().items():
+        for number, info in (await self._node.async_nodes()).items():
             key = key_of(number)
             if key == self._node.key:
                 continue
@@ -178,7 +178,7 @@ class Mesh(Plain):
                 "listen": ("async_set_ignored", {"ignored": False}),
             }[action]
             if (run := getattr(client, name, None)) is None:
-                raise NetworkError("mt_changed")
+                raise NetworkError("mt_newer")
             try:
                 await run(number, **value)
             except Exception as err:
@@ -186,15 +186,14 @@ class Mesh(Plain):
 
     # ---- kanały ----
 
-    def _rows(self) -> tuple[list[dict[str, Any]], dict[int, str]]:
-        client = self._node.client
-        if client is None or not self._node.online or not (answer := client.get_channels()):
+    async def _rows(self) -> tuple[list[Any], dict[int, str]]:
+        if (answer := await self._node.async_slots()) is None:
             raise NetworkError("node_down", self._node.node_name)
         return answer
 
-    def channels(self) -> list[dict[str, Any]]:
+    async def async_channels(self) -> list[dict[str, Any]]:
         """Osiem miejsc na kanały. Klucza nie ma, jest tylko jego rodzaj."""
-        rows, names = self._rows()
+        rows, names = await self._rows()
         shown, closed = channels_of(rows, names)
         by_index = {index: name for name, index in shown.items()}
         found = []
@@ -220,7 +219,7 @@ class Mesh(Plain):
 
     async def async_channel(self, index: int, change: dict[str, Any] | None) -> tuple[str, str]:
         """Zapisz kanał albo, bez zmian, wyłącz miejsce. Zwraca nazwę przed i po."""
-        rows, _ = self._rows()
+        rows, _ = await self._rows()
         row = next((item for item in rows if item["index"] == index), {})
         old = next((name for name, number in self._node.channels.items() if number == index), "")
         used, setup = row.get("role") in ("PRIMARY", "SECONDARY"), row.get("settings") or {}

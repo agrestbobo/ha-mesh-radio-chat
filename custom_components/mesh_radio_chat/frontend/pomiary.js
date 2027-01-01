@@ -4,8 +4,8 @@ const W = await import(`./wspolne.js${V}`);
 const { plot, past, scale, pretty } = await import(`./wykres.js${V}`);
 const { t, el } = W;
 
-const UNITS = { voltage: "V", level: "%", noise: "dBm", snr: "dB", rssi: "dBm", received: "", sent: "", errors: "%", repeats: "", rx_time: "%", tx_time: "%", queue: "", temperature: "°C", humidity: "%", pressure: "hPa", gas: "", contacts: "", uptime: "" };
-const DIGITS = { voltage: 2, level: 0, noise: 0, rssi: 0, snr: 1, queue: 1, contacts: 0, pressure: 0, humidity: 0, gas: 0 };
+const UNITS = { voltage: "V", level: "%", noise: "dBm", snr: "dB", rssi: "dBm", received: "", sent: "", errors: "%", repeats: "", rx_time: "%", tx_time: "%", queue: "", busy: "%", air: "%", bad: "", nodes: "", temperature: "°C", humidity: "%", pressure: "hPa", gas: "", contacts: "", uptime: "" };
+const DIGITS = { voltage: 2, level: 0, noise: 0, rssi: 0, snr: 1, queue: 1, busy: 1, air: 2, nodes: 0, contacts: 0, pressure: 0, humidity: 0, gas: 0 };
 const RANGES = [[24, "h24"], [168, "days7"], [720, "days30"], [8760, "year"]], COLOR = "#e9b949";
 
 export const POMIARY_CSS = `

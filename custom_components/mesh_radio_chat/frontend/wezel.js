@@ -15,6 +15,7 @@ await import(`./proba.js${V}`);
 const { TraceCard, SLAD_CSS, finder } = await import(`./slad.js${V}`);
 const { HELPER_CSS } = await import(`./podrecznik.js${V}`);
 const { relayRows, noiseOf } = await import(`./ustawienia.js${V}`);
+const { MtNode, MT_CSS } = await import(`./mt_wezel.js${V}`);
 const { t, el } = W;
 
 // Kafelki urządzeń i ramka, w którą przechodzi wybrany kafelek. Rząd jest jeden i przesuwa się w bok,
@@ -27,7 +28,7 @@ export const FRAME_CSS = `
 .frame{border:2px solid var(--primary-color);border-radius:0 12px 12px 12px;background:var(--ha-card-background,var(--card-background-color));--secs-edge:0;--secs-face:none;--secs-round:0;--secs-drop:22px}.frame.free{border-radius:12px}.frame>.card{border:0;background:none}
 .steps{display:grid;gap:16px;margin:0;padding:6px 20px 22px;list-style:none;counter-reset:step}.steps li{counter-increment:step;display:grid;grid-template-columns:30px minmax(0,1fr);gap:4px 14px;line-height:1.45}.steps li::before{content:counter(step);display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--primary-color);color:var(--mrc-on-primary,var(--text-primary-color,#fff));font-weight:700}.steps .b{grid-column:2;justify-self:start;margin-top:6px}`;
 
-const CSS = `${W.CSS}${W.PAGE}${W.PARTS_CSS}${FRAME_CSS}${HELPER_CSS}${SLAD_CSS}${NASTAWY_CSS}${ZESTAWY_CSS}${KANALY_CSS}${POMIARY_CSS}${PLYTKA_CSS}
+const CSS = `${W.CSS}${W.PAGE}${W.PARTS_CSS}${FRAME_CSS}${HELPER_CSS}${SLAD_CSS}${NASTAWY_CSS}${ZESTAWY_CSS}${KANALY_CSS}${POMIARY_CSS}${PLYTKA_CSS}${MT_CSS}
 .pair{display:grid;grid-template-columns:1fr 1fr;gap:8px}.save{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
 .facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}.facts span{display:block}.facts b{font-weight:500;overflow-wrap:anywhere}
 .people{max-height:min(520px,65vh);overflow-y:auto;border:1px solid var(--divider-color);border-radius:10px}
@@ -74,8 +75,8 @@ export class Page extends HTMLElement {
 
   // Kafelki urządzeń, a za nimi kafelek dodawania
   _tiles(items, chosen, choose, add) {
-    this._which.replaceChildren(...items.map(({ id, name, on, lines }) => el("button", { class: "tile", type: "button", "aria-pressed": String(id === chosen), onclick: () => choose(id) },
-      el("b", {}, on !== undefined && el("span", { class: `dot${on ? " on" : ""}` }), name), el("span", { class: "muted" }, lines.filter(Boolean).join(" · ")))), add);
+    this._which.replaceChildren(...items.map(({ id, name, net, on, lines }) => el("button", { class: "tile", type: "button", "aria-pressed": String(id === chosen), onclick: () => choose(id) },
+      el("b", {}, on !== undefined && el("span", { class: `dot${on ? " on" : ""}` }), name, net && W.many(this._client.state) && el("span", { class: `net ${net}` }, W.NETS[net])), el("span", { class: "muted" }, lines.filter(Boolean).join(" · ")))), add);
     this._frame.classList.toggle("free", items[0]?.id !== chosen);
     // Kafelek wybrany poza ekranem trzeba przysunąć, ale tylko przy zmianie wyboru
     if (this._seenTile !== chosen) { this._seenTile = chosen; requestAnimationFrame(() => { const tile = this._which.querySelector("[aria-pressed=true]"); if (tile) this._which.scrollLeft = tile.offsetLeft - 40; }); }
@@ -198,12 +199,12 @@ class Node extends Page {
     if (this._stop) return;
     this._tag = this._client.state.nodes[0].tag;
     const seen = () => JSON.stringify([this._client.state.backup, this._client.state.convs.map((conv) => conv.id)]);
-    this._stop = this._client.listen((event) => { if (event.type === "state") { this._choice(); this._channels?.refresh(); if (seen() !== this._seen) { this._seen = seen(); this._loadCopy().catch(() => {}); } } });
+    this._stop = this._client.listen((event) => { if (event.type === "state") { this._choice(); if (this._mesh) { this._back(); return; } this._channels?.refresh(); if (seen() !== this._seen) { this._seen = seen(); this._loadCopy().catch(() => {}); } } });
     this._seen = seen();
     this._hidden = new Set();
     // Nowa osoba ma się pokazać sama, bez odświeżania strony
     clearInterval(this._timer);
-    this._timer = setInterval(() => { if (document.visibilityState === "visible" && W.isOpen("node", "contacts") && this._contacts) this._look().catch(() => {}); }, 20000);
+    this._timer = setInterval(() => { if (document.visibilityState === "visible" && !this._mesh && W.isOpen("node", "contacts") && this._contacts) this._look().catch(() => {}); }, 20000);
     this._load();
   }
 
@@ -225,15 +226,24 @@ class Node extends Page {
     const { nodes } = this._client.state, { states } = this._client.hass;
     this._tiles(nodes.map((node, index) => {
       const battery = states?.[node.entities.battery_percentage];
-      return { id: node.tag, name: node.name, on: node.online, lines: [t(node.online ? "online" : "offline"), battery && !node.mains && !isNaN(battery.state) && `${t("battery")}: ${Math.round(battery.state)} %`, !index && t("firstNode")] };
+      return { id: node.tag, name: node.name, net: node.net, on: node.online, lines: [t(node.online ? "online" : "offline"), battery && !node.mains && !isNaN(battery.state) && `${t("battery")}: ${Math.round(battery.state)} %`, !index && t("firstNode")] };
     }), this._tag, (tag) => { if (tag === this._tag) return; this._tag = tag; this._load(); }, this._adder(t("adNode"), [[t("adNode1"), t("adOpenMesh"), "meshcore"], [t("adNode2"), t("adOpenChat"), "mesh_radio_chat"]]));
     this._whose(W.nodeName(this._client.state, this._tag));
+  }
+
+  get _net() { return this._client.state.nodes.find((node) => node.tag === this._tag)?.net || "mc"; }
+
+  // Węzeł Meshtastic wrócił, na przykład po ponownym uruchomieniu: mógł się zmienić
+  _back() {
+    const on = this._client.state.nodes.find((node) => node.tag === this._tag)?.online;
+    if (on !== this._was) { this._was = on; this._mesh.refresh(); }
   }
 
   // mine: stan i ustawienia węzła, traffic: co ten węzeł słyszy
   show(view) {
     this._shown = view;
     if (!this._frame) return;
+    if (view === "traffic" && this._net !== "mc") { this._frame.replaceChildren(el("section", { class: "card" }, el("h2", {}, t("tfTab")), el("p", { class: "muted" }, t("tfOnlyMc")))); return; }
     if (view === "traffic" && !this._traffic) { this._traffic = document.createElement("mesh-radio-chat-traffic"); this._traffic.setup(this._client); }
     if (view === "traffic") this._traffic.choose(this._tag);
     // Ponowne wstawienie tego samego zaczynałoby pytania od nowa
@@ -249,6 +259,17 @@ class Node extends Page {
     const card = () => el("section", { class: "card" }, el("p", { class: "muted" }, t("loading")));
     this._which ??= el("div", { class: "tiles", role: "group" });
     this._frame ??= el("div", { class: "frame" });
+    this._mesh = null;
+    if (this._net === "mt") {
+      this._was = this._client.state.nodes.find((node) => node.tag === this._tag)?.online;
+      this._mesh = new MtNode({ client: this._client, tag: this._tag, page: this, call: (name, data) => this._call(name, data) });
+      this._list = this._mesh.list;
+      if (!this._frame.isConnected) this.shadowRoot.replaceChildren(el("style", {}, CSS), el("main", {}, this._which, this._frame));
+      this.show(this._shown || "mine");
+      this._choice();
+      this._mesh.load();
+      return;
+    }
     [this._mine, this._powerCard, this._spot, this._auto, this._gone, this._signal, this._contactCard, this._copy, this._advanced] = Array.from({ length: 9 }, card);
     this._traceBox = el("div", { class: "trace" });
     this._around = el("section", { class: "card" }, el("h2", {}, t("nbNode")));

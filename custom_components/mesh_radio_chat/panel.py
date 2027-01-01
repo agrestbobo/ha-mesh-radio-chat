@@ -19,7 +19,7 @@ from . import logic
 from .chat import Chat
 from .const import DOMAIN, PANEL_URL, VERSION
 from .podstawa import NetworkError
-from .pomiary import async_measures
+from .pomiary import async_measures, async_mesh_measures
 from .powiadomienia import phones
 from .sieci import MESHTASTIC
 from .stan import METER, async_usage
@@ -189,6 +189,8 @@ async def _radio(chat: Chat, connection: websocket_api.ActiveConnection, msg: di
 async def _measures(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
     """Encje z pomiarami węzła albo przekaźnika."""
     station = chat.station(msg.get("node"))
+    if station.node.net is MESHTASTIC:
+        return async_mesh_measures(chat.hass, station.node.entry_id, int(station.node.key or "0", 16))
     return async_measures(chat.hass, station.node.entry_id, station.tag, msg.get("key", ""))
 
 
@@ -282,7 +284,7 @@ def _mesh(chat: Chat, msg: dict[str, Any]) -> Any:
 
 @_command("mt_nodes", _NODE, admin=True)
 async def _mt_nodes(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
-    return _mesh(chat, msg).nodes()
+    return await _mesh(chat, msg).async_nodes()
 
 
 @_command(
@@ -297,7 +299,7 @@ async def _mt_nodes(chat: Chat, connection: websocket_api.ActiveConnection, msg:
 async def _mt_node(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
     manager = _mesh(chat, msg)
     await manager.async_node(msg["key"], msg["action"])
-    return manager.nodes()
+    return await manager.async_nodes()
 
 
 # „change” bez sprawdzania tutaj: opis błędu z wartością trafiłby do dziennika, a bywa w niej klucz albo hasło
@@ -324,7 +326,7 @@ async def _mt_channels(chat: Chat, connection: websocket_api.ActiveConnection, m
         elif old and not new:
             await chat.async_channel_gone(station, old, msg["history"])
         chat.async_reset()
-    return manager.channels()
+    return await manager.async_channels()
 
 
 @_command("mt_settings", {vol.Optional("changes"): object, **_NODE}, admin=True)

@@ -1,3 +1,4 @@
+import "./meshtastic.js";
 // Serwer na niby: zmyślone rozmowy, nic nie wychodzi w radio.
 export const hass = ({ admin = true, empty = false, language = "pl" } = {}) => {
   const now = Date.now() / 1000, me = admin ? "robert" : "ala";
@@ -49,6 +50,14 @@ export const hass = ({ admin = true, empty = false, language = "pl" } = {}) => {
   const send = (event) => { for (const listener of listeners) listener(JSON.parse(JSON.stringify(event))); };
   const add = (conv, msg) => { data[conv].push(msg); send({ type: "message", conv, msg }); };
   const node = { name: "WEZEL", key: "cccccccccccc", tx: 16, tx_max: 22, lat: 50.06, lon: 19.94, share: false, radio: [869.618, 62.5, 8, 8], model: "Heltec V4", version: "v1.19.0", max_contacts: 350, drift: 2, auto: "all", region: "", hash: 2, acks: 0, telemetry_base: 0, telemetry_loc: 0, telemetry_env: 1, trial: null };
+  const slot = (index, more) => ({ index, used: false, main: false, name: "", shown: "", key: "", closed: false, up: false, down: false, precision: 0, ...more });
+  const peer = (key, name, short, more) => ({ key, name, short, model: "HELTEC V3", role: "CLIENT", heard: now - 600, hops: 2, snr: null, internet: false, battery: 80, favourite: false, ignored: false, mute: false, secure: true, place: null, km: null, ...more });
+  const mesh = {
+    data: JSON.parse(JSON.stringify(window.MESHTASTIC)),
+    info: { net: "mt", name: "Dom", short: "DOM", key: "a1b2c3d4", model: "HELTEC V4", role: "CLIENT", licensed: false, unmessagable: false, version: "2.7.20", can: { canShutdown: true, hasWifi: true }, link: "tcp", battery: 101, voltage: 4.18, busy: 11.4, air: 0.72, uptime: 200000, nodes: 4, channels: 3, place: [50.06, 19.94], read: now, firmware: null },
+    nodes: [peer("0000beef", "Ola", "OLA", { favourite: true, hops: 0, snr: 6.5, heard: now - 60, place: [50.1, 19.9], km: 4.2 }), peer("0000cafe", "Jan nad jeziorem", "JAN"), peer("12345678", "Wieża", "WIEZ", { role: "ROUTER", hops: 1, heard: now - 7200, battery: 101 }), peer("87654321", "Z internetu", "NET", { internet: true, hops: 3, heard: null, secure: false })],
+    slots: [slot(0, { used: true, main: true, shown: "LongFast", key: "default", precision: 13 }), slot(1, { used: true, name: "Rodzina", shown: "Rodzina", key: "own", closed: true }), slot(2, { used: true, name: "Spacer", shown: "Spacer", key: "default", up: true }), ...[3, 4, 5, 6, 7].map((index) => slot(index))],
+  };
   const contacts = [...Array.from({ length: 24 }, (_, i) => ({ key: String(i).padStart(12, "0"), name: `Przekaźnik ${i + 1}`, type: 2, heard: now - i * 3 * 86400, hops: i % 4, own: i === 0, added: true, place: null, km: null })), { key: "abcdefabcdef", name: "Kolega", type: 1, heard: now - 90 * 86400, hops: null, own: false, added: true, place: null, km: null }, { key: "eeeeeeeeeeee", name: "Pokój", type: 3, heard: null, hops: null, own: false, added: true, place: null, km: null },
     ...[["aa1100000000", "Wieża Północ", 2, 720, 0, [50.12, 19.9], 7.3], ["bb2200000000", "Komin", 2, 3600, 1, [50.03, 19.75], 14], ["cc3300000000", "Dolina 2", 2, 7200, 2, [50.0, 19.6], 25.3], ["111111111111", "Wędrowiec", 1, 240, 3, null, null], ["222222222222", "Kominiarz", 1, 1500, 1, null, null], ["777777777777", "Stacja pogodowa", 4, 10800, 2, null, null]]
       .map(([key, name, type, ago, hops, place, km]) => ({ key, name, type, heard: now - ago, hops, own: false, added: false, place, km }))];
@@ -152,7 +161,30 @@ export const hass = ({ admin = true, empty = false, language = "pl" } = {}) => {
     bot_set: ({ settings: change }) => { if (change.rules?.some((x) => !x.words.length)) throw { code: "bot_no_words" }; if (change.rules?.some((x) => x.action && /^(lock|script)/.test(x.action.entity) && !x.ack)) throw { code: "bot_control_ack" }; Object.assign(bot, change); bot.rules = bot.rules.map((x, i) => ({ ...x, id: x.id || `r${i + 1}`, code: x.code && "•" })); send({ type: "bot" }); return { settings: bot }; },
     bot_try: async ({ rule }) => { await new Promise((done) => setTimeout(done, 30)); if (!rule.action.entity) throw { code: "bot_action" }; return "włączone"; },
     bot_preview: ({ rule }) => { const text = rule.answer.replace(/\{(\w+)[^}]*\}/g, (_, x) => ({ nadawca: "Wędrowiec", godzina: "12:01", hopy: "3 hopy", trasa: "przez Komin … Wieża Północ", snr: "SNR 5,5 dB", odleglosc: "ok. 86 km trasą", wynik: rule.check ? "potwierdzone: otwarte" : "włączone" })[x] || "21,5 °C"); return { text, size: new TextEncoder().encode(text).length, limit: rule.limits.length, touches: !rule.action ? {} : /^(lock|cover)/.test(rule.action.entity) ? { level: "risk", found: [], clear: true } : rule.action.entity.startsWith("script.") ? { level: "risk", found: ["Drzwi wejściowe"], clear: true } : rule.action.entity.startsWith("automation.") ? { level: "", found: [], clear: true, does: ["disarm", "unlock"], hidden: true } : rule.action.entity.startsWith("switch.") ? { level: "notice", found: [], clear: true } : { level: "", found: [], clear: true }, problem: rule.answer.includes("lock.") ? "secret" : !rule.chats.length && !rule.direct ? "no_chats" : null }; },
-    node_info: () => ({ ...node, firmware: update }),
+    node_info: ({ node: tag }) => (tag === "dddddd" ? { ...mesh.info } : { ...node, firmware: update }),
+    mt_nodes: () => mesh.nodes,
+    mt_node: ({ key, action }) => {
+      const row = mesh.nodes.find((item) => item.key === key);
+      if (action === "remove") mesh.nodes = mesh.nodes.filter((item) => item !== row);
+      else if (["favourite", "plain"].includes(action)) row.favourite = action === "favourite";
+      else row.ignored = action === "ignore";
+      return mesh.nodes;
+    },
+    mt_channels: ({ index, change }) => {
+      if (index === undefined) return mesh.slots;
+      const old = mesh.slots[index];
+      mesh.slots[index] = change ? { ...old, used: true, ...change, shown: change.name || "LongFast", key: change.key || old.key, closed: change.key ? change.key === "own" : old.closed, secret: undefined } : slot(index);
+      return mesh.slots;
+    },
+    mt_settings: ({ changes }) => {
+      if (changes?.["device.tzdef"] === "zła") throw { code: "bad_value", message: "device.tzdef" };
+      for (const [id, value] of Object.entries(changes || {})) mesh.data.values[id] = typeof mesh.data.values[id] === "boolean" && typeof value !== "boolean" ? !!value : value;
+      return mesh.data;
+    },
+    mt_owner: ({ owner }) => Object.assign(mesh.info, owner),
+    mt_position: () => null,
+    mt_text: ({ name, text }) => (text === undefined ? { canned: "Tak|Nie|Zaraz będę", ringtone: "Nokia:d=4,o=5,b=100:8e6" }[name] : text),
+    mt_action: () => null,
     node_set: ({ name, value }) => { if (name === "position") Object.assign(node, value); else if (name === "clock") node.drift = 0; else node[name] = value; return node; },
     contacts: () => (window.newcomer ? [...contacts, { key: "999999999999", name: "SQ0XYZ", type: 1, heard: Date.now() / 1000, first: Date.now() / 1000 - 5, hops: 2, own: false, added: false, place: null, km: null }] : contacts),
     contact_link: ({ key }) => `meshcore://${key || "cccc"}00ff`,
