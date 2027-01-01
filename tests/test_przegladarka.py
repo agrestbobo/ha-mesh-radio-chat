@@ -2424,6 +2424,15 @@ class BrowserTest(unittest.TestCase):
         self.page.get_by_role("heading", name="Kto pierwszy").wait_for()
         self.assertEqual(self.page.get_by_role("heading", name="Którym węzłem").count(), 0)
         self.assertEqual(self.page.locator(".qu").count(), 4)
+        # Wiersz integracji, której już nie ma: niewidoczny, ale czeka na swoim miejscu
+        self.open("bezalertow")
+        self.page.get_by_role("tab", name="Ustawienia").click()
+        self.section("Kolejka nadawania")
+        self.page.get_by_role("button", name="Wyżej: Bot").click()
+        self.page.wait_for_timeout(100)
+        self.assertEqual(self.page.locator(".qu").count(), 4)
+        saved = self.calls("settings")[-1]["settings"]["queue"]["order"]
+        self.assertEqual(saved, ["direct", "alarm_gov_pl:p1", "bot", "channel", "trial", "forward"])
 
     def test_meshcom_node(self):
         """Węzeł MeshCom: te same formularze i dziennik, odrzucona wartość zostaje na pasku, a zdalny milczy bez prośby."""
@@ -2687,6 +2696,44 @@ class BrowserTest(unittest.TestCase):
         line.dblclick()
         self.assertEqual(side(), 340)
         self.assertIsNone(page.evaluate("localStorage.getItem('mesh-radio-chat-podzial')"))
+
+    def test_split_right(self):
+        """Kreska przy panelu z prawej: mysz, klawiatura, granice, pamięć i dwuklik."""
+        self.open(width=1940, height=960)
+        page, fixed = self.page, self.page.locator(".fixed")
+        line = page.get_by_role("separator", name="Szerokość panelu z prawej")
+        self.assertFalse(line.is_visible())
+        self.item("Rodzina").click()
+        page.get_by_role("button", name="Pokazuj stale z prawej").click()
+        fixed.wait_for()
+        side = lambda: round(fixed.bounding_box()["width"])  # noqa: E731
+        start, at = side(), line.bounding_box()
+        page.mouse.move(at["x"] + 6, 400)
+        page.mouse.down()
+        page.mouse.move(at["x"] - 94, 420, steps=4)
+        page.mouse.up()
+        self.assertEqual(side(), start + 100)
+        line.press("ArrowRight")
+        self.assertEqual(side(), start + 80)
+        self.shot("podzial_prawy")
+        page.reload()
+        page.wait_for_function("window.gotowe === true")
+        fixed.wait_for()
+        self.assertEqual(side(), start + 80)
+        # Rozmowa nie zwęża się poniżej 520, a panel poniżej 300
+        for target, width in ((350, None), (1935, 300)):
+            at = line.bounding_box()
+            page.mouse.move(at["x"] + 6, 400)
+            page.mouse.down()
+            page.mouse.move(target, 400, steps=4)
+            page.mouse.up()
+            if width:
+                self.assertEqual(side(), width)
+            else:
+                self.assertEqual(round(page.locator("section.talk>mesh-radio-chat-conversation").bounding_box()["width"]), 520)
+        line.dblclick()
+        self.assertEqual(side(), start)
+        self.assertIsNone(page.evaluate("localStorage.getItem('mesh-radio-chat-panel')"))
 
     def test_wide_screen(self):
         """Na szerokim ekranie rozmowa jest w kolumnie przy liście, a „Mój czat” obok niej."""

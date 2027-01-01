@@ -1732,7 +1732,10 @@ class Chat:
             for conv in item["convs"]
             if (item["id"], conv) not in placed and conv not in item["done"]
         ]
-        return {"kinds": self.outbox.kinds, "nodes": nodes, "held": held}
+        # Po usunięciu naszej integracji jej wiersze znikają z listy, a po powrocie są na swoim miejscu
+        away = {source for source in _OURS if not self.hass.config_entries.async_entries(source)}
+        gone = [kind for kind in {**self.outbox.kinds, **self.settings["queue"]["rows"]} if kind.partition(":")[0] in away]
+        return {"kinds": self.outbox.kinds, "gone": gone, "nodes": nodes, "held": held}
 
     def queue(self) -> dict[str, Any]:
         """Do panelu: zgłoszone rodzaje, co czeka i co ostatnio wyszło."""

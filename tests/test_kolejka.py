@@ -249,6 +249,11 @@ class OutboxTest(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual(queue["rows"]["alarm_gov_pl:p1"], {"open": True, "limit": 0, "new": True})
         self.assertEqual(queue["rows"]["obca:x"], {"open": False, "limit": 20, "new": True})
+        # Po usunięciu naszej integracji wiersze znikają z widoku, ale nie z ustawień
+        self.assertEqual(self.chat.queue()["gone"], ["unifi_network_guard:net"])
+        self.chat.hass.config_entries.async_entries = lambda domain: []
+        self.assertIn("alarm_gov_pl:p1", self.chat.queue()["gone"])
+        self.assertIn("alarm_gov_pl:p1", self.chat.settings["queue"]["order"])
 
     async def test_order_of_nodes(self):
         """Nadaje pierwszy z listy, który działa i ma ten kanał."""

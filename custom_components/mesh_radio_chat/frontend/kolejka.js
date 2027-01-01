@@ -91,8 +91,9 @@ export class Kolejka {
     this.live.replaceChildren(el("h2", {}, t("quWaiting")), nodes.length > 1 && el("p", { class: "muted" }, t("quNow")) || "", this.wrong = el("p", { class: "error", role: "alert", hidden: true }),
       el("div", { class: "qn" }, nodes.map(({ node, rows }) => box(W.nodeLabel(state, node), rows.filter((row) => row.conv))), held.length > 0 && box(t("quHeld"), held)));
     this.tick();
+    const first = this.queue.order.find((kind) => !(this.data.gone || []).includes(kind));
     const waiting = nodes.reduce((sum, { rows }) => sum + rows.filter((row) => row.state === "waiting").length, held.length);
-    this.told(`${t("quFirst")}: ${OWN.includes(this.queue.order[0]) ? this.name(this.queue.order[0])[0].toLowerCase() : this.name(this.queue.order[0])[0]}${waiting ? `, ${t("quWaits")}: ${waiting}` : ""}`);
+    this.told(`${t("quFirst")}: ${OWN.includes(first) ? this.name(first)[0].toLowerCase() : this.name(first)[0]}${waiting ? `, ${t("quWaits")}: ${waiting}` : ""}`);
   }
 
   // Sekundy zmieniają się same, bez rysowania przycisków od nowa
@@ -110,17 +111,18 @@ export class Kolejka {
 
   drawRules() {
     const { state } = this.client, { rows } = this.queue, { kinds } = this.data;
-    const hidden = W.netsIn(state).length > 1 ? [] : ["forward"], order = this.queue.order.filter((kind) => !hidden.includes(kind));
+    // Ukryte wiersze zostają na swoich miejscach, także gdy ktoś przesunie resztę
+    const hidden = [...(W.netsIn(state).length > 1 ? [] : ["forward"]), ...(this.data.gone || [])], order = this.queue.order.filter((kind) => !hidden.includes(kind));
     const arrows = (name, index, count, move) => [[-1, "↑", "quUp"], [1, "↓", "quDown"]].map(([by, sign, label]) => el("button", { class: "b", type: "button", disabled: index + by < 0 || index + by >= count, "aria-label": `${t(label)}: ${name}`, title: t(label), onclick: () => move(index, by) }, sign));
     const shift = (list, index, by) => { const next = [...list]; next.splice(index + by, 0, ...next.splice(index, 1)); return next; };
     const line = (kind, index) => {
       const [name, help] = this.name(kind), row = rows[kind], open = this.open === kind;
       return el("div", { class: "qu", role: "group", "aria-label": name }, el("span", { class: "no" }, `${index + 1}.`), el("div", {}, el("b", { class: "nm" }, name), row?.new && el("span", { class: "badge quiet", style: "margin-left:8px" }, t("quNew")), help && el("div", { class: "muted" }, help)),
         el("div", { class: "acts" }, row && el("button", { class: "b", type: "button", "aria-expanded": String(open), "aria-label": `${t("mtChange")}: ${name}`, onclick: () => { this.open = open ? "" : kind; this.drawRules(); } }, t(open ? "close" : "mtChange")),
-          arrows(name, index, order.length, (at, by) => this.store({ order: [...shift(order, at, by), ...hidden] }))),
+          arrows(name, index, order.length, (at, by) => { const next = shift(order, at, by); this.store({ order: this.queue.order.map((item) => (hidden.includes(item) ? item : next.shift())) }); })),
         open && row && this.edit(kind, row));
     };
-    const fresh = [...Object.keys(kinds), "automation"].filter((kind, index, all) => !rows[kind] && all.indexOf(kind) === index);
+    const fresh = [...Object.keys(kinds), "automation"].filter((kind, index, all) => !rows[kind] && !hidden.includes(kind) && all.indexOf(kind) === index);
     const nets = Object.entries(W.NETS).map(([code, name]) => [code, name, this.nodes(code)]).filter(([, , list]) => list.length > 1);
     const nodes = ([code, net, list]) => el("div", { role: "group", "aria-label": net }, el("b", {}, net), el("div", {}, list.map((node, index) => el("div", { class: "qu" }, el("span", { class: "no" }, `${index + 1}.`), el("div", {}, el("b", { class: "nm" }, node.name), el("div", { class: "muted" }, t(node.online ? "quWorks" : "quDead"))),
       el("div", { class: "acts" }, arrows(node.name, index, list.length, (at, by) => this.store({ nodes: { ...this.queue.nodes, [code]: shift(list.map((item) => item.tag), at, by) } })))))),

@@ -57,11 +57,11 @@ ${W.TIP_CSS}${SZUKAJ_CSS}${STALA_CSS}
 .same{border-collapse:collapse;margin:6px 0 12px;font-size:14px}.same th,.same td{padding:6px 14px 6px 0;border-top:1px solid var(--divider-color);text-align:left;font-weight:500;vertical-align:top}.same td{font-weight:400;color:var(--secondary-text-color)}.auto{border:1px dashed var(--divider-color);border-radius:18px;padding:6px 12px;font-size:14px;color:var(--secondary-text-color)}
 /* Szeroki ekran: rozmowa w kolumnie przy liście, a „Mój czat” obok niej, gdy jest na niego miejsce */
 .side-top{display:none}.column>.head,.column>.seekbar,.column>mesh-radio-chat-conversation{width:100%;max-width:900px}
-.wide{display:grid!important;grid-template-columns:900px minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr)}.wide>*{grid-column:1}.wide>.head{grid-row:1}.wide>.seekbar{grid-row:2}.wide>.center,.wide>mesh-radio-chat-conversation{grid-row:3}.wide>.prefs{grid-column:2;grid-row:1/-1;max-height:none;border:0;border-left:1px solid var(--divider-color)}.wide>.prefs{--secs-top:66px}.wide .side-top{display:flex;align-items:center;justify-content:space-between;position:sticky;top:-12px;z-index:3;margin:-12px 0 0;padding:10px 0;background:var(--ha-card-background,var(--card-background-color))}.wide .prefs>.foot{display:none}.side-top button{width:40px;height:40px;border:0;border-radius:50%;background:var(--secondary-background-color)}
+.talk>.split{display:none}.wide{display:grid!important;grid-template-columns:minmax(520px,1fr) min(var(--pins,calc(100% - 900px)),calc(100% - 520px));grid-template-rows:auto auto minmax(0,1fr)}.wide>*{grid-column:1}.wide>.head{grid-row:1}.wide>.seekbar{grid-row:2}.wide>.center,.wide>mesh-radio-chat-conversation{grid-row:3}.wide>.prefs{grid-column:2;grid-row:1/-1;max-height:none;border:0;border-left:1px solid var(--divider-color)}.wide>.prefs{--secs-top:66px}.wide:has(>.prefs:not([hidden]),>.fixed:not([hidden]))>.split{display:block;grid-column:2;grid-row:1/-1;justify-self:start;z-index:3}.wide .side-top{display:flex;align-items:center;justify-content:space-between;position:sticky;top:-12px;z-index:3;margin:-12px 0 0;padding:10px 0;background:var(--ha-card-background,var(--card-background-color))}.wide .prefs>.foot{display:none}.side-top button{width:40px;height:40px;border:0;border-radius:50%;background:var(--secondary-background-color)}
 .root{display:contents}
 :host([embed]){height:100%;background:none}:host([embed]) header,:host([embed]) .subs,:host([embed]) .few{display:none}`;
 
-const SIDE = "mesh-radio-chat-podzial", SIDE_MIN = 380;
+const SIDE = "mesh-radio-chat-podzial", SIDE_MIN = 380, PINS = "mesh-radio-chat-panel", PINS_MIN = 300, TALK_MIN = 520;
 // Podzakładki: [nazwa widoku, tekst]. Zakładka bez nich nie ma drugiego paska
 const SUBS = { bot: [["rules", "rules"], ["log", "botLog"], ["setup", "botSetup"]], node: [["mine", "rbNodes"], ["traffic", "tfTab"]], relays: [["mine", "rbMine"], ["base", "rbBase"]] };
 const icon = (path) => {
@@ -225,8 +225,9 @@ class Panel extends HTMLElement {
     this._chat = [
       el("aside", {}, this._nets, this._filters, this._seek, this._dates, this._list, ...(this._embed ? [] : [
         el("button", { class: "b", type: "button", onclick: () => this._client.call("read").catch(() => {}) }, t("readAll"))])),
-      this._splitter(),
-      el("section", { class: "talk" }, this._head, this._seeker.root, this._prefs, this._pick, this._talk, this._fixed?.root),
+      this._splitter({ store: SIDE, name: "--side", label: t("split"), least: 300, width: () => this._chat[0].offsetWidth, most: () => this._body.clientWidth / 2, sign: 1 }),
+      el("section", { class: "talk" }, this._head, this._seeker.root, this._prefs, this._pick, this._talk, this._fixed?.root,
+        !this._embed && this._splitter({ store: PINS, name: "--pins", label: t("splitPins"), least: PINS_MIN, width: () => [this._prefs, this._fixed?.root].find((item) => item?.offsetWidth)?.offsetWidth || 0, most: () => this._chat.at(-1).clientWidth - TALK_MIN, sign: -1 })),
     ];
     this._room?.disconnect();
     this._room = new ResizeObserver(([entry]) => {
@@ -535,31 +536,32 @@ class Panel extends HTMLElement {
     openPeople(this.shadowRoot, this._client, (person) => this._writeTo(person));
   }
 
-  // Podział między listą a rozmową. Szerokość pamięta urządzenie, bo ekrany są różne
-  _splitter() {
+  // Kreska między kolumnami: lista i rozmowa albo rozmowa i panel z prawej. sign = w którą stronę kolumna rośnie.
+  // Szerokość pamięta urządzenie, bo ekrany są różne
+  _splitter({ store, name, label, least, width: wide, most, sign }) {
     const set = (width, keep = true) => {
-      const side = this._chat?.[0], most = Math.max(300, this._body.clientWidth / 2), now = width && Math.round(Math.min(most, Math.max(300, width)));
-      if (now) this._body.style.setProperty("--side", `${now}px`); else this._body.style.removeProperty("--side");
-      if (side) line.setAttribute("aria-valuenow", String(Math.round(side.offsetWidth)));
-      if (keep) try { if (now) localStorage.setItem(SIDE, String(now)); else localStorage.removeItem(SIDE); } catch (err) { /* tryb prywatny: do zamknięcia strony */ }
+      const now = width && Math.round(Math.min(Math.max(least, most()), Math.max(least, width)));
+      if (now) this._body.style.setProperty(name, `${now}px`); else this._body.style.removeProperty(name);
+      if (this._chat) line.setAttribute("aria-valuenow", String(Math.round(wide())));
+      if (keep) try { if (now) localStorage.setItem(store, String(now)); else localStorage.removeItem(store); } catch (err) { /* tryb prywatny: do zamknięcia strony */ }
     };
-    const line = el("div", { class: "split", role: "separator", "aria-orientation": "vertical", "aria-label": t("split"), "aria-valuemin": "300", title: t("splitHelp"), tabIndex: 0, ondblclick: () => set(0),
-      onkeydown: (ev) => { const step = { ArrowLeft: -20, ArrowRight: 20 }[ev.key]; if (step) { ev.preventDefault(); set(this._chat[0].offsetWidth + step); } else if (ev.key === "Home") { ev.preventDefault(); set(0); } },
+    const line = el("div", { class: "split", role: "separator", "aria-orientation": "vertical", "aria-label": label, "aria-valuemin": String(least), title: t("splitHelp"), tabIndex: 0, ondblclick: () => set(0),
+      onkeydown: (ev) => { const step = { ArrowLeft: -20, ArrowRight: 20 }[ev.key]; if (step) { ev.preventDefault(); set(wide() + sign * step); } else if (ev.key === "Home") { ev.preventDefault(); set(0); } },
       onpointerdown: (ev) => {
         if (ev.button) return;
         ev.preventDefault();
-        const from = ev.clientX, width = this._chat[0].offsetWidth;
+        const from = ev.clientX, width = wide();
         line.setPointerCapture(ev.pointerId);
         line.classList.add("on");
         let moved = false;
-        const move = (now) => { if (moved || Math.abs(now.clientX - from) > 3) { moved = true; set(width + now.clientX - from, false); } };
-        const stop = () => { line.removeEventListener("pointermove", move); line.classList.remove("on"); if (moved) set(this._chat[0].offsetWidth); };
+        const move = (now) => { if (moved || Math.abs(now.clientX - from) > 3) { moved = true; set(width + sign * (now.clientX - from), false); } };
+        const stop = () => { line.removeEventListener("pointermove", move); line.classList.remove("on"); if (moved) set(wide()); };
         line.addEventListener("pointermove", move);
         for (const type of ["pointerup", "pointercancel"]) line.addEventListener(type, stop, { once: true });
       } });
     let saved = 0;
-    try { saved = Number(localStorage.getItem(SIDE)) || 0; } catch (err) { /* bez pamięci zostaje szerokość początkowa */ }
-    if (saved >= 300) this._body.style.setProperty("--side", `${saved}px`);
+    try { saved = Number(localStorage.getItem(store)) || 0; } catch (err) { /* bez pamięci zostaje szerokość początkowa */ }
+    if (saved >= least) this._body.style.setProperty(name, `${saved}px`);
     return line;
   }
 
