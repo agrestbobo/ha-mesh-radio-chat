@@ -28,7 +28,7 @@ response_variable: answer
 | `expires` | After this time the message is not worth sending any more. |
 | `ref` | Comes back in events. While the first message waits, the same `ref` does not create a second one. |
 
-The answer contains `id`, `kind`, `state` and, after a refusal, `reason`.
+The answer contains `id`, `kind`, `state` and, after a refusal, `reason`. When the node is free, `state` can already be `sent`.
 
 | Reason | Meaning |
 | --- | --- |

@@ -678,7 +678,7 @@ async def test_queue_for_others(hass, chat, radio, hass_ws_client):
     rows = {"poland_alerts:p1": {"convs": ["mc:c:Rodzina"], "mode": "all", "limit": 5}}
     assert (await ask(admin, "settings", settings={"queue": {"order": ["direct"], "rows": rows}}))["success"]
     taken = await action("send_message", source="poland_alerts", kind="p1", message="Burza", ref="1")
-    assert taken["state"] == "waiting"
+    assert taken["state"] in ("waiting", "sent")  # wolny węzeł nadaje od razu
     for _ in range(20):
         await asyncio.sleep(0.01)
     assert [row["message"] for row in radio[1]] == ["Burza"]
