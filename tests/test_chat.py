@@ -1611,8 +1611,10 @@ class ChatTest(unittest.IsolatedAsyncioTestCase):
         first._out = stuck
         waiting = asyncio.ensure_future(chat.async_send(ADMIN, "mc:c:Rodzina", "utknęła", None, "aaaaaa"))
         await asyncio.sleep(0)
-        async with asyncio.timeout(1):
-            await chat.async_send(ADMIN, "mc:c:Rodzina", "idzie", None, "bbbbbb")
+        queue = sys.modules["mrc.kolejka"]
+        with patch.object(queue, "_STUCK", 0.05):
+            async with asyncio.timeout(1):
+                await chat.async_send(ADMIN, "mc:c:Rodzina", "idzie", None, "bbbbbb")
         self.assertEqual((first.sent, second.sent[0][1]), ([], "idzie"))
         gate.set()
         await waiting
@@ -1722,7 +1724,7 @@ class ChatTest(unittest.IsolatedAsyncioTestCase):
         """Kanał, prywatna, bot i ponowienie mają zapisane, skąd są, bo od tego zależy miejsce w kolejce."""
         gate, seen = self.chat.station().gate, []
         turn = gate.turn
-        gate.turn = lambda kind, until=None: (seen.append(kind), turn(kind, until))[1]
+        gate.turn = lambda kind, until=None, spot=None: (seen.append(kind), turn(kind, until, spot))[1]
         await self.chat.async_send(ADMIN, "mc:c:Rodzina", "hej")
         await self.chat.async_send(ADMIN, f"mc:d:{KEY}", "hej")
         await self.chat.async_transmit(self.chat.station(), "mc:c:Rodzina", "bot", {"n": "Bot", "b": True})

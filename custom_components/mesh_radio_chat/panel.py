@@ -275,11 +275,17 @@ async def _node_info(chat: Chat, connection: websocket_api.ActiveConnection, msg
     return {**await station.manager.async_info(), "firmware": station.node.firmware()}
 
 
-@_command("queue", {vol.Optional("cancel"): _ID}, admin=True)
+@_command(
+    "queue",
+    {vol.Exclusive("cancel", "do"): _ID, vol.Exclusive("add", "do"): vol.All(str, vol.Length(max=90))},
+    admin=True,
+)
 async def _queue(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
-    """Kolejka nadawania: co czeka i kto się zgłosił. cancel = wycofaj jedną."""
-    if "cancel" in msg and not chat.outbox.cancel(msg["cancel"]):
-        raise NetworkError("failed")
+    """Kolejka nadawania: co czeka, co wyszło i kto się zgłosił. cancel = wycofaj jedną, add = pozwól nadawać."""
+    if "cancel" in msg and not chat.withdraw(msg["cancel"]):
+        raise NetworkError("too_late")
+    if "add" in msg:
+        await chat.async_queue_add(msg["add"])
     return chat.queue()
 
 

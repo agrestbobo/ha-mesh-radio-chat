@@ -10,7 +10,7 @@ from collections.abc import Callable
 import re
 from typing import Any
 
-from .kolejka import OWN, clean_order, clean_rows, is_outside
+from .kolejka import OWN, clean_queue
 from .sieci import MESHCOM, MESHCORE, NETS, net_of
 from .wzmianka import about, clean_words
 
@@ -53,7 +53,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "watch": {},  # przekaźnik: po ilu godzinach ciszy powiadomić
     "guard": {},  # własny przekaźnik: co ile godzin czat pyta, czy działa
     "forward": [],  # reguły przekazywania między sieciami
-    "queue": {"order": list(OWN), "rows": {}},  # kolejność nadawania i wiadomości innych integracji
+    "queue": {"order": list(OWN), "rows": {}, "nodes": {}, "apart": []},  # kolejność nadawania i wiadomości innych integracji
     "mt_far": {},  # węzeł Meshtastic: numery węzłów, którymi zarządza przez radio
     "relay_node": {},  # przekaźnik: przez który węzeł się z nim łączyć, gdy hasło jest przy kilku
     "mains": [],  # węzły i przekaźniki bez baterii: napięcie to zasilanie, a nie stan baterii
@@ -541,12 +541,7 @@ def clean_settings(old: dict[str, Any], change: dict[str, Any]) -> dict[str, Any
     if isinstance(change.get("relay_news"), dict):
         new["relay_news"] = _relay_news(change["relay_news"])
     if isinstance(change.get("queue"), dict):
-        queue = change["queue"]
-        rows = clean_rows(queue["rows"], _is_conv) if "rows" in queue else new["queue"]["rows"]
-        order = clean_order(queue.get("order"), new["queue"]["order"])
-        # Wiersz bez miejsca trafia na koniec, a miejsce bez wiersza znika
-        order = [kind for kind in order if not is_outside(kind) or kind in rows]
-        new["queue"] = {"order": [*order, *(kind for kind in rows if kind not in order)], "rows": rows}
+        new["queue"] = clean_queue(change["queue"], new["queue"])
     if "forward" in change:
         new["forward"] = clean_forward(change["forward"])
     if isinstance(change.get("mt_far"), dict):

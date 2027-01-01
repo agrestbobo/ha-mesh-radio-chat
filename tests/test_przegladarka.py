@@ -2359,42 +2359,71 @@ class BrowserTest(unittest.TestCase):
                 page.close()
 
     def test_sending_queue(self):
-        """Kolejność nadawania i zgoda dla innych integracji, osobno na kanał, który czyta każdy."""
+        """Podgląd, wycofanie, kolejność, zgoda dla innych integracji i wybór węzła. Treści nigdzie nie ma."""
         for width in (1280, 390):
-            self.open("sieci", width=width)
+            self.open("sieci&dwa", width=width)
             page = self.page
             page.get_by_role("tab", name="Ustawienia").click()
             self.section("Kolejka nadawania")
-            rows = page.locator(".qu")
-            self.assertIn("Wiadomości prywatne", rows.first.text_content())
+            page.get_by_role("heading", name="Teraz").wait_for()
+            live = page.locator(".qn")
+            self.assertRegex(live.text_content(), r"Robert, czeka \d+\s+s")
+            self.assertIn("czeka na działający węzeł", live.text_content())
+            self.shot(f"kolejka_teraz_{width}")
+            # Ta już wychodzi, więc jest powód, a reszta podglądu zostaje
+            live.get_by_role("button", name="Wycofaj: Bot").click()
+            page.get_by_text("Za późno, ta wiadomość już wychodzi.").wait_for()
+            live.get_by_role("button", name="Wycofaj: Prywatna").click()
+            page.wait_for_timeout(100)
+            self.assertNotIn("Robert, czeka", live.text_content())
+
             page.get_by_role("button", name="Wyżej: Bot").click()
             page.wait_for_timeout(100)
             saved = self.calls("settings")[-1]["settings"]["queue"]
             self.assertEqual(saved["order"][:3], ["direct", "bot", "channel"])
+            # Ta sama strzałka zostaje pod ręką
+            page.keyboard.press("Enter")
+            page.wait_for_timeout(100)
+            self.assertEqual(self.calls("settings")[-1]["settings"]["queue"]["order"][0], "bot")
+
             page.get_by_role("button", name="Dodaj do kolejki: Ostrzeżenia dla Polski: Alarm P1").click()
-            page.get_by_text("nie wybrano kanału, więc nic nie wychodzi").wait_for()
-            page.locator(".qu .more").get_by_label("Rodzina · MeshCore").click()
+            row = page.get_by_role("group", name="Ostrzeżenia dla Polski: Alarm P1")
+            row.get_by_text("nowy", exact=True).wait_for()
+            self.assertFalse(row.get_by_label("Może pisać na kanałach otwartych").is_checked())
+            row.get_by_label("Najwięcej na godzinę").select_option("0")
             page.wait_for_timeout(100)
-            self.assertEqual(self.calls("settings")[-1]["settings"]["queue"]["rows"]["poland_alerts:p1"]["convs"], ["mc:c:Rodzina"])
-            # Kanał publiczny dopiero za drugim razem
-            count = len(self.calls("settings"))
-            public = page.locator(".qu .more").get_by_label("#okolica · MeshCore")
-            public.click()
-            page.get_by_text("Włącz jeszcze raz, żeby potwierdzić").locator("visible=true").wait_for()
-            self.assertEqual(len(self.calls("settings")), count)
-            public.click()
+            self.assertEqual(self.calls("settings")[-1]["settings"]["queue"]["rows"]["poland_alerts:p1"], {"open": False, "limit": 0})
+            row.get_by_label("Może pisać na kanałach otwartych").click()
             page.wait_for_timeout(100)
-            self.assertEqual(len(self.calls("settings")), count + 1)
-            page.get_by_label("Gdy wybrano kilka miejsc").select_option("next")
+            self.assertTrue(self.calls("settings")[-1]["settings"]["queue"]["rows"]["poland_alerts:p1"]["open"])
+
+            nodes = page.get_by_role("group", name="MeshCore", exact=True)
+            self.assertIn("nie działa", nodes.text_content())
+            nodes.get_by_role("button", name="Wyżej: DZIALKA").click()
             page.wait_for_timeout(100)
+            self.assertEqual(self.calls("settings")[-1]["settings"]["queue"]["nodes"], {"mc": ["bbbbbb", "aaaaaa"]})
+            page.get_by_label("Nadają na zmianę, nigdy naraz: MeshCore").click()
+            page.wait_for_timeout(100)
+            self.assertEqual(self.calls("settings")[-1]["settings"]["queue"]["apart"], ["mc"])
             self.shot(f"kolejka_{width}")
-            page.get_by_role("button", name="Wycofaj").click()
-            page.get_by_text("Burza z gradem w okolicy").wait_for(state="detached")
+
+            recent = page.locator(".qr")
+            for text in ("dostarczona", "powtórzona 3×", "nikt nie powtórzył", "bez potwierdzenia", "Ten kanał czyta każdy"):
+                self.assertIn(text, recent.text_content())
+            recent.get_by_role("button", name="Pokaż więcej").click()
+            recent.get_by_text("wysłana, wyniku brak").scroll_into_view_if_needed()
+            self.shot(f"kolejka_ostatnie_{width}")
             page.get_by_role("button", name="Usuń z kolejki").click()
             page.wait_for_timeout(100)
             self.assertEqual(self.calls("settings")[-1]["settings"]["queue"]["rows"], {})
-            if width == 1280:
-                page.close()
+            page.close()
+        # Jeden węzeł i jedna sieć: bez wyboru węzła i bez przekazywania
+        self.open("")
+        self.page.get_by_role("tab", name="Ustawienia").click()
+        self.section("Kolejka nadawania")
+        self.page.get_by_role("heading", name="Kto pierwszy").wait_for()
+        self.assertEqual(self.page.get_by_role("heading", name="Którym węzłem").count(), 0)
+        self.assertEqual(self.page.locator(".qu").count(), 4)
 
     def test_meshcom_node(self):
         """Węzeł MeshCom: te same formularze i dziennik, odrzucona wartość zostaje na pasku, a zdalny milczy bez prośby."""

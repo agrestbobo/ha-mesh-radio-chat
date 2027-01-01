@@ -1223,27 +1223,59 @@ For busy channels. They have their own, smaller message limit and are muted at s
 
 ## Sending queue {#settings.queue}
 
-When several messages wait for one node, the one higher on the list goes first. Change the order with the arrows. Nothing interrupts a transmission in progress, and every node has its own queue. The rules are the same in every network.
+When several messages wait at once, the queue decides which goes first. The rules are the same in every network. Whoever sends a message says where it goes: you in a conversation, an integration in its own settings.
 
-Messages from your household start at the top. You can change that, for example to put alarms before conversations.
+Adverts, commands to repeaters and route checks do not go through the queue.
+
+### Now
+
+What every node is sending and what is waiting: the kind, where to, who sent it and for how many seconds. It is usually empty, because a free node sends at once. “Waiting for a node” shows messages from integrations for which no node works now.
+
+### Withdraw
+
+Removes a message that is still waiting. One that is being sent cannot be taken back. For a retry of a private message it ends the remaining attempts.
+
+### Who goes first
+
+The higher, the sooner. Change the order with the arrows, also while something waits. Nothing interrupts a transmission in progress, and within one row the older message goes before the newer one.
+
+A row marked “new” was added by an integration. It stands where its author suggests, and you can move it.
 
 ### Add to the queue
 
-Automations and other integrations can transmit through the chat too. Each one reports first and you decide. Until you add it and choose a channel, it transmits nothing.
+Automations and other integrations can transmit through the chat too. Each reports first and you decide. Until you add it, it transmits nothing. Alerts for Poland and Network Guard for UniFi join the queue by themselves, because you decide about their messages in their own settings.
 
-A channel that everyone reads has to be turned on twice: the second time confirms that you know it.
+Automations do not transmit in MeshCom, because they would use the owner's callsign.
 
-When you choose several places, the message goes to all of them, or to the next one only when the previous is not confirmed. The hourly limit protects the network from an automation stuck in a loop.
+### Change
+
+- **May write on open channels:** Public, channels with # and others that everyone reads. Off at first.
+- **At most per hour:** protects the network from an automation stuck in a loop.
 
 The description for authors of integrations and automations is in the repository, in `docs/kolejka.md`.
 
 ### Remove from the queue
 
-From now on this integration transmits nothing. You can add it again.
+From now on this integration transmits nothing through the chat. You can add it again.
 
-### Withdraw
+### Which node
 
-Removes a message that is still waiting. One being transmitted cannot be taken back.
+Shown when you have at least two nodes in one network. Messages from integrations and automations and forwarded ones go out through the first node from the top that works and has the channel. One message leaves from one node, so nobody gets it twice. When you write in the chat, you choose the node there.
+
+### Take turns, never transmit together
+
+Nodes of one network use the same frequency, so close to each other they would jam one another. They wait for each other and leave a 3 second pause. A frozen node holds the other for a few seconds at most. Turn it off when they are far apart.
+
+### Recently sent
+
+The last 50 messages, also after a restart of Home Assistant, without their text. Each shows how long it waited and what happened to it:
+
+- **repeated 3×:** your node heard three repeats. Repeaters it cannot hear are not counted. Some networks give no number.
+- **delivered:** the recipient of a private message confirmed it.
+- **nobody repeated it** or **not confirmed:** it went out, but nobody knows whether anyone received it.
+- **not sent:** the reason is next to it.
+
+The “Show more” button opens the whole list.
 
 ## Forwarding between networks {#settings.forward}
 

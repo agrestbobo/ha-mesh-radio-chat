@@ -64,15 +64,69 @@ class QueueTest(unittest.IsolatedAsyncioTestCase):
             self.assertGreater(time.monotonic() - start, 0.09)
 
     async def test_cleaning(self):
-        known = lambda conv: str(conv).startswith("mc:")  # noqa: E731
-        rows = kolejka.clean_rows(
-            {ALARM: {"convs": ["mc:c:A", "mc:c:A", "zły"], "mode": "coś", "limit": 900}, "zły rodzaj": {}, "automation": {}},
-            known,
-        )
-        self.assertEqual(rows[ALARM], {"convs": ["mc:c:A"], "mode": "all", "limit": 200})
-        self.assertEqual(list(rows), [ALARM, "automation"])
-        order = kolejka.clean_order([ALARM, "bot", "bot", "zły rodzaj"], [])
-        self.assertEqual(order, [ALARM, "bot", "direct", "channel", "trial", "forward"])
+        change = {"rows": {ALARM: {"open": 1, "limit": 900, "convs": ["mc:c:A"], "mode": "next"}, "zły rodzaj": {}, "automation": {"open": True}}}
+        queue = kolejka.clean_queue(change | {"order": [ALARM, "bot", "bot", "zły rodzaj"], "nodes": {"mc": ["b", "a"], "mt": "b"}}, {})
+        self.assertEqual(queue["rows"], {ALARM: {"open": False, "limit": 200}, "automation": {"open": True, "limit": 20}})
+        self.assertEqual(queue["order"], [ALARM, "bot", "direct", "channel", "trial", "forward", "automation"])
+        self.assertEqual((queue["nodes"], queue["apart"]), ({"mc": ["b", "a"]}, []))
+        # Zmiana jednej rzeczy nie rusza reszty
+        self.assertEqual(kolejka.clean_queue({"apart": ["mc"]}, queue), {**queue, "apart": ["mc"]})
+
+    def test_proposed_place(self):
+        order = list(kolejka.OWN)
+        for kind, place in (("a:p1", "urgent"), ("a:p2", "urgent"), ("a:p3", "normal"), ("u:net", "normal"), ("a:p4", "low")):
+            order = kolejka.put(order, kind, place, set())
+        self.assertEqual(order, ["a:p1", "a:p2", "direct", "channel", "a:p3", "u:net", "bot", "a:p4", "trial", "forward"])
+        # Cudza pilna nie wejdzie nad naszą, nawet gdy ktoś postawił rozmowy na górze
+        moved = ["direct", "a:p1", "channel", "bot", "trial", "forward"]
+        self.assertEqual(kolejka.put(moved, "x:sos", "urgent", {"a:p1"})[:3], ["direct", "a:p1", "x:sos"])
+
+    async def test_withdraw_and_rows(self):
+        queue, log, moved = kolejka.Queue(changed=lambda: moved.append(1)), [], []
+        long = asyncio.create_task(self.go(queue, "channel", log, hold=0.03))
+        await asyncio.sleep(0)
+        gone = asyncio.create_task(self.go(queue, "bot", log))
+        await asyncio.sleep(0.01)
+        self.assertEqual([(row["kind"], row["state"]) for row in queue.rows()], [("channel", "sending"), ("bot", "waiting")])
+        first, second = (row["id"] for row in queue.rows())
+        self.assertEqual((queue.withdraw(first), queue.withdraw(second), queue.withdraw(second)), (False, True, False))
+        with self.assertRaises(kolejka.Withdrawn):
+            await gone
+        await long
+        self.assertEqual((log, queue.rows()), (["channel"], []))
+        self.assertTrue(moved)
+
+    async def test_neighbours_take_turns(self):
+        """Dwa węzły jednej sieci nigdy nie nadają naraz, a zawieszony nie blokuje drugiego na zawsze."""
+        air, busy, most = kolejka.Air(), [], []
+
+        async def go(queue, hold):
+            async with queue.turn("channel"):
+                busy.append(1)
+                most.append(len(busy))
+                await asyncio.sleep(hold)
+                busy.pop()
+
+        with patch.object(kolejka, "PAUSE", 0.02), patch.object(kolejka, "_STUCK", 0.1):
+            one, two = (kolejka.Queue(air=lambda: air) for _ in range(2))
+            start = time.monotonic()
+            await asyncio.gather(go(one, 0.02), go(two, 0.02), go(one, 0.02))
+            self.assertEqual(max(most), 1)
+            self.assertGreater(time.monotonic() - start, 0.09)
+            stuck = asyncio.create_task(go(one, 0.4))
+            await asyncio.sleep(0)
+            start = time.monotonic()
+            await go(two, 0)
+            self.assertLess(time.monotonic() - start, 0.3)
+            await stuck
+            # Kto zrezygnował w trakcie przerwy, oddaje częstotliwość
+            await go(one, 0)
+            with patch.object(kolejka, "PAUSE", 5):
+                quit_ = asyncio.create_task(go(two, 0))
+                await asyncio.sleep(0.01)
+                quit_.cancel()
+                await asyncio.gather(quit_, return_exceptions=True)
+                await asyncio.wait_for(go(one, 0), 0.1)
 
 
 class OutboxTest(unittest.IsolatedAsyncioTestCase):
@@ -102,8 +156,11 @@ class OutboxTest(unittest.IsolatedAsyncioTestCase):
         await self.chat.async_stop()
 
     async def allow(self, kind=ALARM, **row):
-        rows = {**self.chat.settings["queue"]["rows"], kind: {"convs": ["mc:c:Rodzina"], **row}}
+        rows = {**self.chat.settings["queue"]["rows"], kind: {"limit": 20, **row}}
         await self.chat.async_set_settings({"queue": {"order": [kind, *self.chat.settings["queue"]["order"]], "rows": rows}})
+
+    def add(self, text, kind=ALARM, channel="Rodzina", **more):
+        return self.chat.outbox.add(kind, text, channel=channel, **more)
 
     async def settle(self, seconds=0.05):
         await asyncio.sleep(seconds)
@@ -134,10 +191,10 @@ class OutboxTest(unittest.IsolatedAsyncioTestCase):
     async def test_sent_and_repeated(self):
         await self.allow()
         self.chat.outbox.register("poland_alerts", "Ostrzeżenia", {"p1": "Alarm"})
-        answer = self.chat.outbox.add(ALARM, "Ostrzeżenie", ref="a1")
+        answer = self.add("Ostrzeżenie", ref="a1")
         self.assertEqual(answer["state"], "waiting")
         # To samo zgłoszenie drugi raz nie nadaje drugi raz
-        self.assertEqual(self.chat.outbox.add(ALARM, "Ostrzeżenie", ref="a1")["id"], answer["id"])
+        self.assertEqual(self.add("Ostrzeżenie", ref="a1")["id"], answer["id"])
         await self.settle()
         self.assertEqual([text for _, text in self.node.sent], ["Ostrzeżenie"])
         msg = self.chat.async_messages(ADMIN, "mc:c:Rodzina", None)["messages"][0]
@@ -148,24 +205,116 @@ class OutboxTest(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(self.events[-1][1]["final"])
         self.assertEqual((self.events[-1][1]["ref"], self.chat.outbox.items), ("a1", {}))
 
-    async def test_next_place_when_nobody_repeated(self):
-        await self.allow(convs=["mc:c:Rodzina", "mt:c:Dom"], mode="next")
-        self.chat.outbox.add(ALARM, "Ostrzeżenie")
+    async def test_every_network_has_its_own_queue(self):
+        """Kanał o tej samej nazwie w dwóch sieciach: obie naraz, a wynik liczy się osobno."""
+        self.other.channels = {"Rodzina": 1}
+        await self.allow()
+        self.add("Tylko prywatny")
         await self.settle()
+        # Kanał Meshtastic bez własnego klucza czyta każdy. Nie idzie, ale widać dlaczego
         self.assertEqual(self.other.sent, [])
-        self.repeat(self.node, False)
+        self.assertEqual([row["reason"] for row in self.chat.recent.rows if row["conv"] == "mt:c:Rodzina"], ["not_open"])
+        self.chat.recent.rows.clear()
+        await self.allow(open=True)
+        self.add("Ostrzeżenie")
         await self.settle()
-        self.assertEqual([text for _, text in self.other.sent], ["Ostrzeżenie"])
+        self.assertEqual([text for _, text in self.node.sent[1:] + self.other.sent], ["Ostrzeżenie"] * 2)
+        self.repeat(self.node, False)
         self.other.on["delivery_update"]({"send_id": f"{self.other.ids}1", "message_type": "channel", "heard": True})
         await self.settle()
         self.assertEqual(self.states()[-1], "delivered")
+        found = {row["conv"]: row["state"] for row in self.chat.queue()["recent"]}
+        self.assertEqual(found, {"mc:c:Rodzina": "unconfirmed", "mt:c:Rodzina": "repeated"})
+
+    async def test_open_channels_and_meshcom(self):
+        self.node.channels = {**self.node.channels, "#wlkp": 5}
+        await self.allow()
+        self.assertEqual(self.add("hej", channel="#wlkp")["reason"], "not_open")
+        await self.allow(open=True)
+        self.assertEqual(self.add("hej", channel="#wlkp")["state"], "waiting")
+        self.assertEqual(chat_module._bar("cm:c:260"), "blocked")
+        self.assertEqual([row["reason"] for row in self.chat.queue()["recent"]][-1], "not_open")
+
+    async def test_ours_join_by_themselves(self):
+        kinds = {"p1": {"name": "P1", "place": "urgent"}, "p4": {"name": "P4", "place": "low"}}
+        self.chat.hass.config_entries.async_entries = lambda domain: [] if domain == "unifi_network_guard" else [1]
+        self.assertEqual(await self.chat.async_register("unifi_network_guard", "Sieć", {"net": "Internet"}), [])
+        self.assertEqual(await self.chat.async_register("obca", "Obca", {"x": {"name": "X", "place": "urgent"}}), [])
+        self.assertEqual(await self.chat.async_register("alarm_gov_pl", "Ostrzeżenia", kinds), ["alarm_gov_pl:p1", "alarm_gov_pl:p4"])
+        await self.chat.async_queue_add("obca:x")
+        queue = self.chat.settings["queue"]
+        self.assertEqual(
+            queue["order"],
+            ["alarm_gov_pl:p1", "obca:x", "direct", "channel", "bot", "alarm_gov_pl:p4", "trial", "forward"],
+        )
+        self.assertEqual(queue["rows"]["alarm_gov_pl:p1"], {"open": True, "limit": 0, "new": True})
+        self.assertEqual(queue["rows"]["obca:x"], {"open": False, "limit": 20, "new": True})
+
+    async def test_order_of_nodes(self):
+        """Nadaje pierwszy z listy, który działa i ma ten kanał."""
+        await self.chat.async_stop()
+        self.node, self.other = Node(), Node("cccccc", "DRUGI")
+        self.node.people = self.other.people = lambda: []
+        hass = self.chat.hass
+        self.chat = chat_module.Chat(hass, [self.node, self.other])
+        await self.chat.async_start()
+        await self.allow()
+        tags = {node.node_name: tag for tag, station in self.chat.stations.items() for node in [station.node]}
+        await self.chat.async_set_settings({"queue": {"nodes": {"mc": [tags["DRUGI"]]}}})
+        with patch.object(kolejka, "PAUSE", 0):
+            self.add("pierwsza")
+            await self.settle()
+            self.other.online = False
+            self.add("druga")
+            await self.settle()
+        self.assertEqual([text for _, text in self.other.sent], ["pierwsza"])
+        self.assertEqual([text for _, text in self.node.sent], ["druga"])
+        self.assertIsNotNone(self.chat._air("mc"))
+        await self.chat.async_set_settings({"queue": {"apart": ["mc"]}})
+        self.assertIsNone(self.chat._air("mc"))
+
+    async def test_view_and_withdraw(self):
+        """Podgląd mówi, co nadaje i co czeka, ale nigdy nie podaje treści."""
+        await self.allow()
+        station = self.chat.stations[self.node.tag] if hasattr(self.node, "tag") else next(iter(self.chat.stations.values()))
+        async with station.gate.turn("channel"):
+            person = asyncio.create_task(self.chat.async_transmit(station, f"mc:d:{KEY}", "sekret", {"u": "robert", "n": "Robert"}))
+            self.add("Ostrzeżenie")
+            await self.settle(0.02)
+            shown = self.chat.queue()
+            rows = next(node["rows"] for node in shown["nodes"] if node["node"] == station.tag)
+            self.assertEqual([row["kind"] for row in rows], ["channel", ALARM, "direct"])
+            self.assertEqual((rows[2]["who"], rows[2]["conv"]), ("Robert", f"mc:d:{KEY}"))
+            self.assertEqual(shown["held"], [])
+            self.assertNotIn("sekret", str(shown))
+            self.assertTrue(self.chat.withdraw(rows[2]["id"]))
+            with self.assertRaises(NetworkError) as caught:
+                await person
+            self.assertEqual(caught.exception.code, "withdrawn")
+            self.assertTrue(self.chat.withdraw(rows[1]["id"]))
+            await self.settle(0.02)
+        self.assertEqual(self.node.sent, [])
+        self.assertEqual([row["state"] for row in self.chat.queue()["recent"]], ["cancelled", "cancelled"])
+
+    async def test_recent_survives_restart(self):
+        await self.allow()
+        self.add("Ostrzeżenie")
+        await self.settle()
+        self.repeat(self.node)
+        self.add("Druga")
+        await self.settle()
+        await self.chat.async_stop()
+        self.chat = await self.make()
+        rows = self.chat.queue()["recent"]
+        self.assertEqual([(row["state"], row.get("count")) for row in rows], [("unknown", None), ("repeated", 1)])
+        self.assertNotIn("Ostrzeżenie", str(rows))
 
     async def test_waits_for_a_node_and_expires(self):
         await self.allow()
         self.node.online = False
         with patch.object(kolejka, "EXPIRES", (0.05, 100, 0.1)):
-            self.chat.outbox.add(ALARM, "za późno", expires=0)
-            self.chat.outbox.add(ALARM, "jeszcze ważna", expires=5)
+            self.add("za późno", expires=0)
+            self.add("jeszcze ważna", expires=5)
             await self.settle(0.15)
             self.assertEqual(self.states(), ["expired"])
             self.node.online = True
@@ -174,17 +323,20 @@ class OutboxTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_refusals(self):
         await self.allow(limit=2)
-        add = self.chat.outbox.add
-        self.assertEqual(add(ALARM, "a" * 300)["reason"], "too_long")
-        self.assertEqual(add(ALARM, "   ")["reason"], "empty")
-        self.assertEqual(add(ALARM, "hej", channel="#wlkp")["reason"], "not_allowed")
-        self.assertEqual(add(ALARM, "hej", network="meshtastic", channel="Rodzina")["reason"], "not_allowed")
-        self.assertEqual(add(ALARM, "hej", network="meshcore", channel="Rodzina")["state"], "waiting")
-        self.assertEqual(add(ALARM, "hej 2")["state"], "waiting")
-        self.assertEqual(add(ALARM, "hej 3")["reason"], "limit")
+        add = self.add
+        self.assertEqual(add("a" * 300)["reason"], "too_long")
+        self.assertEqual(add("   ")["reason"], "empty")
+        self.assertEqual(add("hej", channel="")["reason"], "no_place")
+        self.assertEqual(add("hej", channel="nie ma")["reason"], "no_channel")
+        self.assertEqual(add("hej", network="meshtastic")["reason"], "no_channel")
+        self.assertEqual(add("hej", network="meshcore")["state"], "waiting")
+        self.assertEqual(add("hej 2")["state"], "waiting")
+        self.assertEqual(add("hej 3")["reason"], "limit")
+        await self.allow(limit=0)
+        self.assertEqual(add("hej 4")["state"], "waiting")
 
     async def test_private_person(self):
-        await self.allow("automation", convs=[f"mc:d:{KEY}"])
+        await self.allow("automation")
         answer = self.chat.outbox.add("automation", "pranie gotowe", person=KEY)
         self.assertEqual(answer["state"], "waiting")
         await self.settle()
@@ -196,7 +348,7 @@ class OutboxTest(unittest.IsolatedAsyncioTestCase):
     async def test_cancel_and_restart(self):
         await self.allow()
         self.node.online = False
-        first, second = (self.chat.outbox.add(ALARM, text) for text in ("pierwsza", "druga"))
+        first, second = (self.add(text) for text in ("pierwsza", "druga"))
         self.assertTrue(self.chat.outbox.cancel(first["id"]))
         self.assertFalse(self.chat.outbox.cancel(first["id"]))
         self.assertEqual(self.states(), ["cancelled"])

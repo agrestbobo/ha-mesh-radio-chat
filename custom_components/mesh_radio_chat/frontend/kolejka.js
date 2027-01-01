@@ -1,17 +1,24 @@
-// Dział „Kolejka nadawania” w Ustawieniach: kto pierwszy i kto z zewnątrz może nadawać. Tylko dla administratora.
+// Dział „Kolejka nadawania” w Ustawieniach: co się teraz dzieje, kto pierwszy i którym węzłem. Tylko dla administratora.
 const V = new URL(import.meta.url).search;
 const W = await import(`./wspolne.js${V}`);
 const { t, el } = W;
 
 export const QUEUE_CSS = `
 .qu{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:4px 12px;align-items:center;padding:10px 0;border-top:1px solid var(--divider-color)}.qu:first-child{border:0}.qu>.no{color:var(--secondary-text-color);text-align:right}.qu .b{min-width:44px;padding:0 12px}.qu .acts{display:flex;gap:6px}.qu>.more{grid-column:2/-1;display:flex;flex-direction:column;gap:12px;padding:4px 0 8px}
+.qn{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:12px}.qn>div{border:1px solid var(--divider-color);border-radius:10px;padding:12px}.qn .row,.qr .row{align-items:center;gap:10px}.qn .row>:first-child,.qr .row>:first-child{min-width:0;overflow-wrap:anywhere}
+.qs{flex:none;max-width:45%;text-align:right;font-size:14px}.qs{color:var(--secondary-text-color)}.qs.ok{color:var(--primary-text-color);font-weight:500}.qs.bad{color:var(--error-color)}
 @media (max-width:480px){.qu{grid-template-columns:20px minmax(0,1fr) auto;gap:4px 8px}.qu .b{min-width:40px;padding:0 8px}}`;
 
 const OWN = ["direct", "channel", "bot", "trial", "forward"];
+const LIMITS = [0, 5, 10, 20, 50, 100, 200];
+const SHORT = 8; // tyle ostatnich widać, zanim ktoś poprosi o resztę
 
 export class Kolejka {
   constructor({ client, save, told }) {
-    Object.assign(this, { client, save, told, open: "", data: null });
+    Object.assign(this, { client, save, told, open: "", data: null, all: false });
+    this.live = el("section", { class: "card qn-card" });
+    this.rules = el("div", { class: "stack", style: "gap:16px" });
+    this.recent = el("section", { class: "card qr" });
     this.root = el("div", { class: "stack", style: "gap:16px" }, el("p", { class: "muted" }, t("loading")));
   }
 
@@ -20,63 +27,147 @@ export class Kolejka {
     this.draw();
   }
 
-  // Ktoś się zgłosił albo coś wyszło
-  event(data) { this.data = data; if (!this.root.contains(this.root.getRootNode().activeElement)) this.draw(); }
+  // Coś stanęło w kolejce, wyszło albo ktoś się zgłosił
+  event(data) {
+    if (!this.data) return;
+    const before = Object.keys(this.data.kinds).join();
+    this.data = { ...this.data, ...data };
+    this.drawLive();
+    if (data.recent) this.drawRecent();
+    if (before !== Object.keys(this.data.kinds).join() && !this.rules.contains(this.root.getRootNode().activeElement)) this.drawRules();
+  }
 
   get queue() { return this.client.state.settings.queue; }
 
-  async store(change) { await this.save({ queue: { ...this.queue, ...change } }); this.draw(); }
+  async store(change) {
+    this.held = { label: this.root.getRootNode().activeElement?.getAttribute?.("aria-label"), at: Date.now() };
+    // Kto coś tu ustawił, widział już nowe wiersze
+    const rows = Object.fromEntries(Object.entries(change.rows || this.queue.rows).map(([kind, { new: _, ...row }]) => [kind, row]));
+    await this.save({ queue: { ...change, rows } });
+    this.drawRules();
+    this.refocus();
+  }
+
+  // Po przesunięciu można dalej naciskać tę samą strzałkę, choć zapis rysuje Ustawienia od nowa
+  refocus() {
+    if (!this.held?.label || Date.now() - this.held.at > 2000) return;
+    [...this.rules.querySelectorAll("[aria-label]")].find((item) => item.getAttribute("aria-label") === this.held.label && !item.disabled)?.focus({ preventScroll: true });
+  }
 
   name(kind) {
     if (OWN.includes(kind)) return [t(`qu_${kind}`), t(`qu_${kind}Help`)];
-    if (kind === "automation") return [t("qu_automation"), t("qu_automationHelp")];
+    if (kind === "automation") return [t("qu_automation"), ""];
     const known = this.data.kinds[kind];
     return known ? [`${known.source}: ${known.name}`, ""] : [kind, ""];
   }
 
-  draw() {
-    if (!this.data) return;
-    const { order, rows } = this.queue, { kinds, waiting } = this.data;
-    const move = (index, by) => { const next = [...order]; next.splice(index + by, 0, ...next.splice(index, 1)); this.store({ order: next }); };
-    const line = (kind, index) => {
-      const [name, help] = this.name(kind), row = rows[kind], open = this.open === kind;
-      const where = row && (row.convs.length ? row.convs.map((id) => this.place(id)).join(", ") : t("quNowhere"));
-      return el("div", { class: "qu", role: "group", "aria-label": name }, el("span", { class: "no" }, `${index + 1}.`), el("div", {}, el("b", { class: "nm" }, name), el("div", { class: "muted" }, where || help)),
-        el("div", { class: "acts" }, row && el("button", { class: "b", type: "button", "aria-expanded": String(open), "aria-label": `${t("mtChange")}: ${name}`, onclick: () => { this.open = open ? "" : kind; this.draw(); } }, t(open ? "close" : "mtChange")),
-          el("button", { class: "b", type: "button", disabled: !index, "aria-label": `${t("quUp")}: ${name}`, title: t("quUp"), onclick: () => move(index, -1) }, "↑"), el("button", { class: "b", type: "button", disabled: index === order.length - 1, "aria-label": `${t("quDown")}: ${name}`, title: t("quDown"), onclick: () => move(index, 1) }, "↓")),
-        open && row && this.edit(kind, row));
-    };
-    const fresh = [...Object.keys(kinds), "automation"].filter((kind, index, all) => !rows[kind] && all.indexOf(kind) === index);
-    this.root.replaceChildren(...[el("section", { class: "card" }, el("h2", {}, t("quTitle")), el("p", { class: "muted" }, t("quHelp")), el("div", {}, order.map(line))),
-      el("section", { class: "card" }, el("h2", {}, t("quOthers")), el("p", { class: "muted" }, t("quOthersHelp")), el("div", { class: "lines" }, fresh.length ? fresh.map((kind) => {
-        const [name] = this.name(kind);
-        return el("div", { class: "row" }, el("span", {}, name), el("button", { class: "b", type: "button", "aria-label": `${t("quAdd")}: ${name}`, onclick: () => { this.open = kind; this.store({ rows: { ...rows, [kind]: { convs: [], mode: "all", limit: 20 } } }); } }, t("quAdd")));
-      }) : el("p", { class: "muted" }, t("quNoOthers")))),
-      waiting.length > 0 && el("section", { class: "card" }, el("h2", {}, t("quWaiting")), el("div", { class: "lines" }, waiting.map((item) => el("div", { class: "row" }, el("span", {}, item.text, el("br"), el("span", { class: "muted" }, `${this.name(item.kind)[0]}, ${W.when(item.at)}`)), item.state === "waiting" && el("button", { class: "b", type: "button", onclick: async () => { try { this.data = await this.client.call("queue", { cancel: item.id }); this.draw(); } catch (err) { await this.load(); } } }, t("quCancel")))))),
-    ].filter(Boolean));
-    this.told(`${t("quFirst")}: ${this.name(order[0])[0].toLowerCase()}${waiting.length ? `, ${t("quWaits")}: ${waiting.length}` : ""}`);
-  }
+  // Jedna wiadomość, a nie cały rodzaj
+  one(kind) { return ["direct", "channel", "trial", "forward"].includes(kind) ? t(`qo_${kind}`) : this.name(kind)[0]; }
 
   place(id) { const conv = this.client.state.convs.find((item) => item.id === id); return conv ? W.fullName(this.client.state, conv) : id.slice(5); }
 
-  // Dokąd może nadawać cudzy rodzaj wiadomości. Kanał, który czyta każdy, trzeba potwierdzić osobno
+  draw() {
+    if (!this.data) return;
+    this.drawLive();
+    this.drawRules();
+    this.drawRecent();
+    this.root.replaceChildren(this.live, this.rules, this.recent);
+    this.refocus();
+  }
+
+  // ---- teraz ----
+
+  drawLive() {
+    const { nodes, held } = this.data, { state } = this.client;
+    this.clocks = [];
+    const line = (row) => {
+      const since = el("span", {}), say = { sending: "quSending", next: "quSoon", waiting: "quWaitsFor", node: "quNoNode" }[row.state];
+      if (row.state !== "sending") this.clocks.push([since, row.at]);
+      const name = this.one(row.kind), place = this.client.state.convs.find((item) => item.id === row.conv)?.name || this.place(row.conv);
+      return el("div", { class: "row" }, el("div", {}, `${name} → ${place}`, el("div", { class: "muted" }, [row.who, row.again && t("quAgain"), t(say)].filter(Boolean).join(", "), since)),
+        ["waiting", "node"].includes(row.state) && el("button", { class: "b", type: "button", "aria-label": `${t("quCancel")}: ${name} → ${place}`, onclick: () => this.withdraw(row.id) }, t("quCancel")));
+    };
+    const box = (title, rows) => el("div", {}, el("b", {}, title), el("div", { class: "lines" }, rows.length ? rows.map(line) : el("p", { class: "muted" }, t("quIdle"))));
+    this.live.replaceChildren(el("h2", {}, t("quWaiting")), nodes.length > 1 && el("p", { class: "muted" }, t("quNow")) || "", this.wrong = el("p", { class: "error", role: "alert", hidden: true }),
+      el("div", { class: "qn" }, nodes.map(({ node, rows }) => box(W.nodeLabel(state, node), rows.filter((row) => row.conv))), held.length > 0 && box(t("quHeld"), held)));
+    this.tick();
+    const waiting = nodes.reduce((sum, { rows }) => sum + rows.filter((row) => row.state === "waiting").length, held.length);
+    this.told(`${t("quFirst")}: ${OWN.includes(this.queue.order[0]) ? this.name(this.queue.order[0])[0].toLowerCase() : this.name(this.queue.order[0])[0]}${waiting ? `, ${t("quWaits")}: ${waiting}` : ""}`);
+  }
+
+  // Sekundy zmieniają się same, bez rysowania przycisków od nowa
+  tick() {
+    clearTimeout(this.timer);
+    for (const [box, at] of this.clocks) box.textContent = ` ${Math.max(0, Math.round(Date.now() / 1000 - at))}\u00a0s`;
+    if (this.clocks.length) this.timer = setTimeout(() => { if (this.root.isConnected) this.tick(); }, 1000);
+  }
+
+  async withdraw(id) {
+    try { this.data = await this.client.call("queue", { cancel: id }); this.drawLive(); this.drawRecent(); } catch (err) { await this.load(); this.wrong.textContent = W.problem(err); this.wrong.hidden = false; }
+  }
+
+  // ---- kto pierwszy i którym węzłem ----
+
+  drawRules() {
+    const { state } = this.client, { rows } = this.queue, { kinds } = this.data;
+    const hidden = W.netsIn(state).length > 1 ? [] : ["forward"], order = this.queue.order.filter((kind) => !hidden.includes(kind));
+    const arrows = (name, index, count, move) => [[-1, "↑", "quUp"], [1, "↓", "quDown"]].map(([by, sign, label]) => el("button", { class: "b", type: "button", disabled: index + by < 0 || index + by >= count, "aria-label": `${t(label)}: ${name}`, title: t(label), onclick: () => move(index, by) }, sign));
+    const shift = (list, index, by) => { const next = [...list]; next.splice(index + by, 0, ...next.splice(index, 1)); return next; };
+    const line = (kind, index) => {
+      const [name, help] = this.name(kind), row = rows[kind], open = this.open === kind;
+      return el("div", { class: "qu", role: "group", "aria-label": name }, el("span", { class: "no" }, `${index + 1}.`), el("div", {}, el("b", { class: "nm" }, name), row?.new && el("span", { class: "badge quiet", style: "margin-left:8px" }, t("quNew")), help && el("div", { class: "muted" }, help)),
+        el("div", { class: "acts" }, row && el("button", { class: "b", type: "button", "aria-expanded": String(open), "aria-label": `${t("mtChange")}: ${name}`, onclick: () => { this.open = open ? "" : kind; this.drawRules(); } }, t(open ? "close" : "mtChange")),
+          arrows(name, index, order.length, (at, by) => this.store({ order: [...shift(order, at, by), ...hidden] }))),
+        open && row && this.edit(kind, row));
+    };
+    const fresh = [...Object.keys(kinds), "automation"].filter((kind, index, all) => !rows[kind] && all.indexOf(kind) === index);
+    const nets = Object.entries(W.NETS).map(([code, name]) => [code, name, this.nodes(code)]).filter(([, , list]) => list.length > 1);
+    const nodes = ([code, net, list]) => el("div", { role: "group", "aria-label": net }, el("b", {}, net), el("div", {}, list.map((node, index) => el("div", { class: "qu" }, el("span", { class: "no" }, `${index + 1}.`), el("div", {}, el("b", { class: "nm" }, node.name), el("div", { class: "muted" }, t(node.online ? "quWorks" : "quDead"))),
+      el("div", { class: "acts" }, arrows(node.name, index, list.length, (at, by) => this.store({ nodes: { ...this.queue.nodes, [code]: shift(list.map((item) => item.tag), at, by) } })))))),
+      this.toggle(t("quTurns"), t("quTurnsHelp"), !this.queue.apart.includes(code), (on) => this.store({ apart: on ? this.queue.apart.filter((item) => item !== code) : [...this.queue.apart, code] }), net));
+    this.rules.replaceChildren(...[el("section", { class: "card" }, el("h2", {}, t("quOrder")), el("p", { class: "muted" }, t("quHelp")), el("div", {}, order.map(line))),
+      nets.length > 0 && el("section", { class: "card stack", style: "gap:14px" }, el("h2", {}, t("quNodes")), el("p", { class: "muted" }, t("quNodesHelp")), nets.map(nodes)),
+      el("section", { class: "card" }, el("h2", {}, t("quOthers")), el("p", { class: "muted" }, t("quOthersHelp")), el("div", { class: "lines" }, fresh.map((kind) => {
+        const [name] = this.name(kind);
+        return el("div", { class: "row" }, el("span", {}, name), el("button", { class: "b", type: "button", "aria-label": `${t("quAdd")}: ${name}`, onclick: async () => { this.open = kind; try { this.data = await this.client.call("queue", { add: kind }); } catch (err) { this.open = ""; } this.drawRules(); } }, t("quAdd")));
+      }))),
+    ].filter(Boolean));
+  }
+
+  // Węzły jednej sieci w ustawionej kolejności, nowe na końcu
+  nodes(code) {
+    const order = this.queue.nodes[code] || [], at = (node) => (order.includes(node.tag) ? order.indexOf(node.tag) : order.length);
+    return this.client.state.nodes.filter((node) => (node.net || "mc") === code).sort((a, b) => at(a) - at(b));
+  }
+
+  toggle(name, help, on, change, about = "") {
+    return el("label", { class: "row" }, el("span", {}, name, el("span", { class: "muted" }, el("br"), help)), el("input", { type: "checkbox", class: "sw", checked: on, "aria-label": about ? `${name}: ${about}` : name, onchange: (ev) => change(ev.target.checked) }));
+  }
+
   edit(kind, row) {
     const change = (values) => this.store({ rows: { ...this.queue.rows, [kind]: { ...row, ...values } } });
-    const convs = this.client.state.convs.filter((conv) => conv.writable || row.convs.includes(conv.id));
-    const check = (conv) => {
-      const on = row.convs.includes(conv.id), box = el("input", { type: "checkbox", class: "sw", checked: on, "aria-label": W.fullName(this.client.state, conv) });
-      const ask = el("span", { class: "error", hidden: true }, t("quOpenSure"));
-      let sure = on || !conv.public;
-      box.addEventListener("change", () => {
-        if (box.checked && !sure) { sure = true; box.checked = false; ask.hidden = false; return; }
-        change({ convs: box.checked ? [...row.convs, conv.id] : row.convs.filter((id) => id !== conv.id) });
-      });
-      return el("label", { class: "row" }, el("span", {}, W.fullName(this.client.state, conv), conv.public && el("span", { class: "muted" }, el("br"), t("everyone")), el("br"), ask), box);
-    };
-    const limit = el("input", { class: "field", inputMode: "numeric", style: "max-width:110px", value: row.limit, "aria-label": t("quLimit"), onchange: (ev) => change({ limit: Math.max(1, Math.min(200, parseInt(ev.target.value, 10) || 20)) }) });
-    return el("div", { class: "more" }, el("b", {}, t("quWhere")), el("div", { class: "lines" }, convs.map(check)),
-      row.convs.length > 1 && el("label", { class: "stack" }, t("quMode"), el("select", { class: "field", onchange: (ev) => change({ mode: ev.target.value }) }, [["all", "quAll"], ["next", "quNext"]].map(([id, name]) => el("option", { value: id, selected: id === row.mode }, t(name))))),
-      el("label", { class: "stack" }, t("quLimit"), limit),
+    const limits = [...new Set([...LIMITS, row.limit])].sort((a, b) => a - b);
+    return el("div", { class: "more" }, this.toggle(t("quOpen"), t("quOpenHelp"), row.open, (open) => change({ open })),
+      el("label", { class: "row" }, t("quLimit"), el("select", { class: "field", style: "max-width:150px", "aria-label": t("quLimit"), onchange: (ev) => change({ limit: Number(ev.target.value) }) }, limits.map((limit) => el("option", { value: limit, selected: limit === row.limit }, limit ? String(limit) : t("quNoLimit"))))),
       el("button", { class: "b", type: "button", style: "align-self:flex-start", onclick: () => { const { [kind]: _, ...rest } = this.queue.rows; this.open = ""; this.store({ rows: rest }); } }, t("quDrop")));
+  }
+
+  // ---- ostatnio ----
+
+  drawRecent() {
+    const { recent } = this.data, shown = this.all ? recent : recent.slice(0, SHORT), direct = (row) => row.conv.slice(3, 4) === "d";
+    const result = (row) => {
+      if (row.state === "repeated") return ["ok", `${t("qsRepeated")}${row.count ? ` ${row.count}×` : ""}`];
+      if (row.state === "delivered") return ["ok", t("qsDelivered")];
+      if (row.state === "unconfirmed") return ["", t(direct(row) ? "qsUnconfirmed" : "qsSilent")];
+      return [["failed", "expired"].includes(row.state) ? "bad" : "", t({ failed: "qsFailed", expired: "qsExpired", cancelled: "qsCancelled", unknown: "qsUnknown" }[row.state] || "qsSent")];
+    };
+    const line = (row) => {
+      const [tone, text] = result(row), why = row.reason && (t(`qr_${row.reason}`) === `qr_${row.reason}` ? W.problem({ code: row.reason }) : t(`qr_${row.reason}`));
+      const where = row.conv ? this.place(row.conv) : row.to;
+      return el("div", { class: "row" }, el("div", {}, `${this.one(row.kind)}${where ? ` → ${where}` : ""}`, el("div", { class: "muted" }, [W.when(row.t), row.who, row.wait > 0 && `${t("quWaited")} ${row.wait}\u00a0s`].filter(Boolean).join(", ")), why && el("div", { class: "muted" }, why)), el("span", { class: `qs ${tone}` }, text));
+    };
+    this.recent.replaceChildren(...[el("h2", {}, t("quRecent")), el("p", { class: "muted" }, t("quRecentHelp")), el("div", { class: "lines" }, shown.length ? shown.map(line) : el("p", { class: "muted" }, t("quNone"))),
+      recent.length > shown.length && el("button", { class: "b", type: "button", style: "margin-top:10px", onclick: () => { this.all = true; this.drawRecent(); } }, `${t("quMore")} (${recent.length - shown.length})`)].filter(Boolean));
   }
 }

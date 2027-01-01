@@ -13,7 +13,7 @@ from homeassistant.helpers.typing import ConfigType
 
 from .chat import Chat
 from .const import CONF_NODE, CONF_NODES, DOMAIN
-from .kolejka import AUTOMATION
+from .kolejka import AUTOMATION, PLACES
 from .panel import async_hide_panel, async_setup_panel, async_show_panel
 from .stan import METER
 from .wezly import make_node
@@ -62,7 +62,7 @@ def _register_queue(hass: HomeAssistant) -> None:
 
     async def register(call: ServiceCall) -> ServiceResponse:
         data = call.data
-        return {"allowed": chat().outbox.register(data["source"], data["name"], data["kinds"])}
+        return {"allowed": await chat().async_register(data["source"], data["name"], data["kinds"])}
 
     async def cancel(call: ServiceCall) -> ServiceResponse:
         return {"cancelled": chat().outbox.cancel(call.data["id"])}
@@ -84,7 +84,13 @@ def _register_queue(hass: HomeAssistant) -> None:
         ),
         "register_messages": (
             register,
-            {vol.Required("source"): word, vol.Required("name"): cv.string, vol.Required("kinds"): {word: cv.string}},
+            {
+                vol.Required("source"): word,
+                vol.Required("name"): cv.string,
+                vol.Required("kinds"): {
+                    word: vol.Any(cv.string, {vol.Required("name"): cv.string, vol.Optional("place"): vol.In(PLACES)})
+                },
+            },
         ),
         "cancel_message": (cancel, {vol.Required("id"): cv.string}),
     }

@@ -6,6 +6,7 @@ import asyncio
 from collections.abc import Callable
 from datetime import timedelta
 from functools import partial
+import functools
 import logging
 import math
 import time
@@ -28,7 +29,7 @@ from .bot import Bot
 from .const import DOMAIN, VERSION
 from .czujka import Guard, Watch
 from .doreczanie import Deliveries
-from .kolejka import Outbox, Queue, kind_of
+from .kolejka import LIMIT, Air, Late, Outbox, Queue, Recent, Withdrawn, clean_queue, kind_of, put
 from .kolejka import Radio as QueueRadio
 from .kopie import Copies
 from .nasluch import Overheard, channel_of
@@ -53,6 +54,7 @@ _SAVE_DELAY = 30
 _PAGE = 50
 _CHANGES = ("x", "c", "st", "z", "p", "r", "km", "rx")  # co może się zmienić w pokazanej wiadomości
 _SEARCH = 60
+_OURS = ("alarm_gov_pl", "unifi_network_guard")  # nasze integracje mają własne zgody, więc drugiej nie trzeba
 _FIND = 500  # w jednej rozmowie
 
 
@@ -72,6 +74,13 @@ _TICK = 600  # sekund, co tyle czat sprawdza węzeł
 _PULSE = 60  # sekund, co tyle patrzy, czy węzeł daje znak życia
 _HOURLY = 3600  # sekund, co tyle zapisuje się ruch w sieci
 _BACKLOG = 60  # sekund po połączeniu, w których węzeł oddaje zaległe wiadomości
+
+
+def _bar(conv: str) -> str:
+    """Co nie pozwala automatom pisać w tej rozmowie."""
+    if net_of(conv) is MESHCOM:
+        return "blocked"  # pod czyimś znakiem może nadawać tylko jego właściciel
+    return "open" if logic.is_open(conv) else ""
 
 
 class Station:
@@ -105,10 +114,16 @@ class Chat:
         self._first = next((station for station in every if station.node.net.tools), every[0])
         self._heard: dict[str, set[str]] = {}
         for station in every:
-            station.gate = Queue(lambda: self.settings["queue"]["order"])
+            station.gate = Queue(
+                lambda: self.settings["queue"]["order"],
+                functools.partial(self._air, station.node.net.code),
+                self._queue_moved,
+            )
+        self._airs: dict[str, Air] = {}
+        self.recent = Recent()
         self.outbox = Outbox(
             hass,
-            QueueRadio(self._outbox_send, self.outbox_size, self._outbox_find),
+            QueueRadio(self._outbox_send, self.outbox_size, self._outbox_find, _bar, self._outbox_lost),
             lambda: self.settings["queue"]["rows"],
         )
         self._queue: Store[dict[str, Any]] = Store(hass, 1, f"{DOMAIN}.queue", private=True)
@@ -324,7 +339,10 @@ class Chat:
         self._settle()
         self._trim()
         self._notifier = Notifier(self.hass, self)
-        self.outbox.load(await self._queue.async_load() or {})
+        self.settings["queue"] = clean_queue(self.settings["queue"], logic.DEFAULT_SETTINGS["queue"])
+        kept = await self._queue.async_load() or {}
+        self.outbox.load(kept)
+        self.recent.load(kept.get("recent") or [])
         self.outbox.changed = self._outbox_changed
         self.outbox.start()
         self._traffic.async_delay_save(self._traffic_data, 2 * _HOURLY)
@@ -336,7 +354,7 @@ class Chat:
         self.bridge.async_close()
         self.deliveries.async_close()
         self.trials.close()
-        waiting = self.outbox.data()
+        waiting = self._queue_data()
         self.outbox.close()
         await self._queue.async_save(waiting)
         self.clocks.async_close()
@@ -616,6 +634,8 @@ class Chat:
         """Zapisz i pokaż nowy stan wiadomości."""
         if msg.get("ex"):
             self.outbox.state(msg["i"], msg.get("x") or {})
+        if self.recent.update(msg["i"], msg.get("x") or {}):
+            self._recent_changed()
         self._save()
         shown = self._shown(msg)
         change = {key: shown[key] for key in _CHANGES if key in shown}
@@ -1536,8 +1556,49 @@ class Chat:
         user_id: str | None = None,
         reply: dict[str, Any] | None = None,
         until: float | None = None,
+        mark: str = "",
     ) -> str:
-        """Nadaj gotową treść i zwróć jej numer w historii. Uprawnienia sprawdza ten, kto to wywołuje."""
+        """Nadaj gotową treść i zwróć jej numer w historii. Uprawnienia sprawdza ten, kto to wywołuje.
+
+        mark = numer wiadomości z innej integracji. O jej niepowodzeniu mówi Outbox.
+        """
+        direct = logic.channel_name(conv) is None
+        spot: dict[str, Any] = {"conv": conv, "who": author.get("rn") or author.get("n") or "", "outside": bool(mark)}
+        if mark:
+            spot["id"] = mark
+        ident, state, reason = "", "sent", ""
+        try:
+            ident = await self._transmit(station, conv, content, author, user_id, reply, until, spot)
+        except Withdrawn:
+            state = "cancelled"
+            raise NetworkError("withdrawn") from None
+        except Late:
+            state = "expired"
+            raise
+        except NetworkError as err:
+            state, reason = "failed", err.code
+            raise
+        finally:
+            # Odrzuconych od razu, jeszcze przed kolejką, nie zapisujemy: kto pisał, widzi powód
+            if "at" in spot and (ident or not mark) and (ident or state != "sent"):
+                went = spot.get("went") or time.time()
+                row = {"t": went, "kind": kind_of(author, direct), "conv": conv, "node": station.tag, "who": spot["who"]}
+                row |= {"wait": round(went - spot["at"]), "msg": ident, "state": state, "reason": reason}
+                self.recent.add(row, (self.async_exists(conv, ident) or {}).get("x") if ident else None)
+                self._recent_changed()
+        return ident
+
+    async def _transmit(
+        self,
+        station: Station,
+        conv: str,
+        content: str,
+        author: dict[str, Any],
+        user_id: str | None,
+        reply: dict[str, Any] | None,
+        until: float | None,
+        spot: dict[str, Any],
+    ) -> str:
         node, name = station.node, logic.channel_name(conv)
         if not node.net.replies or not (reply or {}).get("e"):
             reply = None
@@ -1550,7 +1611,7 @@ class Chat:
         await node.async_ready()
         if name is None:
             try:
-                return await self.deliveries.async_send(station, conv, content, author, reply, until)
+                return await self.deliveries.async_send(station, conv, content, author, reply, until, spot)
             except NetworkError as err:
                 code = err.detail if err.detail in ("rejected", "contact_not_found") else err.code
                 if self._notifier and not self._notifier.replying:
@@ -1558,7 +1619,7 @@ class Chat:
                 raise NetworkError(code, err.detail) from err
 
         # Po kolei, żeby stan jednej wiadomości nie trafił do drugiej
-        async with station.gate.turn(kind_of(author, False), until):
+        async with station.gate.turn(kind_of(author, False), until, spot):
             done = self.hass.loop.create_future()
             station.pending = {"conv": conv, "text": content, "author": author, "done": done}
             station.pending["more"] = {"re": logic.quoted(reply)} if reply else {}
@@ -1580,9 +1641,21 @@ class Chat:
 
     # ---- kolejka dla innych integracji ----
 
+    def _ready(self, conv: str) -> list[Station]:
+        """Węzły, które mają tę rozmowę, w kolejności z ustawień kolejki."""
+        order = self.settings["queue"]["nodes"].get(net_of(conv).code, [])
+        found = [item for item in self._within(conv) if self.has(item, conv)]
+        return sorted(found, key=lambda item: order.index(item.tag) if item.tag in order else len(order))
+
+    def _air(self, code: str) -> Air | None:
+        """Węzły jednej sieci słyszą się nawzajem, więc nadają na zmianę, chyba że stoją daleko od siebie."""
+        if code in self.settings["queue"]["apart"] or sum(s.node.net.code == code for s in self.stations.values()) < 2:
+            return None
+        return self._airs.setdefault(code, Air())
+
     async def async_forward(self, conv: str, text: str, until: float) -> bool:
         """Nadaj wiadomość z innej sieci. False = żaden węzeł tej rozmowy teraz nie działa."""
-        station = next((item for item in self._within(conv) if self.has(item, conv) and item.node.online), None)
+        station = next((item for item in self._ready(conv) if item.node.online), None)
         if station is None:
             return False
         await self.async_transmit(station, conv, text, {"fw": 1}, until=until)
@@ -1595,13 +1668,13 @@ class Chat:
 
     async def _outbox_send(self, conv: str, text: str, item: dict[str, Any], until: float) -> str | None:
         """Nadaj cudzą wiadomość pierwszym działającym węzłem. None = trzeba poczekać."""
-        station = next((item for item in self._within(conv) if self.has(item, conv) and item.node.online), None)
+        station = next((item for item in self._ready(conv) if item.node.online), None)
         if station is None:
             return None
         names = self.outbox.kinds.get(item["kind"]) or {}
         author = {"n": names.get("source") or item["kind"], "ex": item["kind"]}
         try:
-            return await self.async_transmit(station, conv, text, author, until=until)
+            return await self.async_transmit(station, conv, text, author, until=until, mark=item["id"])
         except NetworkError as err:
             if err.code in ("node_down", "node_silent", "not_connected"):
                 return None
@@ -1622,17 +1695,72 @@ class Chat:
         return [conv for conv in [*same, *(logic.direct_id(key, code) for code in nets)] if conv[:2] in nets]
 
     @callback
+    def _outbox_lost(self, item: dict[str, Any], conv: str, state: str, reason: str) -> None:
+        """Cudza wiadomość nie wyszła. Po odmowie nie ma rozmowy, więc pokazujemy podany adres."""
+        now, names = time.time(), self.outbox.kinds.get(item["kind"]) or {}
+        row = {"t": now, "kind": item["kind"], "conv": conv, "to": "" if conv else item.get("to", ""), "node": ""}
+        row |= {"who": names.get("source") or "", "wait": round(now - item["at"]), "msg": "", "state": state, "reason": reason}
+        self.recent.add(row)
+        self._recent_changed()
+
+    def _queue_data(self) -> dict[str, Any]:
+        return {**self.outbox.data(), "recent": list(self.recent.rows)}
+
+    @callback
     def _outbox_changed(self) -> None:
-        self._queue.async_delay_save(self.outbox.data, _SAVE_DELAY)
+        self._queue.async_delay_save(self._queue_data, _SAVE_DELAY)
+        self._queue_moved()
+
+    @callback
+    def _queue_moved(self) -> None:
+        """Ktoś stanął w kolejce albo z niej wyszedł."""
+        self._send_admins({"type": "queue", **self._queue_now()})
+
+    @callback
+    def _recent_changed(self) -> None:
+        self._queue.async_delay_save(self._queue_data, _SAVE_DELAY)
         self._send_admins({"type": "queue", **self.queue()})
 
-    def queue(self) -> dict[str, Any]:
-        """Do panelu: zgłoszone rodzaje i to, co czeka."""
-        waiting = [
-            {"id": item["id"], "kind": item["kind"], "at": item["at"], "state": item["state"], "text": item["text"][:80]}
+    def _queue_now(self) -> dict[str, Any]:
+        """Co nadaje i co czeka, osobno w każdym węźle. Treści nie ma, bo rozmowy prywatne należą do kont."""
+        nodes = [{"node": tag, "rows": station.gate.rows()} for tag, station in self.stations.items()]
+        placed = {(row["id"], row["conv"]) for node in nodes for row in node["rows"] if "conv" in row}
+        held = [
+            {"id": item["id"], "kind": item["kind"], "conv": conv, "at": item["at"], "state": "node", "outside": True}
             for item in self.outbox.items.values()
+            if item["state"] == "waiting"
+            for conv in item["convs"]
+            if (item["id"], conv) not in placed and conv not in item["done"]
         ]
-        return {"kinds": self.outbox.kinds, "waiting": waiting, "turns": {t: s.gate.waiting() for t, s in self.stations.items()}}
+        return {"kinds": self.outbox.kinds, "nodes": nodes, "held": held}
+
+    def queue(self) -> dict[str, Any]:
+        """Do panelu: zgłoszone rodzaje, co czeka i co ostatnio wyszło."""
+        return {**self._queue_now(), "recent": list(self.recent.rows)}
+
+    def withdraw(self, ident: str) -> bool:
+        """Wycofaj wiadomość, która jeszcze czeka."""
+        if ident in self.outbox.items:
+            return self.outbox.cancel(ident)
+        return any(station.gate.withdraw(ident) for station in self.stations.values())
+
+    async def async_register(self, source: str, name: str, kinds: dict[str, Any]) -> list[str]:
+        """Inna integracja zapowiada swoje wiadomości. Nasze własne stają w kolejce od razu."""
+        allowed = self.outbox.register(source, name, kinds)
+        if source not in _OURS or not self.hass.config_entries.async_entries(source):
+            return allowed
+        for key in kinds:
+            if (kind := f"{source}:{key}") not in self.settings["queue"]["rows"]:
+                await self.async_queue_add(kind, ours=True)
+        return self.outbox.register(source, name, kinds)
+
+    async def async_queue_add(self, kind: str, ours: bool = False) -> None:
+        """Dodaj wiersz na miejscu, które proponuje integracja. Cudza nie wejdzie nad nasze pilne."""
+        queue, place = self.settings["queue"], (self.outbox.kinds.get(kind) or {}).get("place", "normal")
+        mine = {k for k in queue["rows"] if k.partition(":")[0] in _OURS and self.outbox.kinds.get(k, {}).get("place") == "urgent"}
+        row = {"open": ours, "limit": 0 if ours and place == "urgent" else LIMIT, "new": True}
+        order = put(queue["order"], kind, place, mine if place == "urgent" else set())
+        await self.async_set_settings({"queue": {"order": order, "rows": {**queue["rows"], kind: row}}})
 
     # ---- bot ----
 

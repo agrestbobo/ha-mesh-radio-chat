@@ -1223,27 +1223,59 @@ Dla kanałów, na których dużo się dzieje. Mają osobny, mniejszy limit wiado
 
 ## Kolejka nadawania {#settings.queue}
 
-Gdy na jeden węzeł czeka kilka wiadomości, pierwsza wychodzi ta, która stoi wyżej na liście. Strzałkami zmieniasz kolejność. Trwającego nadawania nic nie przerywa, a każdy węzeł ma własną kolejkę. Zasady są takie same w każdej sieci.
+Gdy kilka wiadomości czeka naraz, kolejka decyduje, która wyjdzie pierwsza. Zasady są takie same w każdej sieci. Dokąd idzie wiadomość, mówi ten, kto ją wysyła: Ty w rozmowie, a integracja w swoich ustawieniach.
 
-Wiadomości domowników stoją na początku na górze. Możesz ustawić inaczej, na przykład dać alarmy przed rozmowami.
+Poza kolejką idą adverty, polecenia do przekaźników i sprawdzanie trasy.
+
+### Teraz
+
+Co każdy węzeł nadaje i co czeka: rodzaj, dokąd, kto wysłał i od ilu sekund. Zwykle jest pusto, bo wolny węzeł nadaje od razu. „Czekają na węzeł” pokazuje wiadomości integracji, dla których żaden węzeł teraz nie działa.
+
+### Wycofaj
+
+Usuwa wiadomość, która jeszcze czeka. Nadawanej nie da się cofnąć. Przy ponowieniu wiadomości prywatnej kończy następne próby.
+
+### Kto pierwszy
+
+Im wyżej, tym wcześniej. Kolejność zmieniasz strzałkami, także w trakcie czekania. Trwającego nadawania nic nie przerywa, a w jednym wierszu starsza wiadomość idzie przed nowszą.
+
+Wiersz z napisem „nowy” dodała integracja. Stoi tam, gdzie proponuje jej autor, a Ty możesz go przesunąć.
 
 ### Dodaj do kolejki
 
-Automatyzacje i inne integracje też mogą nadawać przez czat. Każda najpierw się zgłasza, a Ty decydujesz. Dopóki jej nie dodasz i nie wybierzesz kanału, niczego nie nada.
+Automatyzacje i inne integracje też mogą nadawać przez czat. Każda najpierw się zgłasza, a Ty decydujesz. Dopóki jej nie dodasz, niczego nie nada. Ostrzeżenia dla Polski i Strażnik sieci dla UniFi stają w kolejce same, bo o nadawaniu decydujesz w ich ustawieniach.
 
-Kanał, który czyta każdy, włączasz dwa razy: za drugim razem potwierdzasz, że o tym wiesz.
+Automaty nie nadają w MeshCom, bo używałyby znaku właściciela.
 
-Gdy wybierzesz kilka miejsc, wiadomość idzie do wszystkich albo do następnego tylko wtedy, gdy poprzednie nie potwierdzi. Limit na godzinę chroni sieć przed automatyzacją, która się zapętliła.
+### Zmień
+
+- **Może pisać na kanałach otwartych:** Public, kanały z # i inne, które czyta każdy. Na początku wyłączone.
+- **Najwięcej na godzinę:** chroni sieć przed automatyzacją, która się zapętliła.
 
 Opis dla autorów integracji i automatyzacji jest w repozytorium, w pliku `docs/kolejka.md`.
 
 ### Usuń z kolejki
 
-Od tej chwili ta integracja niczego nie nada. Możesz ją dodać ponownie.
+Od tej chwili ta integracja niczego nie nada przez czat. Możesz ją dodać ponownie.
 
-### Wycofaj
+### Którym węzłem
 
-Usuwa wiadomość, która jeszcze czeka. Nadawanej nie da się cofnąć.
+Widać to, gdy w jednej sieci masz co najmniej dwa węzły. Wiadomości integracji, automatyzacji i przekazywane nadaje pierwszy z góry, który działa i ma ten kanał. Jedna wiadomość wychodzi z jednego węzła, więc nikt nie dostaje jej dwa razy. Gdy piszesz w czacie, węzeł wybierasz tam.
+
+### Nadają na zmianę, nigdy naraz
+
+Węzły jednej sieci używają tej samej częstotliwości, więc stojąc blisko siebie, zagłuszałyby się. Czekają więc na siebie i robią 3 sekundy przerwy. Zawieszony węzeł wstrzymuje drugi najwyżej na kilka sekund. Wyłącz, gdy stoją daleko od siebie.
+
+### Ostatnio wyszły
+
+Ostatnie 50 wiadomości, także po restarcie Home Assistanta, bez treści. Przy każdej widać, jak długo czekała i co się z nią stało:
+
+- **powtórzona 3×:** Twój węzeł usłyszał trzy powtórzenia. Przekaźniki, których nie słyszy, się nie liczą. W niektórych sieciach liczby nie ma.
+- **dostarczona:** odbiorca wiadomości prywatnej potwierdził.
+- **nikt nie powtórzył** albo **bez potwierdzenia:** wyszła, ale nie wiadomo, czy ktoś ją odebrał.
+- **nie wyszła:** obok jest powód.
+
+Przycisk „Pokaż więcej” rozwija całą listę.
 
 ## Przekazywanie między sieciami {#settings.forward}
 

@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING, Any
 
 from homeassistant.core import HomeAssistant, callback
 
-from .kolejka import kind_of
+from .kolejka import Withdrawn, kind_of
 from .logic import quoted
 from .podstawa import NetworkError
 from .stan import METER
@@ -60,13 +60,14 @@ class Deliveries:
         author: dict[str, Any],
         reply: dict[str, Any] | None = None,
         until: float | None = None,
+        spot: dict[str, Any] | None = None,
     ) -> str:
         """Pierwsza próba w swojej kolejce, następne w tle. Zwraca numer wiadomości w historii."""
         if not station.node.retries:
-            return await self._send_once(station, conv, text, author, reply, until)
+            return await self._send_once(station, conv, text, author, reply, until, spot)
         # Ta sama godzina w każdej próbie: po niej program odbiorcy może poznać powtórkę
         stamp = int(time.time())
-        async with station.gate.turn(kind_of(author, True), until):
+        async with station.gate.turn(kind_of(author, True), until, spot):
             answer = await station.node.async_send_direct(conv[5:], text, stamp)
         flood, tries = answer.get("type") == 1, self._chat.settings["tries"]
         state = {"n": 1, "of": min(tries, 2) if flood else tries}
@@ -89,9 +90,10 @@ class Deliveries:
         author: dict[str, Any],
         reply: dict[str, Any] | None,
         until: float | None,
+        spot: dict[str, Any] | None,
     ) -> str:
         """Radio samo ponawia i powie, czy odbiorca potwierdził."""
-        async with station.gate.turn(kind_of(author, True), until):
+        async with station.gate.turn(kind_of(author, True), until, spot):
             answer = await station.node.async_send_direct(
                 conv[5:], text, int(time.time()), reply=reply["e"] if reply else None
             )
@@ -116,7 +118,7 @@ class Deliveries:
                     if not self._chat.async_exists(conv, ident) or self._waiting[ident].is_set():
                         return
                     self._change(conv, msg, {"n": number, "of": last, **({"all": True} if flood else {})})
-                    async with station.gate.turn("direct"):
+                    async with station.gate.turn("direct", None, {"conv": conv, "who": msg.get("n") or "", "again": number}):
                         answer = await station.node.async_send_direct(conv[5:], msg["m"], stamp, number - 1)
                     self._expect(conv, msg, answer, number)
                 if not answer.get("expected_ack"):
@@ -135,6 +137,8 @@ class Deliveries:
                     return
                 except TimeoutError:
                     pass
+        except Withdrawn:
+            _LOGGER.debug("Ponowienie wycofane")
         except NetworkError as err:
             _LOGGER.debug("Ponowienie: %s %s", err.code, err.detail)
         finally:

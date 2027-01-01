@@ -53,11 +53,11 @@
         },
         "network": {
           "name": "Sieć",
-          "description": "Tylko ta sieć."
+          "description": "Bez niej wiadomość idzie do każdej sieci, która ma ten kanał albo osobę."
         },
         "channel": {
           "name": "Kanał",
-          "description": "Nazwa jednego z dozwolonych kanałów. Bez niej wiadomość idzie do wszystkich miejsc wybranych w tablicy."
+          "description": "Nazwa kanału. Podaj kanał albo osobę."
         },
         "person": {
           "name": "Osoba",

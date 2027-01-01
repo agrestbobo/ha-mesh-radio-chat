@@ -53,11 +53,11 @@
         },
         "network": {
           "name": "Network",
-          "description": "Only this network."
+          "description": "Without it the message goes to every network that has this channel or person."
         },
         "channel": {
           "name": "Channel",
-          "description": "Name of one of the allowed channels. Without it the message goes to all places chosen in the table."
+          "description": "Name of the channel. Give a channel or a person."
         },
         "person": {
           "name": "Person",

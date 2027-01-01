@@ -9,8 +9,8 @@ from __future__ import annotations
 import asyncio
 from collections import deque
 from collections.abc import AsyncIterator, Awaitable, Callable
-from contextlib import asynccontextmanager
-from dataclasses import dataclass
+from contextlib import asynccontextmanager, suppress
+from dataclasses import dataclass, field
 import logging
 import re
 import time
@@ -28,8 +28,11 @@ AUTOMATION = "automation"  # akcja bez podanego źródła
 GAP = 8  # sekund ciszy na węźle przed wiadomością, której nie pisał człowiek ani bot
 EXPIRES = (30, 86400, 600)  # najkrócej, najdłużej i zwykle
 KEEP = 50  # tyle czeka najwyżej z jednego źródła
-MODES = ("all", "next")  # wszędzie albo w następnym miejscu, gdy poprzednie nie potwierdzi
-LIMIT = 20  # na godzinę, dopóki administrator nie zmieni
+LIMIT = 20  # na godzinę, dopóki administrator nie zmieni. 0 = bez limitu
+PLACES = ("urgent", "normal", "low")  # gdzie integracja proponuje postawić swój rodzaj
+RECENT = 50  # tyle ostatnich wiadomości widać w tablicy
+PAUSE = 3  # sekund między nadawaniem dwóch węzłów jednej sieci
+_STUCK = 4  # sekundy. Węzeł przyjmuje wiadomość od razu, więc dłużej trzyma ją tylko zawieszony
 _KIND = re.compile(r"[a-z0-9_]{1,40}:[a-z0-9_]{1,40}")
 _POLL = 5  # sekund między próbami, gdy żaden węzeł nie działa
 _CONFIRM = 300  # sekund. Dłużej na potwierdzenie nie czekamy
@@ -39,6 +42,10 @@ EVENT = "mesh_radio_chat_delivery"
 
 class Late(Exception):
     """Termin minął, zanim przyszła kolej."""
+
+
+class Withdrawn(Exception):
+    """Administrator wycofał wiadomość, zanim przyszła jej kolej."""
 
 
 def kind_of(author: dict[str, Any], direct: bool) -> str:
@@ -54,78 +61,187 @@ def is_outside(kind: str) -> bool:
     return kind not in OWN
 
 
+class Air:
+    """Częstotliwość wspólna dla węzłów jednej sieci: nadaje jeden naraz."""
+
+    def __init__(self) -> None:
+        """Na początku wolna."""
+        self._owner: Queue | None = None
+        self._free = asyncio.Event()
+        self._last: tuple[Queue | None, float] = (None, 0.0)
+
+    async def take(self, queue: Queue) -> None:
+        """Poczekaj, aż sąsiedni węzeł skończy."""
+        end = time.monotonic() + _STUCK
+        while self._owner not in (None, queue) and (left := end - time.monotonic()) > 0:
+            self._free.clear()
+            with suppress(TimeoutError):
+                async with asyncio.timeout(left):
+                    await self._free.wait()
+        self._owner = queue
+        who, at = self._last
+        if who not in (None, queue) and (rest := at + PAUSE - time.monotonic()) > 0:
+            await asyncio.sleep(rest)
+
+    def leave(self, queue: Queue, sent: bool) -> None:
+        """Skończone, może nadawać następny."""
+        if self._owner is queue:
+            if sent:
+                self._last = queue, time.monotonic()
+            self._owner = None
+            self._free.set()
+
+
+@dataclass(eq=False)
+class Entry:
+    """Jedno miejsce w kolejce."""
+
+    number: int
+    kind: str
+    ticket: asyncio.Future[None]
+    spot: dict[str, Any]  # dokąd, kto i od kiedy, do podglądu
+    sending: bool = field(default=False)
+
+
 class Queue:
     """Kolej do nadawania przez jeden węzeł. Trwającego nadawania nic nie przerywa."""
 
-    def __init__(self, order: Callable[[], list[str]] = lambda: list(OWN)) -> None:
-        """Order podaje obecną kolejność rodzajów."""
+    def __init__(
+        self,
+        order: Callable[[], list[str]] = lambda: list(OWN),
+        air: Callable[[], Air | None] = lambda: None,
+        changed: Callable[[], None] = lambda: None,
+    ) -> None:
+        """Order podaje obecną kolejność rodzajów, a air częstotliwość dzieloną z innym węzłem."""
         self._order = order
-        self._waiting: list[tuple[int, int, str, asyncio.Future[None]]] = []
+        self._air = air
+        self._changed = changed
+        self._waiting: list[Entry] = []
         self._count = 0
-        self.now: list[str] = []  # kto nadaje w tej chwili
+        self._now: list[Entry] = []  # kto nadaje w tej chwili
         self.last = 0.0  # kiedy węzeł ostatnio nadawał
 
-    def _rank(self, kind: str) -> int:
+    def _rank(self, entry: Entry) -> tuple[int, int]:
         order = self._order()
-        return order.index(kind) if kind in order else len(order)
+        return (order.index(entry.kind) if entry.kind in order else len(order), entry.number)
 
     def heard(self) -> None:
         """Przez ten węzeł nadał ktoś inny."""
         self.last = time.monotonic()
 
+    @property
+    def now(self) -> list[str]:
+        """Rodzaj, który właśnie nadaje."""
+        return [entry.kind for entry in self._now]
+
     def waiting(self) -> list[str]:
         """Rodzaje czekających, od pierwszego w kolejce."""
-        return [row[2] for row in sorted(self._waiting, key=lambda row: row[:2])]
+        return [entry.kind for entry in sorted(self._waiting, key=self._rank)]
+
+    def rows(self) -> list[dict[str, Any]]:
+        """Podgląd: najpierw ta, która nadaje, potem czekające po kolei."""
+        rows = [{"kind": e.kind, **e.spot, "state": "sending" if e.sending else "next"} for e in self._now]
+        return rows + [{"kind": e.kind, **e.spot, "state": "waiting"} for e in sorted(self._waiting, key=self._rank)]
+
+    def withdraw(self, ident: str) -> bool:
+        """Wycofaj czekającą. Tej, na którą przyszła kolej, już nie."""
+        entry = next((entry for entry in self._waiting if entry.spot["id"] == ident and not entry.ticket.done()), None)
+        if entry is None:
+            return False
+        entry.ticket.set_exception(Withdrawn())
+        return True
 
     def _next(self) -> None:
-        if self.now or not self._waiting:
-            return
         # Kolejność liczymy teraz, bo w trakcie czekania mogła się zmienić
-        self._waiting = [(self._rank(row[2]), *row[1:]) for row in self._waiting]
-        first = min(self._waiting, key=lambda row: row[:2])
-        self._waiting.remove(first)
-        if first[3].done():
-            self._next()
-            return
-        self.now.append(first[2])
-        first[3].set_result(None)
+        self._waiting = [entry for entry in self._waiting if not entry.ticket.done()]
+        if not self._now and self._waiting:
+            first = min(self._waiting, key=self._rank)
+            self._waiting.remove(first)
+            self._now.append(first)
+            first.ticket.set_result(None)
 
     @asynccontextmanager
-    async def turn(self, kind: str, until: float | None = None) -> AsyncIterator[None]:
-        """Poczekaj na swoją kolej i nadaj. until = godzina, po której już nie warto."""
+    async def turn(self, kind: str, until: float | None = None, spot: dict[str, Any] | None = None) -> AsyncIterator[None]:
+        """Poczekaj na swoją kolej i nadaj. until = godzina, po której już nie warto.
+
+        Do spot trafia, od kiedy wiadomość czekała i kiedy zaczęła nadawać.
+        """
         if kind not in OWN and not _KIND.fullmatch(kind) and kind != AUTOMATION:
             raise ValueError(kind)
         self._count += 1
-        ticket: asyncio.Future[None] = asyncio.get_running_loop().create_future()
-        row = (self._rank(kind), self._count, kind, ticket)
-        self._waiting.append(row)
+        spot = {} if spot is None else spot
+        spot |= {"at": time.time()}
+        spot.setdefault("id", uuid.uuid4().hex[:12])
+        entry = Entry(self._count, kind, asyncio.get_running_loop().create_future(), spot)
+        self._waiting.append(entry)
         self._next()
-        ready = False
+        self._changed()
+        air = self._air()
         try:
             async with asyncio.timeout(None if until is None else max(0.0, until - time.time())):
-                await ticket
+                await entry.ticket
                 # Przerwa dla sieci. Kto pisze sam, ten nie czeka
                 if (is_outside(kind) or kind == "forward") and (rest := self.last + GAP - time.monotonic()) > 0:
                     await asyncio.sleep(rest)
-            ready = True
-        except TimeoutError as err:
-            raise Late from err
-        finally:
-            if not ticket.done():
-                ticket.cancel()
-            self._waiting = [item for item in self._waiting if item[3] is not ticket]
-            if not ready:
-                self._leave(kind, ticket)
+                if air:
+                    await air.take(self)
+        except BaseException as err:
+            self._leave(entry, air)
+            if isinstance(err, TimeoutError):
+                raise Late from err
+            raise
+        entry.sending, spot["went"] = True, time.time()
+        self._changed()
         try:
             yield
         finally:
             self.last = time.monotonic()
-            self._leave(kind, ticket)
+            self._leave(entry, air)
 
-    def _leave(self, kind: str, ticket: asyncio.Future[None]) -> None:
-        if ticket.done() and not ticket.cancelled() and kind in self.now:
-            self.now.remove(kind)
+    def _leave(self, entry: Entry, air: Air | None) -> None:
+        if not entry.ticket.done():
+            entry.ticket.cancel()
+        if entry in self._waiting:
+            self._waiting.remove(entry)
+        if entry in self._now:
+            self._now.remove(entry)
+            if air:
+                air.leave(self, entry.sending)
         self._next()
+        self._changed()
+
+
+class Recent:
+    """Ostatnie wiadomości z tego czatu i ich wynik. Bez treści."""
+
+    def __init__(self) -> None:
+        """Pusto do wczytania."""
+        self.rows: deque[dict[str, Any]] = deque(maxlen=RECENT)
+
+    def load(self, rows: list[dict[str, Any]]) -> None:
+        """Po restarcie nikt już nie czeka na potwierdzenie."""
+        self.rows.extend({**row, "state": "unknown"} if row["state"] == "sent" else row for row in rows)
+
+    def add(self, row: dict[str, Any], state: dict[str, Any] | None = None) -> None:
+        """Dopisz na początek."""
+        self.rows.appendleft(row | (_result(state) if state else {}))
+
+    def update(self, ident: str, state: dict[str, Any]) -> bool:
+        """Nowy stan nadanej wiadomości. Mówi, czy coś się zmieniło."""
+        row = next((row for row in self.rows if row.get("msg") == ident), None)
+        found = _result(state)
+        if row is None or found.items() <= row.items():
+            return False
+        row |= found
+        return True
+
+
+def _result(state: dict[str, Any]) -> dict[str, Any]:
+    if state.get("ack"):
+        return {"state": "delivered"}
+    if state.get("by") or state.get("heard"):
+        return {"state": "repeated", "count": len(state.get("by") or [])}
+    return {"state": "unconfirmed" if state.get("end") else "sent"}
 
 
 @dataclass
@@ -136,29 +252,44 @@ class Radio:
     send: Callable[[str, str, dict[str, Any], float], Awaitable[str | None]]
     size: Callable[[str], int | None]  # ile bajtów mieści się w tej rozmowie, None = nie ma takiej
     find: Callable[[str, str, str], list[str]]  # rozmowy, które pasują do sieci, kanału i osoby
+    closed: Callable[[str], str]  # "open" = czyta ją każdy, "blocked" = nie dla automatów, "" = można
+    lost: Callable[[dict[str, Any], str, str, str], None]  # wiadomość, rozmowa, stan i powód, gdy nie wyszła
 
 
-def clean_rows(value: Any, known: Callable[[Any], bool]) -> dict[str, dict[str, Any]]:
-    """Wiersze tablicy dla cudzych wiadomości: dokąd, jak i ile na godzinę."""
+def clean_queue(value: dict[str, Any], old: dict[str, Any]) -> dict[str, Any]:
+    """Ustawienia kolejki: kolejność, wiersze cudzych wiadomości i kolejność węzłów w każdej sieci."""
     rows = {}
-    for kind, row in list(value.items())[:50] if isinstance(value, dict) else ():
+    given = value.get("rows", old.get("rows"))
+    for kind, row in list(given.items())[:50] if isinstance(given, dict) else ():
         if not isinstance(row, dict) or not (_KIND.fullmatch(str(kind)) or kind == AUTOMATION):
             continue
         limit = row.get("limit")
         rows[str(kind)] = {
-            "convs": [conv for conv in dict.fromkeys(row.get("convs") or []) if known(conv)][:20],
-            "mode": row["mode"] if row.get("mode") in MODES else MODES[0],
-            "limit": max(1, min(200, limit)) if isinstance(limit, int) and not isinstance(limit, bool) else LIMIT,
+            "open": row.get("open") is True,
+            "limit": max(0, min(200, limit)) if isinstance(limit, int) and not isinstance(limit, bool) else LIMIT,
+            **({"new": True} if row.get("new") is True else {}),
         }
-    return rows
+    order = value.get("order") if isinstance(value.get("order"), list) else old.get("order") or []
+    order = [kind for kind in dict.fromkeys(map(str, order)) if kind in OWN or kind in rows]
+    order += [kind for kind in (*OWN, *rows) if kind not in order]
+    nodes = value.get("nodes", old.get("nodes"))
+    nodes = nodes if isinstance(nodes, dict) else {}
+    apart = value.get("apart", old.get("apart"))
+    return {
+        "order": order,
+        "rows": rows,
+        "nodes": {str(net)[:4]: [str(tag)[:12] for tag in tags][:20] for net, tags in nodes.items() if isinstance(tags, list)},
+        "apart": [str(net)[:4] for net in apart][:5] if isinstance(apart, list) else [],
+    }
 
 
-def clean_order(value: Any, old: list[str]) -> list[str]:
-    """Kolejność bez powtórzeń i ze wszystkimi rodzajami czatu."""
-    if not isinstance(value, list):
-        return old
-    order = [kind for kind in dict.fromkeys(map(str, value)) if kind in (*OWN, AUTOMATION) or _KIND.fullmatch(kind)][:60]
-    return [*order, *(kind for kind in OWN if kind not in order)]
+def put(order: list[str], kind: str, place: str, above: set[str]) -> list[str]:
+    """Wstaw nowy rodzaj tam, gdzie proponuje integracja, ale nigdy nad tymi z above."""
+    order = [item for item in order if item != kind]
+    before = {"urgent": "direct", "low": "trial"}.get(place, "bot")
+    index = order.index(before) if before in order else len(order)
+    index = max([index, *(order.index(item) + 1 for item in above if item in order)])
+    return [*order[:index], kind, *order[index:]]
 
 
 class Outbox:
@@ -169,7 +300,7 @@ class Outbox:
         self._hass = hass
         self._radio = radio
         self._rows = rows
-        self.kinds: dict[str, dict[str, str]] = {}  # zgłoszone rodzaje: nazwa źródła i nazwa rodzaju
+        self.kinds: dict[str, dict[str, str]] = {}  # zgłoszone rodzaje: nazwa źródła, nazwa rodzaju i proponowane miejsce
         self.items: dict[str, dict[str, Any]] = {}
         self.changed: Callable[[], None] = lambda: None
         self._tasks: dict[str, asyncio.Task[None]] = {}
@@ -203,17 +334,19 @@ class Outbox:
 
     # ---- dla innych integracji ----
 
-    def register(self, source: str, name: str, kinds: dict[str, str]) -> list[str]:
+    def register(self, source: str, name: str, kinds: dict[str, Any]) -> list[str]:
         """Zapowiedz rodzaje wiadomości. Zwraca te, które administrator już dopuścił."""
         rows, mine = self._rows(), []
         for key, title in list(kinds.items())[:20]:
             kind = f"{source}:{key}"
             if not _KIND.fullmatch(kind):
                 raise ValueError(kind)
-            self.kinds[kind] = {"source": name[:40], "name": str(title)[:60]}
+            about = title if isinstance(title, dict) else {"name": title}
+            place = about.get("place") if about.get("place") in PLACES else PLACES[1]
+            self.kinds[kind] = {"source": name[:40], "name": str(about.get("name") or key)[:60], "place": place}
             mine.append(kind)
         self.changed()
-        return [kind for kind in mine if (rows.get(kind) or {}).get("convs")]
+        return [kind for kind in mine if kind in rows]
 
     def add(
         self,
@@ -239,36 +372,41 @@ class Outbox:
         }
         if kind not in self.kinds:
             source, _, name = kind.partition(":")
-            self.kinds[kind] = {"source": source, "name": name or source}
+            self.kinds[kind] = {"source": source, "name": name or source, "place": PLACES[1]}
             self.changed()
         # Ten sam numer drugi raz to powtórzone zgłoszenie, a nie druga wiadomość
         if ref and (same := next((i for i in self.items.values() if i["ref"] == ref and i["kind"] == kind), None)):
             return self.shown(same)
-        if not row or not row["convs"]:
+        if row is None:
             return self._refuse(item, "not_allowed")
-        convs = row["convs"]
-        if channel or person:
-            convs = [conv for conv in self._radio.find(network, channel, person) if conv in convs]
-        elif network:
-            convs = [conv for conv in convs if conv.startswith(f"{network}:")]
-        item["convs"], item["mode"] = list(convs), row["mode"]
-        if not convs:
-            return self._refuse(item, "not_allowed")
+        if not channel and not person:
+            return self._refuse(item, "no_place")
+        item["to"] = (channel or person)[:80]
         if not item["text"]:
             return self._refuse(item, "empty")
-        sizes = [size for conv in convs if (size := self._radio.size(conv)) is not None]
-        if not sizes:
+        # Adres podaje ten, kto wysyła. Tu sprawdzamy tylko, czy istnieje i czy wolno tam pisać
+        found = [conv for conv in self._radio.find(network, channel, person) if self._radio.size(conv) is not None]
+        if not found:
             return self._refuse(item, "no_channel")
+        bars = {conv: self._radio.closed(conv) for conv in found}
+        convs = [conv for conv, bar in bars.items() if not bar or (bar == "open" and row["open"])]
+        if not convs:
+            return self._refuse(item, "blocked" if "blocked" in bars.values() and "open" not in bars.values() else "not_open")
+        item["convs"] = convs
+        sizes = [self._radio.size(conv) or 0 for conv in convs]
         if len(item["text"].encode()) > max(sizes):
             return self._refuse(item, "too_long")
         times = self._sent.setdefault(kind, deque())
         while times and now - times[0] > 3600:
             times.popleft()
-        if len(times) >= row["limit"]:
+        if row["limit"] and len(times) >= row["limit"]:
             return self._refuse(item, "limit")
         if sum(i["kind"] == kind and i["state"] not in FINAL for i in self.items.values()) >= KEEP:
             return self._refuse(item, "queue_full")
         times.append(now)
+        for conv in found:
+            if conv not in convs:  # reszta idzie, ale administrator ma wiedzieć, czego zabrakło
+                self._radio.lost(item, conv, "failed", "blocked" if bars[conv] == "blocked" else "not_open")
         self.items[item["id"]] = item
         self._run(item)
         self.changed()
@@ -281,11 +419,16 @@ class Outbox:
             return False
         if task := self._tasks.get(ident):
             task.cancel()
+        for conv in item["convs"]:
+            self._radio.lost(item, conv, "cancelled", "")
         self._tell(item, "cancelled")
         return True
 
     def _refuse(self, item: dict[str, Any], reason: str) -> dict[str, Any]:
         item |= {"state": "failed", "reason": reason}
+        # Powód widzi też administrator. Limit pomijamy, bo zapętlona automatyzacja zapchałaby listę
+        if reason in ("no_place", "no_channel", "not_open", "blocked", "too_long"):
+            self._radio.lost(item, "", "failed", reason)
         return self.shown(item)
 
     @staticmethod
@@ -301,23 +444,22 @@ class Outbox:
         task.add_done_callback(lambda _: self._tasks.pop(item["id"], None))
 
     async def _carry(self, item: dict[str, Any]) -> None:
-        best, reason = "", ""
-        for conv in item["convs"]:
-            state, why = await self._one(item, conv)
-            reason = why or reason
-            if state != "expired" or not best:
-                best = state if _better(state, best) else best
-            item["done"][conv] = state
-            if item["mode"] == "next" and state == "delivered":
-                break
-            if item["mode"] == "next" and state == "repeated":
-                break
+        # Każda rozmowa osobno, bo jedna sieć nie ma na co czekać w drugiej
+        results = await asyncio.gather(*(self._one(item, conv) for conv in item["convs"]))
+        best, reason = max((_ORDER.index(state), state) for state, _ in results)[1], next((why for _, why in results if why), "")
         if reason:
             item["reason"] = reason
         self._tell(item, {"repeated": "delivered"}.get(best, best), final=True)
 
     async def _one(self, item: dict[str, Any], conv: str) -> tuple[str, str]:
         """Jedna rozmowa: czekaj na węzeł i na kolej, nadaj i poczekaj na potwierdzenie."""
+        state, why = await self._deliver(item, conv)
+        item["done"][conv] = state
+        if state in ("failed", "expired"):
+            self._radio.lost(item, conv, state, why)
+        return state, why
+
+    async def _deliver(self, item: dict[str, Any], conv: str) -> tuple[str, str]:
         if len(item["text"].encode()) > (self._radio.size(conv) or 0):
             return "failed", "too_long"
         number = None
@@ -372,7 +514,3 @@ class Outbox:
 
 
 _ORDER = ("expired", "failed", "unconfirmed", "repeated", "delivered")
-
-
-def _better(state: str, than: str) -> bool:
-    return not than or _ORDER.index(state) > _ORDER.index(than)
