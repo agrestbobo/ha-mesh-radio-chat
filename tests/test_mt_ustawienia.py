@@ -350,8 +350,9 @@ class SettingsTest(Base):
     async def test_sets(self):
         self.inside.config.network.wifi_psk = "hasło do sieci"
         await self.mesh.async_sets("add", name="  przed   masztem ")
-        await self.mesh.async_save({"lora.hop_limit": 5})
+        await self.mesh.async_save({"lora.hop_limit": 5}, who="Robert")
         rows = await self.mesh.async_sets()
+        self.assertEqual((rows[0]["by"], rows[0]["what"]), ("Robert", ["lora.hop_limit"]))
         # Stan sprzed zapisu odkłada się sam
         self.assertEqual([(row["name"], row.get("auto")) for row in rows], [("", True), ("przed masztem", None)])
         self.assertEqual(rows[0]["values"]["lora.hop_limit"], 3)

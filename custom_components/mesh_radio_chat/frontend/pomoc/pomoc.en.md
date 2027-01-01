@@ -882,7 +882,7 @@ Remembers the present settings under a name. It holds no passwords, keys or chan
 
 ### Compare, Restore
 
-The comparison shows what differs: now on the left, in the set on the right. **Restore** prepares the changes on the bar; they go to the node only after “Save to the node”. Before every save the chat keeps the previous state as “Before the last save”.
+The comparison shows what differs: now on the left, in the set on the right. **Restore** prepares the changes on the bar; they go to the node only after “Save to the node”. Before every save the chat keeps the previous state as “Before the change: …”, with what was changed and by whom.
 
 ## Maintenance {#mt.service}
 

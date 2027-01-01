@@ -13,6 +13,7 @@ from homeassistant.helpers.typing import ConfigType
 
 from .chat import Chat
 from .const import CONF_NODE, CONF_NODES, DOMAIN
+from .kolejka import AUTOMATION
 from .panel import async_hide_panel, async_setup_panel, async_show_panel
 from .stan import METER
 from .wezly import make_node
@@ -39,7 +40,59 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         schema=vol.Schema({vol.Required("encje"): cv.entity_ids}),
         supports_response=SupportsResponse.OPTIONAL,
     )
+    _register_queue(hass)
     return True
+
+
+def _register_queue(hass: HomeAssistant) -> None:
+    """Akcje dla innych integracji i automatyzacji. Opis: docs/kolejka.md."""
+
+    def chat() -> Chat:
+        if (found := hass.data.get(DOMAIN)) is None:
+            raise ServiceValidationError("Mesh Radio Chat is not running")
+        return found
+
+    def kind_of(data: dict[str, str]) -> str:
+        return f"{data['source']}:{data.get('kind') or 'message'}" if data.get("source") else AUTOMATION
+
+    async def send(call: ServiceCall) -> ServiceResponse:
+        data = call.data
+        more = {key: data[key] for key in ("expires", "ref", "network", "channel", "person") if key in data}
+        return chat().outbox.add(kind_of(data), data["message"], **more)
+
+    async def register(call: ServiceCall) -> ServiceResponse:
+        data = call.data
+        return {"allowed": chat().outbox.register(data["source"], data["name"], data["kinds"])}
+
+    async def cancel(call: ServiceCall) -> ServiceResponse:
+        return {"cancelled": chat().outbox.cancel(call.data["id"])}
+
+    word = vol.All(cv.string, vol.Match(r"^[a-z0-9_]{1,40}$"))
+    actions = {
+        "send_message": (
+            send,
+            {
+                vol.Required("message"): vol.All(cv.string, vol.Length(min=1, max=500)),
+                vol.Optional("source"): word,
+                vol.Optional("kind"): word,
+                vol.Optional("network"): vol.In(("meshcore", "meshtastic", "meshcom")),
+                vol.Exclusive("channel", "target"): vol.All(cv.string, vol.Length(max=80)),
+                vol.Exclusive("person", "target"): vol.All(cv.string, vol.Length(max=80)),
+                vol.Optional("expires"): vol.Coerce(int),
+                vol.Optional("ref"): vol.All(cv.string, vol.Length(max=60)),
+            },
+        ),
+        "register_messages": (
+            register,
+            {vol.Required("source"): word, vol.Required("name"): cv.string, vol.Required("kinds"): {word: cv.string}},
+        ),
+        "cancel_message": (cancel, {vol.Required("id"): cv.string}),
+    }
+    for name, (run, schema) in actions.items():
+        # Zwykłe konto ominęłoby tędy dostęp do kanałów, więc ręcznie tylko administrator
+        async_register_admin_service(
+            hass, DOMAIN, name, run, schema=vol.Schema(schema), supports_response=SupportsResponse.OPTIONAL
+        )
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:

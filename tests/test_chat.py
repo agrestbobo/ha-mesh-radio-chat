@@ -1716,14 +1716,14 @@ class ChatTest(unittest.IsolatedAsyncioTestCase):
         await alone.async_stop()
 
     async def test_every_message_goes_through_the_gate(self):
-        """Kanał, prywatna, bot i ponowienie mają zapisane, skąd są. Tu stanie kolejka."""
+        """Kanał, prywatna, bot i ponowienie mają zapisane, skąd są, bo od tego zależy miejsce w kolejce."""
         gate, seen = self.chat.station().gate, []
         turn = gate.turn
-        gate.turn = lambda kind, alone=True: (seen.append((kind, alone)), turn(kind, alone))[1]
+        gate.turn = lambda kind, until=None: (seen.append(kind), turn(kind, until))[1]
         await self.chat.async_send(ADMIN, "mc:c:Rodzina", "hej")
         await self.chat.async_send(ADMIN, f"mc:d:{KEY}", "hej")
         await self.chat.async_transmit(self.chat.station(), "mc:c:Rodzina", "bot", {"n": "Bot", "b": True})
-        self.assertEqual(seen[:3], [("person", True), ("person", False), ("bot", True)])
+        self.assertEqual(seen[:3], ["channel", "direct", "bot"])
         self.assertEqual(gate.now, [])
         with self.assertRaises(ValueError):
             async with turn("obcy"):

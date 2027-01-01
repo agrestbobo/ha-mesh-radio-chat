@@ -187,9 +187,14 @@ export class MtNode {
     const act = async (data) => { try { this.sets = await this.ask("mt_sets", data); this.drawSets(); } catch (err) { error.textContent = W.problem(err); } };
     const differs = (row) => Object.entries(row.values).filter(([id, value]) => this.fields[id] && id in this.data.values && !same(value, this.data.values[id]));
     const show = (field, value) => (field.many || field.kind === "flags" ? (Array.isArray(value) ? String(value.length) : String(value)) : field.kind === "bool" ? t(value ? "on" : "off") : value === "" ? "–" : typeof value === "number" ? W.decimal(value) : value);
+    // Stan sprzed zapisu nazywa to, co potem zmieniono
+    const before = ({ what = [] }) => {
+      const names = what.filter((id) => this.fields[id]).map((id) => named(this.fields[id], W.locale()).name);
+      return names.length ? `${t("mtSetAuto")}: ${names.slice(0, 2).join(", ")}${names.length > 2 ? ` ${t("mtSetMore").replace("%", names.length - 2)}` : ""}` : t("mtSetAuto");
+    };
     const line = (row) => {
-      const open = this.openSet === row.id, rows = differs(row), title = row.auto ? t("mtSetAuto") : row.name;
-      return el("div", { class: "mt-slot" }, el("div", { class: "row" }, el("span", {}, el("b", {}, title), el("br"), el("span", { class: "muted" }, `${W.when(row.at)}${W.sameDay(row.at, Date.now() / 1000) ? "" : ` ${W.clock(row.at)}`} · ${rows.length ? `${t("mtDiffers")}: ${rows.length}` : t("mtSame")}`)), el("button", { class: "b", type: "button", "aria-expanded": String(open), "aria-label": `${t("mtCompare")}: ${title}`, onclick: () => { this.openSet = open ? "" : row.id; this.drawSets(); } }, t(open ? "close" : "mtCompare"))),
+      const open = this.openSet === row.id, rows = differs(row), title = row.auto ? before(row) : row.name;
+      return el("div", { class: "mt-slot" }, el("div", { class: "row" }, el("span", {}, el("b", {}, title), el("br"), el("span", { class: "muted" }, `${row.by ? `${row.by}, ` : ""}${W.when(row.at)}${W.sameDay(row.at, Date.now() / 1000) ? "" : ` ${W.clock(row.at)}`} · ${rows.length ? `${t("mtDiffers")}: ${rows.length}` : t("mtSame")}`)), el("button", { class: "b", type: "button", "aria-expanded": String(open), "aria-label": `${t("mtCompare")}: ${title}`, onclick: () => { this.openSet = open ? "" : row.id; this.drawSets(); } }, t(open ? "close" : "mtCompare"))),
         open && el("div", { class: "mt-form" }, rows.length > 0 && el("table", {}, rows.map(([id, value]) => el("tr", {}, el("td", {}, named(this.fields[id], W.locale()).name, " ", W.raw(id)), el("td", {}, show(this.fields[id], this.data.values[id])), el("td", {}, el("b", {}, show(this.fields[id], value)))))),
           el("div", { class: "pills" }, rows.length > 0 && el("button", { class: "b", type: "button", onclick: () => { for (const [id, value] of rows) if (!this.fields[id].fixed) this.changes[id] = value; this.restoring = true; this.drawAll(); card.scrollIntoView({ block: "nearest" }); } }, t("mtSetBack")), this.page._ask(t("remove"), () => act({ action: "remove", set_id: row.id }), t("sure")))));
     };

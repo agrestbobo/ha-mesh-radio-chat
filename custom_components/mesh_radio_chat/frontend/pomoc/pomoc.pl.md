@@ -882,7 +882,7 @@ Zapamiętuje obecne ustawienia pod wybraną nazwą. Haseł, kluczy i kanałów w
 
 ### Porównaj, Przywróć
 
-Porównanie pokazuje, co się różni: po lewej teraz, po prawej w zestawie. **Przywróć** przygotowuje zmiany na pasku, a do węzła idą dopiero po „Zapisz w węźle”. Przed każdym zapisem czat sam odkłada poprzedni stan jako „Sprzed ostatniego zapisu”.
+Porównanie pokazuje, co się różni: po lewej teraz, po prawej w zestawie. **Przywróć** przygotowuje zmiany na pasku, a do węzła idą dopiero po „Zapisz w węźle”. Przed każdym zapisem czat sam odkłada poprzedni stan pod nazwą „Przed zmianą: …”, z tym, co i kto zmienił.
 
 ## Obsługa węzła {#mt.service}
 

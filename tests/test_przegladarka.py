@@ -2360,7 +2360,8 @@ class BrowserTest(unittest.TestCase):
             self.shot(f"mt_trasa_{width}")
 
             self.section("Zestawy ustawień")
-            page.get_by_role("button", name="Porównaj: Sprzed ostatniego zapisu").click()
+            page.get_by_role("button", name="Porównaj: Przed zmianą: Liczba hopów, Rola węzła i 1 inne").click()
+            self.assertTrue(page.get_by_text("Robert, ").locator("visible=true").count())
             self.assertEqual(page.locator(".mt-form tr").count(), 2)
             page.get_by_role("button", name="Przywróć").click()
             page.get_by_text("Zmiany: 2.").locator("visible=true").wait_for()

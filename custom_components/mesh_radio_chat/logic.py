@@ -10,6 +10,7 @@ from collections.abc import Callable
 import re
 from typing import Any
 
+from .kolejka import OWN, clean_order, clean_rows, is_outside
 from .sieci import MESHCORE, NETS, net_of
 from .wzmianka import about, clean_words
 
@@ -51,6 +52,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "time_server": "",
     "watch": {},  # przekaźnik: po ilu godzinach ciszy powiadomić
     "guard": {},  # własny przekaźnik: co ile godzin czat pyta, czy działa
+    "queue": {"order": list(OWN), "rows": {}},  # kolejność nadawania i wiadomości innych integracji
     "mt_far": {},  # węzeł Meshtastic: numery węzłów, którymi zarządza przez radio
     "relay_node": {},  # przekaźnik: przez który węzeł się z nim łączyć, gdy hasło jest przy kilku
     "mains": [],  # węzły i przekaźniki bez baterii: napięcie to zasilanie, a nie stan baterii
@@ -428,6 +430,10 @@ def load_settings(saved: dict[str, Any]) -> dict[str, Any]:
     return new
 
 
+def _is_conv(value: Any) -> bool:
+    return isinstance(value, str) and len(value) <= 90 and CONV.match(value) is not None
+
+
 def clean_settings(old: dict[str, Any], change: dict[str, Any]) -> dict[str, Any]:
     """Przyjmij tylko znane ustawienia we właściwych granicach."""
     new = dict(old)
@@ -484,6 +490,13 @@ def clean_settings(old: dict[str, Any], change: dict[str, Any]) -> dict[str, Any
         new["guard"] = _watch(change["guard"], limits=GUARD_HOURS)
     if isinstance(change.get("relay_news"), dict):
         new["relay_news"] = _relay_news(change["relay_news"])
+    if isinstance(change.get("queue"), dict):
+        queue = change["queue"]
+        rows = clean_rows(queue["rows"], _is_conv) if "rows" in queue else new["queue"]["rows"]
+        order = clean_order(queue.get("order"), new["queue"]["order"])
+        # Wiersz bez miejsca trafia na koniec, a miejsce bez wiersza znika
+        order = [kind for kind in order if not is_outside(kind) or kind in rows]
+        new["queue"] = {"order": [*order, *(kind for kind in rows if kind not in order)], "rows": rows}
     if isinstance(change.get("mt_far"), dict):
         new["mt_far"] = {
             str(tag)[:12]: [key for key in _names(keys) if re.fullmatch(r"[0-9a-f]{8}", key)][:20]

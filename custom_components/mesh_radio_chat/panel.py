@@ -271,6 +271,14 @@ async def _node_info(chat: Chat, connection: websocket_api.ActiveConnection, msg
     return {**await station.manager.async_info(), "firmware": station.node.firmware()}
 
 
+@_command("queue", {vol.Optional("cancel"): _ID}, admin=True)
+async def _queue(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
+    """Kolejka nadawania: co czeka i kto się zgłosił. cancel = wycofaj jedną."""
+    if "cancel" in msg and not chat.outbox.cancel(msg["cancel"]):
+        raise NetworkError("failed")
+    return chat.queue()
+
+
 _NUMBER = vol.All(str, vol.Match(r"^[0-9a-f]{8}$"))
 _FAR = {vol.Optional("far", default=""): vol.Any("", _NUMBER), **_NODE}  # węzeł zarządzany przez radio
 
@@ -353,7 +361,7 @@ async def _mt_settings(chat: Chat, connection: websocket_api.ActiveConnection, m
     if not isinstance(msg["changes"], dict):
         raise NetworkError("bad_value")
     try:
-        return await manager.async_save(msg["changes"], far)
+        return await manager.async_save(msg["changes"], far, connection.user.name or "")
     finally:
         chat.async_reset()
 

@@ -402,7 +402,7 @@ class Mesh(Plain):
         known = {name: value for name, value in values.items() if name.split(".")[0] in read}
         return {"fields": fields, "values": known, "read": read}
 
-    async def async_save(self, changes: dict[str, Any], far: str = "") -> dict[str, Any]:
+    async def async_save(self, changes: dict[str, Any], far: str = "", who: str = "") -> dict[str, Any]:
         """Wyślij zmienione działy. Kilka naraz idzie w jednej paczce, więc węzeł uruchamia się najwyżej raz."""
         async with self._lock:
             configs = self._configs(far)
@@ -430,7 +430,7 @@ class Mesh(Plain):
                         # Radio wzięłoby pusty klucz za prośbę o nowy, a znajomi przestaliby nas rozpoznawać
                         raise NetworkError("mt_far_key" if far else "mt_no_key")
                     jobs.append((config, section, getattr(copy, section), message))
-            self._keep(far)
+            self._keep(far, who, list(changes))
             if len(jobs) > 1:
                 await self._ask(self._admin(begin_edit_settings=True), far=far)
             for config, section, made, message in jobs:
@@ -565,10 +565,10 @@ class Mesh(Plain):
 
     # ---- zestawy ustawień ----
 
-    def _keep(self, far: str) -> None:
+    def _keep(self, far: str, who: str, what: list[str]) -> None:
         """Stan sprzed ostatniego zapisu, żeby było do czego wrócić."""
         rows = [row for row in self._sets.get(far, []) if not row.get("auto")]
-        self._sets[far] = [self._snapshot("", far) | {"auto": True}, *rows]
+        self._sets[far] = [self._snapshot("", far) | {"auto": True, "by": who, "what": what}, *rows]
 
     def _snapshot(self, name: str, far: str) -> dict[str, Any]:
         """Wartości bez haseł i kluczy."""
@@ -601,7 +601,8 @@ class Mesh(Plain):
             for row in rows:
                 if row["id"] == ident:
                     row["name"] = name
-                    row.pop("auto", None)
+                    for key in ("auto", "by", "what"):
+                        row.pop(key, None)
         if action != "list":
             await self._store.async_save({"sets": self._sets})
         return self._sets[far]

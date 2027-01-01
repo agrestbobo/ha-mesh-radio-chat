@@ -55,7 +55,7 @@ export const hass = ({ admin = true, empty = false, language = "pl" } = {}) => {
   const mesh = {
     data: JSON.parse(JSON.stringify(window.MESHTASTIC)),
     info: { net: "mt", name: "Dom", short: "DOM", key: "a1b2c3d4", model: "HELTEC V4", role: "CLIENT", licensed: false, unmessagable: false, version: "2.7.20", can: { canShutdown: true, hasWifi: true }, link: "tcp", battery: 101, voltage: 4.18, busy: 11.4, air: 0.72, uptime: 200000, nodes: 4, channels: 3, place: [50.06, 19.94], read: now, firmware: null },
-    read: {}, away: {}, sets: [{ id: "auto", auto: true, name: "", at: now - 3600, values: { "lora.hop_limit": 5, "device.role": "CLIENT_MUTE" } }],
+    read: {}, away: {}, sets: [{ id: "auto", auto: true, by: "Robert", what: ["lora.hop_limit", "device.role", "lora.tx_power"], name: "", at: now - 3600, values: { "lora.hop_limit": 5, "device.role": "CLIENT_MUTE" } }],
     nodes: [peer("0000beef", "Ola", "OLA", { favourite: true, hops: 0, snr: 6.5, heard: now - 60, place: [50.1, 19.9], km: 4.2 }), peer("0000cafe", "Jan nad jeziorem", "JAN"), peer("12345678", "Wieża", "WIEZ", { role: "ROUTER", hops: 1, heard: now - 7200, battery: 101 }), peer("87654321", "Z internetu", "NET", { internet: true, hops: 3, heard: null, secure: false })],
     slots: [slot(0, { used: true, main: true, shown: "LongFast", key: "default", precision: 13 }), slot(1, { used: true, name: "Rodzina", shown: "Rodzina", key: "own", closed: true }), slot(2, { used: true, name: "Spacer", shown: "Spacer", key: "default", up: true }), ...[3, 4, 5, 6, 7].map((index) => slot(index))],
   };
