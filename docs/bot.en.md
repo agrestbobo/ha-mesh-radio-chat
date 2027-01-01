@@ -11,7 +11,7 @@ When you open the tab for the first time, the bot asks what it should do. You ca
 | Mode | What is allowed |
 | --- | --- |
 | **Only replies** | Replies to words such as “test”. Controls nothing. |
-| **Controls carefully** | Lights, switches, scenes, scripts, heating and more. Gates and blinds only with a code and on a channel with a secret key. Locks and the alarm are not available, even when hidden in a script. |
+| **Controls carefully** | Lights, switches, scenes, scripts, heating and more. Gates and blinds only with a code and on a channel with a secret key. Locks and the alarm are not available, also in scripts as far as the integration can see them there. |
 | **Controls without limits** | All devices. Risky ones show a red warning and need “I understand the risk”. |
 
 After a mode change, rules that no longer fit are turned off, not deleted. Each one shows the reason.
@@ -48,11 +48,11 @@ You make it up for each rule: 4–8 digits. It is written at the end of the comm
 
 - It protects against someone who knows the command but not the code.
 - Everyone on that channel can see it, and it stays in the conversation history. Do not use your alarm or phone PIN.
-- Without a code or with a wrong one, the bot stays silent and writes it to the log. After 5 wrong codes within an hour the rule goes silent.
+- Without a code or with a wrong one, the bot stays silent and writes it to the log. After several wrong codes within an hour (3 to 10, 5 at first) the rule goes silent and you get a notification. Attempts by everyone count.
 
 ## Who may control
 
-- **Privately:** only the people chosen in the rule. The device key counts, not the name, which anyone can type. Untick a lost device.
+- **Privately:** only the people chosen in the rule. The device key counts, not the name, which anyone can type. A message carries only the key prefix, so when someone else matches it too, the bot refuses and notifies. Untick a lost device.
 - **On a channel with a secret key:** anyone who has the key of that channel.
 
 ## How the bot knows it worked
@@ -71,8 +71,9 @@ The bot knows as much as Home Assistant does. If the expected state is already t
 
 Anyone nearby can hear the radio. An encrypted message can be recorded and sent again, even without knowing what is in it. The code does not help, because it is inside the recording.
 
-- **On a channel** the bot detects this. A command works once and at most 5 minutes after sending, so the sender's device needs a correct clock.
-- **Privately** MeshCore gives no sending time, so a recording could work. However, the same command from the same conversation runs at most once every 2 minutes. This also covers a repeat sent because the confirmation did not arrive.
+The bot detects this, on channels and privately. Every sent command works once and at most 5 minutes after sending, so the sender's device needs a correct clock. You can send the same command as often as you like, because each has a new time. Without a known sending time the bot does nothing.
+
+Privately, the same command also runs at most once every 2 minutes. This covers a repeat sent because the confirmation did not arrive.
 
 For important things use a channel with a secret key and a code.
 
@@ -89,7 +90,7 @@ The entity type in Home Assistant counts. The integration also looks inside scri
 **It cannot detect everything**, for example:
 
 - a door strike wired to an ordinary switch,
-- an entity computed by a template,
+- an entity computed by a template and the target “all” (when you choose a script, you still get a warning that it contains a lock, the alarm or a gate),
 - devices in a script made from a blueprint, when their list is computed only while it runs,
 - the Public channel saved in the node under another name. The bot recognises it by its name, so do not change it.
 

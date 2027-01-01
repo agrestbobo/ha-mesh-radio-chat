@@ -360,6 +360,8 @@ class Chat:
             self._add(conv, msg, station.tag, self.bot.controls(conv, msg))
         heard = data.get("rx_log_data") or []
         sent = heard[0].get("timestamp") if heard and isinstance(heard[0], dict) else None
+        if direct:
+            sent = station.overheard.sent(key, msg["m"])
         self.bot.async_message(station, conv, msg, bool(heard), sent)
 
     def _overheard(self, station: Station, conv: str, msg: dict[str, Any]) -> list[str]:
@@ -737,9 +739,15 @@ class Chat:
 
     @callback
     def async_control(self, sender: str, what: str, result: str) -> None:
-        """Ktoś sterował domem przez radio, a bez result: podaje złe kody."""
+        """Ktoś sterował domem przez radio."""
         if self._notifier:
             self.hass.async_create_task(self._notifier.async_control(sender, what, result))
+
+    @callback
+    def async_warn(self, kind: str, *facts: str) -> None:
+        """Ktoś próbuje sterować: „wrong” to złe kody, „twin” to podobny klucz."""
+        if self._notifier:
+            self.hass.async_create_task(self._notifier.async_warn(kind, *facts))
 
     @callback
     def async_download_relays(self) -> None:

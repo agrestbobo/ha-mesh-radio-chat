@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections import OrderedDict
+from collections import OrderedDict, deque
 import logging
 import time
 from typing import TYPE_CHECKING, Any
@@ -26,6 +26,7 @@ _LOGGER = logging.getLogger(__name__)
 _ACTION = "MESH_RADIO_CHAT_"
 _KEEP = 200
 _WORD_PAUSE = 300
+_FLOOD = (5, 60)  # tyle powiadomień z jednej rozmowy w tylu sekundach, potem jedno zbiorcze
 _DAY = (7, 22)  # godziny, w których drobne sprawy przekaźnika mają dźwięk
 _TEXTS = {
     "pl": {
@@ -73,7 +74,10 @@ _TEXTS = {
         "control": "Sterowanie przez radio",
         "control_text": "{} → {}: {}",
         "wrong": "Ktoś próbuje sterować",
-        "wrong_text": "{} złe kody w ciągu godziny od: {}",
+        "wrong_text": "Reguła „{}” milknie na godzinę. Złe kody: {}, ostatni od: {}",
+        "twin": "Bot odrzucił polecenie",
+        "twin_text": "{}: do klucza tej osoby pasuje ktoś jeszcze. Usuń obcy kontakt z węzła.",
+        "more": "Jeszcze {}, otwórz czat.",
         "hush": "Ciche",
         "crowd_text": "{}: eter zajęty przez {}% czasu. Lepiej teraz nie wysyłać długich wiadomości.",
         "record_text": "{} km: {}, {}",
@@ -123,7 +127,10 @@ _TEXTS = {
         "control": "Control over radio",
         "control_text": "{} → {}: {}",
         "wrong": "Someone is trying to control your home",
-        "wrong_text": "{} wrong codes within an hour from: {}",
+        "wrong_text": "Rule “{}” goes silent for an hour. Wrong codes: {}, the last one from: {}",
+        "twin": "The bot refused a command",
+        "twin_text": "{}: someone else matches this person's key. Remove the strange contact from the node.",
+        "more": "{} more, open the chat.",
         "hush": "Quiet",
         "crowd_text": "{}: the air is busy {}% of the time. Better not send long messages now.",
         "record_text": "{} km: {}, {}",
@@ -160,6 +167,8 @@ class Notifier:
         self._timers: dict[str, CALLBACK_TYPE] = {}
         self._offline: set[str] = set()
         self._words: dict[tuple[str, str], float] = {}  # kiedy ostatnio o własnym słowie
+        self._sent: dict[tuple[str, str], deque[float]] = {}  # kiedy szły ostatnie powiadomienia z rozmowy
+        self._more: dict[tuple[str, str], int] = {}  # ile czeka na zbiorcze
         self.replying = False  # o nieudanej odpowiedzi z telefonu mówi osobne powiadomienie
         self._unsub = hass.bus.async_listen("mobile_app_notification_action", self._on_action)
 
@@ -204,7 +213,7 @@ class Notifier:
             if reason == "word" and not self._due(user_id, conv):
                 # Rozmowa o przekaźniku to zwykle kilka wiadomości pod rząd. Zostaje przełącznik kanału
                 reason = "channel" if logic.wants(prefs, conv, alarm) else None
-            if reason:
+            if reason and (reason == "alarm" or not self._flood(user_id, conv, name)):
                 await self._send(user_id, phone, conv, name, msg, reason)
 
     def _due(self, user_id: str, conv: str) -> bool:
@@ -214,6 +223,36 @@ class Notifier:
             return False
         self._words[user_id, conv] = now
         return True
+
+    def _flood(self, user_id: str, conv: str, name: str) -> bool:
+        """Seria wiadomości nie może zasypać telefonu. True = policzona do zbiorczego."""
+        key, now = (user_id, conv), time.monotonic()
+        times = self._sent.setdefault(key, deque(maxlen=_FLOOD[0]))
+        if key not in self._more and (len(times) < _FLOOD[0] or now - times[0] >= _FLOOD[1]):
+            times.append(now)
+            return False
+        if key not in self._more:
+
+            async def tell(_now: Any) -> None:
+                self._timers.pop(f"more {key}", None)
+                count = self._more.pop(key, 0)
+                self._sent.pop(key, None)
+                if count and (phone := self._phone(user_id)):
+                    self._shown.add(key)
+                    data = {**self._place(conv), "channel": self._text("title")}
+                    await self._notify(phone, self._text("more").format(count), name, data)
+
+            self._more[key] = 0
+            self._timers[f"more {key}"] = async_call_later(self._hass, _FLOOD[1], tell)
+        self._more[key] += 1
+        return True
+
+    @staticmethod
+    def _place(conv: str) -> dict[str, Any]:
+        """Które powiadomienie zastąpić i co otworzyć po dotknięciu."""
+        address = f"/{PANEL_URL}#{conv.replace('#', '%23').replace(' ', '%20')}"
+        tag = f"mesh_radio_chat_{conv}"
+        return {"tag": tag, "group": "mesh_radio_chat", "clickAction": address, "url": address}
 
     async def _send(self, user_id: str, phone: str, conv: str, name: str, msg: dict[str, Any], reason: str) -> None:
         token = uuid.uuid4().hex[:10]
@@ -232,12 +271,8 @@ class Notifier:
         if reason == "word" and (user := await self._hass.auth.async_get_user(user_id)):
             found = logic.mentioned(self._chat.prefs(user), conv, msg, (), self._chat.own_relays)
             who = f"{author} {self._text('word')} „{found[1]}”" if found else author
-        address = f"/{PANEL_URL}#{conv.replace('#', '%23').replace(' ', '%20')}"
         data: dict[str, Any] = {
-            "tag": f"mesh_radio_chat_{conv}",
-            "group": "mesh_radio_chat",
-            "clickAction": address,
-            "url": address,
+            **self._place(conv),
             "ttl": 0,
             "priority": "high",
             "channel": self._text("alarm" if reason == "alarm" else "title"),
@@ -343,13 +378,14 @@ class Notifier:
         await self._async_admins(text, "firmware", "firmware", self._text("firmware").format(version), True)
 
     async def async_control(self, sender: str, what: str, result: str) -> None:
-        """Ktoś sterował domem przez radio, a bez result: podał kilka złych kodów."""
-        if result:
-            text = self._text("control_text").format(sender, what, result)
-            await self._async_admins(text, uuid.uuid4().hex[:6], "control", self._text("control"))
-        else:
-            text = self._text("wrong_text").format(what, sender)
-            await self._async_admins(text, f"wrong_{sender}", "control", self._text("wrong"))
+        """Ktoś sterował domem przez radio."""
+        text = self._text("control_text").format(sender, what, result)
+        await self._async_admins(text, uuid.uuid4().hex[:6], "control", self._text("control"))
+
+    async def async_warn(self, kind: str, *facts: str) -> None:
+        """Złe kody („wrong”: reguła, ile, ostatni nadawca) albo podobny klucz („twin”: nadawca)."""
+        text = self._text(f"{kind}_text").format(*facts)
+        await self._async_admins(text, f"{kind}_{facts[0]}", "control", self._text(kind))
 
     async def async_crowd(self, name: str, level: int) -> None:
         """Eter jest zajęty dłużej niż chwilę."""

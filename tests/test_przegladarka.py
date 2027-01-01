@@ -2054,6 +2054,22 @@ class BrowserTest(unittest.TestCase):
         self.page.locator("text=Zapisano ✓").wait_for()
         self.assertEqual(self.calls("bot_set")[-1]["settings"]["rules"][0]["ack"], "lock lock.dom")
 
+    def test_bot_script_warning(self):
+        """Przy automatyzacji z zamkiem w środku jest ostrzeżenie, a zapis nie jest zablokowany."""
+        self.open("tryb", 1280, 1700)
+        self.page.get_by_role("tab", name="Bot").click()
+        self.page.get_by_role("button", name="Przykład: włącz światło").click()
+        self.page.locator(".chip", has_text="Rodzina").click()
+        self.page.get_by_label("Czym sterować").fill("automation.noc")
+        warning = self.page.locator(".warn.red", has_text="Ta czynność rozbraja alarm, otwiera zamek")
+        warning.get_by_text("Nie wszystko w środku da się sprawdzić.").wait_for()
+        self.shot("bot-ostrzezenie")
+        codes = self.page.locator("label", has_text="Złe kody na godzinę: 5").locator("input")
+        codes.fill("7")
+        self.page.get_by_role("button", name="Zapisz regułę").click()
+        self.page.locator("text=Zapisano ✓").wait_for()
+        self.assertEqual(self.calls("bot_set")[-1]["settings"]["rules"][0]["limits"]["tries"], 7)
+
     def test_bot_on_phone(self):
         self.open("dwa", 390, 800)
         self.page.get_by_role("tab", name="Bot").click()

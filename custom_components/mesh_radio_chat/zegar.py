@@ -34,6 +34,7 @@ _OLD = 7 * DAY  # starszy odczyt zegara przekaźnika już nic nie mówi
 _ASK = (DAY, DAY / 4)  # sekund: tak stary odczyt trzeba odnowić, a tyle odczekać po nieudanym pytaniu
 _AUTO = (1, 6)  # tyle razy na dobę czat sam ustawia zegar: spóźniony i cofnięty po restarcie
 _RETRY = 3600  # po nieudanym sprawdzeniu wzorca
+_DOUBT = 3600  # sekund między pytaniami, gdy ogłoszenie podaje zły czas
 _WAIT = 4  # sekund na odpowiedź serwera czasu
 _BOOT = (45, 20, 20)  # sekund, po których przekaźnik po restarcie powinien już odpowiadać
 _SAME = 90  # sekund, o tyle może się różnić ta sama chwila startu z dwóch odczytów
@@ -281,7 +282,16 @@ class Clocks:
         """Wyzeruj zegar, uruchom przekaźnik ponownie i ustaw go od nowa. Tylko z przycisku."""
         async with self._lock:
             await self._ready(station, force)
-            row = self._row(key)
+            row, found = self._row(key), self.reading(station, key)
+            if found and row.get("at") != found[1]:
+                # Podrobione ogłoszenie nie może doprowadzić do zbędnego restartu
+                try:
+                    await self.async_ask(station, key)
+                except NetworkError as err:
+                    _LOGGER.debug("Zegar przekaźnika %s: %s", key, err)
+                else:
+                    if row["off"] <= LIMIT:
+                        return
             await station.manager.async_relay_text(key, "clkreboot", answer=False)
             row["boot"] = time.time()
             self._chat.guard.restarted(key)
@@ -340,8 +350,22 @@ class Clocks:
             row["why"] = ""
             return None
         if found[0] > 0:
-            told, row["told"] = row.get("told"), True
-            return None if told else found[0]
+            if row.get("told"):
+                return None
+            # Ogłoszenie może nadać każdy, także z cudzym kluczem, więc przed alarmem pytamy sam przekaźnik
+            if row.get("at") != found[1]:
+                if 0 <= now - row.get("doubt", 0) < _DOUBT:
+                    return None
+                row["doubt"] = now
+                try:
+                    await self.async_ask(station, key)
+                except NetworkError as err:
+                    _LOGGER.debug("Zegar przekaźnika %s: %s", key, err)
+                    return None
+                if row["off"] <= LIMIT:
+                    return None
+            row["told"] = True
+            return row["off"]
         # Ręczne ustawienie nie zajmuje miejsca w limicie. Częste restarty to kłopot z zasilaniem, stąd granica
         row["autos"] = [moment for moment in row.get("autos", []) if now - moment < DAY]
         late = True  # limit prób wyczerpany, a zegar dalej zły

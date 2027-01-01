@@ -154,15 +154,24 @@ class ClockTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((self.radio.sent, self.asked), ([], []))
 
     async def test_fast_is_told_once(self):
+        # Podrobione ogłoszenie: przekaźnik zapytany wprost ma dobry czas, a kolejne pytanie dopiero po godzinie
         self.advert(4000)
-        self.assertEqual(await self.clocks.async_tick(self.now), [("Wieża", 4000)])
+        self.radio.relay = 0
+        for later in (0, 600):
+            self.assertEqual(await self.clocks.async_tick(self.now + later), [])
+            self.station.traffic.nodes[KEY] = ["Wieża", 2, 0, time.time() + 1, 5, 4000, 0]
+        self.assertEqual(self.radio.sent, ["clock"])
+        self.radio.sent, self.clocks.rows = [], {}
+        self.advert(4000)
+        [(name, off)] = await self.clocks.async_tick(self.now)
+        self.assertEqual((name, round(off, -2)), ("Wieża", 4000))
         self.assertEqual(await self.clocks.async_tick(self.now + 600), [])
-        self.assertEqual(self.radio.sent, [])
+        self.assertEqual(self.radio.sent, ["clock"])
         self.assertTrue(self.shown()["ahead"])
         self.advert(0)
         await self.clocks.async_tick(self.now + 1200)
         self.advert(4000)
-        self.assertEqual(len(await self.clocks.async_tick(self.now + 1800)), 1)
+        self.assertEqual(len(await self.clocks.async_tick(self.now + 4200)), 1)
 
     async def test_wrong_home(self):
         """Zły zegar Home Assistanta: nic nie jest ustawiane i jest jedno powiadomienie."""
@@ -220,6 +229,12 @@ class ClockTest(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(meshcore.NetworkError) as caught:
             await self.clocks.async_set(self.station, KEY)
         self.assertEqual(caught.exception.code, "clock_ahead")
+        self.radio.sent = []
+        self.radio.relay = 0  # ogłoszenie było podrobione, więc obejdzie się bez restartu
+        await self.clocks.async_repair(self.station, KEY)
+        self.assertEqual(self.radio.sent, ["clock"])
+        self.clocks.rows = {KEY: {"at": time.time() + 1, "off": 90000}}
+        self.radio.relay = 90000
         self.radio.sent, self.radio.deaf = [], 1
         with patch.object(zegar, "_BOOT", (0, 0, 0)):
             await self.clocks.async_repair(self.station, KEY)

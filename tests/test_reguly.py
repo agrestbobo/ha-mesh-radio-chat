@@ -146,7 +146,10 @@ class RulesTest(unittest.TestCase):
         self.assertEqual(R.command_problem(one, [], [], ["k", None, "test"], 1010), "old")
         wrong = [{"t": 900 + i, "r": "a", "x": "code"} for i in range(5)]
         self.assertEqual(R.command_problem(one, wrong, [], mark, 1010), "locked")
-        self.assertIsNone(R.command_problem(one, wrong, [], None, 9000))
+        self.assertIsNone(R.command_problem(one, wrong, [], ["k", 9000, "test"], 9000))
+        soft = rule(limits={"tries": 99}) | {"id": one["id"]}
+        self.assertEqual(soft["limits"]["tries"], 10)
+        self.assertIsNone(R.command_problem(soft, wrong, [], mark, 1010))
 
     def test_answer(self):
         text = R.compose(ANSWER, FACTS, True, 130)
@@ -244,8 +247,8 @@ class RulesTest(unittest.TestCase):
         self.assertEqual(R.allowed_now(one, log, "mc:d:222", "Ela", 1000, 0), "gap")
         self.assertIsNone(R.allowed_now(one, log, "mc:c:Dom", "Ela", 1000, 0))
         self.assertIsNone(R.allowed_now(one | {"people": ["111", "222"]}, log, "mc:d:222", "Ela", 1000, 0))
-        wrong = [{"r": "b", "rs": ["b", "a"], "x": "code", "t": 990}] * R.TRIES
-        self.assertEqual(R.command_problem(one, wrong, [], None, 1000), "locked")
+        wrong = [{"r": "b", "rs": ["b", "a"], "x": "code", "t": 990}] * 5
+        self.assertEqual(R.command_problem(one, wrong, [], ["k", 1000, "x"], 1000), "locked")
 
     def test_outcome(self):
         rows = [{"m": "a"}, {"x": "hops"}, {"x": "node_down"}, {"m": "a", "a": "failed"}, {"m": "a", "a": "confirmed"}]

@@ -318,7 +318,7 @@ Below the table when a private conversation is open. Deletes its whole history f
 
 ## Phone notifications {#mine.notify}
 
-An administrator assigns the phone. Here you choose what to be notified about. You can reply or mark as read straight from the notification.
+An administrator assigns the phone. Here you choose what to be notified about. You can reply or mark as read straight from the notification. One conversation sends at most 5 notifications a minute, then a single summary. The emergency channel has no limit.
 
 ### Direct messages {admin}
 
@@ -402,11 +402,11 @@ Phrases separated by commas, one is enough. Accents count, letter case and the f
 
 ### What it does, Action and Try it now
 
-Choose a device, scene, script or automation and what it should do. **Try it now** really does it, but transmits nothing.
+Choose a device, scene, script or automation and what it should do. **Try it now** really does it, but transmits nothing. For a script or an automation you see a warning when it contains a lock, the alarm or a gate, and when that cannot be checked. The decision is yours.
 
 ### Code
 
-Your own, 4–8 digits, added at the end of the command. Everyone on the channel sees it, so do not use your alarm or phone PIN. After 5 wrong codes within an hour the rule goes silent. **Remove code** takes it off the rule.
+Your own, 4–8 digits, added at the end of the command. Everyone on the channel sees it, so do not use your alarm or phone PIN. After several wrong codes within an hour the rule goes silent; set the number in Limits. **Remove code** takes it off the rule.
 
 ### Check the result
 
@@ -423,6 +423,7 @@ Buttons with a plus insert the sender, time, hops, route, SNR or distance. In �
 - **Pause between replies** and **Most per day:** separately on each channel.
 - **Same person again after:** 0 means no waiting.
 - **Longest reply:** a shorter one is more likely to arrive.
+- **Wrong codes per hour** (when the rule controls something)**:** after that many the rule goes silent for an hour, also for the right code. From 3 to 10, 5 at first. Attempts by everyone count, also under a changed name.
 
 ### Replies from node
 
@@ -438,7 +439,7 @@ Protects from two bots answering each other forever. The bot also skips messages
 
 ## Notify about control {#bot.notify}
 
-When someone controls your home over radio, administrators get a separate notification: who, what and with what result. It replaces the ordinary notification about that message. After three wrong codes from one person within an hour there is a warning. On at first.
+When someone controls your home over radio, administrators get a separate notification: who, what and with what result. It replaces the ordinary notification about that message. There is also a warning when a rule goes silent after wrong codes, and when the bot refuses a command because someone else matches the key prefix of an allowed person. On at first.
 
 ## Log and Clear the log {#bot.keep}
 

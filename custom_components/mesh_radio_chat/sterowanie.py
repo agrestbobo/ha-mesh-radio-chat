@@ -100,6 +100,29 @@ def _orders(config: Any) -> set[str]:
     return set().union(*(_orders(item) for item in config)) if isinstance(config, list | tuple) else set()
 
 
+def deeds(hass: HomeAssistant, entities: set[str]) -> tuple[list[str], bool]:
+    """Co robią skrypty i automatyzacje z zamkami, alarmem i bramami, także gdy cel wylicza szablon.
+
+    Drugie: czy jest tam akcja, której nazwy nie znamy, bo też powstaje z szablonu.
+    """
+    found, hidden = set(), False
+    for entity in entities:
+        domain = entity.partition(".")[0]
+        component = hass.data.get(domain) if domain in ("script", "automation") else None
+        item = component.get_entity(entity) if component else None
+        for name in _orders(getattr(item, "raw_config", None)):
+            kind, _, service = name.partition(".")
+            if not re.fullmatch(r"[a-z0-9_]+\.[a-z0-9_]+", name):
+                hidden = True
+            elif kind == "lock":
+                found.add("lock" if service == "lock" else "unlock")
+            elif kind == "alarm_control_panel":
+                found.add("disarm" if service == "alarm_disarm" else "arm")
+            elif kind == "cover":
+                found.add("cover")
+    return sorted(found), hidden
+
+
 def _placed(hass: HomeAssistant, areas: set[str], floors: set[str], labels: set[str]) -> tuple[set[str], set[str]]:
     """Encje i urządzenia z obszarów, pięter i etykiet."""
     registry, devices, places = er.async_get(hass), dr.async_get(hass), ar.async_get(hass)

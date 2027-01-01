@@ -21,7 +21,7 @@ textarea.field{padding:10px 12px;min-height:88px;resize:vertical;line-height:1.4
 summary{cursor:pointer;padding:10px 0;color:var(--primary-color)}details p{margin:0 0 10px}details b{font-weight:500}a{color:var(--primary-color)}
 .state{display:grid;grid-template-columns:minmax(0,1fr) 130px;gap:8px;align-items:end}.state .go{grid-column:1/-1;justify-self:start}@media(max-width:480px){.state{grid-template-columns:1fr}}`;
 
-const LIMITS = { hops: [0, 21, 10, "hop"], delay: [5, 60, 15, "s"], gap: [0, 600, 60, "s"], person: [0, 120, 2, "min"], day: [1, 300, 60, ""], length: [60, 160, 130, "B"] };
+const LIMITS = { hops: [0, 21, 10, "hop"], delay: [5, 60, 15, "s"], gap: [0, 600, 60, "s"], person: [0, 120, 2, "min"], day: [1, 300, 60, ""], length: [60, 160, 130, "B"], tries: [3, 10, 5, ""] };
 // Nazwy wstawek w języku użytkownika, serwer rozumie oba
 const INSERTS = { sender: "nadawca", time: "godzina", channel: "kanal", hops: "hopy", snr: "snr", route: "trasa", relays: "przekazniki", distance: "odleglosc", result: "wynik" };
 // To samo co ACTIONS w reguly.py
@@ -274,12 +274,14 @@ class Bot extends Page {
   }
 
   // Ostrzeżenie zależy od tego, co serwer znalazł w środku skryptu, sceny albo grupy
-  _warn(rule, { level, found = [], clear }) {
+  _warn(rule, { level, found = [], clear, does = [], hidden }) {
     if (!this._risk) return;
+    const deeds = does.length > 0 && el("b", {}, `${t("doesHead")} ${does.map((id) => t(`does_${id}`)).join(", ")}`), blind = hidden && el("span", {}, t("noticeHidden"));
     const mark = rule.action && `${rule.action.service} ${rule.action.entity}`, uses = found.length > 0 && el("span", {}, `${t("riskUses")}: ${found.join(", ")}`);
     const alarm = rule.action?.entity.startsWith("alarm_control_panel.") && el("span", { class: "muted" }, t("alarmPin"));
-    this._risk.replaceChildren(...(level === "risk" ? [el("div", { class: "warn red" }, el("b", {}, t("riskHead")), uses, el("span", {}, t("riskText")), rule.direct && el("span", {}, t("riskDirect")), alarm,
+    this._risk.replaceChildren(...(level === "risk" ? [el("div", { class: "warn red" }, el("b", {}, t("riskHead")), deeds, blind, uses, el("span", {}, t("riskText")), rule.direct && el("span", {}, t("riskDirect")), alarm,
       this._bot.mode === "full" && el("label", {}, el("input", { type: "checkbox", checked: rule.ack === mark, onchange: (ev) => { rule.ack = ev.target.checked ? mark : ""; this._changed(); } }), t("riskAck")))]
+      : deeds || blind ? [el("div", { class: `warn${deeds ? " red" : ""}` }, deeds, uses, el("span", {}, t(!blind && clear ? "noticeText" : deeds ? "doesMore" : "noticeHidden")))]
       : level === "notice" ? [el("div", { class: "warn" }, uses, el("span", {}, t(clear ? "noticeText" : "noticeHidden")))] : []));
   }
 
@@ -327,7 +329,7 @@ class Bot extends Page {
       if (await this._save({ rules: this._bot.rules.map((item) => (item.id === rule.id ? { ...item, on } : item)) })) rule.on = on; else ev.target.checked = !on;
     } });
     const picker = el("div", { class: "stack" });
-    const limits = Object.entries(LIMITS).map(([key, [min, max, , unit]]) => this._limit(key, min, max, unit, rule));
+    const limits = Object.entries(LIMITS).filter(([key]) => key !== "tries" || rule.action).map(([key, [min, max, , unit]]) => this._limit(key, min, max, unit, rule));
     this._briefs = [];
     this._recent = rule.id ? el("section", { class: "card recent" }) : null;
     this._right.replaceChildren(...[

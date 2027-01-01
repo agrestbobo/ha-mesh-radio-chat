@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Coroutine
 import logging
 import random
 import secrets
@@ -23,8 +24,8 @@ if TYPE_CHECKING:
 _LOGGER = logging.getLogger(__name__)
 # Czujniki telefonu, z których widać, gdzie ktoś jest
 _WHEREABOUTS = ("geocoded_location", "detected_activity", "wifi_connection", "wifi_bssid", "_ssid", "_bssid")
-_WRONG = 3  # co tyle złych kodów od jednej osoby w ciągu godziny przychodzi powiadomienie
 _HOUR = 3600
+_PATIENCE = 3  # sekundy na godzinę nadania, która przy prywatnych bywa znana chwilę po wiadomości
 _SETTLED = 60  # sekundy po połączeniu, w których węzeł oddaje zaległe wiadomości
 
 
@@ -37,7 +38,8 @@ class Bot:
         self._chat = chat
         self.settings: dict[str, Any] = dict(reguly.DEFAULT_BOT)
         self.log: list[dict[str, Any]] = []
-        self._used: list[list[Any]] = []  # wykonane polecenia, żeby nagranie nie zadziałało drugi raz
+        self._used: list[list[Any]] = []  # odebrane polecenia, żeby nagranie nie zadziałało drugi raz
+        self._keys: dict[str, str] = {}  # początek klucza uprawnionej osoby: cały klucz
         self._tasks: set[asyncio.Task[None]] = set()
 
     def load(self, data: dict[str, Any]) -> None:
@@ -51,19 +53,20 @@ class Bot:
         self.settings = reguly.clean_bot(saved, saved)
         self.log = data.get("log") or []
         self._used = data.get("used") or []
+        self._keys = data.get("keys") or {}
         for row in self.log:
             if not row.get("m") and not row.get("x"):
                 row["x"] = "restart"  # czekało na wysłanie, gdy Home Assistant się zatrzymał
 
     def restore(self, data: dict[str, Any]) -> None:
         """Ustawienia i reguły z kopii. Dziennik i zużyte polecenia zostają."""
-        log, used = self.log, self._used
+        log, used, keys = self.log, self._used, self._keys
         self.load({**data, "log": []})
-        self.log, self._used = log, used
+        self.log, self._used, self._keys = log, used, keys
 
     def data(self) -> dict[str, Any]:
         """Do zapisania."""
-        return {"settings": self.settings, "log": self.log, "used": self._used}
+        return {"settings": self.settings, "log": self.log, "used": self._used, "keys": self._keys}
 
     def public(self) -> dict[str, Any]:
         """Dla panelu, bez kodów."""
@@ -129,6 +132,23 @@ class Bot:
             names.append(str((state.attributes.get("friendly_name") if state else None) or item))
         return {"level": reguly.level(domains, clear), "found": names, "clear": clear, "domains": domains}
 
+    def _does(self, entity: str) -> dict[str, Any]:
+        """Do ostrzeżenia przy wyborze skryptu. Decyduje administrator, więc niczego nie blokuje."""
+        try:
+            does, hidden = sterowanie.deeds(self._hass, sterowanie.contents(self._hass, entity)[0])
+        except Exception:  # noqa: BLE001 - brak ostrzeżenia nie może zatrzymać edytora
+            return {"does": [], "hidden": True}
+        return {"does": does, "hidden": hidden}
+
+    def _twin(self, key: str) -> bool:
+        """Czy początek klucza uprawnionej osoby pasuje też do kogoś innego."""
+        full = {
+            item for station in self._chat.stations.values() for item in station.node.contacts if item.startswith(key)
+        }
+        if len(full) == 1:
+            self._keys.setdefault(key, next(iter(full)))
+        return bool(full - {self._keys.get(key)}) if key in self._keys else len(full) > 1
+
     def _control_problem(self, rule: dict[str, Any]) -> str | None:
         """Czy tryb bota pozwala na tę czynność. Skrypt mógł się zmienić po zapisaniu reguły."""
         if not rule["action"]:
@@ -149,6 +169,11 @@ class Bot:
             if found := reguly.problem(rule, self._class):
                 raise NetworkError(f"bot_{found}", rule["name"])
         self.settings = new
+        # Osoba usunięta z reguł i zaznaczona na nowo dostaje klucz zapamiętany od nowa
+        people = {key for rule in new["rules"] for key in rule["people"]}
+        self._keys = {key: full for key, full in self._keys.items() if key in people}
+        for key in people:
+            self._twin(key)
         for rule in new["rules"]:
             if not rule["on"] or not (found := self._control_problem(rule)):
                 continue
@@ -166,6 +191,8 @@ class Bot:
         problem = problem or self._control_problem(rule)
         touches = self._touches(rule["action"]["entity"]) if rule["action"] else {}
         touches.pop("domains", None)
+        if rule["action"] and rule["action"]["entity"].partition(".")[0] in ("script", "automation"):
+            touches |= self._does(rule["action"]["entity"])
         names = self._chat.book.examples() or ["Wieża Północ", "Komin"]
         conv = rule["chats"][0] if rule["chats"] else ""
         facts = {"sender": "Wędrowiec", "hops": 3, "snr": 5.5, "route": [names[0], "Las", names[-1]]}
@@ -206,9 +233,18 @@ class Bot:
 
     @callback
     def async_message(
-        self, station: Station, conv: str, msg: dict[str, Any], live: bool, sent: float | None = None
+        self,
+        station: Station,
+        conv: str,
+        msg: dict[str, Any],
+        live: bool,
+        sent: float | None = None,
+        late: bool = False,
     ) -> None:
-        """Nowa cudza wiadomość. live = usłyszana teraz, a nie oddana z zaległości, sent = czas nadania."""
+        """Nowa cudza wiadomość. live = usłyszana teraz, a nie oddana z zaległości, sent = czas nadania.
+
+        late = już czekaliśmy na czas nadania wiadomości prywatnej.
+        """
         if not self.settings["on"]:
             return
         text, sender = msg["m"], msg["s"]
@@ -235,16 +271,23 @@ class Bot:
         reason = None if live else "old"
         if not direct and rule["limits"]["hops"] < reguly.HOPS_ANY and (hops is None or hops > rule["limits"]["hops"]):
             reason = "hops"
-        mark = None if direct else [conv, sent, text]
+        mark = [conv, sent, text]
         if not mine:
             reason = "who"
-        elif rule["action"] and not reason:
-            if problem := self._control_problem(rule):
+        elif rule["action"]:
+            if problem := None if reason else self._control_problem(rule):
                 reason = "control_off" if problem == "control_mode" else "risk"
             blocked = reguly.command_problem(rule, self.log, self._used, mark, now)
-            if mark and how == "ok" and not blocked:
+            if direct and live and not late and blocked in ("old", "again", "clock"):
+                # Węzeł poda tę godzinę za chwilę. Do tego czasu znana może być tylko z poprzedniego takiego polecenia
+                self._keep(self._wait(station, conv, msg, live, sent))
+                return
+            if how == "ok" and blocked not in ("old", "again", "clock"):
                 # Także gdy zatrzyma je limit, inaczej nagranie zadziałałoby za chwilę
-                self._used = [*self._used, mark][-200:]
+                self._used = [row for row in self._used if abs(now - row[1]) <= 2 * reguly.CLOCK][-1000:]
+                self._used.append(mark)
+            if direct and rule["people"] and self._twin(msg["k"]):
+                blocked = "twin"
             if direct and how == "ok" and reguly.repeated(rule, self.log, conv, now):
                 blocked = blocked or "again"  # nadawca ponowił, bo nie dostał potwierdzenia
             reason = reason or blocked
@@ -260,23 +303,37 @@ class Bot:
             row["x"] = reason
             if reason == "code" and len(mine) > 1:
                 row["rs"] = [item[0]["id"] for item in mine if item[1] == "code"]
+            told = any(item.get("x") == "twin" and item["s"] == sender and now - item["t"] < _HOUR for item in self.log)
             self._write(row)
-            if reason == "code" and self.settings["notify"]:
-                wrong = [item for item in self.log if item.get("x") == "code" and item["s"] == sender]
-                if len([item for item in wrong if now - item["t"] < _HOUR]) % _WRONG == 0:
-                    self._chat.async_control(sender, str(_WRONG), "")
+            if self.settings["notify"] and reason == "code":
+                # Raz, gdy reguła milknie. Liczą się próby pod każdą nazwą
+                for item, _ in mine:
+                    tries = item["limits"]["tries"]
+                    if item["id"] in row.get("rs", [rule["id"]]) and reguly.wrong_codes(item, self.log, now) == tries:
+                        self._chat.async_warn("wrong", item["name"] or item["words"][0], str(tries), sender)
+            if self.settings["notify"] and reason == "twin" and not told:
+                self._chat.async_warn("twin", sender)
             return
         # Wpis od razu, żeby druga wiadomość w czasie opóźnienia też widziała limit
         self._write(row)
         facts = {"sender": sender, "hops": hops, "snr": msg.get("d"), "route": msg.get("r")}
         if any(name == "distance" for name, _ in reguly.tokens(rule["answer"])):
             facts["from"] = (station, msg)
-        task = self._hass.async_create_background_task(
-            self._reply(station if direct else self._from(station, rule, conv), rule, conv, facts, row),
-            "mesh_radio_chat bot",
-        )
+        self._keep(self._reply(station if direct else self._from(station, rule, conv), rule, conv, facts, row))
+
+    def _keep(self, work: Coroutine[Any, Any, None]) -> None:
+        task = self._hass.async_create_background_task(work, "mesh_radio_chat bot")
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
+
+    async def _wait(self, station: Station, conv: str, msg: dict[str, Any], live: bool, sent: float | None) -> None:
+        """Poczekaj na godzinę nadania polecenia prywatnego i sprawdź je jeszcze raz."""
+        for _ in range(round(_PATIENCE * 4)):
+            await asyncio.sleep(0.25)
+            if (found := station.overheard.sent(msg.get("k"), msg["m"])) != sent:
+                sent = found
+                break
+        self.async_message(station, conv, msg, live, sent, late=True)
 
     def controls(self, conv: str, msg: dict[str, Any]) -> bool:
         """Czy ta wiadomość to przyjęte polecenie, o którym przyjdzie osobne powiadomienie."""

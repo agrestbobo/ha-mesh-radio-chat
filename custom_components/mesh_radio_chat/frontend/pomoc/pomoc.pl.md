@@ -318,7 +318,7 @@ Widać pod tabelą, gdy otwarta jest rozmowa prywatna. Kasuje całą jej histori
 
 ## Powiadomienia na telefon {#mine.notify}
 
-Telefon przypisuje administrator. Tu wybierasz, o czym ma powiadamiać. Z powiadomienia możesz od razu odpisać albo oznaczyć wiadomość jako przeczytaną.
+Telefon przypisuje administrator. Tu wybierasz, o czym ma powiadamiać. Z powiadomienia możesz od razu odpisać albo oznaczyć wiadomość jako przeczytaną. Jedna rozmowa wyśle najwyżej 5 powiadomień na minutę, potem jedno zbiorcze. Kanał alarmowy nie ma limitu.
 
 ### Wiadomości prywatne {admin}
 
@@ -402,11 +402,11 @@ Frazy po przecinku, wystarczy jedna. Liczą się polskie litery, a nie liczy si�
 
 ### Co robi, Czynność i Wypróbuj teraz
 
-Wybierasz urządzenie, scenę, skrypt albo automatyzację i to, co ma zrobić. **Wypróbuj teraz** wykona to naprawdę, ale nic nie nada w radio.
+Wybierasz urządzenie, scenę, skrypt albo automatyzację i to, co ma zrobić. **Wypróbuj teraz** wykona to naprawdę, ale nic nie nada w radio. Przy skrypcie i automatyzacji zobaczysz ostrzeżenie, gdy w środku jest zamek, alarm albo brama, i gdy nie da się tego sprawdzić. Decyzja należy do Ciebie.
 
 ### Kod
 
-Własny, 4–8 cyfr, dopisywany na końcu polecenia. Widzą go wszyscy na kanale, więc nie używaj PIN-u do alarmu ani telefonu. Po 5 złych kodach w ciągu godziny reguła milknie. **Usuń kod** zdejmuje go z reguły.
+Własny, 4–8 cyfr, dopisywany na końcu polecenia. Widzą go wszyscy na kanale, więc nie używaj PIN-u do alarmu ani telefonu. Po kilku złych kodach w ciągu godziny reguła milknie, liczbę ustawisz w Limitach. **Usuń kod** zdejmuje go z reguły.
 
 ### Sprawdź skutek
 
@@ -423,6 +423,7 @@ Przyciski z plusem wstawiają do tekstu nadawcę, godzinę, hopy, trasę, SNR al
 - **Przerwa między odpowiedziami** i **Najwięcej na dobę:** osobno na każdym kanale.
 - **Ta sama osoba najwcześniej po:** 0 oznacza bez czekania.
 - **Najdłuższa odpowiedź:** krótsza ma większą szansę dojść.
+- **Złe kody na godzinę** (gdy reguła steruje)**:** po tylu reguła milknie na godzinę, także dla dobrego kodu. Od 3 do 10, na start 5. Liczą się próby od wszystkich, także pod zmienioną nazwą.
 
 ### Odpowiada z węzła
 
@@ -438,7 +439,7 @@ Chroni przed dwoma botami, które odpowiadałyby sobie bez końca. Bot pomija te
 
 ## Powiadom o sterowaniu {#bot.notify}
 
-Gdy ktoś steruje domem przez radio, administratorzy dostają osobne powiadomienie: kto, co i z jakim skutkiem. Przychodzi zamiast zwykłego powiadomienia o tej wiadomości. Po trzech złych kodach od jednej osoby w ciągu godziny przychodzi ostrzeżenie. Na początku włączone.
+Gdy ktoś steruje domem przez radio, administratorzy dostają osobne powiadomienie: kto, co i z jakim skutkiem. Przychodzi zamiast zwykłego powiadomienia o tej wiadomości. Przychodzi też ostrzeżenie, gdy reguła zamilknie po złych kodach i gdy bot odrzuci polecenie, bo do początku klucza uprawnionej osoby pasuje ktoś jeszcze. Na początku włączone.
 
 ## Dziennik i Wyczyść dziennik {#bot.keep}
 

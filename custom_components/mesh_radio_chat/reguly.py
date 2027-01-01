@@ -23,6 +23,7 @@ LIMITS = {
     "person": (0, 120, 2),
     "day": (1, 300, 60),
     "length": (60, 160, 130),
+    "tries": (3, 10, 5),  # po tylu złych kodach w godzinie reguła milknie
 }
 DEFAULT_BOT: dict[str, Any] = {
     "on": False,
@@ -81,7 +82,6 @@ GATES = {"cover"}  # w trybie ostrożnym tylko z kodem i na kanale z tajnym kluc
 NOTICE = {"switch", "button", "input_button", "climate", "water_heater", "valve", "siren"}
 SAME_CODE = "•"  # panel nie dostaje kodu, tylko ten znak
 CLOCK = 300  # o tyle sekund może różnić się zegar nadawcy
-TRIES = 5  # po tylu złych kodach w godzinie reguła milknie
 
 # To, czego nikt obcy nie powinien wiedzieć o domu. Tego nie da się wyłączyć
 SECRET_DOMAINS = {"person", "device_tracker", "zone", "lock", "alarm_control_panel", "camera", "calendar"}
@@ -285,22 +285,25 @@ def matches_code(rule: dict[str, Any], text: str, names: tuple[str, ...] = ()) -
     return "code" if matches(rule, text, names) else None
 
 
-def command_problem(
-    rule: dict[str, Any], log: list[dict[str, Any]], used: list[list[Any]], mark: list[Any] | None, now: float
-) -> str | None:
-    """Dodatkowe warunki polecenia. mark = kanał, czas nadania i treść, a przy prywatnych None."""
+def wrong_codes(rule: dict[str, Any], log: list[dict[str, Any]], now: float) -> int:
+    """Ile złych kodów ta reguła dostała w ostatniej godzinie, od kogokolwiek."""
     # Jedna próba może dotyczyć kilku reguł o tej samej frazie („rs”)
-    wrong = [row for row in log if row.get("x") == "code" and now - row["t"] < 3600]
-    if sum(rule["id"] in row.get("rs", [row.get("r")]) for row in wrong) >= TRIES:
+    return sum(
+        row.get("x") == "code" and now - row["t"] < 3600 and rule["id"] in row.get("rs", [row.get("r")]) for row in log
+    )
+
+
+def command_problem(
+    rule: dict[str, Any], log: list[dict[str, Any]], used: list[list[Any]], mark: list[Any], now: float
+) -> str | None:
+    """Dodatkowe warunki polecenia. mark = rozmowa, czas nadania i treść."""
+    if wrong_codes(rule, log, now) >= rule["limits"]["tries"]:
         return "locked"
-    if mark is not None:
-        if not isinstance(mark[1], int | float):
-            return "old"
-        if mark in used:
-            return "again"
-        if abs(now - mark[1]) > CLOCK:
-            return "clock"
-    return None
+    if not isinstance(mark[1], int | float):
+        return "old"
+    if mark in used:
+        return "again"
+    return "clock" if abs(now - mark[1]) > CLOCK else None
 
 
 def repeated(rule: dict[str, Any], log: list[dict[str, Any]], conv: str, now: float) -> bool:
@@ -356,7 +359,8 @@ def trim_log(log: list[dict[str, Any]], keep: int, now: float) -> list[dict[str,
 
 # Bot celowo nie odpowiedział. Każdy inny powód to błąd
 SKIPPED = {
-    "old", "hops", "gap", "person", "day", "off", "who", "code", "locked", "again", "clock", "control_off", "risk"
+    "old", "hops", "gap", "person", "day", "off", "who", "code", "locked", "again", "clock", "control_off", "risk",
+    "twin",
 }  # fmt: skip
 
 

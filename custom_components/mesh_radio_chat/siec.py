@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from typing import TYPE_CHECKING, Any
 
 from . import odleglosc
@@ -19,6 +19,7 @@ _FAR = 150  # km. Dalszy skok to raczej ten sam skrót innego przekaźnika
 _ADVERT = 4  # rodzaj pakietu
 _SAME = 120  # sekund, w których dochodzą kopie jednego pakietu
 _RELAYS = (2, 3)  # przekaźnik i serwer pokojów
+_MOST = 5000  # tyle przekaźników pamiętamy. Zmyślone trasy nie mogą zapchać pamięci ani pliku
 
 
 def _shorter(ways: dict[str, list[Any]], key: str, now: float, codes: list[str]) -> None:
@@ -47,6 +48,8 @@ class Network:
         if "FLOOD" not in str(packet.get("route_typename")):
             return
         self._way(packet, now)
+        if max(len(self.seen), len(self.ways), len(self._links)) > _MOST * 1.1:
+            self._cut()
         snr = packet.get("snr") if isinstance(packet.get("snr"), int | float) else None
         if not packet.get("path"):
             key = str(packet.get("adv_key") or "").lower()
@@ -56,6 +59,17 @@ class Network:
         # Skrót jednobajtowy pasuje do wielu przekaźników, więc nic nie mówi
         if (packet.get("path_hash_size") or 1) >= 2:
             self._note([code.lower() for code in hops_of(packet)], now, snr)
+
+    def _cut(self) -> None:
+        """Zostaw najświeższe."""
+
+        def fresh(rows: dict[Any, Any], at: Callable[[Any], float]) -> dict[Any, Any]:
+            return dict(sorted(rows.items(), key=lambda item: -at(item[1]))[:_MOST])
+
+        self.seen, self._links = fresh(self.seen, float), fresh(self._links, float)
+        self.direct, self.ways, self.tails = (
+            fresh(rows, lambda row: row[0]) for rows in (self.direct, self.ways, self.tails)
+        )
 
     def _way(self, packet: dict[str, Any], now: float) -> None:
         """Droga, którą przyszło ogłoszenie. Cudzy przekaźnik nie odpowiada na pytanie o trasę, a ogłasza się sam."""
@@ -121,6 +135,7 @@ class Network:
         """Z zapisanej historii."""
         self.seen, self.direct = data.get("seen") or {}, data.get("direct") or {}
         self.ways, self.tails = data.get("ways") or {}, data.get("tails") or {}
+        self._cut()
 
     def data(self) -> dict[str, Any]:
         """Do zapisu. Trasy z ostatniej godziny zbierają się od nowa."""

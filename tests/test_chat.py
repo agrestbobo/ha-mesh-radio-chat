@@ -480,6 +480,22 @@ class ChatTest(unittest.IsolatedAsyncioTestCase):
         finally:
             module.contents = before
 
+    async def test_script_deeds(self):
+        """Ostrzeżenie mówi o zamku, alarmie i bramie, także gdy cel wylicza szablon."""
+        module = sys.modules["mrc.sterowanie"]
+        config = {
+            "sequence": [
+                {"action": "lock.unlock", "target": {"entity_id": "{{ drzwi }}"}},
+                {"if": [], "then": [{"action": "alarm_control_panel.alarm_disarm", "target": {"entity_id": "all"}}]},
+                {"action": "light.turn_on"},
+            ]
+        }
+        scripts = {"script.noc": config, "script.inny": {"sequence": [{"action": "{{ akcja }}"}]}}
+        part = types.SimpleNamespace(get_entity=lambda name: types.SimpleNamespace(raw_config=scripts.get(name)))
+        hass = types.SimpleNamespace(data={"script": part})
+        self.assertEqual(module.deeds(hass, {"script.noc", "light.salon"}), (["disarm", "unlock"], False))
+        self.assertEqual(module.deeds(hass, {"script.inny"}), ([], True))
+
     async def test_control_failure_is_told(self):
         await self.control(works=False)
         module = sys.modules["mrc.sterowanie"]
@@ -575,9 +591,10 @@ class ChatTest(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("4321", repr(self.chat.bot.log))
 
     async def test_control_is_told_to_administrators(self):
-        """Osobne powiadomienie zamiast zwykłego. Co trzy złe kody ostrzeżenie."""
-        await self.control(code="4321")
-        told, plain = [], []
+        """Osobne powiadomienie zamiast zwykłego. Gdy reguła milknie po złych kodach, jedno ostrzeżenie."""
+        await self.control(code="4321", limits={"gap": 0, "person": 0, "tries": 3}, name="Światło")
+        told, plain, warned = [], [], []
+        self.chat.async_warn = lambda *news: warned.append(news)
         self.chat.async_control = lambda *news: told.append(news)
 
         def message(_conv, _name, msg, control=False):
@@ -588,8 +605,10 @@ class ChatTest(unittest.IsolatedAsyncioTestCase):
         await self.command("włącz światło 4321")
         self.assertEqual((told, plain[0]), ([("Ktoś", "light.salon", "włączone")], ("włącz światło 4321", True)))
         for number in range(3):
-            await self.command(f"włącz światło 000{number}")
-        self.assertEqual((told[1:], plain[-1][1]), ([("Ktoś", "3", "")], False))
+            await self.command(f"włącz światło 000{number}", sender_name=f"Ktoś{number}")
+        self.assertEqual((told[1:], warned, plain[-1][1]), ([], [("wrong", "Światło", "3", "Ktoś2")], False))
+        await self.command("włącz światło 0009")
+        self.assertEqual((len(warned), self.why()), (1, "locked"))
         await self.chat.async_set_bot({"notify": False})
         self.assertFalse(self.chat.bot.controls("mc:c:Rodzina", {"m": "włącz światło 4321", "s": "Ktoś"}))
 
@@ -602,20 +621,102 @@ class ChatTest(unittest.IsolatedAsyncioTestCase):
     async def test_control_in_private(self):
         lamp = await self.control(direct=True, people=["111111111111"])
         self.chat.station().linked = 0
-        self.direct("włącz światło")
+        heard = self.chat.station().overheard
+
+        def ask(sent, text="włącz światło"):
+            if sent:
+                packet = {"pubkey_prefix": KEY, "text": text, "sender_timestamp": sent}
+                heard.add({"event_type": "CONTACT_MSG_RECV", "payload": packet}, time.time())
+            self.direct(text)
+
+        ask(time.time())
         await asyncio.sleep(0)
         self.assertEqual((lamp["light.salon"], self.why()), ("off", "who"))
         await self.chat.async_set_bot({"rules": [{**self.chat.bot.settings["rules"][0], "people": [KEY]}]})
-        self.direct("włącz światło")
+        first = time.time()
+        ask(first)
         for _ in range(8):
             await asyncio.sleep(0)
         self.assertEqual((lamp["light.salon"], self.out()), ("on", ["Kolega: włączone"]))
         # Ponowione, bo do nadawcy nie doszło potwierdzenie
         lamp["light.salon"] = "off"
-        self.direct("włącz światło")
+        ask(first + 1)
         for _ in range(8):
             await asyncio.sleep(0)
         self.assertEqual((lamp["light.salon"], self.why()), ("off", "again"))
+        bot = self.chat.bot
+        module = sys.modules["mrc.bot"]
+        module._PATIENCE, patience = 0.5, module._PATIENCE
+        self.addCleanup(setattr, module, "_PATIENCE", patience)
+        # Nagranie puszczone po przerwie i polecenie bez znanej godziny
+        for row in bot.log:
+            row["t"] -= 300
+        ask(first)
+        await asyncio.sleep(0.7)
+        self.assertEqual((lamp["light.salon"], self.why()), ("off", "again"))
+        ask(first - 7200)
+        await asyncio.sleep(0.7)
+        self.assertEqual((lamp["light.salon"], self.why()), ("off", "clock"))
+        # Godzina przychodzi chwilę po wiadomości, a znana jest tylko z poprzedniego polecenia
+        ask(None)
+        await asyncio.sleep(0.1)
+        packet = {"pubkey_prefix": KEY, "text": "włącz światło", "sender_timestamp": time.time()}
+        heard.add({"event_type": "CONTACT_MSG_RECV", "payload": packet}, time.time())
+        await asyncio.sleep(0.5)
+        self.assertEqual(lamp["light.salon"], "on")
+        self.assertIn(["mc:d:" + KEY, first, "włącz światło"], bot.data()["used"])
+
+    async def test_same_key_prefix(self):
+        """Ktoś dobrał klucz o tym samym początku: bot odmawia i mówi o tym raz."""
+        lamp = await self.control(direct=True, people=[KEY])
+        self.chat.station().linked = 0
+        contacts, warned = self.node.contacts, []
+        self.chat.async_warn = lambda *news: warned.append(news)
+        self.node.contacts = {**contacts, KEY + "1" * 52: {"adv_name": "Kolega"}}
+        self.assertFalse(self.chat.bot._twin(KEY))
+        self.node.contacts = {**contacts, KEY + "2" * 52: {"adv_name": "Kolega"}}
+        for ago in (2, 1):
+            packet = {"pubkey_prefix": KEY, "text": "włącz światło", "sender_timestamp": time.time() - ago}
+            self.chat.station().overheard.add({"event_type": "CONTACT_MSG_RECV", "payload": packet}, time.time())
+            self.direct("włącz światło")
+            await asyncio.sleep(0)
+        self.assertEqual((lamp["light.salon"], self.why(), warned), ("off", "twin", [("twin", "Kolega")]))
+        self.node.contacts = contacts
+
+    async def test_notifications_have_a_limit(self):
+        """Seria wiadomości to pięć powiadomień i jedno zbiorcze."""
+        module = sys.modules["mrc.powiadomienia"]
+        later, sent = [], []
+        module.async_call_later, old = (
+            lambda _hass, wait, run: later.append((wait, run)) or (lambda: None),
+            module.async_call_later,
+        )
+        self.addCleanup(setattr, module, "async_call_later", old)
+        notifier = self.chat._notifier
+
+        async def notify(_phone, message, title, data):
+            sent.append((message, title, data["tag"]))
+
+        notifier._notify, notifier._phone = notify, lambda _user: "mobile_app_x"
+        self.assertEqual([notifier._flood("ala", "mc:d:1", "Kolega") for _ in range(8)], [False] * 5 + [True] * 3)
+        self.assertFalse(notifier._flood("ala", "mc:d:2", "Ola"))
+        [(wait, run)] = later
+        await run(None)
+        self.assertEqual((wait, len(sent), sent[0][1:]), (60, 1, ("Kolega", "mesh_radio_chat_mc:d:1")))
+        self.assertFalse(notifier._flood("ala", "mc:d:1", "Kolega"))
+
+    def test_made_up_routes_have_a_limit(self):
+        module = sys.modules["mrc.siec"]
+        network = module.Network()
+        for number in range(6000):
+            path = f"{number:06x}" + f"{number + 500000:06x}"
+            packet = {"route_typename": "FLOOD", "path": path, "path_len": 2, "path_hash_size": 3}
+            network.add({"event_type": "RX_LOG_DATA", "payload": packet}, 1000 + number)
+        most = module._MOST * 1.1 + 2
+        self.assertTrue(
+            all(len(rows) <= most for rows in (network.seen, network.direct, network.tails, network._links))
+        )
+        self.assertIn(f"{5999:06x}", network.seen)
 
     async def test_try_without_radio(self):
         lamp = await self.control()

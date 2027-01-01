@@ -11,7 +11,7 @@ Przy pierwszym otwarciu bot pyta, co ma robić. Tryb można zmienić w każdej c
 | Tryb | Co wolno |
 | --- | --- |
 | **Tylko odpowiada** | Odpisuje na słowa, np. „test”. Niczym nie steruje. |
-| **Steruje ostrożnie** | Światła, przełączniki, sceny, skrypty, ogrzewanie i inne. Bramy i rolety tylko z kodem i na kanale z tajnym kluczem. Zamki i alarm są niedostępne, także schowane w skrypcie. |
+| **Steruje ostrożnie** | Światła, przełączniki, sceny, skrypty, ogrzewanie i inne. Bramy i rolety tylko z kodem i na kanale z tajnym kluczem. Zamki i alarm są niedostępne. W skryptach też, o ile integracja je tam zobaczy ([wyjątki](#jak-integracja-rozpoznaje-ryzyko)). |
 | **Steruje bez ograniczeń** | Wszystkie urządzenia. Przy ryzykownych jest czerwone ostrzeżenie i zgoda „Rozumiem ryzyko”. |
 
 Po zmianie trybu reguły, które przestały pasować, wyłączają się, ale nie znikają. Przy każdej jest powód.
@@ -48,11 +48,11 @@ Wymyślasz go przy regule: 4–8 cyfr. Dopisuje się go na końcu polecenia, np.
 
 - Chroni przed kimś, kto zna polecenie, ale nie kod.
 - Widzą go wszyscy na tym kanale i zostaje w historii rozmowy. Nie używaj PIN-u do alarmu ani telefonu.
-- Bez kodu lub ze złym bot milczy i zapisuje to w dzienniku. Po 5 złych kodach w ciągu godziny reguła milknie.
+- Bez kodu lub ze złym bot milczy i zapisuje to w dzienniku. Po kilku złych kodach w ciągu godziny (od 3 do 10, na start 5) reguła milknie i przychodzi powiadomienie. Liczą się próby od wszystkich.
 
 ## Kto może sterować
 
-- **Prywatnie:** tylko osoby zaznaczone w regule. Liczy się klucz urządzenia, a nie nazwa, którą może wpisać każdy. Zgubione urządzenie trzeba odznaczyć.
+- **Prywatnie:** tylko osoby zaznaczone w regule. Liczy się klucz urządzenia, a nie nazwa, którą może wpisać każdy. Wiadomość niesie tylko początek klucza, więc gdy pasuje do niego ktoś jeszcze, bot odmawia i powiadamia. Zgubione urządzenie trzeba odznaczyć.
 - **Na kanale z tajnym kluczem:** każdy, kto ma klucz tego kanału.
 
 ## Skąd bot wie, że się udało
@@ -71,8 +71,9 @@ Bot wie tyle, ile Home Assistant. Gdy oczekiwany stan jest już przed poleceniem
 
 Radio słyszy każdy w okolicy. Zaszyfrowaną wiadomość można nagrać i nadać drugi raz, nawet nie wiedząc, co w niej jest. Kod nie pomaga, bo jest w środku nagrania.
 
-- **Na kanale** bot to wykryje. Polecenie działa raz i najwyżej 5 minut po nadaniu, więc urządzenie nadawcy musi mieć dobrze ustawiony zegar.
-- **Prywatnie** MeshCore nie podaje czasu nadania, więc nagranie mogłoby zadziałać. To samo polecenie z tej samej rozmowy wykona się jednak najwyżej raz na 2 minuty. Chroni to też przed powtórką, gdy do nadawcy nie doszło potwierdzenie.
+Bot to wykryje, na kanale i prywatnie. Każde wysłane polecenie działa raz i najwyżej 5 minut po nadaniu, więc urządzenie nadawcy musi mieć dobrze ustawiony zegar. To samo polecenie możesz wysyłać dowolnie wiele razy, bo każde ma nową godzinę. Bez znanej godziny nadania bot nic nie robi.
+
+Prywatnie to samo polecenie wykona się poza tym najwyżej raz na 2 minuty. Chroni to przed powtórką, gdy do nadawcy nie doszło potwierdzenie.
 
 Do ważnych rzeczy używaj kanału z tajnym kluczem i kodu.
 
@@ -89,7 +90,7 @@ Liczy się typ encji w Home Assistancie. Integracja zagląda też do skryptów, 
 **Nie wykryje wszystkiego**, na przykład:
 
 - elektrozaczepu podłączonego pod zwykły przełącznik,
-- encji wyliczanej szablonem,
+- encji wyliczanej szablonem i celu „all” (przy wyborze skryptu zobaczysz jednak ostrzeżenie, że w środku jest zamek, alarm albo brama),
 - urządzeń w skrypcie zrobionym ze schematu (blueprint), gdy ich lista powstaje dopiero w trakcie,
 - kanału Public zapisanego w węźle pod inną nazwą. Bot rozpoznaje go po nazwie, więc jej nie zmieniaj.
 
