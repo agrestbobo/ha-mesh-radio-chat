@@ -9,6 +9,7 @@ import sys
 import time
 import types
 import unittest
+import unittest.mock
 from unittest.mock import MagicMock
 
 ROOT = Path(__file__).parents[1] / "custom_components/mesh_radio_chat"
@@ -1612,7 +1613,7 @@ class ChatTest(unittest.IsolatedAsyncioTestCase):
         waiting = asyncio.ensure_future(chat.async_send(ADMIN, "mc:c:Rodzina", "utknęła", None, "aaaaaa"))
         await asyncio.sleep(0)
         queue = sys.modules["mrc.kolejka"]
-        with patch.object(queue, "_STUCK", 0.05):
+        with unittest.mock.patch.object(queue, "_STUCK", 0.05):
             async with asyncio.timeout(1):
                 await chat.async_send(ADMIN, "mc:c:Rodzina", "idzie", None, "bbbbbb")
         self.assertEqual((first.sent, second.sent[0][1]), ([], "idzie"))
