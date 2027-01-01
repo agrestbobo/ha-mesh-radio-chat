@@ -240,7 +240,8 @@ def _result(state: dict[str, Any]) -> dict[str, Any]:
     if state.get("ack"):
         return {"state": "delivered"}
     if state.get("by") or state.get("heard"):
-        return {"state": "repeated", "count": len(state.get("by") or [])}
+        by = state.get("by") or []
+        return {"state": "repeated", "count": len(by), "by": [str(row[0]) for row in by][:12]}
     return {"state": "unconfirmed" if state.get("end") else "sent"}
 
 

@@ -9,7 +9,9 @@ const CSS = `
 .note:not(:empty){position:sticky;top:8px;z-index:3;margin:0 0 12px;padding:12px 14px;border-radius:12px;border:1px solid currentColor;background:var(--card-background-color)}${W.CSS}${W.PAGE}
 .danger{color:var(--st-bad)}
 main{display:block}.secs>.in:has(>.card~div)>.askrow{top:calc(23px + var(--secs-drop,0px))!important;right:27px!important}.secs.tight>.in:has(>.card~div)>.askrow{top:calc(11px + var(--secs-drop,0px))!important;right:20px!important}.card>.sec:first-child{border:0;padding-top:0;margin-top:0}.in>.pills{align-items:center;margin-bottom:16px}.error:not(:empty){margin-bottom:12px}
-${SECTIONS_CSS}`;
+${SECTIONS_CSS}
+/* „?” na pasku pierwszej ramki, także gdy ramki dorysują się później */
+.secs>.in:has(>.framed)>.askrow{position:absolute;top:calc(23px + var(--secs-drop,0px));right:27px;padding:0;z-index:1}.secs>.in:has(>.framed)>.askrow b{display:none}.secs.tight>.in:has(>.framed)>.askrow{top:calc(11px + var(--secs-drop,0px));right:20px}.framed .st-box{margin-top:0}.framed>.stack{margin-top:0}.framed .find{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px}`;
 
 // Jeden wspólny wykres: linie przekaźników na tle progów, pod nim szum tła, na końcu legenda od najsilniejszego
 const COLORS = ["#2196f3", "#ba68c8", "#ff7043", "#00bcd4", "#90a4ae"], NOISE = "#e9b949";
@@ -133,7 +135,7 @@ class Settings extends HTMLElement {
   }
 
   _forwardCard() {
-    const box = el("div");
+    const box = el("div", { class: "framed" });
     import(`./przekaz.js${V}`).then(async ({ Przekaz }) => {
       this._forward ??= new Przekaz({ client: this._client, save: (change) => this._save(change), told: (text) => { this._toldForward = text; this._list?.status("forward", text); } });
       box.replaceChildren(this._forward.root);
@@ -144,7 +146,8 @@ class Settings extends HTMLElement {
   }
 
   _queueCard() {
-    const box = el("div");
+    // Ramki rysują się później, więc miejsce na „?” na pierwszym pasku trzeba zapowiedzieć
+    const box = el("div", { class: "framed" });
     import(`./kolejka.js${V}`).then(async ({ Kolejka, QUEUE_CSS }) => {
       this._queue ??= new Kolejka({ client: this._client, save: (change) => this._save(change), told: (text) => { this._told = text; this._list?.status("queue", text); } });
       box.replaceChildren(el("style", {}, QUEUE_CSS), this._queue.root);
@@ -267,11 +270,10 @@ class Settings extends HTMLElement {
   }
 
   _history() {
-    return el("section", { class: "card" },
-      this._slider("months", t("months"), t("monthsUnit"), 1, 24, 1, 6),
+    return el("div", { class: "framed" }, el("div", { class: "stack", style: "gap:12px" },
+      W.part(t("keepTitle"), this._slider("months", t("months"), t("monthsUnit"), 1, 24, 1, 6), el("p", { class: "muted" }, t("historyHelp"))),
       // Jedna skala, żeby różnice było widać po samym położeniu suwaków
-      W.part(t("limits"), el("div", { class: "split" }, [["limit", "limit", 200], ["limit_small", "limitSmall", 100], ["limit_direct", "limitDirect", 1000]].map(([key, label, normal]) => this._slider(key, t(label), "", 50, 1000, 50, normal)))),
-      el("p", { class: "muted" }, t("historyHelp")));
+      W.part(t("limits"), el("div", { class: "split" }, [["limit", "limit", 200], ["limit_small", "limitSmall", 100], ["limit_direct", "limitDirect", 1000]].map(([key, label, normal]) => this._slider(key, t(label), "", 50, 1000, 50, normal))))));
   }
 
   _slider(key, label, unit, min, max, step, normal) {

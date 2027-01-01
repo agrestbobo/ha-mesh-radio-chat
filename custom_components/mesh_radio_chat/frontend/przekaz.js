@@ -9,7 +9,7 @@ const net = (id) => id.slice(0, 2);
 export class Przekaz {
   constructor({ client, save, told }) {
     Object.assign(this, { client, save, told, data: {}, accounts: [] });
-    this.root = el("section", { class: "card" }, el("p", { class: "muted" }, t("loading")));
+    this.root = el("div", { class: "stack", style: "gap:12px" }, el("p", { class: "muted" }, t("loading")));
   }
 
   async load() { try { this.accounts = await this.client.call("accounts"); this.data = await this.client.call("forward"); } catch (err) { this.data = {}; } this.draw(); }
@@ -23,8 +23,8 @@ export class Przekaz {
 
   draw() {
     const { rules } = this, on = rules.filter((rule) => rule.on).length;
-    this.root.replaceChildren(...[el("h2", {}, t("fwTitle")), el("p", { class: "muted" }, t("fwHelp")), rules.map((rule, index) => this.card(rule, index)),
-      el("div", { class: "pills" }, el("button", { class: "b", type: "button", disabled: rules.length >= 10, onclick: () => this.store([...rules, { id: `r${Date.now().toString(36)}`, on: false, from: "", to: "", both: false, limit: 20, sure: false, owner: "" }]) }, t("fwAdd")))].flat().filter(Boolean));
+    this.root.replaceChildren(...[W.part(t("fwTitle"), el("p", { class: "muted" }, t("fwHelp")),
+      el("div", { class: "pills" }, el("button", { class: "b", type: "button", disabled: rules.length >= 10, onclick: () => this.store([...rules, { id: `r${Date.now().toString(36)}`, on: false, from: "", to: "", both: false, limit: 20, sure: false, owner: "" }]) }, t("fwAdd")))), rules.map((rule, index) => this.card(rule, index))].flat().filter(Boolean));
     this.told(on ? `${t("fwOn")}: ${on}` : t("off"));
   }
 

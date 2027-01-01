@@ -1268,7 +1268,7 @@ Nodes of one network use the same frequency, so close to each other they would j
 
 ### Recently sent
 
-The last 50 messages, also after a restart of Home Assistant, without their text. Each shows how long it waited and what happened to it:
+The last 50 messages, also after a restart of Home Assistant, without their text. Each shows how long it waited, which repeaters repeated it and what happened to it, and with several nodes also which one sent it:
 
 - **repeated 3×:** your node heard three repeats. Repeaters it cannot hear are not counted. Some networks give no number.
 - **delivered:** the recipient of a private message confirmed it.

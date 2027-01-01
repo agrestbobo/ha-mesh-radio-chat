@@ -1268,7 +1268,7 @@ Węzły jednej sieci używają tej samej częstotliwości, więc stojąc blisko 
 
 ### Ostatnio wyszły
 
-Ostatnie 50 wiadomości, także po restarcie Home Assistanta, bez treści. Przy każdej widać, jak długo czekała i co się z nią stało:
+Ostatnie 50 wiadomości, także po restarcie Home Assistanta, bez treści. Przy każdej widać, jak długo czekała, które przekaźniki ją powtórzyły i co się z nią stało, a gdy masz kilka węzłów, także którym wyszła:
 
 - **powtórzona 3×:** Twój węzeł usłyszał trzy powtórzenia. Przekaźniki, których nie słyszy, się nie liczą. W niektórych sieciach liczby nie ma.
 - **dostarczona:** odbiorca wiadomości prywatnej potwierdził.

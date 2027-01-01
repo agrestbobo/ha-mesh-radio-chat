@@ -1621,6 +1621,7 @@ class BrowserTest(unittest.TestCase):
         self.assertEqual(self.calls("node")[-1]["action"], "skip_firmware")
         page.locator(".tile.new", has_text="Dodaj węzeł").click()
         page.get_by_role("button", name="Otwórz MeshCore").wait_for()
+        self.assertEqual(page.locator(".tile .todo").count(), 1)
         for name in ("Meshtastic", "MeshCom"):
             page.get_by_role("button", name=f"Otwórz {name}").wait_for()
         page.keyboard.press("Escape")
@@ -2408,6 +2409,8 @@ class BrowserTest(unittest.TestCase):
             self.shot(f"kolejka_{width}")
 
             recent = page.locator(".qr")
+            self.assertIn("Ala, węzeł WEZEL", recent.text_content())
+            self.assertIn("powtórzyły: Komin, Las, Wieża", recent.text_content())
             for text in ("dostarczona", "powtórzona 3×", "nikt nie powtórzył", "bez potwierdzenia", "Ten kanał czyta każdy"):
                 self.assertIn(text, recent.text_content())
             recent.get_by_role("button", name="Pokaż więcej").click()
@@ -2696,6 +2699,23 @@ class BrowserTest(unittest.TestCase):
         line.dblclick()
         self.assertEqual(side(), 340)
         self.assertIsNone(page.evaluate("localStorage.getItem('mesh-radio-chat-podzial')"))
+
+    def test_settings_look_the_same(self):
+        """Każdy dział Ustawień: ramki z tytułem na pasku, a „?” stoi na pasku pierwszej ramki."""
+        for width in (1280, 390):
+            self.open("sieci", width=width)
+            page = self.page
+            page.get_by_role("tab", name="Ustawienia").click()
+            for name in ("Rozmowy", "Kolejka nadawania", "Przekazywanie między sieciami", "Historia", "Integracja"):
+                self.section(name)
+                ask = page.locator("mesh-radio-chat-settings .askrow button:visible").first
+                ask.wait_for()
+                page.locator("mesh-radio-chat-settings .in h2:visible, mesh-radio-chat-settings .in .st-bar:visible").first.wait_for()
+                page.wait_for_timeout(150)
+                bar = page.locator("mesh-radio-chat-settings .in h2:visible, mesh-radio-chat-settings .in .st-bar:visible").first.bounding_box()
+                at = ask.bounding_box()
+                middle = at["y"] + at["height"] / 2 - bar["y"] - bar["height"] / 2
+                self.assertLess(abs(middle), 4, f"{name} {width}")
 
     def test_split_right(self):
         """Kreska przy panelu z prawej: mysz, klawiatura, granice, pamięć i dwuklik."""

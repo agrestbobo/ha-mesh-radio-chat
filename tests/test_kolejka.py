@@ -311,7 +311,7 @@ class OutboxTest(unittest.IsolatedAsyncioTestCase):
         await self.chat.async_stop()
         self.chat = await self.make()
         rows = self.chat.queue()["recent"]
-        self.assertEqual([(row["state"], row.get("count")) for row in rows], [("unknown", None), ("repeated", 1)])
+        self.assertEqual([(row["state"], row.get("count"), len(row.get("by", []))) for row in rows], [("unknown", None, 0), ("repeated", 1, 1)])
         self.assertNotIn("Ostrzeżenie", str(rows))
 
     async def test_waits_for_a_node_and_expires(self):

@@ -1198,8 +1198,9 @@ class Chat:
         }
         if user.is_admin:
             state["settings"] = self.settings
-            due = [station.manager.backup_due(partial(self.is_through, station)) for station in self.stations.values()]
-            state["backup"] = {part: any(row[part] for row in due) for part in ("node", "relays")}
+            due = {tag: item.manager.backup_due(partial(self.is_through, item)) for tag, item in self.stations.items()}
+            state["backup"] = {part: any(row[part] for row in due.values()) for part in ("node", "relays")}
+            state["backup"]["nodes"] = [tag for tag, row in due.items() if row["node"]]
             state["firmware"] = {
                 "node": any((item.node.firmware() or {}).get("fresh") for item in self.stations.values()),
                 "relays": any(
