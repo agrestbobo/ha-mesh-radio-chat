@@ -8,7 +8,7 @@ import re
 from typing import Any
 
 from . import odleglosc
-from .logic import channel_name, is_public, size
+from .logic import CONV, channel_name, is_direct, is_open, size
 
 RULES_MAX = 50
 HOPS_ANY = 21  # tyle na suwaku oznacza „bez limitu”
@@ -124,9 +124,7 @@ def on_public(conv: str) -> bool:
 
 def is_everyones(rule: dict[str, Any]) -> bool:
     """Czy odpowiedź może dostać obcy. Prywatnie też może napisać każdy."""
-    return (rule["direct"] and not rule["people"]) or any(
-        (name := channel_name(conv)) is not None and is_public(name) for conv in rule["chats"]
-    )
+    return (rule["direct"] and not rule["people"]) or any(is_open(conv) for conv in rule["chats"])
 
 
 def clean_action(action: Any) -> dict[str, str] | None:
@@ -170,7 +168,7 @@ def action_problem(rule: dict[str, Any], mode: str, domains: set[str]) -> str | 
     """Dlaczego ta reguła nie może sterować. domains = typy wszystkiego, czego dotknie czynność."""
     if rule["action"]["service"] not in ACTIONS.get(rule["action"]["entity"].partition(".")[0], ()):
         return "action"
-    if any(is_public(channel_name(conv) or "") for conv in rule["chats"]):
+    if any(is_open(conv) for conv in rule["chats"]):
         return "control_public"
     if rule["direct"] and not rule["people"]:
         return "control_who"
@@ -188,7 +186,7 @@ def action_problem(rule: dict[str, Any], mode: str, domains: set[str]) -> str | 
 
 def clean_rule(rule: dict[str, Any]) -> dict[str, Any]:
     """Przyjmij tylko znane pola we właściwych granicach."""
-    chats = [str(conv)[:90] for conv in rule.get("chats") or [] if str(conv).startswith("mc:c:")]
+    chats = [str(conv)[:90] for conv in rule.get("chats") or [] if CONV.match(str(conv)) and channel_name(str(conv)) is not None]
     limits = rule.get("limits") if isinstance(rule.get("limits"), dict) else {}
     return {
         "id": re.sub(r"[^a-z0-9]", "", str(rule.get("id") or ""))[:12],
@@ -323,13 +321,13 @@ def allowed_now(
     limits = rule["limits"]
     pause = max(limits["gap"], PUBLIC_GAP) if on_public(conv) else limits["gap"]
     # Prywatnie od każdego: limit wspólny, bo nowy klucz to nowa rozmowa
-    anyone = conv.startswith("mc:d:") and not rule["people"]
+    anyone = is_direct(conv) and not rule["people"]
     mine = [
         row
         for row in log
         if row["r"] == rule["id"]
         and not row.get("x")
-        and (row["c"] == conv or (anyone and row["c"].startswith("mc:d:")))
+        and (row["c"] == conv or (anyone and is_direct(row["c"])))
     ]
     if any(max(0, now - row["t"]) < pause for row in mine):
         return "gap"

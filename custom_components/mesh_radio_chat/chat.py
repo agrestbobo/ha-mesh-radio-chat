@@ -37,6 +37,7 @@ from .przekazniki import Book
 from .radio import Radio
 from .ruch import Traffic
 from .siec import Network
+from .sieci import net_of
 from .stan import METER
 from .trasa import Tracer
 from .wezel import Nodes
@@ -151,46 +152,56 @@ class Chat:
                 found[str((station.node.contact(key) or {}).get("adv_name") or name)] = True
         return tuple(name for name in found if name not in self.names)
 
-    def contact(self, key: str) -> dict[str, Any] | None:
-        """Kontakt znany któremukolwiek węzłowi."""
-        return next((found for item in self.stations.values() if (found := item.node.contact(key))), None)
+    def _within(self, conv: str) -> list[Station]:
+        """Węzły z sieci tej rozmowy."""
+        return [station for station in self.stations.values() if station.node.net is net_of(conv)]
 
-    def _added(self, key: str) -> bool:
+    def has(self, station: Station, conv: str) -> bool:
+        """Czy węzeł ma ten kanał albo zna tę osobę. Ta sama nazwa w innej sieci to inny kanał."""
+        if station.node.net is not net_of(conv):
+            return False
+        name = logic.channel_name(conv)
+        return station.node.contact(conv[5:]) is not None if name is None else name in station.node.channels
+
+    def contact(self, conv: str) -> dict[str, Any] | None:
+        """Osoba z tej rozmowy prywatnej, o ile zna ją któryś węzeł."""
+        return next((found for item in self._within(conv) if (found := item.node.contact(conv[5:]))), None)
+
+    def _added(self, conv: str) -> bool:
         """Czy któryś węzeł ma tę osobę zapisaną, a nie tylko usłyszaną."""
-        return any((item.node.contact(key) or {}).get("added_to_node") for item in self.stations.values())
+        return any((item.node.contact(conv[5:]) or {}).get("added_to_node") for item in self._within(conv))
 
     def people(self) -> list[dict[str, Any]]:
         """Osoby ze wszystkich węzłów. node = gdzie dodać albo skąd pisać."""
         found: dict[str, dict[str, Any]] = {}
         for tag, station in self.stations.items():
             for person in station.node.people():
-                if person["key"] not in found or (person["added"] and not found[person["key"]]["added"]):
-                    found[person["key"]] = {**person, "node": tag, "knows": self._knows(person["key"])}
+                conv = logic.direct_id(person["key"], station.node.net.code)
+                if conv not in found or (person["added"] and not found[conv]["added"]):
+                    found[conv] = {**person, "conv": conv, "node": tag, "knows": self._knows(conv)}
         return sorted(found.values(), key=lambda item: (not item["added"], item["name"].lower()))
 
-    def _knows(self, key: str) -> bool:
+    def _knows(self, conv: str) -> bool:
         """Czy ta osoba ma już nasz obecny węzeł, bo napisała do niego prywatnie."""
         return any(
             not msg.get("o") and msg.get("w", self._first.tag) in self.stations
-            for msg in self._messages.get(logic.direct_id(key), [])
+            for msg in self._messages.get(conv, [])
         )
 
     def _able(self, user: User, conv: str) -> list[Station]:
         """Węzły, które mają ten kanał albo kontakt i przez które to konto może nadawać."""
-        name = logic.channel_name(conv)
         # Odłączony węzeł przestaje obowiązywać, inaczej konto nie mogłoby pisać wcale
         only = (self.settings["accounts"].get(user.id) or {}).get("node")
         only = only if only in self.stations else None
         return [
             station
             for station in self.stations.values()
-            if only in (None, station.tag)
-            and (station.node.contact(conv[5:]) is not None if name is None else name in station.node.channels)
+            if only in (None, station.tag) and self.has(station, conv)
         ]
 
     def _pick(self, user: User, conv: str, wanted: str | None = None) -> Station:
         """Przez który węzeł nadać: wybrany, w prywatnej ten z ostatniej wiadomości, potem pierwszy działający."""
-        able = self._able(user, conv) or [self._first]
+        able = self._able(user, conv) or self._within(conv) or [self._first]
         last = None
         if logic.channel_name(conv) is None:
             last = next((msg["w"] for msg in reversed(self._messages.get(conv, [])) if msg.get("w")), None)
@@ -326,9 +337,10 @@ class Chat:
             return
         if direct and station.manager.on_direct(key, str(data.get("message") or "")):
             return
-        conv = logic.direct_id(key) if direct else logic.channel_id(str(data["channel"]))
+        net = station.node.net.code
+        conv = logic.direct_id(key, net) if direct else logic.channel_id(str(data["channel"]), net)
         hops = data.get("hop_count")
-        contact = self.contact(key) if direct else None
+        contact = self.contact(conv) if direct else None
         msg = {
             "s": str(data.get("author") or data.get("sender_name") or (contact or {}).get("adv_name") or key),
             "m": str(data.get("message") or "")[:1000],
@@ -379,7 +391,7 @@ class Chat:
         name = next((name for name, number in station.node.channels.items() if number == place), None)
         if name is None:
             return
-        conv, now = logic.channel_id(name), time.time()
+        conv, now = logic.channel_id(name, station.node.net.code), time.time()
         for msg in self._messages.get(conv, [])[-10:]:
             if msg.get("o") or msg.get("p") or msg.get("w", station.tag) != station.tag or now - msg["t"] > _LATE:
                 continue
@@ -470,13 +482,13 @@ class Chat:
         text = str(data.get("message") or "")
         direct = data.get("message_type") == "direct"
         if direct:
-            conv = logic.direct_id(str(data.get("contact_public_key") or ""))
+            conv = logic.direct_id(str(data.get("contact_public_key") or ""), station.node.net.code)
         else:
             index = data.get("channel_idx")
             name = next((name for name, idx in station.node.channels.items() if idx == index), None)
             if name is None:
                 return
-            conv = logic.channel_id(name)
+            conv = logic.channel_id(name, station.node.net.code)
         msg: dict[str, Any] = {"o": True, "s": station.node.node_name, "m": text, "q": send_id, "x": {}}
         if direct:
             msg["to"] = str(data.get("receiver") or "")
@@ -817,7 +829,7 @@ class Chat:
     def name_of(self, conv: str) -> str:
         """Nazwa kanału albo osoby."""
         name = logic.channel_name(conv)
-        return name or str((self.contact(conv[5:]) or {}).get("adv_name") or conv[5:])
+        return name or str((self.contact(conv) or {}).get("adv_name") or conv[5:])
 
     def _author_by_signature(self, text: str) -> dict[str, Any]:
         for user_id, account in self.settings["accounts"].items():
@@ -1049,8 +1061,10 @@ class Chat:
     @callback
     def async_state(self, user: User) -> dict[str, Any]:
         """Wszystko, co konto może zobaczyć, bez treści starszych wiadomości."""
-        channels = [logic.channel_id(name) for item in self.stations.values() for name in item.node.channels]
-        pins = [conv for conv in self.prefs(user)["pins"] if self._added(conv[5:])]
+        channels = [
+            logic.channel_id(name, item.node.net.code) for item in self.stations.values() for name in item.node.channels
+        ]
+        pins = [conv for conv in self.prefs(user)["pins"] if self._added(conv)]
         convs = list(dict.fromkeys([*channels, *self._messages, *pins]))
         state: dict[str, Any] = {
             "type": "state",
@@ -1060,6 +1074,7 @@ class Chat:
             "nodes": [
                 {
                     "tag": tag,
+                    "net": station.node.net.code,
                     "name": station.node.node_name,
                     "online": station.node.online,
                     "sf": station.node.spreading,
@@ -1123,7 +1138,7 @@ class Chat:
             "last": self._shown(messages[-1]) if messages else None,
         }
         if name is None:
-            contact = self.contact(conv[5:])
+            contact = self.contact(conv)
             old = next((m.get("to") or m["s"] for m in reversed(messages) if m.get("to") or not m.get("o")), "")
             return data | {
                 "name": str((contact or {}).get("adv_name") or old or conv[5:]),
@@ -1132,9 +1147,10 @@ class Chat:
             }
         return data | {
             "name": name,
-            "public": logic.is_public(name),
+            "ref": logic.channel_ref(conv),
+            "public": logic.is_open(conv),
             "region": (logic.region_for(self.settings, name, station.tag) or "")[1:],
-            "small": name in self.settings["small"],
+            "small": logic.channel_ref(conv) in self.settings["small"],
             "writable": bool(able),
         }
 
@@ -1272,21 +1288,23 @@ class Chat:
         if name in mine["channels"]:
             left = {key: value for key, value in mine["channels"].items() if key != name}
             await self.async_set_settings({"node_regions": {station.tag: {**mine, "channels": left}}})
-        if any(name in item.node.channels for item in self.stations.values()):
+        conv = logic.channel_id(name, station.node.net.code)
+        if any(self.has(item, conv) for item in self.stations.values()):
             return
+        ref = logic.channel_ref(conv)
         # Nowy kanał o tej samej nazwie może mieć inny klucz, więc znów najpierw widzi go tylko administrator
         accounts = {
-            user: {**account, "channels": [item for item in account.get("channels", []) if item != name]}
+            user: {**account, "channels": [item for item in account.get("channels", []) if item != ref]}
             for user, account in self.settings["accounts"].items()
         }
         change: dict[str, Any] = {
             "accounts": accounts,
             "regions": {key: value for key, value in self.settings["regions"].items() if key != name},
-            "small": [item for item in self.settings["small"] if item != name],
+            "small": [item for item in self.settings["small"] if item != ref],
         }
-        if self.settings["alarm"] == name:
+        if self.settings["alarm"] == ref:
             change["alarm"] = ""
-        if history and self._messages.pop(logic.channel_id(name), None):
+        if history and self._messages.pop(conv, None):
             self._save()
         await self.async_set_settings(change)
 
@@ -1370,8 +1388,8 @@ class Chat:
     ) -> None:
         """Nadaj gotową treść. Uprawnienia sprawdza ten, kto to wywołuje."""
         node, name = station.node, logic.channel_name(conv)
-        if name is not None and name not in node.channels:
-            raise NetworkError("no_channel")
+        if node.net is not net_of(conv) or (name is not None and name not in node.channels):
+            raise NetworkError("no_contact" if name is None else "no_channel")
         if logic.size(content) > logic.limit_for(conv, node.node_name):
             raise NetworkError("too_long")
         if not node.online:

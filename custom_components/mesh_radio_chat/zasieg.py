@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Any
 from homeassistant.util import dt as dt_util
 
 from . import odleglosc
+from .logic import direct_id
 
 if TYPE_CHECKING:
     from .chat import Chat, Station
@@ -36,7 +37,7 @@ class Ranges:
 
     def _sender(self, msg: dict[str, Any]) -> odleglosc.Place | None:
         if key := msg.get("k"):
-            return odleglosc.place(self._chat.contact(key))
+            return odleglosc.place(self._chat.contact(direct_id(key, self._station(msg).node.net.code)))
         same = self._names.get(msg["s"], [])
         return odleglosc.place(same[0]) if len(same) == 1 else None
 

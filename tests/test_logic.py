@@ -221,6 +221,18 @@ class LogicTest(unittest.TestCase):
         self.assertEqual(logic.clean_prefs({}, {"pins": pins}), {"pins": ["mc:d:0123456789ab"]})
         self.assertEqual(logic.full_prefs({})["pins"], [])
 
+    def test_networks(self):
+        """Nieznany początek numeru to nie kanał, a kanał innej sieci nie udaje kanału MeshCore."""
+        self.assertIsNone(logic.channel_name("xx:c:Rodzina"))
+        self.assertEqual((logic.channel_name("mt:c:Rodzina"), logic.channel_ref("mt:c:Rodzina")), ("Rodzina", "mt:c:Rodzina"))
+        self.assertEqual((logic.channel_ref("mc:c:Rodzina"), logic.channel_ref("mt:d:!a1b2")), ("Rodzina", None))
+        settings = {"accounts": {"ala": {"channels": ["Rodzina"]}}}
+        seen = [logic.allowed(settings, "ala", False, f"{net}:c:Rodzina") for net in ("mc", "mt", "cm", "xx")]
+        self.assertEqual(seen, [True, False, False, False])
+        self.assertEqual([logic.is_open(f"{net}:c:Rodzina") for net in ("mc", "mt")], [False, True])
+        self.assertEqual(logic.direct_id("!A1B2C3D4", "mt"), "mt:d:!a1b2c3d4")
+        self.assertTrue(logic.CONV.match("mt:d:!a1b2c3d4") and not logic.CONV.match("xx:c:Rodzina"))
+
     def test_clean(self):
         self.assertEqual(logic.clean(" a\x00b\r\nc \n"), "ab\nc")
 

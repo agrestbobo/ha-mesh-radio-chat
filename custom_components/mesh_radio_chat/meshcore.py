@@ -18,6 +18,7 @@ from homeassistant.helpers import entity_registry as er
 
 from . import odleglosc
 from .const import NETWORK_MESHCORE
+from .sieci import MESHCORE
 
 _LOGGER = logging.getLogger(__name__)
 _RELAY_TYPES = (2, 3)  # przekaźnik i serwer pokojów
@@ -53,6 +54,8 @@ class NetworkError(Exception):
 
 class MeshCore:
     """Jeden węzeł MeshCore."""
+
+    net = MESHCORE
 
     def __init__(self, hass: HomeAssistant, entry_id: str) -> None:
         """Przygotuj pamięć podręczną."""

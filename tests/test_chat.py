@@ -73,6 +73,7 @@ sys.modules["mrc"] = types.ModuleType("mrc")
 sys.modules["mrc"].__path__ = [str(ROOT)]
 chat_module = importlib.import_module("mrc.chat")
 meshcore = importlib.import_module("mrc.meshcore")
+sieci = importlib.import_module("mrc.sieci")
 HomeAssistantError = sys.modules["homeassistant.exceptions"].HomeAssistantError
 KEY = "abcdefabcdef"
 
@@ -84,7 +85,8 @@ class Node:
     silent = False
     entry_id = "wpis"
 
-    def __init__(self, tag="aaaaaa", name="WEZEL"):
+    def __init__(self, tag="aaaaaa", name="WEZEL", net=sieci.MESHCORE):
+        self.net = net
         self.tag, self.node_name = tag, name
         self.key = tag
         self.ids = "s" if tag == "aaaaaa" else tag
@@ -1637,6 +1639,69 @@ class ChatTest(unittest.IsolatedAsyncioTestCase):
         await chat.async_set_settings({"accounts": {"ala": {**account, "node": "cccccc"}}})
         await chat.async_send(ALA, "mc:c:Public", "hej")
         self.assertEqual(len(first.sent), 1)
+
+    async def test_two_networks(self):
+        """Kanał o tej samej nazwie w drugiej sieci to osobna rozmowa, z osobnym dostępem i własnym węzłem."""
+        first, other = Node(), Node("cccccc", "INNY", sieci.MESHTASTIC)
+        other.channels = {"Rodzina": 0, "LongFast": 1}
+        chat = chat_module.Chat(self.hass, [first, other])
+        await chat.async_start()
+        await chat.async_set_settings({"accounts": {"ala": {"channels": ["Rodzina", "LongFast"]}}})
+        ids = lambda who: {item["id"] for item in chat.async_state(who)["convs"]}  # noqa: E731
+        every = {"mc:c:Public", "mc:c:Rodzina", "mc:c:#wlkp", "mt:c:Rodzina", "mt:c:LongFast"}
+        self.assertEqual(ids(ADMIN), every)
+        # Dostęp nadany w MeshCore nie otwiera niczego w innej sieci
+        self.assertEqual(ids(ALA), {"mc:c:Rodzina"})
+        state = chat.async_state(ADMIN)
+        self.assertEqual([item["net"] for item in state["nodes"]], ["mc", "mt"])
+        convs = {item["id"]: item for item in state["convs"]}
+        self.assertEqual((convs["mc:c:Rodzina"]["nodes"], convs["mt:c:Rodzina"]["nodes"]), (["aaaaaa"], ["cccccc"]))
+        self.assertEqual((convs["mc:c:Rodzina"]["ref"], convs["mt:c:Rodzina"]["ref"]), ("Rodzina", "mt:c:Rodzina"))
+        self.assertEqual((convs["mt:c:Rodzina"]["limit"], convs["mt:c:Rodzina"]["public"]), (200, True))
+        # Ta sama treść usłyszana w dwóch sieciach to dwie wiadomości
+        for node in (first, other):
+            node.on["message"](
+                {"message_type": "channel", "channel": "Rodzina", "message": "hej", "sender_name": "Ktoś"}
+            )
+        for conv, tag in (("mc:c:Rodzina", "aaaaaa"), ("mt:c:Rodzina", "cccccc")):
+            self.assertEqual([m["w"] for m in chat.async_messages(ADMIN, conv, None)["messages"]], [tag])
+        # Wybór węzła z innej sieci nic nie zmienia, a wiadomość nie wychodzi nie tą drogą
+        await chat.async_send(ADMIN, "mt:c:Rodzina", "do innej", None, "aaaaaa")
+        self.assertEqual(([t for _, t in first.sent], [t for _, t in other.sent]), ([], ["do innej"]))
+        for station, conv in (("aaaaaa", "mt:c:Rodzina"), ("cccccc", "mc:c:Rodzina")):
+            with self.assertRaises(meshcore.NetworkError) as caught:
+                await chat.async_transmit(chat.stations[station], conv, "hej", {})
+            self.assertEqual(caught.exception.code, "no_channel")
+        # Osoba z tym samym kluczem w dwóch sieciach to dwie osoby
+        person = {"key": KEY, "name": "Kolega", "added": True, "heard": None}
+        first.people = other.people = lambda: [dict(person)]
+        self.assertEqual([item["conv"] for item in chat.people()], [f"mc:d:{KEY}", f"mt:d:{KEY}"])
+        # Dostęp i kanał alarmowy w drugiej sieci zapisuje pełny numer rozmowy
+        change = {"accounts": {"ala": {"channels": ["mt:c:Rodzina"]}}, "alarm": "mt:c:Rodzina"}
+        await chat.async_set_settings(change)
+        self.assertEqual(ids(ALA), {"mt:c:Rodzina"})
+        prefs = {**chat.prefs(ALA), "notify": {**chat.prefs(ALA)["notify"], "alarm": True}}
+        msg = {"s": "Ktoś", "m": "hej"}
+        reason = [chat_module.logic.notify_reason(prefs, conv, msg, (), "mt:c:Rodzina") for conv in convs]
+        self.assertEqual(reason.count("alarm"), 1)
+        # Usunięcie kanału w jednej sieci nie rusza drugiej
+        other.async_remove_channel = lambda name: asyncio.sleep(0, other.channels.pop(name))
+        await chat.async_remove_channel(chat.stations["cccccc"], "Rodzina", True)
+        self.assertEqual((chat.settings["accounts"]["ala"]["channels"], chat.settings["alarm"]), ([], ""))
+        self.assertTrue({"mc:c:Rodzina"} <= ids(ADMIN) and "mt:c:Rodzina" not in ids(ADMIN))
+
+    async def test_no_control_from_a_new_network(self):
+        """Nowa sieć nie steruje domem, nawet gdy reguła słucha prywatnie osoby z tym samym kluczem."""
+        lamp = await self.control(direct=True, people=[KEY])
+        station = chat_module.Station(self.hass, Node("cccccc", "INNY", sieci.MESHTASTIC))
+        station.linked = 0
+        msg, before = {"s": "Kolega", "m": "włącz światło", "k": KEY}, len(self.chat.bot.log)
+        self.assertTrue(self.chat.bot.controls(f"mc:d:{KEY}", msg))
+        self.assertFalse(self.chat.bot.controls(f"mt:d:{KEY}", msg))
+        self.chat.bot.async_message(station, f"mt:d:{KEY}", msg, True, time.time())
+        for _ in range(8):
+            await asyncio.sleep(0)
+        self.assertEqual((lamp["light.salon"], len(self.chat.bot.log)), ("off", before))
 
     async def test_old_history_goes_to_the_first_node(self):
         hour = str(int(time.time() // 3600))

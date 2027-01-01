@@ -16,6 +16,7 @@ from homeassistant.util import dt as dt_util
 
 from . import logic, reguly, sterowanie
 from .meshcore import NetworkError
+from .sieci import net_of
 from .stan import METER
 
 if TYPE_CHECKING:
@@ -256,6 +257,7 @@ class Bot:
             for rule in self.settings["rules"]
             if rule["on"]
             and (rule["direct"] if direct else conv in rule["chats"])
+            and (station.node.net.control or not rule["action"])
             and (how := reguly.matches_code(rule, text, self._chat.names))
         ]
         # Własny węzeł może nadawać z aplikacji w telefonie. Pomijamy tylko to, co nadał sam czat albo bot
@@ -343,6 +345,7 @@ class Bot:
         return any(
             rule["on"]
             and rule["action"]
+            and net_of(conv).control
             and (rule["direct"] if direct else conv in rule["chats"])
             and (not direct or not rule["people"] or msg.get("k") in rule["people"])
             and reguly.matches_code(rule, msg["m"], self._chat.names) == "ok"
@@ -353,7 +356,7 @@ class Bot:
     def _from(self, heard: Station, rule: dict[str, Any], conv: str) -> Station:
         """Węzeł wybrany w regule, a gdy nie ma na nim tego kanału, ten, który usłyszał."""
         chosen = self._chat.stations.get(rule["node"])
-        return chosen if chosen and logic.channel_name(conv) in chosen.node.channels else heard
+        return chosen if chosen and self._chat.has(chosen, conv) else heard
 
     def _write(self, row: dict[str, Any]) -> None:
         self.log = reguly.trim_log([*self.log, row], self.settings["keep"], time.time())

@@ -15,6 +15,7 @@ from homeassistant.components import frontend, panel_custom, websocket_api
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.core import HomeAssistant, callback
 
+from . import logic
 from .chat import Chat
 from .const import DOMAIN, PANEL_URL, VERSION
 from .meshcore import NetworkError
@@ -26,7 +27,7 @@ from .wezel import RELAY_ACTIONS, new_channel
 from .zasob import async_serve_card
 
 _FILES = f"/{DOMAIN}_files"
-_CONV = vol.All(str, vol.Match(r"^mc:[cd]:."), vol.Length(max=90))
+_CONV = vol.All(str, vol.Match(logic.CONV), vol.Length(max=90))
 _ID = vol.All(str, vol.Length(max=20))
 _NODE = {vol.Optional("node"): vol.All(str, vol.Length(max=12))}
 CLOCK = ("clock", "clock_ask", "clock_repair")

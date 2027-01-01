@@ -57,7 +57,7 @@ class Deliveries:
         answer = await station.node.async_send_direct(conv[5:], text, stamp)
         flood, tries = answer.get("type") == 1, self._chat.settings["tries"]
         state = {"n": 1, "of": min(tries, 2) if flood else tries}
-        receiver = str((self._chat.contact(conv[5:]) or {}).get("adv_name") or "")
+        receiver = str((self._chat.contact(conv) or {}).get("adv_name") or "")
         msg = self._chat.async_sent(station, conv, {"m": text, "to": receiver, "x": state, **author})
         self._waiting[msg["i"]] = asyncio.Event()
         self._expect(conv, msg, answer, 1)

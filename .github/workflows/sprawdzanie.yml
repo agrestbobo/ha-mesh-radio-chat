@@ -2,7 +2,7 @@ name: Sprawdzanie
 
 on:
   push:
-    branches: [dalej, main] # na main nie czekamy, to ten sam kod
+    branches: [dalej, sieci, main] # na main nie czekamy, to ten sam kod
   pull_request:
   workflow_dispatch:
 

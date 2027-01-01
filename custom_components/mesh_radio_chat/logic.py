@@ -1,7 +1,7 @@
 """Reguły czatu bez zależności od Home Assistanta (łatwe do testowania).
 
 Rozmowa ma identyfikator „mc:c:<nazwa kanału>” albo „mc:d:<początek klucza>”.
-Pierwszy człon to sieć, więc kolejne sieci nie pomieszają się z MeshCore.
+Pierwszy człon to sieć z pliku sieci.py, więc kolejne sieci nie mieszają się z MeshCore.
 """
 
 from __future__ import annotations
@@ -10,9 +10,12 @@ from collections.abc import Callable
 import re
 from typing import Any
 
+from .sieci import MESHCORE, NETS, net_of
 from .wzmianka import about, clean_words
 
-TEXT_MAX = 160  # bajtów razem z nazwą węzła, którą MeshCore dokleja na kanałach
+TEXT_MAX = MESHCORE.text_max  # bajtów razem z nazwą węzła, którą MeshCore dokleja na kanałach
+CONV = re.compile(rf"(?:{'|'.join(NETS)}):[cd]:.", re.DOTALL)
+_PERSON = re.compile(r"mc:d:[0-9a-f]{12}|(?:mt|cm):d:[0-9a-z!-]{1,12}")
 SMALL_CHANNELS = ("#test", "#bot")
 SIGNATURE_MAX = 30
 MONTH = 30 * 86400
@@ -110,19 +113,40 @@ def size(text: str) -> int:
     return len(text.encode())
 
 
-def channel_id(name: str) -> str:
+def channel_id(name: str, net: str = MESHCORE.code) -> str:
     """Rozmowa na kanale. Po nazwie, bo numer kanału może się zmienić."""
-    return f"mc:c:{name.strip()}"
+    return f"{net}:c:{name.strip()}"
 
 
-def direct_id(key: str) -> str:
+def direct_id(key: str, net: str = MESHCORE.code) -> str:
     """Rozmowa prywatna z kontaktem."""
-    return f"mc:d:{key[:12].lower()}"
+    return f"{net}:d:{key[:12].lower()}"
 
 
 def channel_name(conv: str) -> str | None:
     """Nazwa kanału albo None, gdy to rozmowa prywatna."""
-    return conv[5:] if conv.startswith("mc:c:") else None
+    return conv[5:] if conv[:2] in NETS and conv[2:5] == ":c:" else None
+
+
+def is_direct(conv: str) -> bool:
+    """Czy to rozmowa prywatna."""
+    return conv[:2] in NETS and conv[2:5] == ":d:"
+
+
+def channel_ref(conv: str) -> str | None:
+    """Jak ten kanał jest zapisany w ustawieniach.
+
+    MeshCore samą nazwą, tak jak zawsze. Inna sieć całym numerem rozmowy, żeby dostęp do kanału
+    w jednej sieci nie otwierał kanału o tej samej nazwie w drugiej.
+    """
+    name = channel_name(conv)
+    return name if name is None or net_of(conv) is MESHCORE else conv
+
+
+def is_open(conv: str) -> bool:
+    """Czy na tym kanale może czytać i pisać każdy. W nowej sieci tak, dopóki nie wiadomo, że jest inaczej."""
+    name = channel_name(conv)
+    return name is not None and (net_of(conv) is not MESHCORE or is_public(name))
 
 
 def is_public(name: str) -> bool:
@@ -134,7 +158,7 @@ def allowed(settings: dict[str, Any], user_id: str, admin: bool, conv: str) -> b
     """Administrator widzi wszystko, zwykłe konto tylko zaznaczone kanały."""
     if admin:
         return True
-    name = channel_name(conv)
+    name = channel_ref(conv)
     account = settings["accounts"].get(user_id) or {}
     return name is not None and name in account.get("channels", [])
 
@@ -159,9 +183,10 @@ def clean(text: str) -> str:
 
 def limit_for(conv: str, node_name: str) -> int:
     """Ile bajtów zmieści się w wiadomości."""
-    if channel_name(conv) is None:
-        return TEXT_MAX
-    return TEXT_MAX - size(f"{node_name}: ")
+    net = net_of(conv)
+    if channel_name(conv) is None or not net.name_inside:
+        return net.text_max
+    return net.text_max - size(f"{node_name}: ")
 
 
 def hops_of(entry: dict[str, Any]) -> list[str]:
@@ -281,11 +306,11 @@ def mentioned(
 
 def wants(prefs: dict[str, Any], conv: str, alarm: str) -> bool:
     """Przełącznik powiadomień jednej rozmowy."""
-    choice, name = prefs["notify"], channel_name(conv)
+    choice, name = prefs["notify"], channel_ref(conv)
     if name == alarm and name:
         return choice["alarm"]
     # Kanał prywatny powiadamia od razu, publiczny dopiero po włączeniu. Nowa osoba tak jak wszystkie prywatne
-    return choice["convs"].get(conv, choice["direct"] if name is None else not is_public(name))
+    return choice["convs"].get(conv, choice["direct"] if name is None else not is_open(conv))
 
 
 def notify_reason(
@@ -297,7 +322,7 @@ def notify_reason(
     relays: tuple[str, ...] = (),
 ) -> str | None:
     """Dlaczego powiadomić o wiadomości. None = nie powiadamiać."""
-    name, on = channel_name(conv), wants(prefs, conv, alarm)
+    name, on = channel_ref(conv), wants(prefs, conv, alarm)
     if name is None:
         return "direct" if on and not msg.get("o") else None
     if msg.get("o") and not msg.get("u"):
@@ -311,7 +336,7 @@ def notify_reason(
 
 def trim(conv: str, messages: list[dict[str, Any]], settings: dict[str, Any], now: float) -> list[dict[str, Any]]:
     """Usuń stare i nadmiarowe wiadomości."""
-    name = channel_name(conv)
+    name = channel_ref(conv)
     if name is None:
         limit = settings["limit_direct"]
     else:
@@ -544,7 +569,7 @@ def clean_prefs(old: dict[str, Any], change: dict[str, Any]) -> dict[str, Any]:
     if "hide" in change:
         new["hide"] = [name.strip() for name in _names(change["hide"], 200) if name.strip()]
     if "pins" in change:
-        new["pins"] = [conv for conv in _names(change["pins"], 100) if re.fullmatch(r"mc:d:[0-9a-f]{12}", conv)]
+        new["pins"] = [conv for conv in _names(change["pins"], 100) if _PERSON.fullmatch(conv)]
     if "words" in change:
         new["words"] = clean_words(change["words"])
     if "order" in change:
