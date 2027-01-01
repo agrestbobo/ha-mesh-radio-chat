@@ -2273,6 +2273,20 @@ class BrowserTest(unittest.TestCase):
             page.locator("aside .item").first.wait_for()
             self.assertFalse(fixed.is_visible())
 
+    def test_help_sign_in_frame(self):
+        """„?” stoi w pasku tytułu, także gdy pod kartą jest coś innego niż druga karta."""
+        for width in (1280, 390):
+            self.open(width=width)
+            self.page.get_by_role("tab", name="Ustawienia").click()
+            self.section("Integracja")
+            title, sign = self.page.get_by_role("heading", name="Kopia ustawień"), self.page.locator(".askrow>button:visible")
+            sign.wait_for()
+            self.page.wait_for_timeout(200)
+            head, box, card = title.bounding_box(), sign.bounding_box(), title.locator("xpath=..").bounding_box()
+            self.assertLess(abs(head["y"] + head["height"] / 2 - box["y"] - box["height"] / 2), 3)
+            self.assertLess(box["x"] + box["width"], card["x"] + card["width"] - 4)
+            self.shot(f"znak_pomocy_{width}")
+
     def test_frame_fades(self):
         """Ramka nowej wiadomości gaśnie po przeczytaniu, a niższe czekają."""
         self.open("zalegle")
