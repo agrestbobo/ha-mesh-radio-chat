@@ -152,7 +152,7 @@ export class Fixed {
     if (kind === "none") { box.replaceChildren(pills); return; }
     const pick = el("select", { class: "field", "aria-label": t(kind === "view" ? "pnWhichView" : "pnWhichTalk") }, el("option", { value: "" }, t("loading")));
     box.replaceChildren(pills, pick);
-    const rows = kind === "view" ? await views(this.client.hass).catch(() => []) : W.filterConvs(state, "all").map((conv) => ({ path: conv.id, name: conv.name }));
+    const rows = kind === "view" ? await views(this.client.hass).catch(() => []) : W.filterConvs(state, "all").map((conv) => ({ path: conv.id, name: W.fullName(state, conv) }));
     // W tym czasie ktoś mógł wybrać inny rodzaj
     if (!box.contains(pick)) return;
     const now = kind === "view" ? this.chosen?.view : this.chosen?.talk;

@@ -31,7 +31,7 @@ const pl = {
   startFilter: "Na start pokazuj", modeHelp: "Wyciszona nie liczy się do nowych i jest na końcu listy. Ukryta znika z listy, przywrócisz ją tutaj. O powiadomieniach decyduje zawsze przełącznik w wierszu, także przy ukrytej.", 
   color: "Kolor", c_mine: "moje wiadomości", c_other: "cudze wiadomości", c_new: "nowe", c_alarm: "alarm", themeColors: "Przywróć kolory z motywu",
   myIcons: "Ikonki pod przyciskiem „Ikonki”", show: "Pokaż", close: "Zamknij",
-  newChat: "Nowa rozmowa lub osoba", g_private: "Prywatne", g_public: "Publiczne", g_test: "Testowe", byNew: "najnowsze", byOwn: "własna kolejność", sentBy: "Nadane przez", ruleOf: "Reguła", through: "przez", via: "Nadaje", accountNode: "Nadaje przez węzeł", anyNode: "dowolny, wybiera sam przy pisaniu", accountNodeHelp: "To konto nadaje tylko przez wskazany węzeł. Gdy węzeł nie działa, czat pokaże, że jest niedostępny.", nodesOn: "Połączone węzły", heardBy: "Odebrał", addContact: "Dodaj kontakt", writeTo: "Napisz prywatnie", herMessages: "Pokaż wiadomości tej osoby", key: "klucz", samePerson: "Tak nazywa się kilka osób. Wybierz według klucza.", advertWhy: "żeby ta osoba mogła dodać Ciebie", notHeard: "Nie można dodać, dopóki ta osoba nie wyśle swojego advertu. Wyślij swój, żeby mogła dodać Ciebie.", findPerson: "Szukaj osoby", addToNode: "Dodaj do węzła", 
+  newChat: "Nowa rozmowa lub osoba", g_private: "Prywatne", g_public: "Publiczne", g_test: "Testowe", byNew: "najnowsze", byOwn: "własna kolejność", sentBy: "Nadane przez", ruleOf: "Reguła", through: "przez", via: "Nadaje", netAll: "Każda sieć", netPick: "Sieć", accountNode: "Nadaje przez węzeł", anyNode: "dowolny, wybiera sam przy pisaniu", accountNodeHelp: "To konto nadaje tylko przez wskazany węzeł. Gdy węzeł nie działa, czat pokaże, że jest niedostępny.", nodesOn: "Połączone węzły", heardBy: "Odebrał", addContact: "Dodaj kontakt", writeTo: "Napisz prywatnie", herMessages: "Pokaż wiadomości tej osoby", key: "klucz", samePerson: "Tak nazywa się kilka osób. Wybierz według klucza.", advertWhy: "żeby ta osoba mogła dodać Ciebie", notHeard: "Nie można dodać, dopóki ta osoba nie wyśle swojego advertu. Wyślij swój, żeby mogła dodać Ciebie.", findPerson: "Szukaj osoby", addToNode: "Dodaj do węzła", 
   accessHelp: "Nowy kanał widzi najpierw tylko administrator.", adminAll: "Administrator widzi wszystkie rozmowy i ustawienia.",
   everyone: "Czyta to każdy w sieci", signHelp: "Z jednego węzła może nadawać kilka osób, więc podpis mówi, kto pisze.", receiver: "Odbiorca zobaczy", example: "Będę o 17:00", noSign: "bez podpisu",
   channelsHelp: "Kanały i kontakty pojawiają się same, prosto z węzła.",
@@ -197,7 +197,7 @@ const en = {
   startFilter: "Show at start", modeHelp: "Muted ones are not counted as new and stay at the end of the list. Hidden ones leave the list, bring them back here. Notifications always follow the switch in the row, for hidden ones too.", 
   color: "Colour", c_mine: "my messages", c_other: "other messages", c_new: "new", c_alarm: "emergency", themeColors: "Restore theme colours",
   myIcons: "Emoji under the “Emoji” button", show: "Show", close: "Close",
-  newChat: "New conversation or person", g_private: "Private", g_public: "Public", g_test: "Test", byNew: "newest", byOwn: "own order", sentBy: "Sent by", ruleOf: "Rule", through: "via", via: "Sends", accountNode: "Sends through node", anyNode: "any, chosen while writing", accountNodeHelp: "This account sends only through the selected node. When it is down, the chat says it is unavailable.", nodesOn: "Connected nodes", heardBy: "Received by", addContact: "Add contact", writeTo: "Write privately", herMessages: "Show messages from this person", key: "key", samePerson: "Several people use this name. Choose by key.", advertWhy: "so this person can add you", notHeard: "This person cannot be added until they send an advert. Send yours so they can add you.", findPerson: "Find a person", addToNode: "Add to node", 
+  newChat: "New conversation or person", g_private: "Private", g_public: "Public", g_test: "Test", byNew: "newest", byOwn: "own order", sentBy: "Sent by", ruleOf: "Rule", through: "via", via: "Sends", netAll: "Every network", netPick: "Network", accountNode: "Sends through node", anyNode: "any, chosen while writing", accountNodeHelp: "This account sends only through the selected node. When it is down, the chat says it is unavailable.", nodesOn: "Connected nodes", heardBy: "Received by", addContact: "Add contact", writeTo: "Write privately", herMessages: "Show messages from this person", key: "key", samePerson: "Several people use this name. Choose by key.", advertWhy: "so this person can add you", notHeard: "This person cannot be added until they send an advert. Send yours so they can add you.", findPerson: "Find a person", addToNode: "Add to node", 
   accessHelp: "A new channel is visible only to administrators at first.", adminAll: "An administrator sees all conversations and settings.",
   everyone: "Everyone on the network can read it", signHelp: "Several people may send through one node, so the signature says who is writing.", receiver: "The receiver sees", example: "Home at 5 pm", noSign: "no signature",
   channelsHelp: "Channels and contacts come straight from the node.",
@@ -413,13 +413,26 @@ export const linkify = (text, about = []) => {
   });
 };
 
+// Sieć to początek numeru rozmowy. Nazwy i znaczki widać dopiero, gdy sieci jest więcej niż jedna
+export const NETS = { mc: "MeshCore", mt: "Meshtastic", cm: "MeshCom" };
+export const netOf = (id) => id.slice(0, 2);
+export const isChannel = (id) => id.slice(2, 5) === ":c:";
+export const netsIn = (state) => Object.keys(NETS).filter((net) => (state?.nodes || []).some((node) => (node.net || "mc") === net) || (state?.convs || []).some((conv) => netOf(conv.id) === net));
+export const many = (state) => netsIn(state).length > 1;
+export const netMark = (state, id) => many(state) && el("span", { class: `net ${netOf(id)}` }, NETS[netOf(id)]);
+// Nazwa z siecią tam, gdzie znaczek się nie zmieści, np. na liście wyboru
+export const fullName = (state, conv) => (many(state) ? `${conv.name} · ${NETS[netOf(conv.id)]}` : conv.name);
+// Kanał w ustawieniach: MeshCore pod samą nazwą, inna sieć pod numerem rozmowy
+export const refOf = (conv) => conv.ref ?? conv.name;
+export const isAlarm = (state, conv) => !conv.private && !!state.alarm.channel && refOf(conv) === state.alarm.channel;
+
 export const isMine = (msg, me) => !!msg.o && msg.u === me;
 export const isUnread = (msg, me) => !msg.o || (!!msg.u && msg.u !== me);
 export const author = (msg, me) => (isMine(msg, me) ? t("me") : (msg.o && msg.n) || msg.s || "?");
 // Podpis pokazujemy jako autora, więc z treści znika
 export const body = (msg) => (msg.g && msg.m.startsWith(`${msg.g} `) ? msg.m.slice(msg.g.length + 1) : msg.m);
 export const modeOf = (prefs, conv) => prefs.modes[conv.id] || (conv.small ? "muted" : "normal");
-export const alarmFresh = (state, conv, now = Date.now() / 1000) => conv.name === state.alarm.channel && !conv.private
+export const alarmFresh = (state, conv, now = Date.now() / 1000) => isAlarm(state, conv)
   && !!conv.last && !conv.last.o && now - conv.last.t < state.alarm.hours * 3600;
 
 // Kolejność listy: świeży alarm, nowe, reszta, wyciszone. W grupie własna kolejność, potem czas.
@@ -449,7 +462,10 @@ export const mainsRow = (client, id, name, after) => el("label", { class: "row" 
   try { await client.call("settings", { settings: { mains: box.checked ? old.filter((item) => item !== id) : [...old, id] } }); after(); } catch (err) { box.checked = !box.checked; after(problem(err)); }
 } }));
 export const nodeName = (state, tag) => state.nodes.find((node) => node.tag === tag)?.name || tag;
-export const filterConvs = (state, filter) => state.convs.filter((conv) => {
+// „Dom · MeshCore”, a przy jednej sieci sama nazwa
+export const nodeLabel = (state, tag) => { const net = NETS[state.nodes.find((node) => node.tag === tag)?.net]; return many(state) && net ? `${nodeName(state, tag)} · ${net}` : nodeName(state, tag); };
+export const filterConvs = (state, filter, net = "") => state.convs.filter((conv) => {
+  if (net && netOf(conv.id) !== net) return false;
   const mode = modeOf(state.prefs, conv);
   if (mode === "hidden" && !alarmFresh(state, conv)) return false;
   if (filter === "new") return conv.unread > 0 && mode === "normal";
@@ -457,13 +473,13 @@ export const filterConvs = (state, filter) => state.convs.filter((conv) => {
 });
 
 // Nadawca ukryty przez to konto. Tylko na kanałach, bo rozmowę prywatną ukrywa się w całości
-export const isHidden = (state, conv, msg) => !!msg && !msg.o && conv.startsWith("mc:c:") && !!state.prefs.hide?.includes((msg.s || "").trim());
+export const isHidden = (state, conv, msg) => !!msg && !msg.o && isChannel(conv) && !!state.prefs.hide?.includes((msg.s || "").trim());
 
 // Miejsca w treści, w których jest nazwa węzła, przekaźnika albo własne słowo konta. Tylko w cudzych, na kanałach
-export const about = (state, conv, msg) => (msg.o || !conv.startsWith("mc:c:") ? [] : marks(body(msg), { names: state.mentions, words: state.prefs.words, similar: state.prefs.similar !== false }));
+export const about = (state, conv, msg) => (msg.o || !isChannel(conv) ? [] : marks(body(msg), { names: state.mentions, words: state.prefs.words, similar: state.prefs.similar !== false }));
 export const wants = (state, conv) => {
   const { notify } = state.prefs;
-  if (!conv.private && conv.name === state.alarm.channel) return notify.alarm;
+  if (isAlarm(state, conv)) return notify.alarm;
   return notify.convs[conv.id] ?? (conv.private ? notify.direct : !conv.public);
 };
 
@@ -509,7 +525,7 @@ export const badgeCount = (state) => {
   const kind = state.prefs.badge || "all";
   if (kind === "off") return 0;
   return state.convs.filter((conv) => {
-    const own = homeOf(conv) === "private", alarm = conv.name === state.alarm.channel;
+    const own = homeOf(conv) === "private", alarm = isAlarm(state, conv);
     if (kind !== "private" && alarmFresh(state, conv)) return true;
     return modeOf(state.prefs, conv) === "normal" && (kind === "all" || own || (kind === "important" && alarm));
   }).reduce((sum, conv) => sum + conv.unread, 0);
@@ -606,6 +622,7 @@ svg[role=img]{display:block;width:100%;max-width:640px;color:var(--secondary-tex
 .go{background:var(--primary-color);color:var(--mrc-on-primary,var(--text-primary-color,#fff));border:0;border-radius:10px;padding:0 18px;min-height:44px;font-weight:500}
 .field{background:var(--primary-background-color);border:1px solid var(--divider-color);border-radius:10px;padding:0 12px;min-height:44px;width:100%;min-width:0}
 option{background:var(--card-background-color);color:var(--primary-text-color)}
+.net{flex:none;display:inline-block;border:1px solid;border-radius:7px;padding:0 6px;font-size:11.5px;line-height:17px;font-weight:600;white-space:nowrap}.net.mc{color:color-mix(in srgb,#2196f3 55%,var(--primary-text-color))}.net.mt{color:color-mix(in srgb,#2eaf57 55%,var(--primary-text-color))}.net.cm{color:color-mix(in srgb,#e0529c 55%,var(--primary-text-color))}.item.alarm .net{color:inherit}
 .chip{background:var(--secondary-background-color);border:1px solid var(--divider-color);border-radius:18px;padding:0 12px;min-height:36px;font-size:14px}
 .chip[aria-pressed=true]{background:var(--primary-color);color:var(--mrc-on-primary,var(--text-primary-color,#fff));border-color:var(--primary-color)}
 .link{background:none;border:0;padding:6px 0;font-size:13px;color:var(--primary-color);text-decoration:underline}
@@ -779,7 +796,7 @@ const sign = (id) => {
 // Megafon przy kanale publicznym
 export const horn = () => sign("horn");
 // Rodzaj rozmowy: osoba, kanał prywatny albo kanał, który czyta każdy. Nazwa rodzaju w dymku i dla czytnika ekranu
-export const kindOf = (conv, state) => (conv.private ? "directChat" : conv.name === state.alarm.channel ? "alarmChannel" : conv.public ? "publicChannel" : "privateChannel");
+export const kindOf = (conv, state) => (conv.private ? "directChat" : isAlarm(state, conv) ? "alarmChannel" : conv.public ? "publicChannel" : "privateChannel");
 export const kindSign = (conv, state) => {
   const kind = kindOf(conv, state);
   return el("span", { class: "kind", role: "img", title: t(kind), "aria-label": t(kind) }, sign({ directChat: "person", privateChannel: "group" }[kind] || "horn"));

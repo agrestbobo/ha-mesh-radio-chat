@@ -169,15 +169,15 @@ class Settings extends HTMLElement {
     };
     return el("section", { class: "card" },
       W.part(t("sPermissions"), account.admin ? el("p", { class: "muted" }, t("adminAll")) : el("div", { class: "lines" }, channels.map((conv) => {
-        const on = account.channels.includes(conv.name);
-        return el("label", { class: "row" }, el("span", {}, conv.name, conv.public && el("span", { class: "muted" }, el("br"), t("everyone"))),
-          el("input", { type: "checkbox", class: "sw", checked: on, onchange: (ev) => change({ channels: ev.target.checked ? [...account.channels, conv.name] : account.channels.filter((name) => name !== conv.name) }) }));
+        const ref = W.refOf(conv), on = account.channels.includes(ref);
+        return el("label", { class: "row" }, el("span", {}, W.fullName(this._client.state, conv), conv.public && el("span", { class: "muted" }, el("br"), t("everyone"))),
+          el("input", { type: "checkbox", class: "sw", checked: on, onchange: (ev) => change({ channels: ev.target.checked ? [...account.channels, ref] : account.channels.filter((name) => name !== ref) }) }));
       })),
       !account.admin && el("p", { class: "muted" }, t("accessHelp"))),
       W.part(t("sign"), el("input", { class: "field", "aria-label": t("sign"), value: account.signature, maxLength: 30, placeholder: t("noSign"), oninput: (ev) => show(ev.target.value.trim()), onchange: (ev) => change({ signature: ev.target.value.trim() }) }), el("p", { class: "muted" }, `${t("signHelp")} ${t("receiver")}: `, preview)),
       // Dopiero przy kilku węzłach jest co wybierać
       this._client.state.nodes.length > 1 && W.part(t("accountNode"), el("select", { class: "field", "aria-label": t("accountNode"), onchange: (ev) => change({ node: ev.target.value }) },
-        [["", t("anyNode")], ...this._client.state.nodes.map((node) => [node.tag, node.name])].map(([tag, name]) => el("option", { value: tag, selected: tag === (account.node || "") }, name))), el("span", { class: "muted" }, t("accountNodeHelp"))),
+        [["", t("anyNode")], ...this._client.state.nodes.map((node) => [node.tag, W.nodeLabel(this._client.state, node.tag)])].map(([tag, name]) => el("option", { value: tag, selected: tag === (account.node || "") }, name))), el("span", { class: "muted" }, t("accountNodeHelp"))),
       W.part(t("sPhone"), el("select", { class: "field", "aria-label": t("phone"), onchange: async (ev) => { await change({ phone: ev.target.value }); this._draw(); } },
         [{ id: "", name: t("noPhone") }, ...this._phones, ...(account.phone && !this._phones.some((item) => item.id === account.phone) ? [{ id: account.phone, name: `${account.phone.slice(11).replaceAll("_", " ")} (${t("phoneGone")})` }] : [])].map(({ id, name }) => el("option", { value: id, selected: id === (account.phone || "") }, name))),
         el("p", { class: "muted" }, t(!account.phone ? "phoneNone" : account.id === this._client.state.user.id ? "phoneOwn" : "phoneHelp").replaceAll("%", account.name)),
@@ -187,9 +187,11 @@ class Settings extends HTMLElement {
 
   _alarm() {
     const { settings } = this;
-    const names = [...new Set([...this._client.state.convs.filter((conv) => !conv.private).map((conv) => conv.name), settings.alarm].filter(Boolean))];
+    const { state } = this._client, names = new Map(state.convs.filter((conv) => !conv.private).map((conv) => [W.refOf(conv), W.fullName(state, conv)]));
+    // Kanał usunięty z węzła zostaje na liście, dopóki ktoś nie wybierze innego
+    if (settings.alarm && !names.has(settings.alarm)) names.set(settings.alarm, settings.alarm);
     return el("section", { class: "card" }, el("h2", {}, t("alarm")),
-      el("select", { class: "field", "aria-label": t("alarm"), onchange: (ev) => this._save({ alarm: ev.target.value }) }, ["", ...names].map((name) => el("option", { value: name, selected: name === settings.alarm }, name || t("none")))),
+      el("select", { class: "field", "aria-label": t("alarm"), onchange: (ev) => this._save({ alarm: ev.target.value }) }, [["", t("none")], ...names].map(([ref, name]) => el("option", { value: ref, selected: ref === settings.alarm }, name))),
       this._slider("alarm_hours", t("alarmHours"), t("hours"), 1, 72, 1, 24));
   }
 
@@ -197,7 +199,7 @@ class Settings extends HTMLElement {
   _small() {
     const { settings } = this, channels = this._client.state.convs.filter((conv) => !conv.private && conv.writable);
     return el("section", { class: "card" }, el("h2", {}, t("smallTitle")), el("p", { class: "muted" }, t("smallHelp")),
-      el("div", { class: "lines" }, channels.map((conv) => el("label", { class: "row" }, el("span", {}, conv.name), el("input", { type: "checkbox", class: "sw", "aria-label": `${t("smallTitle")}: ${conv.name}`, checked: conv.small, onchange: (ev) => this._save({ small: ev.target.checked ? [...settings.small, conv.name] : settings.small.filter((item) => item !== conv.name) }) })))));
+      el("div", { class: "lines" }, channels.map((conv) => el("label", { class: "row" }, el("span", {}, W.fullName(this._client.state, conv)), el("input", { type: "checkbox", class: "sw", "aria-label": `${t("smallTitle")}: ${W.fullName(this._client.state, conv)}`, checked: conv.small, onchange: (ev) => this._save({ small: ev.target.checked ? [...settings.small, W.refOf(conv)] : settings.small.filter((item) => item !== W.refOf(conv)) }) })))));
   }
 
   _copiesCard() {

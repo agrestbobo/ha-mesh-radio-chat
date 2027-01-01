@@ -40,10 +40,11 @@ export class Kanaly {
 
   _say(text) { this._note.textContent = text; }
   _here() { return this._client.state.convs.filter((conv) => !conv.private && conv.nodes.includes(this._tag)); }
+  _net() { return this._client.state.nodes.find((node) => node.tag === this._tag)?.net || "mc"; }
   // Pozostałe węzły bez tego kanału
   _others(name) {
-    const has = this._client.state.convs.find((conv) => !conv.private && conv.name === name)?.nodes || [];
-    return this._client.state.nodes.map((node) => node.tag).filter((tag) => tag !== this._tag && !has.includes(tag));
+    const has = this._client.state.convs.find((conv) => !conv.private && conv.name === name && W.netOf(conv.id) === this._net())?.nodes || [];
+    return this._client.state.nodes.filter((node) => (node.net || "mc") === this._net()).map((node) => node.tag).filter((tag) => tag !== this._tag && !has.includes(tag));
   }
 
   // Węzeł bez własnych regionów ma te wspólne ze starszej wersji. Pierwsza zmiana przepisuje je do niego
@@ -84,7 +85,7 @@ export class Kanaly {
   // Błąd widać od razu przy polu, a nie dopiero po odmowie węzła
   _newChannel() {
     const box = el("div", { class: "stack", style: "gap:10px" });
-    const also = this._client.state.nodes.length > 1 && el("input", { type: "checkbox" });
+    const also = this._client.state.nodes.filter((node) => (node.net || "mc") === this._net()).length > 1 && el("input", { type: "checkbox" });
     const draw = (secret) => {
       const label = t(secret ? "chName" : "channelName");
       const name = el("input", { class: "field", placeholder: label, "aria-label": label, maxLength: 31, autocomplete: "off", oninput: () => check() });

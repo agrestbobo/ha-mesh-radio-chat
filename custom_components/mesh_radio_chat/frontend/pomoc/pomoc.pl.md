@@ -54,6 +54,10 @@ Wiadomości są w plikach Home Assistanta i w jego kopiach zapasowych. Nie trafi
 
 ## Lista rozmów
 
+### Każda sieć i wybór sieci
+
+Widać, gdy czat ma węzły z więcej niż jednej sieci radiowej. Zawęża listę do jednej z nich. Przy rozmowach jest wtedy znaczek sieci, a pod polem „Napisz” widać, którym węzłem i w której sieci nadajesz. Kanał o tej samej nazwie w dwóch sieciach to dwie osobne rozmowy, z osobnym dostępem.
+
 ### Wszystkie, Nowe, Prywatne
 
 Filtry listy. „Nowe” pokazuje rozmowy z nieprzeczytanymi, bez wyciszonych. „Prywatne” to rozmowy z osobami i kanały z tajnym kluczem.

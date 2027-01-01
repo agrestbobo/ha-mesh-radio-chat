@@ -293,7 +293,7 @@ class Conversation extends HTMLElement {
     const stamp = JSON.stringify([this._query, this._hit === msg.i, msg.x, msg.c, msg.st, msg.z, msg.p, details, open, W.locale(), W.day(msg.t), state.prefs.size, state.prefs.distance, state.prefs.signal, state.nodes[0]?.sf, msg.km, msg.t > this._since, W.isHidden(state, this._id, msg), state.mentions, state.prefs.words, state.prefs.similar]);
     if (node.stamp === stamp) return;
     node.stamp = stamp;
-    const alarm = this.conv.name === state.alarm.channel && !msg.o && Date.now() / 1000 - msg.t < state.alarm.hours * 3600;
+    const alarm = W.isAlarm(state, this.conv) && !msg.o && Date.now() / 1000 - msg.t < state.alarm.hours * 3600;
     const wanted = this._query ? places(W.body(msg), this._query) : [];
     const about = W.about(state, this._id, msg), marks = this._query ? wanted.map((place) => [...place, "hit"]) : about;
     node.className = `msg${W.isUnread(msg, me) ? "" : " mine"}${msg.t > Math.max(this._since, this._calmed || 0) && W.isUnread(msg, me) ? " new" : ""}${about.length ? " about" : ""}${this._hit === msg.i ? " hitnow" : ""}${alarm ? " alarm" : ""}${W.isHidden(state, this._id, msg) ? " dim" : ""}`;
@@ -547,12 +547,14 @@ class Conversation extends HTMLElement {
     this._warn.hidden = !this._warn.textContent;
     if (open) this._warn.prepend(W.horn());
     this._info.replaceChildren(...[
-      !conv.private && (conv.region ? `${t("region")}: ${conv.region}` : t("noRegion")),
+      !conv.private && W.netOf(conv.id) === "mc" && (conv.region ? `${t("region")}: ${conv.region}` : t("noRegion")),
       state.signature && `${t("sign")}: ${state.signature}`,
     ].filter(Boolean).flatMap((text, index) => [...(index ? [" · "] : []), el("span", { class: "region" }, text)]));
     const nodes = conv.nodes || [];
-    this._via.hidden = nodes.length < 2;
-    this._via.replaceChildren(...nodes.map((tag) => el("option", { value: tag, selected: tag === conv.via }, `${t("via")}: ${W.nodeName(state, tag)}`)));
+    // Przy kilku sieciach zawsze widać, czym i gdzie się nadaje
+    this._via.hidden = nodes.length < (W.many(state) ? 1 : 2);
+    this._via.disabled = nodes.length < 2;
+    this._via.replaceChildren(...nodes.map((tag) => el("option", { value: tag, selected: tag === conv.via }, `${t("via")}: ${W.nodeLabel(state, tag)}`)));
     this._typed();
   }
 

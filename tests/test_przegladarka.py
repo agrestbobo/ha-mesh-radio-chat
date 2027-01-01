@@ -2147,6 +2147,49 @@ class BrowserTest(unittest.TestCase):
             if width == 1280:
                 page.close()
 
+    def test_networks(self):
+        """Dwie sieci: wybór nad listą, znaczki, „Nadaje” z siecią i osobny dostęp do kanału o tej samej nazwie."""
+        for width in (1280, 390):
+            self.open("sieci", width=width)
+            page = self.page
+            nets = page.locator(".nets")
+            self.assertEqual(nets.locator("button").all_text_contents(), ["Każda sieć", "MeshCore", "Meshtastic"])
+            self.assertEqual(self.item("Rodzina").count(), 2)
+            self.assertEqual(self.item("LongFast").locator(".net").text_content(), "Meshtastic")
+            self.shot(f"sieci_{width}")
+            nets.get_by_role("button", name="Meshtastic").click()
+            self.assertEqual(self.item("Rodzina").count(), 1)
+            self.assertEqual(self.item("#okolica").count(), 0)
+            self.item("Rodzina").click()
+            page.locator(".head .muted", has_text="Kanał publiczny · Meshtastic").wait_for()
+            via = page.locator("select", has_text="Nadaje: Dom · Meshtastic")
+            self.assertTrue(via.is_visible() and via.is_disabled())
+            self.assertEqual(page.get_by_text("Bez regionu").count(), 0)
+            page.locator("textarea").fill("hej")
+            page.get_by_role("button", name="Wyślij", exact=True).click()
+            page.wait_for_timeout(100)
+            self.assertEqual(self.calls("send")[-1]["conv"], "mt:c:Rodzina")
+            if width == 1280:
+                nets.get_by_role("button", name="Każda sieć").click()
+                page.get_by_role("tab", name="Ustawienia").click()
+                self.section("Konta")
+                page.get_by_role("button", name="Ala", exact=True).click()
+                page.locator("section", has_text="Dostęp do kanałów").locator("label.row", has_text="Rodzina · Meshtastic").locator("input").first.check()
+                page.wait_for_timeout(100)
+                saved = self.calls("settings")[-1]["settings"]["accounts"]["ala"]["channels"]
+                self.assertEqual(saved, ["Rodzina", "mt:c:Rodzina"])
+                page.close()
+
+    def test_one_network_shows_nothing_new(self):
+        """Kto ma tylko MeshCore, nie widzi wyboru sieci ani znaczków, także przy dwóch węzłach."""
+        for query in ("", "dwa"):
+            self.open(query)
+            self.assertFalse(self.page.locator(".nets").is_visible())
+            self.assertEqual(self.page.locator(".net").count(), 0)
+            self.assertEqual(self.page.get_by_text("MeshCore").count(), 0)
+            if not query:
+                self.page.close()
+
     def test_pin_person(self):
         """Pinezka: osoba jest na liście bez pisania, zostaje w okienku do odpięcia, a potem znika."""
         for width in (1280, 390):

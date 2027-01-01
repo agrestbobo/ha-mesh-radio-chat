@@ -39,7 +39,8 @@ const CODE = "•", KEEP = [50, 100, 200, 500, 1000], PAGE_ROWS = 20;
 const services = (entity) => ACTIONS[domainOf(entity)] || [];
 const serviceName = (entity, service) => t(/^(scene|script)\./.test(entity) ? "s_start" : `s_${service}`);
 const isOpen = (id) => id.toLowerCase() === "mc:c:public";
-const isPublic = (id) => { const name = id.slice(5); return name.startsWith("#") || name.toLowerCase() === "public"; };
+// W nowej sieci każdy kanał uchodzi za publiczny, tak samo na serwerze
+const isPublic = (id) => { if (W.netOf(id) !== "mc") return true; const name = id.slice(5); return name.startsWith("#") || name.toLowerCase() === "public"; };
 const token = (name) => `{${W.locale() === "pl" ? INSERTS[name] : name}}`;
 const list = (text) => text.split(",").map((word) => word.trim()).filter(Boolean);
 const blank = () => ({ id: "", name: "", on: true, chats: [], direct: false, people: [], node: "", action: null, check: null, code: "", ack: "", match: "whole", words: [], answer: "", dist: "auto", limits: Object.fromEntries(Object.entries(LIMITS).map(([key, [, , normal]]) => [key, normal])) });
@@ -113,8 +114,11 @@ class Bot extends Page {
 
   _named(entity) { return this._client.hass.states?.[entity]?.attributes?.friendly_name || entity; }
 
+  // Nazwa kanału, a przy kilku sieciach także sieć
+  _chat(id) { return W.fullName(this._client.state, { id, name: id.slice(5) }); }
+
   _where(rule) {
-    return [...rule.chats.map((id) => id.slice(5)), rule.direct && t("directRule")].filter(Boolean).join(", ");
+    return [...rule.chats.map((id) => this._chat(id)), rule.direct && t("directRule")].filter(Boolean).join(", ");
   }
 
   _drawMain() {
@@ -200,7 +204,7 @@ class Bot extends Page {
   _line(row) {
     const reason = t(`x_${row.x}`) === `x_${row.x}` ? t("x_other") : t(`x_${row.x}`);
     const result = row.x ? reason : ["failed", "unconfirmed"].includes(row.a) ? t(`a_${row.a}`) : t(row.m ? "logReplied" : "botWaiting");
-    const where = [this._client.conv(row.c)?.name || (row.c.startsWith("mc:c:") ? row.c.slice(5) : t("directRule")), Number.isInteger(row.h) && W.hopCount(row.h)].filter(Boolean);
+    const where = [this._client.conv(row.c)?.name || (W.isChannel(row.c) ? row.c.slice(5) : t("directRule")), Number.isInteger(row.h) && W.hopCount(row.h)].filter(Boolean);
     return el("span", { class: "muted" }, ` · ${where.join(" · ")} · `, el("span", { class: { skipped: "late", error: "no" }[row.o] || "" }, result));
   }
 
@@ -304,7 +308,7 @@ class Bot extends Page {
     const consent = el("input", { type: "checkbox", checked: !!rule.open, onchange: (ev) => set("open", ev.target.checked) });
     const loud = el("div", { class: "warn red" }, el("b", {}, t("bpHead")), el("span", {}, t("bpText")), el("label", {}, consent, t("bpAgree")));
     const mark = () => { loud.hidden = !rule.chats.some(isOpen); loud.className = loud.hidden ? "" : "warn red"; if (loud.hidden) consent.checked = rule.open = false; everyone.hidden = !(rule.direct && !rule.people.length) && !rule.chats.some(isPublic); people.hidden = !rule.direct; };
-    const channels = [...new Set([...state.convs.map((conv) => conv.id), ...rule.chats])].filter((id) => id.startsWith("mc:c:") && !(rule.action && isPublic(id)));
+    const channels = [...new Set([...state.convs.map((conv) => conv.id), ...rule.chats])].filter((id) => W.isChannel(id) && !(rule.action && isPublic(id)));
     const people = el("div", { class: "stack" });
     const chip = (name, on, change) => el("button", { class: "chip", type: "button", "aria-pressed": String(on), onclick: (ev) => { const now = ev.currentTarget.getAttribute("aria-pressed") !== "true"; ev.currentTarget.setAttribute("aria-pressed", String(now)); change(now); mark(); this._changed(); } }, name);
     mark();
@@ -336,8 +340,8 @@ class Bot extends Page {
       el("section", { class: "card title" }, el("div", { class: "row" }, el("h2", {}, rule.name || (rule.id ? rule.words.join(", ") : t("newRule"))), this._power)),
       this._fold("where", t("foldWhere"), () => `${rule.words.join(", ") || "–"} → ${this._where(rule) || "–"}`,
         el("label", { class: "stack" }, t("ruleName"), el("input", { class: "field", type: "text", value: rule.name, maxLength: 40, oninput: (ev) => set("name", ev.target.value) })),
-        el("div", { class: "stack" }, t("whereHears"), el("div", { class: "pills" }, channels.map((id) => chip(id.slice(5), rule.chats.includes(id), (on) => { rule.chats = on ? [...rule.chats, id] : rule.chats.filter((item) => item !== id); })), chip(t("directRule"), rule.direct, (on) => { rule.direct = on; }))), people, loud, everyone,
-        state.nodes.length > 1 && el("label", { class: "stack" }, t("fromNode"), el("select", { class: "field", onchange: (ev) => set("node", ev.target.value) }, [["", t("nodeHeard")], ...state.nodes.map((node) => [node.tag, node.name])].map(([value, name]) => el("option", { value, selected: value === rule.node }, name)))),
+        el("div", { class: "stack" }, t("whereHears"), el("div", { class: "pills" }, channels.map((id) => chip(this._chat(id), rule.chats.includes(id), (on) => { rule.chats = on ? [...rule.chats, id] : rule.chats.filter((item) => item !== id); })), chip(t("directRule"), rule.direct, (on) => { rule.direct = on; }))), people, loud, everyone,
+        state.nodes.length > 1 && el("label", { class: "stack" }, t("fromNode"), el("select", { class: "field", onchange: (ev) => set("node", ev.target.value) }, [["", t("nodeHeard")], ...state.nodes.map((node) => [node.tag, W.nodeLabel(state, node.tag)])].map(([value, name]) => el("option", { value, selected: value === rule.node }, name)))),
         !rule.action && el("label", { class: "stack" }, t("whenReacts"), el("select", { class: "field", onchange: (ev) => set("match", ev.target.value) }, [["whole", "mWhole"], ["start", "mStart"], ["contains", "mContains"]].map(([value, name]) => el("option", { value, selected: value === rule.match }, t(name))))),
         el("label", { class: "stack" }, t("wordsComma"), el("input", { class: "field", type: "text", value: rule.words.join(", "), oninput: (ev) => set("words", list(ev.target.value)) }), el("span", { class: "muted" }, t("wordsHelp")))),
       this._fold("does", t("foldDoes"), () => (rule.action ? `${serviceName(rule.action.entity, rule.action.service)}: ${this._named(rule.action.entity) || "–"}` : t("onlyReply")), kind, rule.action && this._control(rule),

@@ -2,7 +2,7 @@
 export const hass = ({ admin = true, empty = false, language = "pl" } = {}) => {
   const now = Date.now() / 1000, me = admin ? "robert" : "ala";
   let id = 0;
-  const two = location.search.includes("dwa"), three = location.search.includes("trzy");
+  const nets = location.search.includes("sieci"), two = location.search.includes("dwa"), three = location.search.includes("trzy");
   const m = (ago, s, text, more = {}) => ({ i: `m${++id}`, t: now - ago * 60, s, m: text, ...more });
   const data = {
     "mc:c:Rodzina": [m(1500, "WEZEL", "Jadę po chleb, coś jeszcze?", { o: true, u: "robert", n: "Robert", x: { by: [["Wieża Północ", 7.5], ["Komin", 3]], end: true } }), m(47, "WEZEL", "Ala: Masło i mleko", { o: true, u: "ala", n: "Ala", g: "Ala:", x: { by: [], end: true } }), m(5, "WEZEL", "Kuchnia: Śniadanie za 10 minut!", { o: true, u: "tablet", n: "Tablet", g: "Kuchnia:", x: { by: [["Komin", 2]], end: true } })],
@@ -12,6 +12,10 @@ export const hass = ({ admin = true, empty = false, language = "pl" } = {}) => {
     "mc:c:Public": [],
     "mc:d:abcdefabcdef": [m(90, "WEZEL", "Jaki masz zasięg?", { o: true, u: "robert", n: "Robert", to: "Kolega", x: { ack: false, end: true, n: 3, of: 3, all: true } }), m(12, "Kolega", "Spokojnie łapię miasto.", { h: 3, d: 5.5, km: ["least", 86.4], k: "abcdefabcdef", r: ["Las", "7c", "a41357", "Komin", "Wieża Północ"] })],
   };
+  if (nets) Object.assign(data, {
+    "mt:c:LongFast": [m(25, "Ola", "ktoś mnie słyszy?", { w: "dddddd" })], "mt:c:Rodzina": [m(33, "Jan", "druga sieć", { w: "dddddd" })],
+    "mt:d:!a1b2c3d4": [m(14, "Marek", "hej z Meshtastica", { w: "dddddd", k: "!a1b2c3d4" })],
+  });
   const settings = { accounts: { ala: { channels: ["Rodzina"] }, tablet: { channels: ["Rodzina"], signature: "Kuchnia:" } }, hidden_accounts: [], regions: { "#okolica": "okolica" }, default_region: "", small: ["#test"], alarm: "#emergency", relay_map: "", relay_km: 200, relay_every: "week", relay_keep: true, relay_days: 180, records: true, records_skip: [], records_notify: false, watch: {}, guard: {}, relay_news: {}, mains: [], relay_node: {}, traffic_notify: false, clock_relays: [], time_server: "", tries: 3, merge: true, alarm_hours: 24, months: 6, limit: 200, limit_small: 100, limit_direct: 1000, offline: 10 };
   const users = [{ id: "robert", name: "Robert", admin: true }, { id: "ala", name: "Ala" }, { id: "tablet", name: "Tablet" }];
   const prefs = { size: 16, details: true, collapse: true, distance: true, signal: true, backdrop: true, map_tiles: false, filter: "all", badge: "all", modes: {}, order: [], test: ["mc:c:#test"], mine: [], groups: ["mine", "private", "public", "test"], sort: {}, closed: ["test"], via: {}, words: [], similar: true, colors: {}, icons: "📻 🏡", notify: { direct: true, mention: true, alarm: true, offline: true, convs: {} } };
@@ -19,21 +23,22 @@ export const hass = ({ admin = true, empty = false, language = "pl" } = {}) => {
   if (location.search.includes("zalegle")) read["mc:c:#okolica"] = now - 2400 * 60 - 1;
   if (location.search.includes("zegar")) data["mc:c:#okolica"].at(-1).z = -10800;
   if (location.search.includes("kuchnia")) settings.accounts.ala.channels.push("#emergency");
-  const allowed = (conv) => admin || (settings.accounts[me].channels || []).some((name) => conv === `mc:c:${name}`);
+  const allowed = (conv) => admin || (settings.accounts[me].channels || []).some((name) => conv === name || conv === `mc:c:${name}`);
   const sign = admin ? "" : "Ala:";
   const hid = (x) => !x.o && prefs.hide?.includes(x.s);
   const unread = (conv) => data[conv].filter((x) => !hid(x)).filter((x) => x.t > read[conv] && (!x.o || (x.u && x.u !== me))).length;
-  const about = (conv) => conv.startsWith("mc:c:") && data[conv].some((x) => x.t > read[conv] && !x.o && !hid(x) && [/(?<!\w)wezel(?!\w)/i, ...(prefs.words || []).map((word) => new RegExp(word, "i"))].some((name) => name.test(x.m)));
+  const about = (conv) => conv.slice(2, 5) === ":c:" && data[conv].some((x) => x.t > read[conv] && !x.o && !hid(x) && [/(?<!\w)wezel(?!\w)/i, ...(prefs.words || []).map((word) => new RegExp(word, "i"))].some((name) => name.test(x.m)));
   const listeners = new Set(), calls = [];
   const state = () => JSON.parse(JSON.stringify({
     type: "state", phone: admin, mentions: ["WEZEL", "Przekaźnik 1"], user: { id: me, name: admin ? "Robert" : "Ala", admin }, signature: sign,
-    nodes: [{ tag: "aaaaaa", name: "WEZEL", online: true, sf: 8, mains: settings.mains.includes("aaaaaa"), entities: { battery_percentage: "sensor.b", noise_floor: "sensor.n", last_snr: "sensor.s", nb_recv: "sensor.r" } }, ...(two ? [{ tag: "bbbbbb", name: "DZIALKA", online: false, entities: { battery_percentage: "sensor.b" } }, ...(three ? [{ tag: "cccccc", name: "AUTO", online: true, entities: {} }] : [])] : [])],
+    nodes: [{ tag: "aaaaaa", net: "mc", name: "WEZEL", online: true, sf: 8, mains: settings.mains.includes("aaaaaa"), entities: { battery_percentage: "sensor.b", noise_floor: "sensor.n", last_snr: "sensor.s", nb_recv: "sensor.r" } }, ...(nets ? [{ tag: "dddddd", net: "mt", name: "Dom", online: true, entities: {} }] : []), ...(two ? [{ tag: "bbbbbb", name: "DZIALKA", online: false, entities: { battery_percentage: "sensor.b" } }, ...(three ? [{ tag: "cccccc", name: "AUTO", online: true, entities: {} }] : [])] : [])],
     alarm: { channel: settings.alarm, hours: settings.alarm_hours }, prefs, ...(admin ? { settings, backup: { node: copy.due && copy.remind, relays: relay.copy.due && relay.copy.remind }, firmware: { node: update.fresh, relays: relay.firmware.fresh } } : {}),
     convs: empty ? [] : Object.keys(data).filter(allowed).map((conv) => {
-      const common = { nodes: two && conv === "mc:c:Rodzina" ? ["aaaaaa", "bbbbbb"] : ["aaaaaa"], via: prefs.via[conv] || "aaaaaa", id: conv, unread: unread(conv), since: read[conv], mention: about(conv), last: data[conv].findLast((x) => !hid(x)) || null };
-      if (conv.startsWith("mc:d:")) return { ...common, name: "Kolega", private: true, writable: true, limit: 160 };
+      const other = !conv.startsWith("mc:"), common = { nodes: other ? ["dddddd"] : two && conv === "mc:c:Rodzina" ? ["aaaaaa", "bbbbbb"] : ["aaaaaa"], via: prefs.via[conv] || (other ? "dddddd" : "aaaaaa"), id: conv, unread: unread(conv), since: read[conv], mention: about(conv), last: data[conv].findLast((x) => !hid(x)) || null };
+      if (conv.slice(2, 5) === ":d:") return { ...common, name: other ? "Marek" : "Kolega", private: true, writable: true, limit: 160 };
       const name = conv.slice(5);
-      return { ...common, name, public: name.startsWith("#") || name === "Public", region: (settings.node_regions?.aaaaaa || { channels: settings.regions }).channels[name] || "", small: settings.small.includes(name), writable: true, limit: 153 };
+      if (other) return { ...common, name, ref: conv, public: true, small: settings.small.includes(conv), writable: true, limit: 200 };
+      return { ...common, name, ref: name, public: name.startsWith("#") || name === "Public", region: (settings.node_regions?.aaaaaa || { channels: settings.regions }).channels[name] || "", small: settings.small.includes(name), writable: true, limit: 153 };
     }).concat((prefs.pins || []).filter((conv) => !data[conv]?.length).map((conv) => ({ nodes: ["aaaaaa"], via: "aaaaaa", id: conv, unread: 0, since: now, mention: false, last: null, name: "Rowerzysta", private: true, writable: true, limit: 160 }))),
   }));
   const send = (event) => { for (const listener of listeners) listener(JSON.parse(JSON.stringify(event))); };

@@ -27,7 +27,7 @@ aside{width:var(--side,340px);min-width:300px;max-width:max(300px,50%);flex:none
 .split{flex:none;width:12px;margin:0 -6px;z-index:2;cursor:col-resize;touch-action:none;position:relative}.split::after{content:"";position:absolute;inset:0 5px;border-radius:2px}.split:hover::after,.split.on::after,.split:focus-visible::after{background:var(--primary-color)}.split::before{content:"";position:absolute;top:calc(50% - 20px);left:4px;width:4px;height:40px;border-radius:2px;background:var(--divider-color)}.narrow .split{display:none}
 section.talk{flex:1;min-width:0;display:flex;flex-direction:column;min-height:0}mesh-radio-chat-conversation{flex:1}
 .head{display:flex;align-items:center;gap:10px;padding:10px 16px;border-bottom:1px solid var(--divider-color)}.head div{flex:1;min-width:0}h2{margin:0;font-size:18px;font-weight:500;overflow-wrap:anywhere}
-.filters{display:flex;align-items:center;gap:6px}.filters .chip{min-height:34px;padding:0 10px;font-weight:500}
+.filters{display:flex;align-items:center;gap:6px}.nets{flex-wrap:wrap}.nets[hidden]{display:none}.top .net,.talks .net{margin-left:6px}.filters .chip{min-height:34px;padding:0 10px;font-weight:500}
 .plus{flex:none;margin-left:auto;display:grid;place-items:center;width:38px;height:38px;padding:0 0 2px;border:1.5px solid var(--primary-color);border-radius:50%;background:none;font-size:24px;line-height:1;color:color-mix(in srgb,var(--primary-color) 75%,var(--primary-text-color))}.plus:hover{background:color-mix(in srgb,var(--primary-color) 18%,transparent)}@media (pointer:coarse){.filters .chip{min-height:40px}.plus{width:44px;height:44px}}.badge.at{background:var(--primary-color);color:var(--mrc-on-primary,var(--text-primary-color,#fff));padding:2px 6px}
 .seek{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}.dates{display:grid;grid-template-columns:1fr 1fr;gap:8px}.dates label{display:flex;flex-direction:column;gap:2px;font-size:13px;color:var(--secondary-text-color);min-width:0}.dates .field{width:100%;min-width:0;color:var(--primary-text-color)}
 .items{display:flex;flex-direction:column}
@@ -196,6 +196,7 @@ class Panel extends HTMLElement {
     if (!this._embed) this._askable();
     this._header1 = el("header");
     this._list = el("div", { class: "items" });
+    this._nets = el("div", { class: "filters nets", role: "group", "aria-label": t("netPick") });
     this._filters = el("div", { class: "filters" });
     this._searchField = el("input", { class: "field", type: "search", placeholder: t("search"), "aria-label": t("search"), oninput: () => this._typing() });
     const date = (label) => el("input", { class: "field", type: "date", "aria-label": t(label), max: new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10), onchange: () => this._typing(true) });
@@ -222,7 +223,7 @@ class Panel extends HTMLElement {
     this._head = el("div", { class: "head" }, el("button", { class: "menu back", type: "button", "aria-label": t("back"), onclick: () => this._go(null) }, icon("M19 12H5M11 6l-6 6 6 6")), el("div", {}, this._name, this._kind), this._lens, this._fixed?.button(() => this._shown), !this._embed && this._mine);
     this._body = el("div", { class: "body" });
     this._chat = [
-      el("aside", {}, this._filters, this._seek, this._dates, this._list, ...(this._embed ? [] : [
+      el("aside", {}, this._nets, this._filters, this._seek, this._dates, this._list, ...(this._embed ? [] : [
         el("button", { class: "b", type: "button", onclick: () => this._client.call("read").catch(() => {}) }, t("readAll"))])),
       this._splitter(),
       el("section", { class: "talk" }, this._head, this._seeker.root, this._prefs, this._pick, this._talk, this._fixed?.root),
@@ -391,7 +392,7 @@ class Panel extends HTMLElement {
       const changed = this._embed && this._options.writable !== writable;
       if (this._embed) this._options.writable = writable;
       this._name.textContent = conv.name;
-      this._kind.textContent = t(W.kindOf(conv, this._client.state));
+      this._kind.textContent = `${t(W.kindOf(conv, this._client.state))}${W.many(this._client.state) ? ` · ${W.NETS[W.netOf(id)]}` : ""}`;
       if (this._talk._id !== id || !this._narrow || changed || target) this._talk.open(id, target);
     }
     this._fixed?.place({ left: conv ? id : null });
@@ -411,13 +412,17 @@ class Panel extends HTMLElement {
   _items() {
     // Nowa wiadomość w trakcie przeciągania nie może zabrać rozmowy spod kursora
     if (!this._built || this._tab !== "chat" || this._drag) return;
-    const { state } = this._client;
+    const { state } = this._client, nets = W.netsIn(state);
+    // Wybrana sieć mogła zniknąć razem z węzłem
+    const net = nets.length > 1 && nets.includes(this._net) ? this._net : "";
+    this._nets.hidden = nets.length < 2;
+    this._nets.replaceChildren(...(nets.length > 1 ? ["", ...nets] : []).map((id) => el("button", { class: "chip", type: "button", "aria-pressed": String(net === id), onclick: () => { this._net = id; this._items(); } }, id ? W.NETS[id] : t("netAll"))));
     // Na karcie z kilkoma kanałami filtry i szukanie tylko zabierają miejsce
-    for (const node of [this._filters, this._seek]) node.classList.toggle("few", !!this._embed && state.convs.length < 6);
+    for (const node of [this._nets, this._filters, this._seek]) node.classList.toggle("few", !!this._embed && state.convs.length < 6);
     this._filters.replaceChildren(...["all", "new", "private"].map((id) => el("button", { class: "chip", type: "button", "aria-pressed": String(this._filter === id), onclick: () => { this._filter = id; this._items(); } }, t(id))), ...(this._plus ? [this._plus] : []));
     const query = this._searchField.value.trim();
     if ((query.length > 1 || this._range()) && this._found) { this._list.replaceChildren(...this._results()); return; }
-    const convs = W.filterConvs(state, this._filter).filter((conv) => conv.name.toLowerCase().includes(query.toLowerCase()));
+    const convs = W.filterConvs(state, this._filter, net).filter((conv) => conv.name.toLowerCase().includes(query.toLowerCase()));
     this._list.replaceChildren(...(convs.length ? this._grouped(convs, !query && this._filter === "all") : [el("p", { class: "muted" }, t(state.convs.length ? "empty" : "noAccess"))]));
   }
 
@@ -473,7 +478,7 @@ class Panel extends HTMLElement {
     const muted = W.modeOf(state.prefs, conv) === "muted", alarm = W.alarmFresh(state, conv);
     const preview = conv.last && !muted && (conv.unread || alarm || !state.prefs.collapse);
     return el("button", { class: `item${conv.unread && !muted ? " unread" : ""}${alarm ? " alarm" : ""}`, type: "button", "aria-current": String(conv.id === this._shown), onclick: () => this._go(conv.id) },
-      el("span", { class: "top" }, W.kindSign(conv, state), el("b", {}, conv.name), this._fixed?.holds(conv.id) && el("span", { role: "img", title: t("pnTitle"), "aria-label": t("pnTitle") }, "📌"), muted && el("span", { class: "muted" }, t("muted")), el("time", {}, conv.last ? W.when(conv.last.t) : ""), conv.mention && conv.unread > 0 && el("span", { class: "badge at", role: "img", title: t("abBadge"), "aria-label": t("abBadge") }, "@"), conv.unread > 0 && el("span", { class: `badge${muted ? " quiet" : ""}`, "aria-label": W.newCount(conv.unread) }, String(conv.unread))),
+      el("span", { class: "top" }, W.kindSign(conv, state), el("b", {}, conv.name), W.netMark(state, conv.id), this._fixed?.holds(conv.id) && el("span", { role: "img", title: t("pnTitle"), "aria-label": t("pnTitle") }, "📌"), muted && el("span", { class: "muted" }, t("muted")), el("time", {}, conv.last ? W.when(conv.last.t) : ""), conv.mention && conv.unread > 0 && el("span", { class: "badge at", role: "img", title: t("abBadge"), "aria-label": t("abBadge") }, "@"), conv.unread > 0 && el("span", { class: `badge${muted ? " quiet" : ""}`, "aria-label": W.newCount(conv.unread) }, String(conv.unread))),
       preview && el("span", { class: "preview" }, `${W.author(conv.last, state.user.id)}: ${W.body(conv.last)}`));
   }
 
@@ -509,7 +514,7 @@ class Panel extends HTMLElement {
   }
 
   _writeTo(person) {
-    const id = `mc:d:${person.key}`;
+    const id = person.conv || `mc:d:${person.key}`;
     if (!this._client.conv(id)) this._client.extra.set(id, { id, name: person.name, private: true, writable: true, limit: 160, unread: 0, since: Date.now() / 1000, last: null });
     this._go(id);
   }
@@ -636,7 +641,7 @@ class Panel extends HTMLElement {
   }
 
   _notifyFor(conv, on, save) {
-    const { notify } = this._client.state.prefs, alarm = !conv.private && conv.name === this._client.state.alarm.channel;
+    const { notify } = this._client.state.prefs, alarm = W.isAlarm(this._client.state, conv);
     return save({ notify: alarm ? { ...notify, alarm: on } : { ...notify, convs: { ...notify.convs, [conv.id]: on } } });
   }
 
@@ -645,7 +650,7 @@ class Panel extends HTMLElement {
     const { state } = this._client, { prefs } = state, phone = state.phone, conv = this._shown && this._client.conv(this._shown), now = S.settings();
     const cols = phone ? "r" : "r two", modes = ["normal", "muted", "hidden"];
     const plays = (item, mode) => {
-      if (mode === "normal" && !item.private && item.name === state.alarm.channel) return el("span", { class: "say dim" }, el("span", {}, t("sdTitle")), t(now.on ? "sdAlways" : "sdOffNow"));
+      if (mode === "normal" && W.isAlarm(state, item)) return el("span", { class: "say dim" }, el("span", {}, t("sdTitle")), t(now.on ? "sdAlways" : "sdOffNow"));
       const off = mode !== "normal";
       return el("label", { class: `say${off || !now.on ? " shut" : ""}`, title: off ? t("sdMuted") : "" }, el("span", {}, t("sdTitle")), el("input", { type: "checkbox", class: "sw", "aria-label": `${t("sdTitle")}: ${item.name}`, disabled: off || !now.on, checked: !off && S.chosen(state, item), onchange: (ev) => this._keepSound({ convs: { ...now.convs, [item.id]: ev.target.checked } }) }));
     };
@@ -661,7 +666,7 @@ class Panel extends HTMLElement {
       el("div", { class: `${cols} h` }, el("span", {}, t("rmChat")), el("span", {}, t("rmList")), phone && el("span", {}, t("rmPhone")), el("span", {}, t("sdTitle"))),
       ...this._byGroup((id, items) => [el("div", { class: "g" }, el("span", {}, `${W.SIGNS_OF[id]} ${t(`g_${id}`)}`), whole(id, items)), ...items.map((item) => {
         const mode = W.modeOf(prefs, item), open = item.id === conv?.id;
-        return el("div", { class: `${cols}${open ? " now" : ""}${mode === "hidden" ? " off" : ""}`, role: "group", "aria-label": item.name }, el("div", {}, el("b", {}, item.name), open && el("span", { class: "muted" }, t("rmOpen"))),
+        return el("div", { class: `${cols}${open ? " now" : ""}${mode === "hidden" ? " off" : ""}`, role: "group", "aria-label": item.name }, el("div", {}, el("b", {}, item.name), W.netMark(state, item.id), open && el("span", { class: "muted" }, t("rmOpen"))),
           el("div", { class: "seg" }, modes.map((name) => el("button", { type: "button", "aria-pressed": String(name === mode), onclick: () => save({ modes: { ...prefs.modes, [item.id]: name } }) }, t(`rm_${name}`)))),
           el("div", { class: "both" }, phone && el("label", { class: "say" }, el("span", {}, t("rmPhone")), el("input", { type: "checkbox", class: "sw", "aria-label": `${t("sPhone")}: ${item.name}`, checked: W.wants(state, item), onchange: (ev) => this._notifyFor(item, ev.target.checked, save) })), plays(item, mode)));
       })]),
@@ -681,7 +686,7 @@ class Panel extends HTMLElement {
     const parts = [this._sounds()];
     if (!state.phone) parts.push(el("p", { class: "muted stack" }, t("nNone")));
     else {
-      const all = (value) => save({ notify: { ...notify, direct: value, convs: Object.fromEntries(Object.entries(notify.convs).filter(([id]) => !id.startsWith("mc:d:"))) } });
+      const all = (value) => save({ notify: { ...notify, direct: value, convs: Object.fromEntries(Object.entries(notify.convs).filter(([id]) => W.isChannel(id))) } });
       const mixed = on > 0 && on < people.length, whole = people.length ? on === people.length : notify.direct;
       const which = people.length > 0 && el("button", { class: "link fold", type: "button", "aria-expanded": String(!!this._whoRings), onclick: () => { this._whoRings = !this._whoRings; this._drawPrefs(); } }, `${t("nOn")} ${on} ${t("ndOf")} ${people.length}`);
       const close = () => { this._whoRings = false; this._drawPrefs(); };

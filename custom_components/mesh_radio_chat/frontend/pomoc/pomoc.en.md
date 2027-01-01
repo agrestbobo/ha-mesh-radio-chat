@@ -54,6 +54,10 @@ Messages are in Home Assistant’s files and its backups. They go to no service.
 
 ## The list
 
+### Every network and the network choice
+
+Shown when the chat has nodes from more than one radio network. Narrows the list to one of them. Conversations then carry a network mark, and below the “Write” field you can see which node and network you send through. A channel with the same name in two networks is two separate conversations, with separate access.
+
 ### All, New, Private
 
 List filters. “New” shows conversations with unread messages, without muted ones. “Private” means conversations with people and channels with a secret key.

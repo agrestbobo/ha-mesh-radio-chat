@@ -4,6 +4,7 @@ const W = await import(`./wspolne.js${V}`);
 const { MapDialog } = await import(`./mapa.js${V}`);
 const { t, el } = W;
 const MANY = 30;
+const idOf = (person) => person.conv || `mc:d:${person.key}`;
 
 const CSS = `${W.CSS}
 dialog{width:min(560px,calc(100vw - 16px));max-width:none;height:min(720px,calc(100dvh - 40px));max-height:none;border:1px solid var(--divider-color);border-radius:14px;padding:0;background:var(--card-background-color);color:var(--primary-text-color)}dialog[open]{display:flex;flex-direction:column}
@@ -74,9 +75,9 @@ class People extends MapDialog {
     if (!this._people) return;
     const text = this._field.value.trim().toLowerCase(), found = this._people.filter((person) => person.name.toLowerCase().includes(text));
     // Przypięty bez wiadomości zostaje tutaj, żeby dało się go odpiąć
-    const talks = (person) => this._client.state.convs.some((conv) => conv.id === `mc:d:${person.key}` && conv.last);
+    const talks = (person) => this._client.state.convs.some((conv) => conv.id === idOf(person) && conv.last);
     const pin = (person) => {
-      const id = `mc:d:${person.key}`, on = !!this._client.state.prefs.pins?.includes(id), name = `${t(on ? "ppUnpin" : "ppPin")}: ${person.name}`;
+      const id = idOf(person), on = !!this._client.state.prefs.pins?.includes(id), name = `${t(on ? "ppUnpin" : "ppPin")}: ${person.name}`;
       return !talks(person) && el("button", { class: "pin", type: "button", title: t(on ? "ppUnpin" : "ppPin"), "aria-label": name, "aria-pressed": String(on), value: id, onclick: () => this._pin(id, !on) }, "📌");
     };
     // Z kim rozmowa już jest, ten stoi na liście obok. Tu wraca dopiero przy szukaniu
@@ -85,8 +86,8 @@ class People extends MapDialog {
     const list = (rows, make, none) => (rows.length ? [...rows.slice(0, MANY).map(make), ...(rows.length > MANY ? [el("p", { class: "muted" }, `${W.others(rows.length - MANY)}. ${t("ppMore")}`)] : [])] : [el("p", { class: "muted" }, none)]);
     const same = (person) => found.filter((item) => item.name === person.name).length > 1 && el("span", { class: "muted" }, person.key.slice(0, 8));
     this._lists.replaceChildren(
-      W.part(t("ppWrite"), known.some((person) => !talks(person)) && el("p", { class: "muted" }, t("ppPinHelp")), ...list(known, (person) => el("div", { class: "who" }, el("button", { class: "name", type: "button", onclick: () => this._choose(person) }, el("b", {}, person.name), same(person), el("span", { class: "muted" }, talks(person) ? t("ppOpen") : "", " ›")), pin(person)), t(text ? "ppNobody" : "ppAll"))),
-      W.part(t("ppNew"), ...list(fresh, (person) => el("div", { class: "who" }, el("b", {}, person.name), same(person), person.heard && el("span", { class: "muted" }, W.when(person.heard)), el("button", { class: "b", type: "button", "aria-label": `${t("addToNode")}: ${person.name}`, onclick: (ev) => this._add(person, ev.currentTarget) }, t("add"))), t(text ? "ppNobody" : "ppNoNew"))));
+      W.part(t("ppWrite"), known.some((person) => !talks(person)) && el("p", { class: "muted" }, t("ppPinHelp")), ...list(known, (person) => el("div", { class: "who" }, el("button", { class: "name", type: "button", onclick: () => this._choose(person) }, el("b", {}, person.name), same(person), W.netMark(this._client.state, idOf(person)), el("span", { class: "muted" }, talks(person) ? t("ppOpen") : "", " ›")), pin(person)), t(text ? "ppNobody" : "ppAll"))),
+      W.part(t("ppNew"), ...list(fresh, (person) => el("div", { class: "who" }, el("b", {}, person.name), same(person), W.netMark(this._client.state, idOf(person)), person.heard && el("span", { class: "muted" }, W.when(person.heard)), el("button", { class: "b", type: "button", "aria-label": `${t("addToNode")}: ${person.name}`, onclick: (ev) => this._add(person, ev.currentTarget) }, t("add"))), t(text ? "ppNobody" : "ppNoNew"))));
   }
 }
 if (!customElements.get("mesh-radio-chat-people")) customElements.define("mesh-radio-chat-people", People);

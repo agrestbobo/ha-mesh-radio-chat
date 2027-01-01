@@ -21,7 +21,7 @@ export const chosen = (state, conv) => { const { convs, groups } = settings(); r
 export const wanted = (state, conv, msg) => {
   const { on, mention, people } = settings();
   if (!on || !W.isUnread(msg, state.user.id) || W.isHidden(state, conv.id, msg) || W.modeOf(state.prefs, conv) !== "normal") return "";
-  if (!conv.private && conv.name === state.alarm.channel && !msg.o) return "alarm";
+  if (W.isAlarm(state, conv) && !msg.o) return "alarm";
   if (chosen(state, conv)) return "plain";
   if (conv.private || msg.o) return "";
   if (mention && W.about(state, conv.id, msg).length) return "plain";
