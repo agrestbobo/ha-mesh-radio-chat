@@ -120,6 +120,10 @@ export const hass = ({ admin = true, empty = false, language = "pl" } = {}) => {
   };
   let copies = [{ version: "0.5.0", at: now - 86400 }, { version: "", at: now - 3 * 86400 }];
   const gone = new Set();
+  const rest = !location.search.includes("zostalo") ? { talks: [], things: [] } : {
+    talks: [{ conv: "mc:d:aaaaaa111111", name: "WEZEL", why: "own", count: 14, last: now - 90000 }, { conv: "mc:c:#stary", name: "#stary", why: "channel", count: 52, last: now - 9e5 }, { conv: "mt:c:Dom", name: "Dom", why: "net", count: 8, last: now - 2e6 }],
+    things: [{ kind: "node", id: "bbbbbb", name: "DRUGI", at: now - 90000 }, { kind: "relay", id: "dd4400000000", name: "Stary przekaźnik", at: null }],
+  };
   const book = { heard: 412, map: 0, at: null, error: "", busy: false };
   const bot = { on: false, mode: location.search.includes("tryb") ? "full" : "", skip: ["bot", "bocik"], keep: 200, rules: [] }, log = [{ t: now - 900, r: "r1", c: "mc:c:#test", s: "Wędrowiec", h: 6, m: "🤖 @[Wędrowiec] ACK 12:01, 6 hopów" }, { t: now - 800, r: "r1", c: "mc:c:#test", s: "Wędrowiec", h: 6, x: "person" }, ...Array.from({ length: 30 }, (_, i) => ({ t: now - 90000 - i * 600, r: "r1", c: "mc:c:#test", s: `Wieża ${i}`, h: 14, x: "hops" }))].map((x) => ({ ...x, o: x.x ? "skipped" : "done" }));
   const route = { sender: { name: "Kolega", place: null }, relays: [{ name: "Las", place: [50.35, 19.1] }, { name: "7c", place: null }, { name: "Komin", place: [50.2, 19.6] }, { name: "Wieża Północ", place: [50.12, 19.9] }], me: { name: "WEZEL", place: [50.06, 19.94] }, where: { kind: "near", name: "Las", place: [50.35, 19.1], km: 68.1 }, km: ["least", 86.4], snr: -6, node: "aaaaaa" };
@@ -255,7 +259,7 @@ export const hass = ({ admin = true, empty = false, language = "pl" } = {}) => {
       if (action === "finish" || action === "drop") left = null;
       return { rows: mine, left, stale: key ? ["advanced"] : [] };
     },
-    messages: ({ conv, before, until, since }) => { const end = before ? data[conv].findIndex((x) => x.i === before) : data[conv].length, from = since === undefined ? Infinity : data[conv].findIndex((x) => x.t > since), start = Math.max(0, until ? data[conv].findIndex((x) => x.i === until) - 5 : Math.min(end - 50, from < 0 ? Infinity : from - 5)); return { messages: data[conv].slice(start, end), more: start > 0 }; },
+    messages: ({ conv, before, until, since }) => { if (!data[conv]) return { messages: [{ i: "stara", t: now - 2e6, s: "Kolega", m: "Ostatnia wiadomość na tym kanale" }], more: false }; const end = before ? data[conv].findIndex((x) => x.i === before) : data[conv].length, from = since === undefined ? Infinity : data[conv].findIndex((x) => x.t > since), start = Math.max(0, until ? data[conv].findIndex((x) => x.i === until) - 5 : Math.min(end - 50, from < 0 ? Infinity : from - 5)); return { messages: data[conv].slice(start, end), more: start > 0 }; },
     search: ({ text, author, since = 0, until = Infinity }) => Object.entries(data).filter(([conv]) => allowed(conv)).flatMap(([conv, list]) => list.filter((x) => x.t >= since && x.t < until && !hid(x)).filter((x) => (author ? !x.o && x.s === text : x.m.toLowerCase().includes(text.toLowerCase()))).map((msg) => ({ conv, msg }))),
     find: ({ conv, text }) => { const flat = (x) => x.normalize("NFD").replace(/\p{M}/gu, "").replace(/ł/g, "l").toLowerCase(); return data[conv].filter((x) => !hid(x) && flat(x.m).includes(flat(text))).map((x) => x.i); },
     read: ({ conv, until }) => { for (const key of conv ? [conv] : Object.keys(data)) read[key] = Math.max(read[key], until || Date.now() / 1000); send(conv ? { type: "read", conv, since: read[conv], unread: unread(conv), mention: about(conv) } : state()); },
@@ -280,7 +284,9 @@ export const hass = ({ admin = true, empty = false, language = "pl" } = {}) => {
       if (action === "add_contact") for (const item of contacts) if (item.key === key) item.added = true;
       if (action === "remove_channel") { if (history) delete data[`mc:c:${name}`]; send(state()); }
     },
-    forget: ({ conv }) => { delete data[conv]; send(state()); },
+    forget: ({ conv }) => { delete data[conv]; rest.talks = rest.talks.filter((row) => row.conv !== conv); send(state()); },
+    leftovers: () => structuredClone(rest),
+    leftover_drop: ({ kind, ident }) => { rest.things = rest.things.filter((row) => row.kind !== kind || row.id !== ident); return rest; },
     trace_way: ({ key }) => (window.wayTo || { source: "heard", t: now - 720, codes: ["aa11", "bb22"], stops: ["aa1100000000", "bb2200000000"].map((id) => ({ key: id, name: contacts.find((x) => x.key === id).name })) }),
     trace: async ({ key, path }) => {
       await new Promise((done) => setTimeout(done, 60));

@@ -51,6 +51,10 @@ class Watch:
                 return row[0], row[1]
         return next((name for full, name in self._chat.book.map.items() if full.startswith(key)), key), 0
 
+    def name_of(self, key: str) -> str:
+        """Nazwa z bazy albo sam klucz."""
+        return self._known(key)[0]
+
     def _last(self, key: str) -> float:
         return max(self._known(key)[1], self.data["rows"].get(key, {}).get("t", 0))
 

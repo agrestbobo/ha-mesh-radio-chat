@@ -12,7 +12,7 @@ main{display:block}.secs>.in:has(>.card~div)>.askrow{top:calc(23px + var(--secs-
 ${SECTIONS_CSS}
 .ng{border:1px solid var(--divider-color);border-radius:10px;padding:8px 12px;margin-top:10px}.ng>.lines{margin-top:6px;border-top:1px solid var(--divider-color)}.ng>.shut{opacity:.55}
 /* „?” na pasku pierwszej ramki, także gdy ramki dorysują się później */
-.secs>.in:has(>.framed)>.askrow{position:absolute;top:calc(23px + var(--secs-drop,0px));right:27px;padding:0;z-index:1}.secs>.in:has(>.framed)>.askrow b{display:none}.secs.tight>.in:has(>.framed)>.askrow{top:calc(11px + var(--secs-drop,0px));right:20px}.framed .st-box{margin-top:0}.framed>.stack{margin-top:0}.framed .find{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px}`;
+.secs>.in:has(>.framed)>.askrow{position:absolute;top:calc(23px + var(--secs-drop,0px));right:27px;padding:0;z-index:1}.secs>.in:has(>.framed)>.askrow b{display:none}.secs.tight>.in:has(>.framed)>.askrow{top:calc(11px + var(--secs-drop,0px));right:20px}.framed .st-box{margin-top:0}.framed>.stack{margin-top:0}.left{display:flex;gap:8px;flex:none}.left .b{min-width:84px}.danger.b{border-color:currentColor}@media(max-width:599px){.left{flex-direction:column}}.framed .find{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px}`;
 
 // Jeden wspólny wykres: linie przekaźników na tle progów, pod nim szum tła, na końcu legenda od najsilniejszego
 const COLORS = ["#2196f3", "#ba68c8", "#ff7043", "#00bcd4", "#90a4ae"], NOISE = "#e9b949";
@@ -118,7 +118,8 @@ class Settings extends HTMLElement {
       ...(W.netsIn(this._client.state).length > 1 ? [{ id: "forward", name: t("fwTitle"), body: [this._forwardCard()] }] : []),
       { id: "history", name: t("history"), body: [this._history()] },
       { id: "integration", name: t("secIntegration"), body: [this._copiesCard(), el("div", { style: "margin-top:16px" }, this._usageCard())] },
-    ], { open: this._open, onopen: (id) => { this._open = id; this._queue?.unfold(false); }, ask: W.ask("settings") });
+    ], { open: this._open, onopen: (id) => { this._open = id; this._queue?.unfold(false); if (id === "history") this._loadLeft(); }, ask: W.ask("settings") });
+    if (this._open === "history") this._loadLeft();
     this._states();
     this.shadowRoot.replaceChildren(el("style", {}, CSS), el("main", {}, this._note, this._list.root));
   }
@@ -283,11 +284,43 @@ class Settings extends HTMLElement {
       el("p", { class: "muted" }, t("mergeHelp")));
   }
 
+  // Rozmowy bez węzła i dane po usuniętych urządzeniach. Ramki są tylko wtedy, gdy jest co pokazać
+  async _loadLeft() {
+    try { this._drawLeft(await this._client.call("leftovers")); } catch (err) { this._message(W.problem(err)); }
+  }
+
+  _drawLeft({ talks, things }) {
+    const drop = (name, run) => {
+      let sure = false;
+      return el("button", { class: "b", type: "button", "aria-label": `${t("lfDrop")}: ${name}`, onclick: async ({ currentTarget: button }) => {
+        if (!sure) { sure = true; button.textContent = t("lfSure"); button.ariaLabel = `${t("lfSure")} ${name}`; button.classList.add("danger"); return; }
+        button.disabled = true;
+        try { await run(); this._message(""); } catch (err) { this._message(W.problem(err)); this._loadLeft(); }
+      } }, t("lfDrop"));
+    };
+    const line = (name, badge, about, ...acts) => el("div", { class: "row" }, el("div", {}, el("b", {}, name), " ", badge, el("div", { class: "muted" }, about.filter(Boolean).join(" · "))), el("div", { class: "left" }, acts));
+    const day = (at) => at && `${t("lfLast")} ${W.when(at)}`;
+    this._left.replaceChildren(...[
+      talks.length && W.part(t("lfTalks"), el("p", { class: "muted" }, t("lfTalksHelp")), el("div", { class: "lines" }, talks.map((row) => line(row.name, W.netBadge(row.conv), [t(`lf_${row.why}`), `${t("lfCount")}: ${row.count}`, day(row.last)],
+        el("button", { class: "b", type: "button", "aria-label": `${t("lfOpen")}: ${row.name}`, onclick: () => this._read(row) }, t("lfOpen")),
+        drop(row.name, async () => { await this._client.call("forget", { conv: row.conv }); this._client.extra.delete(row.conv); this._client.cache.delete(row.conv); await this._loadLeft(); }))))),
+      things.length && W.part(t("lfThings"), el("p", { class: "muted" }, t("lfThingsHelp")), el("div", { class: "lines" }, things.map((row) => line(row.name, null, [t(row.kind === "node" ? "lfNode" : "lfRelay"), row.name !== row.id && row.id, row.at && `${t("lfData")} ${W.when(row.at)}`],
+        drop(row.name, async () => this._drawLeft(await this._client.call("leftover_drop", { kind: row.kind, ident: row.id }))))))),
+    ].filter(Boolean));
+  }
+
+  // Tylko do czytania: na liście rozmów jej nie ma, więc strona musi ją dostać stąd
+  _read({ conv, name, why, last }) {
+    this._client.extra.set(conv, { id: conv, name, why, private: conv.slice(2, 5) === ":d:", writable: false, nodes: [], limit: 160, unread: 0, since: last, last: null });
+    this.dispatchEvent(new CustomEvent("mesh-radio-chat-read", { bubbles: true, composed: true, detail: { conv } }));
+  }
+
   _history() {
+    this._left ||= el("div", { class: "stack", style: "gap:12px" });
     return el("div", { class: "framed" }, el("div", { class: "stack", style: "gap:12px" },
       W.part(t("keepTitle"), this._slider("months", t("months"), t("monthsUnit"), 1, 24, 1, 6), el("p", { class: "muted" }, t("historyHelp"))),
       // Jedna skala, żeby różnice było widać po samym położeniu suwaków
-      W.part(t("limits"), el("div", { class: "split" }, [["limit", "limit", 200], ["limit_small", "limitSmall", 100], ["limit_direct", "limitDirect", 1000]].map(([key, label, normal]) => this._slider(key, t(label), "", 50, 1000, 50, normal))))));
+      W.part(t("limits"), el("div", { class: "split" }, [["limit", "limit", 200], ["limit_small", "limitSmall", 100], ["limit_direct", "limitDirect", 1000]].map(([key, label, normal]) => this._slider(key, t(label), "", 50, 1000, 50, normal)))), this._left));
   }
 
   _slider(key, label, unit, min, max, step, normal) {

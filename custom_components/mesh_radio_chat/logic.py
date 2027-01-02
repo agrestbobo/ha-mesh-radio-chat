@@ -7,6 +7,7 @@ Pierwszy człon to sieć z pliku sieci.py, więc kolejne sieci nie mieszają si�
 from __future__ import annotations
 
 from collections.abc import Callable
+from copy import deepcopy
 import re
 from typing import Any
 
@@ -566,6 +567,40 @@ def clean_settings(old: dict[str, Any], change: dict[str, Any]) -> dict[str, Any
             for key, item in list(change["antennas"].items())[:100]
             if isinstance(item, dict)
         }
+    return new
+
+
+_RELAY = re.compile(r"[0-9a-f]{12}")  # przekaźnik, a krótszy zapis to węzeł
+_BY_RELAY = ("guard", "relay_news", "relay_node")
+
+
+def relays_in(settings: dict[str, Any]) -> set[str]:
+    """Własne przekaźniki, które mają coś w ustawieniach. Sam nasłuch może dotyczyć cudzego, więc się nie liczy."""
+    found = {key for name in _BY_RELAY for key in settings[name]} | set(settings["clock_relays"])
+    return found | {key for key in (*settings["mains"], *settings["antennas"]) if _RELAY.fullmatch(key)}
+
+
+def nodes_in(settings: dict[str, Any]) -> set[str]:
+    """Węzły, które mają coś w ustawieniach."""
+    found = {*settings["node_regions"], *settings["mt_far"], *settings["relay_node"].values()}
+    found |= {tag for tags in settings["queue"].get("nodes", {}).values() for tag in tags}
+    found |= {account["node"] for account in settings["accounts"].values() if account.get("node")}
+    return found | {key for key in (*settings["mains"], *settings["antennas"]) if not _RELAY.fullmatch(key)}
+
+
+def without(settings: dict[str, Any], ident: str) -> dict[str, Any]:
+    """Ustawienia bez jednego węzła albo przekaźnika."""
+    new = deepcopy(settings)
+    for name in (*_BY_RELAY, "watch", "antennas", "node_regions", "mt_far"):
+        new[name].pop(ident, None)
+    for name in ("clock_relays", "mains"):
+        new[name] = [key for key in new[name] if key != ident]
+    new["relay_node"] = {key: tag for key, tag in new["relay_node"].items() if tag != ident}
+    nodes = new["queue"].get("nodes", {})
+    new["queue"]["nodes"] = {net: [tag for tag in tags if tag != ident] for net, tags in nodes.items()}
+    for account in new["accounts"].values():
+        if account.get("node") == ident:
+            del account["node"]
     return new
 
 

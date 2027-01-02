@@ -43,7 +43,7 @@ To wygoda, a nie zabezpieczenie przed domownikami: konto w Home Assistancie ma t
 
 Rozmowy z obu węzłów są na jednej liście, a wiadomość usłyszana przez oba pokazuje się raz. Przy pisaniu wybierasz, z którego węzła wysłać. Gdy kanał albo osobę ma tylko część węzłów, na liście i w nagłówku rozmowy jest nazwa tego węzła. Dwa Twoje węzły piszące do siebie to dwie rozmowy prywatne, po jednej z każdej strony. Każdy nadaje niezależnie, więc gdy jeden straci zasilanie, drugi działa dalej. Historia, ustawienia i reguły bota zostają.
 
-Żeby odłączyć węzeł, odznacz go w tym samym miejscu, a dopiero potem usuń go z MeshCore. Historia zostaje. Rozmowa między Twoimi węzłami, prowadzona z odłączonego, znika z listy i wyszukiwania, gdy w sieci zostaje jeden węzeł. Wraca, gdy go znów dodasz. Czat nigdy sam nie przekazuje wiadomości z jednego węzła na drugi.
+Żeby odłączyć węzeł, odznacz go w tym samym miejscu, a dopiero potem usuń go z MeshCore. Historia zostaje. Rozmowa między Twoimi węzłami, prowadzona z odłączonego, znika z listy i wyszukiwania, gdy w sieci zostaje jeden węzeł. Znajdziesz ją w **Ustawienia → Historia**. Wraca na listę, gdy go znów dodasz. Czat nigdy sam nie przekazuje wiadomości z jednego węzła na drugi.
 
 ## Gdzie są wiadomości i co łączy się z internetem
 
@@ -1309,6 +1309,26 @@ Od tej chwili nic już nie idzie. Wiadomości, które przeszły, zostają.
 ### Trzymaj wiadomości przez i Najwięcej wiadomości
 
 Starsze usuwają się same, tylko z Home Assistanta. Po zmniejszeniu nadmiar znika od razu i nie da się go odzyskać.
+
+### Rozmowy bez węzła
+
+Rozmowy, w których nic już nie napiszesz, bo nie ma węzła tej sieci albo żaden węzeł nie ma tego kanału. Trafia tu też rozmowa z własnym węzłem, prowadzona z drugiego, który odłączyłeś. Na liście czatu i w wyszukiwaniu ich nie ma.
+
+- **Otwórz:** pokazuje rozmowę tylko do czytania.
+- **Usuń:** kasuje całą historię rozmowy, a przy kanale także dostęp kont i jego ustawienia w czacie.
+
+Gdy węzeł albo kanał wróci, rozmowa sama wraca na listę. Kanał usunięty poza czatem trafia tu po kilkunastu minutach. Sama przerwa w połączeniu z węzłem niczego tu nie przenosi. Bez takich rozmów ramki nie widać.
+
+:: Kto zobaczy: tylko administrator, a usunięta znika dla wszystkich kont
+:: Cofnięcie: nie da się
+
+### Usunięte węzły i przekaźniki
+
+Odczyty, zestawy ustawień, daty kopii i wybory w ustawieniach czatu dla urządzeń, których już tu nie ma. Haseł i kluczy czat nie zna. Gdy urządzenie wróci, czat z tych danych skorzysta, więc przy krótkiej przerwie zostaw je.
+
+**Usuń** nie rusza rozmów, listy słyszanych przekaźników ani samego urządzenia. Kanały i klucze w oddawanym węźle wyczyść osobno.
+
+:: Cofnięcie: nie da się
 
 ## Integracja {#settings.integration}
 

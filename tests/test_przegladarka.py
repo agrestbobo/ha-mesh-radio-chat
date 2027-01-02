@@ -2762,6 +2762,40 @@ class BrowserTest(unittest.TestCase):
             self.assertLessEqual(read["x"] + read["width"], ask["x"], name)
         self.shot("pytajnik_390")
 
+    def test_leftovers(self):
+        """Rozmowy bez węzła i dane po usuniętych urządzeniach: czytanie, potwierdzenie, usuwanie."""
+        for width, height in ((390, 844), (1280, 900)):
+            self.open("zostalo", width=width, height=height)
+            page = self.page
+            page.get_by_role("tab", name="Ustawienia").click()
+            self.section("Historia")
+            box = page.get_by_role("heading", name="Rozmowy bez węzła")
+            box.wait_for()
+            page.get_by_role("button", name="Usuń: Stary przekaźnik").scroll_into_view_if_needed()
+            self.shot(f"zostalo_{width}")
+            self.assertEqual(page.evaluate("document.documentElement.scrollWidth - innerWidth"), 0)
+            page.get_by_role("button", name="Usuń: #stary").click()
+            self.assertEqual(self.calls("forget"), [])
+            page.get_by_role("button", name="Na pewno? #stary").click()
+            page.get_by_role("button", name="Usuń: #stary").wait_for(state="detached")
+            self.assertEqual(self.calls("forget"), [{"conv": "mc:c:#stary"}])
+            for name in ("DRUGI", "Stary przekaźnik"):
+                page.get_by_role("button", name=f"Usuń: {name}").click()
+                page.get_by_role("button", name=f"Na pewno? {name}").click()
+                page.get_by_role("button", name=f"Na pewno? {name}").wait_for(state="detached")
+            self.assertEqual([call["ident"] for call in self.calls("leftover_drop")], ["bbbbbb", "dd4400000000"])
+            self.assertEqual(page.get_by_role("heading", name="Usunięte węzły i przekaźniki").count(), 0)
+            page.get_by_role("button", name="Otwórz: Dom").click()
+            page.get_by_text("W czacie nie ma już węzła tej sieci.").wait_for()
+            page.get_by_text("Ostatnia wiadomość na tym kanale").wait_for()
+            self.assertTrue(page.get_by_role("button", name="Wyślij", exact=True).is_disabled())
+            self.shot(f"zostalo_czytanie_{width}")
+        self.open("")
+        self.page.get_by_role("tab", name="Ustawienia").click()
+        self.section("Historia")
+        self.page.get_by_role("heading", name="Czas przechowywania").wait_for()
+        self.assertEqual(self.page.get_by_role("heading", name="Rozmowy bez węzła").count(), 0)
+
     def test_link_to_the_queue(self):
         """Alerty i Sieć UniFi otwierają czat od razu na kolejce nadawania, także gdy jest już otwarty."""
         self.open("")

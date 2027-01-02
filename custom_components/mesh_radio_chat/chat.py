@@ -34,6 +34,7 @@ from .kolejka import Radio as QueueRadio
 from .kopie import Copies
 from .nasluch import Overheard, channel_of
 from .podstawa import NetworkError, RadioNode
+from .porzadki import Leftovers
 from .powiadomienia import Notifier
 from .proba import Trials
 from .przekazniki import Book
@@ -138,6 +139,7 @@ class Chat:
         self.trials = Trials(self)
         self.copies = Copies(hass)
         self.clocks = Clocks(self)
+        self.leftovers = Leftovers(hass, self)
         self.settings: dict[str, Any] = dict(logic.DEFAULT_SETTINGS)
         self._users: dict[str, dict[str, Any]] = {}
         self._messages: dict[str, list[dict[str, Any]]] = {}
@@ -193,7 +195,7 @@ class Chat:
                 found[str((station.node.contact(key) or {}).get("adv_name") or name)] = True
         return tuple(name for name in found if name not in self.names)
 
-    def _within(self, conv: str) -> list[Station]:
+    def within(self, conv: str) -> list[Station]:
         """Węzły z sieci tej rozmowy."""
         return [station for station in self.stations.values() if station.node.net is net_of(conv)]
 
@@ -206,11 +208,11 @@ class Chat:
 
     def contact(self, conv: str) -> dict[str, Any] | None:
         """Osoba z tej rozmowy prywatnej, o ile zna ją któryś węzeł."""
-        return next((found for item in self._within(conv) if (found := item.node.contact(conv[5:]))), None)
+        return next((found for item in self.within(conv) if (found := item.node.contact(conv[5:]))), None)
 
     def _added(self, conv: str) -> bool:
         """Czy któryś węzeł ma tę osobę zapisaną, a nie tylko usłyszaną."""
-        return any((item.node.contact(conv[5:]) or {}).get("added_to_node") for item in self._within(conv))
+        return any((item.node.contact(conv[5:]) or {}).get("added_to_node") for item in self.within(conv))
 
     def people(self) -> list[dict[str, Any]]:
         """Osoby ze wszystkich węzłów. node = gdzie dodać albo skąd pisać."""
@@ -242,7 +244,7 @@ class Chat:
 
     def _pick(self, user: User, conv: str, wanted: str | None = None) -> Station:
         """Przez który węzeł nadać: wybrany, w prywatnej ten z ostatniej wiadomości, potem pierwszy działający."""
-        able = self._able(user, conv) or self._within(conv) or [self._first]
+        able = self._able(user, conv) or self.within(conv) or [self._first]
         last = None
         if logic.channel_name(conv) is None:
             last = next((msg["w"] for msg in reversed(self._messages.get(conv, [])) if msg.get("w")), None)
@@ -312,6 +314,7 @@ class Chat:
         await self.book.async_load(self.settings)
         self._users = config.get("users", {})
         self.bot.load(config.get("bot") or {})
+        self.leftovers.load(config.get("leftovers") or {})
         for messages in self._messages.values():
             for msg in messages:
                 # Po restarcie nikt już nie dośle stanu tej wiadomości
@@ -820,6 +823,11 @@ class Chat:
             if self._notifier:
                 await self._notifier.async_guard(name, last)
         self._check_silent()
+        before = self._without_node()
+        if self.leftovers.look(list(self._messages)):
+            await self._save_config()
+        if before != self._without_node():
+            self.async_reset()
         await self._async_firmware()
         for name, off in await self.clocks.async_tick(time.time()):
             if self._notifier:
@@ -937,6 +945,22 @@ class Chat:
         """Nazwa kanału albo osoby."""
         name = logic.channel_name(conv)
         return name or str((self.contact(conv) or {}).get("adv_name") or conv[5:])
+
+    def title_of(self, conv: str) -> str:
+        """Nazwa rozmowy bez węzła: z kontaktów, a gdy ich nie ma, z ostatniej wiadomości."""
+        if (name := logic.channel_name(conv)) is not None:
+            return self._titled(conv, name)
+        for station in self.within(conv):
+            if station.node.key and conv == logic.direct_id(station.node.key, station.node.net.code):
+                return station.node.node_name
+        messages = reversed(self._messages.get(conv, []))
+        old = next((m.get("to") or m["s"] for m in messages if m.get("to") or not m.get("o")), "")
+        return str((self.contact(conv) or {}).get("adv_name") or old or conv[5:])
+
+    def relay_name(self, key: str) -> str:
+        """Nazwa przekaźnika, którego nie ma już w MeshCore."""
+        found = next((item for station in self._tooled.values() if (item := station.node.contact(key))), {})
+        return str(found.get("adv_name") or self.watch.name_of(key))
 
     def _author_by_signature(self, text: str) -> dict[str, Any]:
         for user_id, account in self.settings["accounts"].items():
@@ -1085,7 +1109,12 @@ class Chat:
         await self._config.async_save(self._config_data())
 
     def _config_data(self) -> dict[str, Any]:
-        return {"settings": self.settings, "users": self._users, "bot": self.bot.data()}
+        return {
+            "settings": self.settings,
+            "users": self._users,
+            "bot": self.bot.data(),
+            "leftovers": self.leftovers.data(),
+        }
 
     async def async_restore(self, at: float) -> None:
         """Przywróć ustawienia z kopii. Historia rozmów i dziennik bota zostają."""
@@ -1174,10 +1203,9 @@ class Chat:
         """Klucze naszych węzłów."""
         return {station.node.key for station in self.stations.values() if station.node.key}
 
-    def _with_itself(self, conv: str) -> bool:
-        """Czy to rozmowa z własnym węzłem, a w jego sieci nie ma już drugiego, z którego się ją prowadziło."""
-        near = self._within(conv) if logic.channel_name(conv) is None else []
-        return len(near) == 1 and bool(key := near[0].node.key) and conv == logic.direct_id(key, near[0].node.net.code)
+    def _without_node(self) -> set[str]:
+        """Rozmowy, których nie ma na liście."""
+        return {conv for conv in self._messages if self.leftovers.why(conv)}
 
     @callback
     def async_reset(self, user_id: str | None = None) -> None:
@@ -1218,7 +1246,7 @@ class Chat:
             "prefs": self.prefs(user),
             "mentions": [*self.names, *self.own_relays],
             "phone": bool((self.settings["accounts"].get(user.id) or {}).get("phone")),
-            "convs": [self._conv(user, conv) for conv in convs if self.allowed(user, conv) and not self._with_itself(conv)],
+            "convs": [self._conv(user, conv) for conv in convs if self.allowed(user, conv) and not self.leftovers.why(conv)],
         }
         if user.is_admin:
             state["settings"] = self.settings
@@ -1341,7 +1369,7 @@ class Chat:
         found = [
             {"conv": conv, "msg": msg}
             for conv, messages in self._messages.items()
-            if self.allowed(user, conv) and not self._with_itself(conv)
+            if self.allowed(user, conv) and not self.leftovers.why(conv)
             for msg in messages
             if since <= msg["t"] < until
             and not logic.is_hidden(prefs, conv, msg)
@@ -1447,21 +1475,25 @@ class Chat:
         conv = logic.channel_id(name, station.node.net.code)
         if any(self.has(item, conv) for item in self.stations.values()):
             return
-        ref = logic.channel_ref(conv)
+        if history and self._messages.pop(conv, None):
+            self._save()
+        elif conv in self._messages:
+            self.leftovers.drop_channel(conv)
+        await self._async_unset(conv)
+
+    async def _async_unset(self, conv: str) -> None:
+        """Dostęp i ustawienia kanału, którego nie ma już w żadnym węźle."""
+        name, ref = logic.channel_name(conv), logic.channel_ref(conv)
         # Nowy kanał o tej samej nazwie może mieć inny klucz, więc znów najpierw widzi go tylko administrator
         accounts = {
             user: {**account, "channels": [item for item in account.get("channels", []) if item != ref]}
             for user, account in self.settings["accounts"].items()
         }
-        change: dict[str, Any] = {
-            "accounts": accounts,
-            "regions": {key: value for key, value in self.settings["regions"].items() if key != name},
-            "small": [item for item in self.settings["small"] if item != ref],
-        }
+        change: dict[str, Any] = {"accounts": accounts, "small": [item for item in self.settings["small"] if item != ref]}
+        if not any(name in station.node.channels for station in self._tooled.values()):
+            change["regions"] = {key: value for key, value in self.settings["regions"].items() if key != name}
         if self.settings["alarm"] == ref:
             change["alarm"] = ""
-        if history and self._messages.pop(conv, None):
-            self._save()
         await self.async_set_settings(change)
 
     async def async_renamed(self, station: Station, old: str, new: str) -> None:
@@ -1518,13 +1550,33 @@ class Chat:
         self._send_all({"type": "delete", "ids": ids})
 
     async def async_forget(self, conv: str) -> None:
-        """Usuń całą rozmowę prywatną z historii, dla wszystkich kont."""
-        if logic.channel_name(conv) is not None:
+        """Usuń całą rozmowę z historii, dla wszystkich kont. Kanał tylko wtedy, gdy nie ma go już żaden węzeł."""
+        channel = logic.channel_name(conv) is not None
+        if channel and not self.leftovers.why(conv):
             raise NetworkError("not_allowed")
         if self._messages.pop(conv, None):
             await self._history.async_save(self._history_data())
         for data in self._users.values():
             data["read"].pop(conv, None)
+        if channel:
+            self.leftovers.gone.pop(conv, None)
+            await self._async_unset(conv)  # zapisuje i odświeża strony
+            return
+        await self._save_config()
+        self.async_reset()
+
+    async def async_leftovers(self) -> dict[str, Any]:
+        """Do ramek na dole Ustawienia → Historia."""
+        return {"talks": self.leftovers.talks(self._messages), "things": await self.leftovers.async_things()}
+
+    async def async_drop_thing(self, kind: str, ident: str) -> None:
+        """Usuń dane węzła albo przekaźnika, którego już nie ma."""
+        await self.leftovers.async_drop(kind, ident)
+        self.settings = logic.without(self.settings, ident)
+        if kind == "relay":
+            self.guard.rows.pop(ident, None)
+            self.clocks.rows.pop(ident, None)
+            await self._save_traffic()
         await self._save_config()
         self.async_reset()
 
@@ -1674,7 +1726,7 @@ class Chat:
     def _ready(self, conv: str) -> list[Station]:
         """Węzły, które mają tę rozmowę, w kolejności z ustawień kolejki."""
         order = self.settings["queue"]["nodes"].get(net_of(conv).code, [])
-        found = [item for item in self._within(conv) if self.has(item, conv)]
+        found = [item for item in self.within(conv) if self.has(item, conv)]
         return sorted(found, key=lambda item: order.index(item.tag) if item.tag in order else len(order))
 
     def _air(self, code: str) -> Air | None:
@@ -1714,7 +1766,7 @@ class Chat:
 
     def outbox_size(self, conv: str) -> int | None:
         """Ile bajtów zmieści się w tej rozmowie. None, gdy żaden węzeł jej nie ma."""
-        found = [item for item in self._within(conv) if self.has(item, conv)]
+        found = [item for item in self.within(conv) if self.has(item, conv)]
         return min((logic.limit_for(conv, item.node.node_name) for item in found), default=None)
 
     def _outbox_find(self, network: str, channel: str, person: str) -> list[str]:

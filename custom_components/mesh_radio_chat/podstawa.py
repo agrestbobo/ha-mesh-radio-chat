@@ -199,6 +199,14 @@ class Plain:
         """Bez przekaźników."""
         return {}
 
+    def kept(self) -> dict[str, dict[str, Any]]:
+        """Bez zapisanych przekaźników."""
+        return {}
+
+    def drop(self, key: str) -> bool:
+        """Nie ma czego usuwać."""
+        return False
+
     def relays(self) -> list[dict[str, Any]]:
         """Bez przekaźników."""
         return []

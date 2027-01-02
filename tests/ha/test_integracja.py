@@ -651,6 +651,20 @@ async def test_sets_command(hass, chat, hass_ws_client, monkeypatch):
         assert found["result"]["rows"] == []
 
 
+async def test_leftovers(hass, chat, hass_ws_client):
+    """Dane po usuniętym węźle i przekaźniku: lista i usuwanie w prawdziwym Home Assistancie."""
+    admin = await hass_ws_client(hass)
+    assert (await ask(admin, "leftovers"))["result"] == {"talks": [], "things": []}
+    await ask(admin, "settings", settings={"mains": ["bbbbbb"], "guard": {"dd4400000000": 6}})
+    rows = (await ask(admin, "leftovers"))["result"]["things"]
+    assert [(row["kind"], row["id"]) for row in rows] == [("node", "bbbbbb"), ("relay", "dd4400000000")]
+    left = (await ask(admin, "leftover_drop", kind="node", ident="bbbbbb"))["result"]["things"]
+    assert [row["id"] for row in left] == ["dd4400000000"]
+    assert (await ask(admin, "leftover_drop", kind="relay", ident="dd4400000000"))["result"]["things"] == []
+    assert not (await ask(admin, "leftover_drop", kind="node", ident="bbbbbb"))["success"]
+    assert not (await ask(admin, "forget", conv="mc:c:Public"))["success"]
+
+
 async def test_every_command_is_registered(hass, chat, hass_ws_client):
     """Ruch wybranego przekaźnika przez kilka wydań nie był zgłoszony w Home Assistancie."""
     from custom_components.mesh_radio_chat import panel

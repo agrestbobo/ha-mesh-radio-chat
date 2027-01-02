@@ -206,6 +206,16 @@ class Nodes:
         self.mute.pop(key, None)
         self._fails.pop(key, None)
 
+    def kept(self) -> dict[str, dict[str, Any]]:
+        """Przekaźniki, o których coś zapisano, z ostatnimi odczytami."""
+        places = (self._saved, self.backups.keys, self._trials, self.sets.rows, self.sets.left)
+        return {key: self._saved.get(key, {}) for place in places for key in place if key}
+
+    def drop(self, key: str) -> bool:
+        """Zapomnij przekaźnik. Zwraca True, gdy było co usunąć."""
+        places = (self._saved, self.backups.keys, self._trials, self.sets.rows, self.sets.left, self.mute, self._fails)
+        return any([place.pop(key, None) is not None for place in places])
+
     def backup_due(self, mine: Callable[[str], bool] = lambda _key: True) -> dict[str, bool]:
         """Czy przy zakładce ma być kropka: węzeł, przekaźniki."""
         node = self.backups.shown()

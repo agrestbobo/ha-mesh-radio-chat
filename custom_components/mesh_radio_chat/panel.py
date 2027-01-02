@@ -228,6 +228,21 @@ async def _forget(chat: Chat, connection: websocket_api.ActiveConnection, msg: d
     await chat.async_forget(msg["conv"])
 
 
+@_command("leftovers", admin=True)
+async def _leftovers(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
+    return await chat.async_leftovers()
+
+
+@_command(
+    "leftover_drop",
+    {vol.Required("kind"): vol.In(("node", "relay")), vol.Required("ident"): vol.All(str, vol.Length(max=12))},
+    admin=True,
+)
+async def _leftover_drop(chat: Chat, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
+    await chat.async_drop_thing(msg["kind"], msg["ident"])
+    return await chat.async_leftovers()
+
+
 @_command(
     "node",
     {

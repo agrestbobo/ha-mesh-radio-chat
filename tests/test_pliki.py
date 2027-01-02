@@ -93,6 +93,7 @@ class FilesTest(unittest.TestCase):
                 "cdChatSure",
                 "cdHelp",
                 "copySure",
+                "lfSure",
                 "trSure",
                 "drCopied",
                 "tfCopied",

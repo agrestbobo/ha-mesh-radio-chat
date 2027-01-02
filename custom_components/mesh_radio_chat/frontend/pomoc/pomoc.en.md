@@ -43,7 +43,7 @@ This is convenience, not protection from people at home: a Home Assistant accoun
 
 Conversations from both nodes are on one list, and a message heard by both is shown once. When writing you choose which node sends. When only some nodes have a channel or a person, the list and the conversation header show the name of that node. Two of your nodes writing to each other are two private conversations, one from each side. Each one sends on its own, so when one loses power, the other keeps working. History, settings and bot rules stay.
 
-To disconnect a node, clear it in the same place first and only then remove it from MeshCore. The history stays. A conversation between your own nodes, held from the disconnected one, leaves the list and the search when one node is left in the network. It returns when you add that node again. The chat never passes messages from one node to the other by itself.
+To disconnect a node, clear it in the same place first and only then remove it from MeshCore. The history stays. A conversation between your own nodes, held from the disconnected one, leaves the list and the search when one node is left in the network. You will find it in **Settings → History**. It returns to the list when you add that node again. The chat never passes messages from one node to the other by itself.
 
 ## Where messages are kept and what uses the internet
 
@@ -1309,6 +1309,26 @@ From now on nothing is forwarded. Messages that went through stay.
 ### Keep messages for and Most messages
 
 Older ones are deleted by themselves, only from Home Assistant. Lowering a limit deletes the surplus at once, for good.
+
+### Conversations without a node
+
+Conversations you can no longer write in, because there is no node of that network or no node has that channel. A conversation with your own node, held from another one you disconnected, goes here too. They are not on the chat list or in the search.
+
+- **Open:** shows the conversation, read only.
+- **Delete:** removes the whole history of the conversation, and for a channel also the accounts' access and its settings in the chat.
+
+When the node or channel returns, the conversation goes back to the list by itself. A channel removed outside the chat comes here after 10 to 20 minutes. A lost connection to the node alone moves nothing here. Without such conversations the frame is not shown.
+
+:: Who sees it: only the administrator; a deleted one disappears for all accounts
+:: Undo: not possible
+
+### Removed nodes and repeaters
+
+Readings, setting sets, backup dates and choices in the chat settings for devices that are no longer here. The chat does not know passwords or keys. When the device returns, the chat uses this data, so leave it for a short break.
+
+**Delete** does not touch conversations, the list of heard repeaters or the device itself. Clear the channels and keys in a node you give away separately.
+
+:: Undo: not possible
 
 ## Integration {#settings.integration}
 

@@ -6,6 +6,7 @@ import importlib
 import json
 from pathlib import Path
 import sys
+import tempfile
 import time
 import types
 import unittest
@@ -1738,6 +1739,90 @@ class ChatTest(unittest.IsolatedAsyncioTestCase):
         chat = await start("aaaaaa", "bbbbbb")
         self.assertEqual((listed(), found()), ({itself, other}, {itself, other}))
         await chat.async_stop()
+
+    async def test_channel_without_a_node(self):
+        """Brak kanału musi potrwać, bo po starcie MeshCore podaje je po kolei. Usunąć można tylko osierocony."""
+        conv, chat = "mc:c:#stary", self.chat
+        self.node.channels["#stary"] = 7
+        await chat.async_set_settings({"accounts": {"ala": {"channels": ["#stary"]}}, "small": ["#stary"], "alarm": "#stary"})
+        await chat.async_send(ADMIN, conv, "hej")
+        listed = lambda who: conv in {item["id"] for item in chat.async_state(who)["convs"]}  # noqa: E731
+        await self.assertRaisesCode("not_allowed", chat.async_forget(conv))
+        del self.node.channels["#stary"]
+        look = lambda: chat.leftovers.look(list(chat._messages))  # noqa: E731
+        self.node.online = False
+        look()
+        self.assertEqual(chat.leftovers.gone, {})  # bez połączenia nic nie wiadomo
+        self.node.online = True
+        self.assertTrue(look())
+        self.assertTrue(listed(ADMIN) and listed(ALA))
+        chat.leftovers.gone[conv] -= 600
+        self.assertFalse(listed(ADMIN) or listed(ALA))
+        self.assertEqual(chat.async_search(ADMIN, "hej"), [])
+        row = chat.leftovers.talks(chat._messages)[0]
+        self.assertEqual((row["conv"], row["name"], row["why"], row["count"]), (conv, "#stary", "channel", 1))
+        self.assertEqual(len(chat.async_messages(ADMIN, conv, None)["messages"]), 1)
+        # Kanał wrócił
+        self.node.channels["#stary"] = 7
+        self.assertTrue(listed(ADMIN))
+        look()
+        self.assertEqual(chat.leftovers.gone, {})
+        # Usunięty w czacie z zachowaniem historii znika z listy od razu
+        del self.node.channels["#stary"]
+        await chat.async_channel_gone(chat.station(), "#stary", False)
+        self.assertFalse(listed(ADMIN))
+        self.assertEqual(chat.settings["accounts"]["ala"]["channels"], [])
+        await chat.async_forget(conv)
+        self.assertEqual((chat.leftovers.talks(chat._messages), chat.leftovers.gone), ([], {}))
+        self.assertTrue("#stary" not in chat.settings["small"] and chat.settings["alarm"] == "")
+
+    async def assertRaisesCode(self, code, action):
+        with self.assertRaises(chat_module.NetworkError) as caught:
+            await action
+        self.assertEqual(caught.exception.code, code)
+
+    async def test_leftovers_of_devices(self):
+        """Lista usuniętych węzłów i przekaźników. Obecnego nie da się usunąć, a dane usuniętego znikają wszędzie."""
+        folder = tempfile.mkdtemp()
+        for tag in ("aaaaaa", "bbbbbb"):
+            Path(folder, f"mesh_radio_chat.nodes.{tag}").write_text("{}")
+        self.hass.config.path = lambda _name: folder
+        self.hass.async_add_executor_job = lambda run, *data: asyncio.sleep(0, run(*data))
+        chat, here, old = self.chat, "aa1100000000", "dd4400000000"
+        kept = {here: {}, old: {"status": {"t": 5, "v": {}}, "settings": {"t": 9, "v": {}}}}
+        dropped = []
+        manager = chat.station().manager
+        manager.tracked = lambda: {here: "Wieża"}
+        manager.kept = lambda: kept
+        manager.drop = lambda key: dropped.append(key) or bool(kept.pop(key, None))
+        manager.async_save = lambda: asyncio.sleep(0)
+        await chat.async_set_settings(
+            {
+                "guard": {here: 6, old: 6},
+                "clock_relays": [here, old],
+                "mains": ["bbbbbb", old, "aaaaaa"],
+                "relay_node": {here: "bbbbbb", old: "aaaaaa"},
+                "node_regions": {"bbbbbb": {"default": "pl"}, "aaaaaa": {"default": "pl"}},
+                "accounts": {"ala": {"channels": [], "node": "bbbbbb"}},
+                "queue": {"nodes": {"mc": ["bbbbbb", "aaaaaa"]}},
+            }
+        )
+        chat.leftovers.names["bbbbbb"] = "DRUGI"
+        rows = [(row["kind"], row["id"], row["name"]) for row in (await chat.async_leftovers())["things"]]
+        self.assertEqual(rows, [("node", "bbbbbb", "DRUGI"), ("relay", old, old)])
+        self.assertEqual((await chat.async_leftovers())["things"][1]["at"], 9)
+        for kind, ident in (("node", "aaaaaa"), ("relay", here), ("node", "../x"), ("relay", "bbbbbb")):
+            await self.assertRaisesCode("not_allowed", chat.async_drop_thing(kind, ident))
+        await chat.async_drop_thing("relay", old)
+        self.assertEqual((dropped, list(chat.settings["guard"]), chat.settings["clock_relays"]), ([old], [here], [here]))
+        saved["mesh_radio_chat.nodes.bbbbbb"] = {}
+        await chat.async_drop_thing("node", "bbbbbb")
+        self.assertNotIn("mesh_radio_chat.nodes.bbbbbb", saved)
+        settings = chat.settings
+        self.assertEqual((settings["relay_node"], settings["mains"], list(settings["node_regions"])), ({}, ["aaaaaa"], ["aaaaaa"]))
+        self.assertEqual((settings["accounts"]["ala"].get("node"), settings["queue"]["nodes"]), (None, {"mc": ["aaaaaa"]}))
+        Path(folder, "mesh_radio_chat.nodes.bbbbbb").unlink()
+        self.assertEqual((await chat.async_leftovers())["things"], [])
 
     async def test_default_node_is_meshcore(self):
         """Starsze wiadomości nie mają znacznika węzła, więc domyślny musi być z MeshCore, bez względu na kolejność."""
